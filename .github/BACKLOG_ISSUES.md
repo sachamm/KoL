@@ -6,6 +6,11 @@ Completed work, source evidence and historical context stay in their original fi
 Search open and closed issues before creating more work. Importing a task does not
 mark its completed subwork unfinished or grant additional runtime/release authority.
 
+`docs/TODO.md` was retired on 2026-12-24 ([#553](https://github.com/sachamm/KoL/issues/553)).
+Each open entry's final wording is preserved on its issue, and the source links below
+point at immutable commits, so they keep the original scope and evidence. New work
+goes straight into a GitHub issue. There is no TODO file to update.
+
 ## kol-automation — 1. Check in the game first
 
 | Original entry | GitHub issue | Sources |

@@ -151,7 +151,7 @@ slot cost changes the drink chosen.
 The December 2 game-day journal confirms phase 1 buying and consuming a live
 plan: 288 adventures gained for 89,073 Meat, with zero turns spent. The later
 manual diet purchases and overdrunk state do not establish an unattended
-four-phase sequence. That acceptance check remains in TODO.md.
+four-phase sequence. That acceptance check was closed as completed in [#162](https://github.com/sachamm/KoL/issues/162).
 
 On a machine whose `scripts/` folder still has an old `diet.js` next to `diet.ash`, type `call diet.ash`. A bare `diet` is ambiguous there. smmdaily always uses `call diet.ash`.
 

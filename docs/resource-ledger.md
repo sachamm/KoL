@@ -29,8 +29,8 @@ untradeable collectibles receive no invented liquidation price. The model is
 cross-checked against the installed garbo `AutumnAtonManager` and
 [libram's seasonal mapping](https://github.com/loathers/libram/blob/main/src/resources/2022/AutumnAton.ts).
 It is an expected quoted return per expedition, not a realised sale or a
-Museum allocation policy. Calibration against live returns remains section 7
-of TODO.md. The combined economic suite passes 25 offline checks in r29462.
+Museum allocation policy. Calibration against live returns is tracked in
+[#178](https://github.com/sachamm/KoL/issues/178). The combined economic suite passes 25 offline checks in r29462.
 
 ## Decisions that change the allocation
 
@@ -533,7 +533,7 @@ The turn-free live pass refreshed the 86 items changed through `dc` in the
 November 24 session log. All 86 pages were fetched; 80 player rows matched the
 current Display Case count and had a top-ten rank, including 55 first places.
 Six responses still showed older counts and were not accepted as current rank
-evidence. Their names and the recheck are in TODO.md. The inspection used
+evidence. A turn-free December 3 follow-up refreshed those six rows and verified two. The inspection used
 read-only requests and spent no adventures. Raw receipts remain outside
 Git in Mafia's `data/todo-museum-refresh-20261202.txt`.
 
@@ -662,7 +662,7 @@ The December 2 snapshot recorded what KoLmafia had observed. It did not prove ev
 
 ## What still needs current evidence
 
-The measurements and checks this ledger still needs are listed in [TODO.md](TODO.md#7-measurements).
+The measurements and checks this ledger still needs are tracked in [#174](https://github.com/sachamm/KoL/issues/174)–[#180](https://github.com/sachamm/KoL/issues/180).
 
 ## Evidence and sources
 

@@ -15,7 +15,7 @@ This is Sacha's personal Kingdom of Loathing code: KoLmafia scripts (ASH and Jav
 
 Further documents in `docs/`:
 
-- [TODO.md](docs/TODO.md): the original scope and evidence for migrated work, collected from the documents below, the code and project memory. Claim and track current work in the linked GitHub issues. Create new residual work as a GitHub issue and link its source/index; do not add `TODO` comments or another execution-status list.
+- Open work lives only in [GitHub issues](https://github.com/sachamm/KoL/issues). `docs/TODO.md` was retired on 2026-12-24 (#553); [.github/BACKLOG_ISSUES.md](.github/BACKLOG_ISSUES.md) maps its original entries, through immutable source links, to their issues. Create new residual work as a GitHub issue; do not add `TODO` comments, a TODO file or another execution-status list.
 - [collection-objective.md](docs/collection-objective.md): Museum ranking policy, protected copies and item values.
 - [target-register.md](docs/target-register.md): unbuyable Display Case items and where they come from.
 - [resource-ledger.md](docs/resource-ledger.md): Tquilla's net-positive resources with a best use for each, plus bottlenecks and surpluses.
