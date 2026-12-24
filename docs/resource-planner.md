@@ -159,7 +159,7 @@ The reservation gate covers mapped skills chosen through the shared selectors. D
 
 The planner's own checks run in KoLUtils: `tests/run-tests.ps1 -MafiaJar <KoLmafia jar>` runs `smmUtilsMechanicsTest` logged-out (CI also runs it in the Pacific/Auckland and Asia/Kathmandu time zones). This repository's `tests/smmdaily-tests.sh` runs the `resources.ash` command fixtures, including `tests/ash/smmFundedPlanTest.ash`. Both use a throwaway KoLmafia runtime and test preferences, never your game session. Checks cover global allocation versus a greedy trap, shared resource capacity, owner reservations, negative marginal value, collection limits/budgets, unknown state, incompatible choices, search cutoff, stale plans, actual-observation commits, caller-data immutability and legacy-selector integration. Thirty independently enumerated allocation cases compare the optimizer against a brute-force reference. Registry checks resolve every source and property against Mafia.
 
-No live game actions are needed for these tests. Live resource state, prices, encounter-specific outcomes and per-item worker implementations still require their own checks. See [#155](https://github.com/sachamm/KoL/issues/155) for worker acceptance and [#558](https://github.com/sachamm/KoL/issues/558) for the MP preparation forecasts.
+No live game actions are needed for these tests. Live resource state, prices, encounter-specific outcomes and per-item worker implementations still require their own checks. See [#155](https://github.com/sachamm/KoL/issues/155) for worker acceptance and [the session-log check](#forecast-amounts-checked-against-session-logs) for the MP preparation forecasts.
 
 ## Native banish boundaries (December 4)
 
@@ -439,12 +439,38 @@ bound. None acquires, crafts, equips or executes anything.
 | --- | --- | --- | --- | --- |
 | `magical-sausage.N` (6) | `food.sausage` (shared 23/day allowance) | 999 each (KoLmafia `restores.txt`, zero fullness). Inventory stock only, bounded by the sausages needed to reach max MP. Not credited on paths whose diet rules bar it. | up to 23 | [KoLUtils#110](https://github.com/sachamm/KoLUtils/pull/110) at `992a34f` |
 | `gulp-latte` (7) | new `mp.latte` (`_latteDrinkUsed`, 1/day) | Half of max MP, rounded down (`[MP/2]`). Needs the mug equipped; refills, HP and mug swaps are not modeled. It's a combat skill, so the price must cover having a fight available. | 1 | [KoLUtils#107](https://github.com/sachamm/KoLUtils/pull/107) at `0eec05e` |
-| `free-rest.N` (8) | `rest.free` (shared with the Cinch refill guard) | No more than the dwelling's own Base Resting MP, KoLmafia's resting total and 125 (the Getaway tent credit). Variable bonuses, beds and percent boosts are never credited; a dwelling without base MP grants nothing. Bat-wing rests keep their own stage. | up to 10 | [KoLUtils#108](https://github.com/sachamm/KoLUtils/pull/108) at `f901570` |
+| `free-rest.N` (8) | `rest.free` (shared with the Cinch refill guard) | No more than the dwelling's own Base Resting MP, KoLmafia's resting total and 100 (the least a Getaway tent rest gives; 125 before [KoLUtils#114](https://github.com/sachamm/KoLUtils/pull/114), merged at `d9f96dc`). Variable bonuses, beds and percent boosts are never credited; a dwelling without base MP grants nothing. Bat-wing rests keep their own stage. | up to 10 | [KoLUtils#108](https://github.com/sachamm/KoLUtils/pull/108) at `f901570` |
 | `sip-sweat.N` (9) | `sweat.points`, priced per sweat point | 50 per cast, charging 5 sweat. KoLmafia records neither number, so the amount follows the KoL wiki (Data:Sip Some Sweat), as Sacha approved on [KoLUtils#106](https://github.com/sachamm/KoLUtils/issues/106). | up to 20 | [KoLUtils#111](https://github.com/sachamm/KoLUtils/pull/111) at `7e9f34f` |
 
-The free-rest and Sip Some Sweat amounts are not yet confirmed in play. Live
-acceptance of all native MP forecasts is tracked in
-[#558](https://github.com/sachamm/KoL/issues/558).
+### Forecast amounts checked against session logs
+
+On 2026-12-24 all ten native MP amounts were compared with the MP gains and
+charge counters in existing session logs, 2022-04-01 to 2026-12-23
+([#558](https://github.com/sachamm/KoL/issues/558)). This was read-only: nothing
+was cast, used or rested for the check. "Clean" means the log shows current and
+maximum MP with nothing that changes either before the restore.
+
+| Source | Forecast | Logged result | Status |
+| --- | --- | --- | --- |
+| Bat-wing rest | 1000 | 385 of 385 gained 1000; `_batWingsRestUsed` +1 | Confirmed |
+| Fratboy nuns | 1000 | 3,192 of 3,230 visits gained 1000, including all 5 clean ones; `nunsVisits` +1. The other 38 gained less or nothing. A visit near maximum MP would do that, but the logs don't show maximum MP for each. | Confirmed |
+| Oscus's neverending soda | 200 | 463 uses gained 200–300; `oscusSodaUsed` set | Confirmed as the minimum |
+| Eternal car battery | 45 | 1,246 uses gained 45–55; `_eternalCarBatteryUsed` set | Confirmed as the minimum |
+| License to Chill | Full restore | 26 of 26 clean uses filled to exactly maximum MP; `_licenseToChillUsed` set | Confirmed |
+| Express Card | Full restore | The one clean use (2024-06-14) filled to exactly maximum MP: 9,538 of 24,371, then +14,833; `expressCardUsed` set | Confirmed, one clean sample |
+| Gulp Latte | Half of maximum MP, rounded down | 8 of the 9 uses with a maximum MP reading gained exactly half, rounded up. The ninth had an older reading and gained more than half. `_latteDrinkUsed` set | Confirmed; at most 1 MP low |
+| Magical sausage | 999 | All 27,592 logged single sausages with a gain gave 999, and batches of 5, 22 and 23 gave 999 each; `_sausagesEaten` +1 each | Confirmed |
+| Free rest, dwelling | Dwelling's base MP | Every rest in a named dwelling gained its base (big rock 5, Newbiesport tent 10, Frobozz house 40) or exactly double; `timesRested` +1 | Confirmed as the minimum |
+| Free rest, Getaway tent | At most 125 | 9,358 rests from 2025 on gained 100–150, mean 124.9; `timesRested` +1 | Corrected to 100 |
+| Sip Some Sweat | 50 for 5 sweat | All 1,695 single casts gained 50; `sweat` fell by 5 in all 1,688 that logged it | Confirmed |
+
+Limits:
+- The tent correction changes no current forecast, because no dwelling's base
+  resting MP is above 100.
+- Chateau rests are unchecked: the account has no Chateau, and KoLmafia's value
+  for one is 125 MP.
+- The logs prove amounts and charges. They don't exercise `setup-plan` itself on
+  the logged-in account, which has only run logged out.
 
 `rest.free` tracks the native free-rest allowance left after `timesRested`.
 Cincho refills preserve that pool's holds and refill enough points above other
