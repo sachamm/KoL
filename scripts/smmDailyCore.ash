@@ -596,7 +596,7 @@ boolean smmDGarboPending() { return smmDTaskPending("garbo"); }
 
 int smmDMuseumTurnsUsed() { return smmDGet("_smm.daily.museumTurnsUsed").to_int(); }
 
-int smmDTestSecondsToRollover = -1; // tests only: a fixture clock, -1 = the game's
+int smmDTestSecondsToRollover = -1; // tests only: stands in for the clock when >= 0
 int smmDSecondsToRollover() {
 	if (smmDTestMode && smmDTestSecondsToRollover >= 0) return smmDTestSecondsToRollover;
 	int at = rollover();

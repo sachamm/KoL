@@ -97,7 +97,7 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | nightcap | `nightcap.before` | `beforeOverdrunkGoodNight` | legacy | on |
 | | `diet.turngen` | `call diet.ash turngen sweat yes`: catches newly ground sausages and newly built sweat after garbo, and sets `_smm.diet.stopAt` before `garbo.final` | on | on |
 | | `garbo.final` | Fence, garbo down to the diet's stop point (`_smm.diet.stopAt`, all adventures when it is 0), unfence | on | on |
-| | `diet.finish` | `call diet.ash finish yes`: the rest of the diet and the nightcap drink. When finish's stop point is lower than turngen's (Sweat Out Some Booze is counted only by finish), it runs garbo down to the new one and finishes again, at most twice. | on | on |
+| | `diet.finish` | `call diet.ash finish yes`: the rest of the diet and the nightcap drink. When finish's stop point is lower than turngen's (Sweat Out Some Booze is counted only by finish), it runs garbo down to the new one and finishes again, at most twice. After last call it may still drink the nightcap (`crimboLastCallNightcap`, #516). | on | on |
 | | `goodnight.adv` | `good_night_adv`: the overdrunk turns | legacy | on |
 | | `halloween.leftover` | Halloween only, overdrunk, after the fax, Time-Spinner, locket and Daycare turns and before `goodnight.adv.excess`: every adventure left goes to `freecandy` blocks instead of rolling over, while a block beats the turn value | off | on |
 | | `goodnight` | `good_night`, then the rollover check again, since its free turn generation can add adventures. It takes the Kramco sausage grinder off a familiar before making sausages, and goes on without new sausages if they can't be made (#506). When the excess goes to garbo (Drunkula's wineglass), here and in `goodnight.adv.excess`, garbo starts like every other garbo run of the day: fenced when `smm.daily.garboFence` is on, under the worker `smm.daily.garboGuarded` chooses, with its purchases marked as garbo's; a sink that does not finish falls to the next one, and fenced items that do not come back stop every later sink and leave the gear alone. Every rollover dress-up records its result in `_smm.daily.rolloverDressed`, and the task is done only when the last one succeeded: otherwise it stays unfinished, so the next run tries again and the runner's emergency dress-up still runs. The runner also dresses whenever `_smm.daily.rolloverDressed` is `false`, and records a success there | legacy | on |
@@ -265,13 +265,14 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.crimboVeinTool` | true | Plan v5 2.3 (#471): before every vein, any infernal chisel in inventory goes to the closet (a vein would use it up for 3 gems). Then the first owned and equippable of Mer-kin digpick, 7-Foot Dwarven mattock, cyber-mattock and dwarvish war mattock is wielded, from inventory only, never the Display Case. The closet step runs after the wield, so a chisel the swap puts back in inventory is closeted too, and a worn chisel is taken off first. If a chisel is still held or worn after that (the closet or the unequip failed), the vein is not visited and the labyrinth stops for the day, because the vein would use the chisel up. The run's checkpoint outfit is put back when the labyrinth ends. The mined-vein log line names the tool. Closeted chisels are not sold by the script yet: sell them by hand. `false` mines as dressed. |
 | `smm.daily.crimboLastCallMin` | 25 | Plan v5 1.12(a) (#523), last call: on a labyrinth day the rollover buffer is this many minutes (never shorter than `rolloverBufferMin`) at every site that reads it, and `garbo.final` and `diet.finish` run `garbo <n>` for the turns that end before it, under `garbo_rolloverBuffer` = this - 5. `0` restores `rolloverBufferMin` and `garbo -<stop point>` (1.15). See **Crimbo 2026 safe finish**. |
 | `smm.daily.crimboGarboMinTurns` | 40 | Plan v5 1.12(f) (#523), the ticket guard: without Dinsey access no garbo call without `nobarf` is launched for fewer turns unless the turn split priced the ticket in. `garbo.final` and `diet.finish` still run when their call reaches the stop point (the nightcap pays for the ticket); the overdrunk burn's garbo sink is skipped and the excess lapses. `0` = no guard. |
+| `smm.daily.crimboLastCallNightcap` | true | Plan v5 2.7 (#516): when `diet.finish` cannot spend down to its stop point because rollover is too close, or the turn split finds garbo not worth its ticket, it asks the finish once more with `lastcall overdrunk=0`, which drinks the nightcap if the adventures held plus the projected rollover gain are at most 198. `false` ends the day without the nightcap, as before (plan 1.15). See "Crimbo 2026 diet and last-call nightcap". |
 | `smm.daily.crimboHotMaxHp` | 10000 | Hot rooms only with at least this maximum HP. |
 | `smm.daily.crimboHotStartHp` | 3200 | A hot fight starts at full HP and at least this. |
 | `smm.daily.crimboHpFloor` | 1600 | HP under this after a fight stops the day's labyrinth turns. |
 | `smm.daily.crimboHealCost` | 1000 | Meat a hot fight costs in healing, in the room value. |
 | `smm.daily.crimboMacro` | (empty) | The labyrinth combat macro; empty is the default. A macro with an item or an abort line is refused. |
 | `smm.daily.crimboTurnSplit` | false | Kill switch (#390/#392): labyrinth/garbo turn split (`k`, `O`, `X`, `X5`, `P(e)`, veins by value; higher `crimboStopValue` overrides; `garbo.final` protects Museum turns and skips unprofitable tickets). Diet curve stale discount uses observed 2-day rate (fallback 0.25 under 20 visits). With approved sinks (`crimboApprovedSinks`), P(e) includes part (b) and live piles/veins execute in unified sequence order. Free-kill baseline follows `crimboSandwormEv` less drum machine when >20% different (2.7), and PYEC/Bag o' Tricks are fenced for `garbo nobarf`. Deferred vapor uses 4 gems/vein. |
-| `smm.daily.crimboDietGems` | false | Kill switch: `diet` makes 10-gem store consumables (not chicken vapor) from spare gems at gem cost, never mall. |
+| `smm.daily.crimboDietGems` | false | Kill switch: `diet` makes 10-gem store consumables (not chicken vapor) from spare gems at gem cost, never mall. Plan v5 2.7 turns it on at the P5 install (#516). |
 | `smm.daily.crimboResistBoost` | false | Kill switch: once/day/element, buys one resist potion within `crimboResistBoostCap` for persistent unknown piles (<=3 revisits) and defers `resistance_short`; logs element ceiling under 51; retries reachable deferred piles then buys a +9 boost when unlocked piles beat 1.2x price and add more than price over displaced turns (reconciling interrupted buys/uses via `buying`/`bought`/`using`); caps map refresh to 1 per 50 pile visits and excludes `confirmed_dead` positions while unchanged. |
 | `smm.daily.crimboStorePricing` | false | Kill switch: until the event ends (`crimboEventEnd` or `smm.crimbo.storeClosed`), holds tomorrow's 10 vapor rubies (with `crimboVapor`) and approved sink reserves; lists gems at `max(min(trailing, mall - 1), 90% mall)` when shop stock exceeds 1 day of own sales or trailing > mall, only when ask >= P(e) (3.2); logs reserves daily (3.5). |
 | `smm.daily.crimboArbitrage` | false | Kill switch: `crimbo.shop.close` buys 1-, 10-, and 100-gem rows only when realisable ask clears batch P(e) by 15% after mall fee (with Museum copy exception), capped at 1/4 of 7-day daily volume (0 under 4/day; 1/day max for 1k+ rows) and persisted across reruns (3.3). |
@@ -1764,6 +1765,63 @@ close's shared-cap test ignores it, and it sets no financial hold
 **P&L.** The close prints the ladder's buys, coupons, the sales seen at the day's
 ladder runs with their realised margin, and the position against the float.
 
+
+## Crimbo 2026 diet and last-call nightcap (issue #516, plan v5 2.7, decision D8)
+
+P5 changes the diet and the end of `diet.finish`. The diet's own side is in
+[diet.md](diet.md#plan-v5-27-and-decision-d8-516).
+
+**D8 stock.** Each day the diet may use one distention pill and one synthetic
+dog hair pill from stock, and an owned spice melange and cuppa Sobrie tea, even
+while the Museum still wants every copy (Sacha, 2026-12-23: turns before
+casing). `diet` runs in phase 1, before `crimbo.store` cases the rest at the
+close. Milk of magnesium is bought at up to 2,000 Meat a copy whatever its
+average sale price says. These apply every day, with no setting.
+
+**Spice melange.** On a Crimbo diet day every diet call carries `tailx=N`. X is
+the best priced vein's value a turn from the last vein pass (`veins by value: ...`),
+taken before the floor and slot cuts (0 when no vein pays, so a stale X is overwritten),
+kept with the time it was read in `smm.crimbo.tailX` (`seconds|X`). The diet runs
+before the day's gem price search, so X can be up to a day old; a value older
+than 36 hours, or none, gives `tailx=0`. With `tailx` the diet buys a melange only
+when X is above 5,900 and (its price + the fill it makes room for) / those
+adventures is under 0.85 x X. An owned melange is used either way. Without
+`tailx` (any other day) the diet is unchanged.
+
+**Last-call nightcap.** When `diet.finish` asks for a spend-down and rollover is
+already within the rollover buffer (`rolloverBufferMin`, or last call on a labyrinth day, #523) (the branch that logged "left for the next
+run"), or the turn split finds garbo is not worth its ticket for the turns
+above the stop point (the split's form of plan 1.12(f), which P2 extends), it
+calls `diet.ash finish lastcall overdrunk=0` once. That finish plans with no
+overdrunk turns and no sink. In place of its usual refusals (adventures above the
+stop point, adventures lost at rollover) it drinks the nightcap whenever the
+adventures held plus the projected rollover gain (`adventureGainAtRollover`, as
+`smmDietProjectedRolloverLoss` counts it, 148-166 seen Dec 18-22) are at most
+198, so at least two of the finish's adventures survive the cap. Those are counted
+with whatever else the finish consumes (organ space Sweat Out Some Booze freed is
+filled first); the plan accepts that the rest of the nightcap may pass the cap and
+is not trimmed to fit. Above that it
+answers `need_spend_down`, and the day ends without the nightcap as before, with
+no problem. A failed last-call finish is a problem like any finish failure. The
+last-call finish does not write `_smm.diet.stopAt`. A plain `diet.ash finish` is
+unchanged. `smm.daily.crimboLastCallNightcap = false` turns it off (plan 1.15).
+
+The labyrinth spend-down that stops at the rollover buffer ("labyrinth spend-down
+reached rollover buffer; skipping garbo fallback") is not one of the two places
+the plan names, so it still ends without the nightcap. The rollover outfit,
+`crimbo.shop.close` and `crimbo.store` after last call are plan 1.12(c) (P2).
+
+**`crimboDietGems` on the same night.** The switch is already built (#390 3.1):
+with `smm.daily.crimboDietGems = true` the diet makes the 10-gem A Demonic Store
+consumables (not chicken vapor) at gem cost from the gems the store run would
+otherwise list, and never buys a store-makeable consumable in the mall. Sacha
+sets it at the P5 install.
+
+Tests: `smmDietTest` (`testLastCallAndD8`: 2.7's last-call cases with gains 164,
+148 and 166, the plain finish unchanged, the D8 stock rows, the milk cap and the
+melange rule on a toy day) and `smmDailyCrimboTest` (`testLastCallFinish`: the
+second call's words, no room, failure, the off-setting, `tailx`, and the stored X).
+
 ## Crimbo 2026 safe finish (issue #523, plan v5 1.12 a, b, c, e, f and 1.15)
 
 On 2026-12-22 a long labyrinth left garbo too little time: garbo hit its own
@@ -1788,7 +1846,7 @@ call - 200) / 9.2)); with n < 1 garbo is not called. For that call
 `garbo_rolloverBuffer` is raised to `crimboLastCallMin` - 5 (never lowered); the
 old value is saved in `smm.daily.garboRolloverSaved` and put back after the call,
 or at the next run's start after a crash, unless it was changed by hand. When n
-stops short of the stop point the rest waits: no nightcap that run. The
+stops short of the stop point the rest cannot be spent this run (see (c)). The
 runner's relaunch window still uses `rolloverBufferMin` (no runner change).
 `crimboLastCallMin = 0` restores the old buffer and `garbo -<stop point>`.
 
@@ -1800,8 +1858,12 @@ garbo call: no task problem, no stop, a journal note. The task stays open
 burn sink starts inside last call.
 
 **(c) After last call or a failed `garbo.final`.** `diet.finish` drinks the
-nightcap only at or under the stop point (its finish refuses above it; past last
-call it does not spend down). On a labyrinth day a failed `garbo.final` or
+nightcap at or under the stop point, or through plan 2.7's last-call finish
+(#516, `crimboLastCallNightcap`) when the turns held leave room for it. Turns
+over the stop point that its garbo call leaves (garbo not called at last call or
+by the ticket guard, garbo's own rollover stop, or the call cut at last call) go
+to that last-call finish too; with `crimboLastCallNightcap = false` they wait and
+the run has no nightcap. On a labyrinth day a failed `garbo.final` or
 `diet.finish` does not stop the run: `TASK_ABORT` is still recorded, so the
 runner's resume tries it again, and the run goes on to the finish. After a failed
 `garbo.final` (`_smm.daily.garboFinalFailed`) `diet.finish` runs no garbo
@@ -1832,12 +1894,13 @@ stopped, ceiling, no vein at or above the floor): garbo runs anyway when the cal
 reaches the stop point, since the nightcap it unlocks is worth more than the
 ticket, and is skipped when last call cuts it short. A skipped burn lets the
 excess lapse (the next sink may still take it) and the journal says how many.
-2.7's rule (P5, #516) adds its own case later.
+The turn split's own form of the guard in `diet.finish` ("turns < ticket") is 2.7's
+(#516).
 
 **Off-settings (1.15).** `crimboLastCallMin = 0` (this PR); `crimboZeroTurnCap = 0`,
 `crimboGiantNewest`, `crimboVeinFloor` and `crimboVeinTool = false` (#471) and
-`crimboGemAskMall = false` (#472) are merged; `crimboLastCallNightcap` comes with
-2.7 (#516). `crimboGarboMinTurns = 0` also turns the ticket guard off. Clauses
+`crimboGemAskMall = false` (#472) and `crimboLastCallNightcap = false` (#516) are
+merged. `crimboGarboMinTurns = 0` also turns the ticket guard off. Clauses
 (b), (c) and (e) have no setting.
 
 **Tests.** `tests/ash/smmDailySafeFinishTest.ash`: the reader, n, the guard,

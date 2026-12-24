@@ -4022,6 +4022,31 @@ int smmDCLActiveOtherBudget(boolean bounded, int stopAt) {
 	return smmDCLOtherBudget(smmDCLActiveStepBudget(true, stopAt), smmDCTurns(), smmDCLSpent(), smmDCLPileSpent());
 }
 
+// Plan v5 2.7 (#516): X for the diet's spice melange rule, read from the tail.
+// The vein pass records the best ranked vein's value a turn with the time it
+// was read; the diet runs before the day's price search, so smmdaily passes
+// the last value up to a day old (36 hours, for a late run) as tailx=N, and
+// tailx=0 when there is none.
+string kSmmDCLTailXKey = "smm.crimbo.tailX";
+int kSmmDCLTailXMaxAge = 36 * 3600;
+string smmDCLTailXFormat(int nowSec, float x) { return nowSec + "|" + round(max(0.0, x)); }
+int smmDCLTailXFrom(string raw, int nowSec) {
+	string [int] p = split_string(raw, "\\|");
+	if (count(p) != 2 || !is_integer(p[0]) || !is_integer(p[1]) || length(p[1]) >= 9) return 0;
+	int age = nowSec - p[0].to_int();
+	return (age < 0 || age > kSmmDCLTailXMaxAge) ? 0 : max(0, p[1].to_int());
+}
+// X is today's best priced vein value, before the floor and slot cuts, so a day
+// whose veins all fall under the floor overwrites a stale higher X (0 when none pays)
+// (only this pass's veins count, as with smmDCLVeinFloorHeldFrom; -1 when none is priced)
+float smmDCLBestTailXFrom(string [int] veins, float [string] ranked) {
+	float b = -1.0; boolean any = false;
+	foreach i, pos in veins if (ranked contains pos) { any = true; if (ranked[pos] > b) b = ranked[pos]; }
+	return any ? max(0.0, b) : -1.0;
+}
+void smmDCLNoteTailXNow(string [int] veins, float [string] ranked) { float x = smmDCLBestTailXFrom(veins, ranked); if (x >= 0.0) smmDSet(kSmmDCLTailXKey, smmDCLTailXFormat(now_to_int() / 1000, x)); }
+string smmDCDietTailXArgNow() { return " tailx=" + smmDCLTailXFrom(smmDGet(kSmmDCLTailXKey), now_to_int() / 1000); }
+
 string smmDCDietStoreArgsNow(){
 coinmaster st="A Demonic Store".to_coinmaster();boolean ok=get_property("smm.daily.buyFence")==""&&st!=$coinmaster[none]&&is_accessible(st);buffer o;buffer sO;
 foreach nm,gN in smmDCTenGemRows(){
@@ -5279,12 +5304,12 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		foreach vi, vpos in veins if (vV contains vi) veinRankedVal[vpos] = vV[vi];
 		float oT=smmDCSOtherThresholdFrom(vV,rV,rC,oB);float vF=max(smmDCLFloorNow(),oT);string [int] rk=smmDCSRankVeinsFrom(veins,vV,vF,false);
 		int vS=smmDCSVeinSlotsFrom(vV,rV,rC,oB,oT);if (count(rk)>vS){string [int] kp;foreach r,pos in rk if (r<vS) kp[count(kp)]=pos;rk=kp;}
-		smmDLog(task,"NOTE","veins by value: "+count(rk)+"/"+count(veins)+" >= "+round(vF)+(count(rk)>0?" (best "+rk[0]+")":""));veins=rk;veinFloorHeld=false;
+		smmDLog(task,"NOTE","veins by value: "+count(rk)+"/"+count(veins)+" >= "+round(vF)+(count(rk)>0?" (best "+rk[0]+")":""));smmDCLNoteTailXNow(veins,veinRankedVal);veins=rk;veinFloorHeld=false;
 	} else if (usingLiveMap&&smmDSettingBool("crimboVeinFloor")){ // plan v5 2.2 (#471): the split off still mines by value, at or above the turn value
 		string [int] vEl=smmDCLVeinElemsFrom(veins);float [string] vAsk;
 		foreach vi,e in vEl if (e!=""&&!(vAsk contains e)) vAsk[e]=smmDCLGemRawAskNow(e);
 		float vF=smmDCEffectiveTurnValue().to_float();string [int] rk=smmDCLVeinsByValueFrom(veins,vEl,vAsk,vF,veinRankedVal);
-		smmDLog(task,"NOTE","veins by value: "+count(rk)+"/"+count(veins)+" >= "+round(vF)+(count(rk)>0?" (best "+rk[0]+" at "+round(veinRankedVal[rk[0]])+")":""));veinFloorHeld=smmDCLVeinFloorHeldFrom(veins,veinRankedVal,vF);veins=rk; // held: a priced vein of this pass under the floor (an unpriced one is only left out)
+		smmDLog(task,"NOTE","veins by value: "+count(rk)+"/"+count(veins)+" >= "+round(vF)+(count(rk)>0?" (best "+rk[0]+" at "+round(veinRankedVal[rk[0]])+")":""));smmDCLNoteTailXNow(veins,veinRankedVal);veinFloorHeld=smmDCLVeinFloorHeldFrom(veins,veinRankedVal,vF);veins=rk; // held: a priced vein of this pass under the floor (an unpriced one is only left out)
 	}
 	string [int] left;
 	if (!usingLiveMap&&smmDCLSplitOn()&&smmDCLSplitStateNow().ok&&count(veins)>0){smmDLog(task,"NOTE","turn split: "+count(veins)+" manual vein(s) kept (unranked)");foreach i,pos in veins left[count(left)]=pos;clear(veins);}

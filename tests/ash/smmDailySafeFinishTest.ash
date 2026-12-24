@@ -139,6 +139,17 @@ void testWiring() {
 	string diet = bodyOf(tasks, "void smmDTDietFinish()");
 	check(diet.contains_text("smmDTFinishGarboRun(\"diet.finish\"") && !diet.contains_text("smmDTGarboRun(") && diet.contains_text("smmDTGarboFinalFailedToday()"),
 		"diet.finish's own garbo goes through the same call, and none after a failed garbo.final");
+	// turns over the stop point that diet.finish's garbo call leaves go to plan 2.7's last-call finish (#516)
+	check(diet.contains_text("(!finGarboRan || smmDLastCallOn()) && smmDTAdventuresNow() > stopAt") && diet.contains_text("smmDTFinishShortfallEnds("),
+		"diet.finish hands the turns its garbo call leaves (not called, soft stop, cut at last call) to the last-call finish");
+	freshProps();
+	smmDSet("smm.daily.crimboLastCallNightcap", "true");
+	check(!smmDTFinishShortfallEnds(34) && journalCount("diet.finish", "NOTE", "34 adventures over the stop point: last call, the nightcap") == 1,
+		"with crimboLastCallNightcap on, the shortfall asks the last-call finish");
+	smmDSet("smm.daily.crimboLastCallNightcap", "false");
+	check(smmDTFinishShortfallEnds(34) && journalCount("diet.finish", "NOTE", "34 adventures over the stop point: no nightcap this run") == 1,
+		"with it off, the turns wait and the run has no nightcap");
+	freshProps();
 	check(bodyOf(tasks, "void smmDTGarbo()").contains_text("smmDMarkLabyrinthDay()") && bodyOf(tasks, "void smmDTCrimboLabyrinth()").contains_text("smmDMarkLabyrinthDay()"),
 		"garbo's nobarf start and the labyrinth mark the labyrinth day");
 }
