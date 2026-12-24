@@ -653,18 +653,19 @@ boolean smmDTYachtzeeAccessDone() {
 	return smmDGet("sleazeAirportAlways") == "true" || smmDGet("_sleazeAirportToday") == "true";
 }
 
-// The Yachtzee plan's labyrinth-day test (smmDLYachtzeeLabyrinthGate, #174): every
-// way smmDTGarbo comes to run nobarf. Besides a labyrinth day that is the map down
-// on an event day (smmDCLMapHoldNow, which has no targets for smmDCLabyrinthDay to
-// count) and nobarf in smm.daily.garboArgs, as on 2026-12-19 (#177).
+// Why the day's garbo runs nobarf, for the Yachtzee plan (smmDLYachtzeeNobarfGate,
+// #174, #177): every way smmDTGarbo comes to it. A labyrinth day; the map down on
+// one (smmDCLMapHoldNow, when smmDCLabyrinthDay has no targets to count); or nobarf
+// in smm.daily.garboArgs, as on 2026-12-19.
 boolean smmDTTestYachtzeeLabyrinthDay; // tests only: stands in for smmDCLabyrinthDay
 boolean smmDTTestYachtzeeMapHold; // tests only: stands in for smmDCLMapHoldNow
-boolean smmDTYachtzeeLabyrinthDay() {
-	if (smmDCSHasNoBarfFrom(smmDSetting("garboArgs"))) return true;
-	if (smmDTestMode) return smmDTTestYachtzeeLabyrinthDay || smmDTTestYachtzeeMapHold;
-	return smmDCLabyrinthDay() || smmDCLMapHoldNow();
+string smmDTYachtzeeNobarfWhy() {
+	boolean labyrinth = smmDTestMode ? (smmDTTestYachtzeeLabyrinthDay || smmDTTestYachtzeeMapHold)
+		: (smmDCLabyrinthDay() || smmDCLMapHoldNow());
+	if (labyrinth) return kSmmDLYachtzeeLabyrinthWhy;
+	return smmDCSHasNoBarfFrom(smmDSetting("garboArgs")) ? kSmmDLYachtzeeArgsWhy : "";
 }
-boolean smmDTYachtzeeLabyrinthHook = smmDLYachtzeeSetLabyrinthFn("smmDTYachtzeeLabyrinthDay");
+boolean smmDTYachtzeeNobarfHook = smmDLYachtzeeSetNobarfFn("smmDTYachtzeeNobarfWhy");
 
 // KoL starts no fight, free or not, with 0 adventures, and preAdventureChecks
 // aborts the run there (2026-12-17, after the day's turns were spent by hand
