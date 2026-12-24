@@ -15,8 +15,8 @@ Input for follow-up 1 of the [workshed plan](../workshed.md), whose section 6.2 
 | bubblewrap ore | 205,000 | first place fails |
 | asbestos ore | 281,000 | 309 in Hagnk's; first place fails |
 | cottage cheese | 469,000 | first place fails |
-| boxed wine | nothing to buy | 12,650 of 13,441 held, 443,000 at autosell value; ranks from 11-23, only about 790 to spare |
-| gin | nothing to buy | 19,700 of 34,361 held, 688,000 at autosell value; at most 20,000 by the rule; ranks from 11-23 |
+| boxed wine | nothing to buy | 12,649 of 13,441 held, 443,000 at autosell value; tenth place 12,648 on 12-24 |
+| gin | nothing to buy | 19,670 of 34,361 held, 688,000 at autosell value; at most 20,000 by the rule; tenth place 19,669 on 12-24 |
 
 **Passes for sole #1**
 

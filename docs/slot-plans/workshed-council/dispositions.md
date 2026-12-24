@@ -15,6 +15,7 @@
 | 11 | 9.8 | 9.9 | 9.7 | 9.7 | 9.7 | **9.76** |
 | 12 | 9.8 | 9.7 | 9.8 | 9.0 | 9.7 | **9.60** |
 | 13 | 9.7 | 9.8 | 9.5 | 9.2 | 9.8 | **9.60** |
+| 14 | 9.7 | 9.9 | 9.7 | 9.6 | 9.8 | **9.74** |
 
 ## Round 1
 
@@ -232,3 +233,16 @@ The author then listed every slot product in the 12-05 capture, to make sure tha
 | 4 | The first wish does not test the foods and drinks (KoL) | Step 2 split (6.3) |
 | 5 | The January date is not a hard deadline; repeat fights cost turns (IoTM) | Done (1, 6.3) |
 | 6 | Cash share, stop rule, fuel source, skills (efficiency, KoL, IoTM) | Done (3.4, 4.2, 6.1, sources) |
+
+## Round 14
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | The 1,000-bottle trial is worse than listing everything, or than autoselling at once (efficiency, Museum) | List all of it, since unsold bottles can still be autosold after two weeks (6.2) |
+| 2 | Booze sales should not wait for #579 (Museum) | Moved to "does not wait"; `keepItem` until then (6.2) |
+| 3 | The rum far exceeds the fuel need, and the reason given for it was wrong (efficiency, KoLmafia) | Keep 25,000; reason corrected (3.1, 6.2) |
+| 4 | `dc top10` would place too many (KoLmafia) | Exact numbers with `display put` (6.2) |
+| 5 | Nobody extends the #579 list; some goods are in inventory, not Hagnk's (KoLmafia, Museum) | First step of follow-up 1; wording corrected (1, 6.2, 10) |
+| 6 | The first Asdon load can start an evening earlier (efficiency) | Done (1) |
+| 7 | A refused wish and the later wishes need a rule (IoTM) | Added (6.3, 6.4) |
+| 8 | Free kills pay at most 1,000 Meat and disturb the payment check (KoL) | Left out (9) |

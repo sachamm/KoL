@@ -323,3 +323,6 @@ The case has grown since: on 2026-12-23 it held 182 Breathitin (stored leader 17
 - **Selling at the 100-Meat minimum (council round 13):** about 2,300 rum stood in the shop at 100 from November to 12-23 without a sale, although 110,054 sold elsewhere on 12-12. Pricegun shows 3.2 million whiskey sold on 12-23.
 - **Deposits (council round 13):** the route skips the booze only because `smmResourcePlanner.ash:607` refuses actions over 10,000 copies. The spending step's own deposit has no such limit. It bought top-ten gaps of 1.28 to 1.79 million from 12-20 to 12-23.
 - **Item drop (council round 13):** the logs show +798% to +866% on 12-12 to 12-14, and up to +1,098% on 12-20.
+- **Booze ranks on the public Museum pages, 2026-12-24 (council round 14):** tenth place is still 19,669 for gin and 12,648 for boxed wine.
+- **Train booze (council round 14):** about 173 bottles a day in the logs, against 224 burned on a Barf day.
+- **Free-kill Meat limit (council round 14):** a tourist beaten with a free kill pays exactly 1,000 Meat; 10 such fights on 12-07 and 13 on 12-08.
