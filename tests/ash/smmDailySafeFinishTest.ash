@@ -261,8 +261,33 @@ void testRunner() {
 
 	runnerFixture();
 	smmDMarkLabyrinthDay();
-	smmDTestSecondsToRollover = 1800;
-	check(smmDTFinishGarboRunAt("garbo.final", 144, 100, "", true) && hookRuns == 1, "a count the split chose with the ticket priced in runs");
+	smmDTestSecondsToRollover = 4 * 3600;
+	check(smmDTFinishGarboRunAt("garbo.final", 110, 100, "", true) && hookRuns == 1, "a count the split chose with the ticket priced in runs");
+	runnerFixture();
+	smmDMarkLabyrinthDay();
+	smmDTestSecondsToRollover = 1800; // last call cuts the split's 44 turns to 10
+	check(!smmDTFinishGarboRunAt("garbo.final", 144, 100, "", true) && hookRuns == 0, "a split-priced count that last call cuts short is not priced: no garbo, no ticket (pre-review P2)");
+
+	// a longer rolloverBufferMin sets the cutoff, and garbo's own stop follows it
+	runnerFixture();
+	smmDMarkLabyrinthDay();
+	smmDSet("smm.daily.rolloverBufferMin", "30");
+	smmDSet("_stenchAirportToday", "true");
+	smmDTestSecondsToRollover = 4 * 3600;
+	check(smmDTFinishGarboRunAt("garbo.final", 144, 100, "", false), "garbo ran");
+	same(hookBufferSeen, "25", "garbo_rolloverBuffer is the cutoff in force less 5 (pre-review P3)");
+
+	// a paid-farming hold fails garbo.final as well (pre-review P2)
+	runnerFixture();
+	smmDMarkLabyrinthDay();
+	smmDSet("smm.daily.garboGuarded", "true"); // only the guarded worker keeps a hold
+	smmDSet("_smm.daily.garboPaidHold", "fixture hold");
+	smmDTGarboRunFor("garbo.final", "smmDailyGarbo 40 nodiet", false, 0);
+	check(smmDTaskProblem.contains_text("paid farming remains held") && smmDTGarboFinalFailedToday(), "a garbo.final held from paid farming is recorded as failed, so diet.finish runs no garbo after it");
+	smmDSet("_smm.daily.garboPaidHold", "");
+	smmDTaskProblem = "";
+	smmDTGarboRunFor("garbo.final", "smmDailyGarbo 40 nodiet", false, 0);
+	check(!smmDTGarboFinalFailedToday(), "and one that finishes clears it");
 
 	runnerFixture();
 	smmDMarkLabyrinthDay();

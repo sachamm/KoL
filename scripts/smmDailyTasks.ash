@@ -1174,9 +1174,12 @@ boolean smmDTGarboRunFor(string task, string command, boolean sink, int rollover
 	}
 	else if (total_turns_played() > turnsBefore || get_property("_garboCompleted") != "")
 		smmDSet("_smm.daily.garboRan", smmDEpoch());
-	if (finished && task == "garbo.final" && smmDGet(kSmmDTGarboFinalFailedKey) != "") smmDSet(kSmmDTGarboFinalFailedKey, ""); // a resumed garbo.final that finished
- if (!sink && finished && get_property("_smm.daily.garboPaidHold") != "")
-  smmDTaskProblem = "garbo's daily worker returned, but paid farming remains held: " + get_property("_smm.daily.garboPaidHold");
+	boolean paidHold = !sink && finished && smmDGet("_smm.daily.garboPaidHold") != "";
+	// (c): a garbo.final held from paid farming failed too; one that finished clears an earlier failure
+	if (task == "garbo.final" && paidHold) smmDSet(kSmmDTGarboFinalFailedKey, smmDEpoch());
+	else if (task == "garbo.final" && finished && smmDGet(kSmmDTGarboFinalFailedKey) != "") smmDSet(kSmmDTGarboFinalFailedKey, "");
+ if (paidHold)
+  smmDTaskProblem = "garbo's daily worker returned, but paid farming remains held: " + smmDGet("_smm.daily.garboPaidHold");
  if (get_property(kSmmDFencedKey) != "") smmDStopRun = "fenced items remain unreconciled; resolve them before continuing";
 	return finished;
 }
@@ -1353,10 +1356,11 @@ boolean smmDTFinishGarboRunAt(string task, int adventures, int stopAt, string ar
 			return false;
 		}
 		command = smmDTGarboTurnsCommand(smmDTGarboScript(), turns, args, smmDSettingBool("garboNoDiet"));
-		rolloverMin = smmDTLastCallGarboBufferFrom(smmDSettingInt("crimboLastCallMin"));
+		rolloverMin = smmDTLastCallGarboBufferFrom(smmDRolloverBufferMinNow()); // the cutoff in force, never shorter than rolloverBufferMin
 	} else command = smmDTGarboFinalCommand(stopAt, args);
-	// garbo.final's and diet.finish's own spend-down has run already, or cannot (map down, stopped, ceiling, no vein at or above the floor)
-	if (smmDTTicketGuardNow(task, args, turns, splitPriced, false, turns >= over) == "skip") return false;
+	// garbo.final's and diet.finish's own spend-down has run already, or cannot (map down, stopped, ceiling, no vein at or above the floor).
+	// The split priced the ticket on every turn over the stop point: a count last call cuts short is not priced.
+	if (smmDTTicketGuardNow(task, args, turns, splitPriced && turns >= over, false, turns >= over) == "skip") return false;
 	if (smmDLastCallOn()) smmDLog(task, "NOTE", "last call (plan v5 1.12 a): garbo for " + turns + " of the " + over + " turns over the stop point, before the cutoff");
 	smmDTNoteBarfWorkerBase(args);
 	return smmDTGarboRunFor(task, command, false, rolloverMin);
@@ -1415,6 +1419,7 @@ int smmDTCrimboSplitTurnsNow(boolean f){return smmDCSTurnsFrom(my_adventures(),s
 void smmDTCrimboLabyrinthSolveNow(int t){if (smmDCLSplitOn()) smmDCLSolveSplitNow("crimbo.labyrinth","labyrinth",t);}
 void smmDTCrimboLabyrinth(){smmDMarkLabyrinthDay();smmDTCrimboLabyrinthSolveNow(smmDTCrimboSplitTurnsNow(false));smmDCLabyrinth();}
 void smmDTGarboFinal() {
+	smmDSet(kSmmDTGarboFinalFailedKey, ""); // (c): set again only if this attempt's garbo fails
 	int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
 	if (smmDHSpendDown("garbo.final", stopAt)) return; // Halloween: blocks instead, garbo for what they can't reach
 	if (smmDStopRun != "" || smmDTaskProblem != "") return; // freecandy failed: not garbo on top of it
