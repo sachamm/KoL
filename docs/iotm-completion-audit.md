@@ -111,7 +111,7 @@ Complete on the evidence available:
 - **God Lobster:** all five regalia owned.
 - **Guzzlr:** platinum deliveries unlocked (428 bronze, 5,277 gold, 65 platinum), all three pieces of gear owned.
 - **Emotion chip, Comprehensive Cartography, Pocket Meteor Guide, book of facts, August Scepter, 2002 Mr. Store Catalog:** skills learned, monolith installed.
-- **CyberRealm:** open (`crAlways`), daily zones rolling, every Dedigitizer product owned at least once.
+- **CyberRealm:** open (`crAlways`), daily zones rolling. The three skill chips have not been read, so OVERCLOCK(10), SLEEP(5) and STATS+++ are still [missing skills](missing-skills.md#the-cyberrealm-chips). The earlier claim that every Dedigitizer product had been owned at least once is not supported: the 2026-11-27 and 2026-12-05 captures hold only 6 of the 27.
 - **FantasyRealm, Neverending Party, the LOV Tunnel, the Speakeasy, the Getaway Campsite, the voting booth, Boxing Daycare, the Shadow Rifts:** open.
 - **Time-Spinner:** 6,276 medals.
 
