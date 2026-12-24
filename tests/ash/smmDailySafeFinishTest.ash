@@ -324,7 +324,8 @@ void testBurn() {
 	runnerFixture();
 	smmDLExcessTask = "goodnight.adv.excess";
 	check(!smmDTOverdrunkSinkRun("Drunkula's wineglass (garbo)", "garbo nodiet turns=10") && hookRuns == 0, "10 excess turns without Dinsey access: no garbo call, no ticket");
-	check(journalCount("goodnight.adv.excess", "NOTE", "10 adventures over the rollover cap lapse") == 1, "the journal says how many lapse");
+	check(journalCount("goodnight.adv.excess", "NOTE", "10 adventures over the rollover cap go to the next sink that needs no ticket, or lapse") == 1,
+		"#542 the journal says the turns go to the next sink that needs no ticket");
 
 	runnerFixture();
 	smmDLExcessTask = "goodnight.adv.excess";
@@ -343,6 +344,97 @@ void testBurn() {
 	check(!smmDTOverdrunkSinkRun("Drunkula's wineglass (garbo)", "garbo nodiet turns=45") && hookRuns == 0, "no garbo sink starts inside last call");
 	check(!smmDTOverdrunkSinkRun("Beach Comb", "ash print(\"UNSAFE_SINK_INSIDE_LAST_CALL\")"), "nor any other sink");
 	smmDLExcessTask = "";
+}
+
+// --- #542: the excess burn after an always-drunk nightcap ----------------------
+
+string [int] fxSinkCmds;
+// The garbo sink goes through the real smmDTOverdrunkSinkRun (fence, last
+// call, ticket guard, the runner's command hook); the Beach Comb is simulated.
+boolean fxSinkRunner(string name, string command) {
+	fxSinkCmds[count(fxSinkCmds)] = command;
+	if (smmDTIsGarboSinkCommand(command)) {
+		boolean ran = smmDTOverdrunkSinkRun(name, command);
+		if (ran) gOverdrunkTestAdventures -= smmDTSinkTurnsFrom(command);
+		return ran;
+	}
+	if (command.starts_with("combo ")) { gOverdrunkTestAdventures -= command.substring(6).to_int(); return true; }
+	return false;
+}
+OverdrunkSink [int] fxSinks(int wine, int comb) {
+	OverdrunkSink [int] sinks;
+	sinks[0] = new OverdrunkSink("Drunkula's wineglass (garbo)", wine, "garbo nodiet turns=%d");
+	sinks[1] = new OverdrunkSink("Beach Comb", comb, "combo %d");
+	return sinks;
+}
+void testExcessBurn() {
+	string savedRunner = gOverdrunkSinkRunner;
+	try {
+		gOverdrunkSinkRunner = "fxSinkRunner";
+		// the no-Dinsey short burn: the ticket guard skips garbo, the Beach Comb takes the turns
+		runnerFixture();
+		smmDLExcessTask = "goodnight.adv.excess";
+		clear(fxSinkCmds);
+		gOverdrunkTestAdventures = 100;
+		int left = burnOverdrunkExcessFrom(12, fxSinks(4500, 1000), -1, 0);
+		check(hookRuns == 0 && count(fxSinkCmds) == 2 && fxSinkCmds[1] == "combo 12" && left == 0 && gOverdrunkTestAdventures == 88,
+			"#542 12 excess without Dinsey access: no garbo ticket, the Beach Comb (no ticket) burns all 12 (left " + left + ")");
+		check(gOverdrunkLapseWhy == "", "#542 nothing lapses");
+		// the time-limited burn: 5 turns fit before the cutoff, garbo with the wineglass takes them, 7 lapse
+		runnerFixture();
+		smmDLExcessTask = "goodnight.adv.excess";
+		smmDSet("_stenchAirportToday", "true");
+		clear(fxSinkCmds);
+		gOverdrunkTestAdventures = 100;
+		left = burnOverdrunkExcessFrom(12, fxSinks(4500, 1000), 5, 0);
+		check(hookRuns == 1 && hookCommand.contains_text("turns=5") && left == 7 && gOverdrunkTestAdventures == 95,
+			"#542 a partial burn: garbo for the 5 turns before the cutoff, 7 lapse (" + hookCommand + ", left " + left + ")");
+		check(gOverdrunkLapseWhy.contains_text("time to the cutoff leaves room for only 5"), "#542 and why: " + gOverdrunkLapseWhy);
+		// no sink with a positive value: all lapse, and why
+		clear(fxSinkCmds);
+		left = burnOverdrunkExcessFrom(12, fxSinks(0, 0), -1, 0);
+		check(left == 12 && count(fxSinkCmds) == 0 && gOverdrunkLapseWhy.contains_text("no sink with a positive value"), "#542 no sink: 12 lapse (" + gOverdrunkLapseWhy + ")");
+		check(burnOverdrunkExcessFrom(0, fxSinks(4500, 1000), -1, 0) == 0 && burnOverdrunkExcessFrom(-4, fxSinks(4500, 1000), 3, 0) == 0, "#542 no excess, no burn");
+	} finally {
+		gOverdrunkSinkRunner = savedRunner;
+		gOverdrunkTestAdventures = -1;
+		smmDLExcessTask = "";
+	}
+	// the turns the burn may spend
+	check(smmDBurnTurnsFrom(-1, true) == 0 && smmDBurnTurnsFrom(-60, false) == 0, "#542 inside the cutoff no sink starts (1.12 b)");
+	check(smmDBurnTurnsFrom(300, true) == 10 && smmDBurnTurnsFrom(150, true) == 0 && smmDBurnTurnsFrom(2100, true) == 206, "#542 on a last-call day, (seconds - 200) / 9.2 turns");
+	check(smmDBurnTurnsFrom(300, false) == -1, "#542 otherwise no limit (garbo stops at its own rollover buffer)");
+	string legacy = file_to_buffer("scripts/smmDailyLegacy.ash").to_string();
+	string burn = bodyOf(legacy, "void smmDLBurnExcess(string task)");
+	check(burn.contains_text("gOverdrunkBurnMax = smmDBurnTurnsNow()") && burn.contains_text("adventures over the rollover cap lapse: ") && burn.contains_text("gOverdrunkBurnMax = -1") && !burn.contains_text("finally"),
+		"#542 goodnight.adv.excess and goodnight burn within the time left and journal what lapses");
+	check(bodyOf(legacy, "void smmDLGoodNightExcess()").contains_text("smmDLBurnExcess(\"goodnight.adv.excess\")") && bodyOf(legacy, "void smmDLGoodNight()").contains_text("smmDLBurnExcess(\"goodnight\")"),
+		"#542 both burns go through it");
+	check(smmDTExcessTooLateFrom(12).contains_text("12 adventures over the rollover cap lapse") && smmDTExcessTooLateFrom(0) == "too close to rollover to spend turns",
+		"#542 goodnight.adv.excess inside the buffer says how many lapse");
+	check(smmDTasks[smmDTaskIndex["goodnight.adv.excess"]].ready_fn == "smmDTExcessReady", "#542 goodnight.adv.excess uses that readiness");
+
+	// diet.finish: every exit that cannot spend down sober asks the last-call finish
+	check(smmDTFinishPartFrom(true, 12) == "finish pgtier=finish lastcall overdrunk=0 burnturns=12" && smmDTFinishPartFrom(true, -1) == "finish pgtier=finish lastcall overdrunk=0"
+		&& smmDTFinishPartFrom(false, 12) == "finish pgtier=finish", "#542 the last-call finish's words carry the burn's limit");
+	freshProps();
+	smmDSet("smm.daily.crimboLastCallNightcap", "true");
+	check(smmDTLastCallInstead("x over") && journalCount("diet.finish", "NOTE", "x over: last call, the nightcap with them held; what passes 200 is burned overdrunk") == 1,
+		"#542 crimboLastCallNightcap on: the last-call finish");
+	smmDSet("smm.daily.crimboLastCallNightcap", "false");
+	check(!smmDTLastCallInstead("y over") && journalCount("diet.finish", "NOTE", "y over: no nightcap this run") == 1, "#542 off: the day ends without it, as before plan 2.7");
+	freshProps();
+	string tasks = file_to_buffer("scripts/smmDailyTasks.ash").to_string();
+	string diet = bodyOf(tasks, "void smmDTDietFinish()");
+	string [int] exits = {"but rollover is too close", "labyrinth spend-down reached rollover buffer", "turns < ticket; no garbo", "garbo.final failed today", "but garbo is not ready", "the spend-down did not settle"};
+	foreach i, exitText in exits {
+		int at = diet.index_of(exitText);
+		int callAt = at < 0 ? -1 : diet.last_index_of("smmDTLastCallInstead(", at);
+		check(at > 0 && callAt > 0 && at - callAt < 200 && diet.substring(at, diet.index_of("\n", at)).contains_text("lastCall = true; continue;"),
+			"#542 diet.finish: '" + exitText + "' asks the last-call finish");
+	}
+	check(!diet.contains_text("198") && !diet.contains_text("the nightcap waits for the stop point"), "#542 no 198 test and no waiting exit left");
+	check(diet.contains_text("asked to spend down after last call"), "#542 a last call that still asks for a spend-down is a fault");
 }
 
 // --- the engine: a labyrinth day's finish with stub tasks -----------------------
@@ -532,6 +624,7 @@ void main() {
 	try {
 		testRunner();
 		testBurn();
+		testExcessBurn();
 	} finally {
 		smmDTestCommandHook = hookBefore;
 		smmSpendOperatingTestMode = false;

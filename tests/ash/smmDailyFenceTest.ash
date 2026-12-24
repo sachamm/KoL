@@ -91,10 +91,14 @@ void testExcessSink() {
  string hookBefore = smmDTestCommandHook;
  same(gOverdrunkSinkRunner, "smmDTOverdrunkSinkRun", "smmdaily points the excess burn's sinks at its own runner");
  string excessSrc = file_to_buffer("scripts/smmUnrestricted.ash").to_string();
- int excessAt = excessSrc.index_of("void burnOverdrunkExcess()");
+ int excessAt = excessSrc.index_of("int burnOverdrunkExcessFrom("); // #542: the loop over the sinks
  int excessEnd = excessAt < 0 ? -1 : excessSrc.index_of("\n}", excessAt);
  check(excessAt >= 0 && excessEnd > excessAt && excessSrc.substring(excessAt, excessEnd).contains_text("burnOverdrunkSinkRun(sink.name,")
   && !excessSrc.substring(excessAt, excessEnd).contains_text("cli_execute("), "burnOverdrunkExcess runs every sink through the runner, never a bare cli_execute");
+ int wrapAt = excessSrc.index_of("void burnOverdrunkExcess()");
+ int wrapEnd = wrapAt < 0 ? -1 : excessSrc.index_of("\n}", wrapAt);
+ check(wrapAt >= 0 && wrapEnd > wrapAt && excessSrc.substring(wrapAt, wrapEnd).contains_text("burnOverdrunkExcessFrom(") && !excessSrc.substring(wrapAt, wrapEnd).contains_text("cli_execute("),
+  "#542 burnOverdrunkExcess burns through burnOverdrunkExcessFrom only");
  check(smmDTIsGarboSinkCommand("garbo nodiet turns=17") && smmDTIsGarboSinkCommand("garbo") && !smmDTIsGarboSinkCommand("combo 28")
   && !smmDTIsGarboSinkCommand("call smmHallo.ash 3") && !smmDTIsGarboSinkCommand("garbology 5") && !smmDTIsGarboSinkCommand(""),
   "only the garbo sink's command is taken for garbo");

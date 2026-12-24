@@ -1014,9 +1014,7 @@ void smmDTWarnFenceExposure(boolean [item] items) {
 
 // (a) Last call: garbo.final and diet.finish run "garbo <n>" for the turns that
 // end before the cutoff, at 9.2 seconds a turn after 200 seconds of setup, and
-// never past the stop point. n < 1: garbo is not called.
-int kSmmDTGarboSetupSeconds = 200;
-float kSmmDTGarboTurnSeconds = 9.2;
+// never past the stop point. n < 1: garbo is not called. (The rate is in smmDailyCore.ash.)
 int smmDTLastCallTurnsFrom(int adventures, int stopAt, int secondsToCutoff) {
 	int byTime = floor((secondsToCutoff - kSmmDTGarboSetupSeconds) / kSmmDTGarboTurnSeconds);
 	return min(max(0, adventures) - max(0, stopAt), byTime);
@@ -1208,8 +1206,10 @@ string smmDTGarboSinkCommand(string script, string command) {
 	return script + command.substring(5);
 }
 // Plan v5 1.12 (#523): no sink starts inside last call (b), and the garbo sink
-// is subject to the ticket guard (f): a skipped burn lets the excess lapse and
-// the journal says how many.
+// is subject to the ticket guard (f). #542: a skipped garbo sink leaves the
+// turns to the next sink that needs no ticket (burnOverdrunkExcessFrom tries
+// each in turn: the Beach Comb, trick-or-treating); what none takes lapses,
+// and smmDLBurnExcess journals how many and why.
 int smmDTSinkTurnsFrom(string command) {
 	matcher m = create_matcher("turns=([0-9]+)", command);
 	return m.find() ? m.group(1).to_int() : 0;
@@ -1227,7 +1227,7 @@ boolean smmDTOverdrunkSinkRun(string name, string command) {
 	if (!smmDTIsGarboSinkCommand(command)) return cli_execute(command);
 	int turns = smmDTSinkTurnsFrom(command);
 	if (smmDTTicketGuardNow(task, command, turns, false, false, false) == "skip") {
-		smmDLog(task, "NOTE", "the overdrunk burn's garbo sink is skipped: " + turns + " adventures over the rollover cap lapse unless another sink takes them");
+		smmDLog(task, "NOTE", "the overdrunk burn's garbo sink is skipped: " + turns + " adventures over the rollover cap go to the next sink that needs no ticket, or lapse");
 		return false;
 	}
 	return smmDTGarboRunFor(task, smmDTGarboSinkCommand(smmDTGarboScript(), command), true);
@@ -1514,29 +1514,45 @@ string smmDTDietFinishSpendDownBlocked(boolean capacityLocked) {
 	return capacityLocked ? "diet.finish requested spend-down while temporary liver-capacity gear / Stooper lock is active; overdrink or clear lock by hand before spending turns" : "";
 }
 
-// Plan v5 2.7 (#516): after last call the finish may still drink the
-// nightcap. From the two places below, and only there, the finish is asked
-// again with the word lastcall and overdrunk=0: diet.ash then drinks the
-// nightcap whenever the adventures held plus the projected rollover gain are
-// at most 198 (two of its adventures survive the cap), and otherwise refuses
-// with need_spend_down, which leaves the day as before. Off-setting:
-// smm.daily.crimboLastCallNightcap = false (plan 1.15).
+// Last call (plan v5 2.7, #516; since #542 Sacha's rule of 2026-12-23: always
+// nightcap with the most efficient drink, burn what would pass 200 with
+// Drunkula's wineglass). Wherever diet.finish cannot spend the adventures over
+// the stop point sober -- rollover too close, the labyrinth spend-down stopped
+// at the rollover buffer (#537), garbo not worth its ticket, not ready, failed
+// today (1.12 c) or cut short, or a spend-down that does not settle -- the
+// finish is asked again with the word lastcall, overdrunk=0 and burnturns=N
+// (the turns that fit before the cutoff). diet.ash then always drinks the
+// nightcap: the one worth most when what passes 200 goes to the best
+// overdrunk sink, the wineglass valued net of its off-hand slot.
+// goodnight.adv.excess burns that excess, within the time left; what no sink
+// takes lapses and the journal says so. The old test (held + gain <= 198) is
+// gone. Off-setting: smm.daily.crimboLastCallNightcap = false ends the day at
+// those exits without the nightcap, as before plan 2.7.
 boolean smmDTLastCallSettings =
-	smmDDeclare("crimboLastCallNightcap", "true", "plan v5 2.7 (#516): when rollover is too close for diet.finish to spend down to its stop point, or garbo would not pay for those turns, the finish still drinks the nightcap if the adventures held plus rollover's gain are at most 198; false = the day ends without it, as before");
+	smmDDeclare("crimboLastCallNightcap", "true", "#542 (supersedes plan v5 2.7's 198 test, #516): wherever diet.finish cannot spend the adventures over its stop point sober (rollover too close, the labyrinth spend-down at the rollover buffer, garbo not worth its ticket, not ready, failed or cut short), the finish still drinks the most efficient nightcap and goodnight.adv.excess burns what passes 200 overdrunk with Drunkula's wineglass; false = the day ends at those exits without the nightcap, as before plan 2.7");
 boolean smmDTLastCallNightcapOn() { return smmDSettingBool("crimboLastCallNightcap"); }
+// One of the exits above: true asks the last-call finish (the caller sets
+// lastCall and plans again); false, with crimboLastCallNightcap off, ends the
+// task without the nightcap.
+boolean smmDTLastCallInstead(string why) {
+	if (smmDTLastCallNightcapOn()) {
+		smmDLog("diet.finish", "NOTE", why + ": last call, the nightcap with them held; what passes 200 is burned overdrunk (#542)");
+		return true;
+	}
+	smmDLog("diet.finish", "NOTE", why + ": no nightcap this run (crimboLastCallNightcap is off)");
+	return false;
+}
 // diet.finish's garbo call left turns over the stop point that this run cannot
 // spend (plan v5 1.12 a, b, f, #523). True ends the task without the nightcap;
-// false asks plan 2.7's last-call finish (#516), which drinks it when the turns
-// held leave room for it.
+// false asks the last-call finish.
 boolean smmDTFinishShortfallEnds(int over) {
-	if (smmDTLastCallNightcapOn()) {
-		smmDLog("diet.finish", "NOTE", "garbo did not take the " + over + " adventures over the stop point: last call, the nightcap with them held if they leave room for it (plan 2.7)");
-		return false;
-	}
-	smmDLog("diet.finish", "NOTE", "garbo did not take the " + over + " adventures over the stop point: no nightcap this run");
-	return true;
+	return !smmDTLastCallInstead("garbo did not take the " + over + " adventures over the stop point");
 }
-string smmDTFinishPart(boolean lastCall) { return "finish pgtier=finish" + (lastCall ? " lastcall overdrunk=0" : ""); }
+// The finish's words: a last call adds burnturns=N when the burn is limited (smmDBurnTurnsNow).
+string smmDTFinishPartFrom(boolean lastCall, int burnTurns) {
+	return "finish pgtier=finish" + (lastCall ? " lastcall overdrunk=0" + (burnTurns >= 0 ? " burnturns=" + burnTurns : "") : "");
+}
+string smmDTFinishPart(boolean lastCall) { return smmDTFinishPartFrom(lastCall, smmDBurnTurnsNow()); }
 
 // diet.ash finish plans again with the drunkenness Sweat Out Some Booze frees,
 // which turngen leaves out, so its stop point can be lower than the one
@@ -1587,7 +1603,8 @@ void smmDTDietFinish() {
 		}
 		// status == "need_spend_down"
 		if (lastCall) {
-			smmDLog("diet.finish", "NOTE", "last call: " + smmDTAdventuresNow() + " adventures held and rollover's gain pass 198, so no nightcap: left for the next run");
+			// a last-call finish always drinks (#542): this answer is a fault
+			smmDTaskProblem = "diet.finish asked to spend down after last call (adv " + smmDTAdventuresNow() + ")";
 			return;
 		}
 		string lockErr = smmDTDietFinishSpendDownBlocked(smmDCapacityLocked());
@@ -1597,17 +1614,13 @@ void smmDTDietFinish() {
 		}
 		int stopAt = smmDTStopPoint(smmDGet("_smm.diet.stopAt"));
 		if (smmDTAdventuresNow() <= stopAt || spendDowns >= 2) {
+			if (smmDTLastCallInstead("the spend-down did not settle (adv " + smmDTAdventuresNow() + ", stopAt " + stopAt + ")")) { lastCall = true; continue; }
 			smmDTaskProblem = "diet.finish requested spend-down that did not settle (adv " + smmDTAdventuresNow() + ", stopAt " + stopAt + ")";
 			return;
 		}
 		// the engine's turn gate, which garbo.final passed and this task does not go through
 		if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) {
-			if (smmDTLastCallNightcapOn()) {
-				smmDLog("diet.finish", "NOTE", "finish wants garbo down to " + stopAt + ", but rollover is too close: last call, the nightcap with " + smmDTAdventuresNow() + " adventures held if they leave room for it (plan 2.7)");
-				lastCall = true;
-				continue;
-			}
-			smmDLog("diet.finish", "NOTE", "finish wants garbo down to " + stopAt + ", but rollover is too close: left for the next run");
+			if (smmDTLastCallInstead("finish wants garbo down to " + stopAt + ", but rollover is too close with " + smmDTAdventuresNow() + " adventures held")) { lastCall = true; continue; }
 			return;
 		}
 		// on Halloween, trick-or-treat blocks instead of garbo
@@ -1633,24 +1646,26 @@ void smmDTDietFinish() {
 				continue;
 			}
 			if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) {
-				smmDLog("diet.finish", "NOTE", "labyrinth spend-down reached rollover buffer; skipping garbo fallback");
+				// #537, folded into #542: the labyrinth's own stop at the buffer asks the last-call finish too
+				if (smmDTLastCallInstead("labyrinth spend-down reached rollover buffer; skipping garbo fallback, " + max(0, smmDTAdventuresNow() - stopAt) + " over the stop point")) { lastCall = true; continue; }
 				return;
 			}
 		} else if (smmDCLSplitOn()&&smmDCLSplitDayNow()){finPriced=true;if (smmDTAdventuresNow()>stopAt&&!smmDCLOutsideGarboProfitableNow(smmDTAdventuresNow() - stopAt)) skipFinishGarbo=true;}
 		if (skipFinishGarbo){
-			// plan 2.7: garbo is not worth its ticket for these turns, so the nightcap is drunk with them unspent when they leave room for it
-			if (smmDTLastCallNightcapOn()){smmDLog("diet.finish","NOTE","split: "+max(0,smmDTAdventuresNow() - stopAt)+" turns < ticket; no garbo, the nightcap with them unspent if they leave room for it (plan 2.7)");lastCall=true;continue;}
-			smmDLog("diet.finish","NOTE","split: "+max(0,smmDTAdventuresNow() - stopAt)+" turns < ticket; skipping garbo fallback");return;
+			// garbo is not worth its ticket for these turns: the nightcap with them held, the excess burned overdrunk (#542)
+			if (smmDTLastCallInstead("split: "+max(0,smmDTAdventuresNow() - stopAt)+" turns < ticket; no garbo")) { lastCall = true; continue; }
+			return;
 		}
-		// plan v5 1.12(c): after garbo.final failed on a labyrinth day the nightcap waits for the stop point; no garbo
+		// plan v5 1.12(c): after garbo.final failed on a labyrinth day, no garbo spend-down
+		// (#542: the last-call finish drinks the nightcap with the turns held instead of waiting)
 		if (smmDLabyrinthDayMarked() && smmDTGarboFinalFailedToday()) {
-			smmDLog("diet.finish", "NOTE", "garbo.final failed today: no garbo spend-down down to " + stopAt + " (plan v5 1.12 c); the nightcap waits for the stop point");
+			if (smmDTLastCallInstead("garbo.final failed today: no garbo spend-down down to " + stopAt + " (plan v5 1.12 c)")) { lastCall = true; continue; }
 			return;
 		}
 		// and garbo.final's own checks (garbo's arguments, valueOfAdventure)
 		string garboWhy = smmDTGarboReady();
 		if (garboWhy != "") {
-			smmDLog("diet.finish", "NOTE", "finish wants garbo down to " + stopAt + ", but garbo is not ready: " + garboWhy);
+			if (smmDTLastCallInstead("finish wants garbo down to " + stopAt + ", but garbo is not ready: " + garboWhy)) { lastCall = true; continue; }
 			return;
 		}
 		spendDowns += 1;
@@ -1680,6 +1695,20 @@ string smmDTOverdrunkTurnsReady() {
 	string why = smmDTOverdrunkReady();
 	if (why != "") return why;
 	if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) return "too close to rollover to spend turns";
+	return "";
+}
+
+// #542: goodnight.adv.excess inside the rollover buffer (last call on a
+// labyrinth day) starts no sink (plan v5 1.12 b); its skip says how many
+// adventures over the cap lapse.
+string smmDTExcessTooLateFrom(int excess) {
+	return "too close to rollover to spend turns" + (excess > 0 ? ": " + excess + " adventures over the rollover cap lapse (#542)" : "");
+}
+string smmDTExcessReady() {
+	string why = smmDTOverdrunkReady();
+	if (why != "") return why;
+	if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60)
+		return smmDTExcessTooLateFrom(smmDTestMode ? 0 : my_adventures() + adventureGainAtRollover(true) - 200);
 	return "";
 }
 
@@ -2398,7 +2427,7 @@ boolean smmDTRegisterAll() {
  smmDTAdd(6, "goodnight.adv.locket", "overdrunk locket fights", "smmDTOverdrunkTurnsReady", "smmDTLocketDone", "smmDNGoodNightLocket", "smmDLGoodNightLocket", "", "legacy", "on");
  smmDTAdd(6, "goodnight.adv.daycare", "Boxing Daycare scavenging", "smmDTOverdrunkTurnsReady", "", "smmDNGoodNightDaycare", "smmDLGoodNightDaycare", "", "legacy", "on");
  smmDTAdd(6, "halloween.leftover", "on Halloween: after the fixed overdrunk fights, every adventure left goes to trick-or-treat blocks instead of rolling over (freecandy, overdrunk)", "smmDHLeftoverReady", "smmDHLeftoverDone", "smmDHLeftover", "", "", "off", "on");
- smmDTAdd(6, "goodnight.adv.excess", "spend adventures above the rollover cap", "smmDTOverdrunkTurnsReady", "", "smmDNGoodNightExcess", "smmDLGoodNightExcess", "", "legacy", "on");
+ smmDTAdd(6, "goodnight.adv.excess", "spend adventures above the rollover cap", "smmDTExcessReady", "", "smmDNGoodNightExcess", "smmDLGoodNightExcess", "", "legacy", "on");
  smmDTAdd(6, "goodnight", "good_night: rollover gear, free uses, budgeted buying", "smmDTOverdrunkReady", "", "smmDNGoodNight", "smmDLGoodNight", "", "legacy", "on");
 	// 7 close
 	smmDTAdd(7, "close.unfence", "take back anything still closeted from a garbo run", "", "smmDTUnfenceDone", "smmDTUnfence", "", "repeat nobuy", "on", "on");

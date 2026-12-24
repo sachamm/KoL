@@ -221,9 +221,11 @@ void testLastCallFinish() {
 			"last call: the finish is asked once more with lastcall overdrunk=0 (n=" + n + ")");
 		check(smmDTaskProblem == okProblem, "last call, room for the nightcap: the finish drinks it ('" + smmDTaskProblem + "')");
 		check(contains_text(fxDietCmds[0], " tailx=6400") && contains_text(fxDietCmds[1], " tailx=6400"), "every diet call on a Crimbo day carries tailx");
-		// no room: need_spend_down again ends the day as before, with no problem
+		// #542: inside the rollover buffer no turn fits, so the burn may take none
+		check(contains_text(fxDietCmds[1], "lastcall overdrunk=0 burnturns=0"), "#542 the last-call finish knows no overdrunk turn fits before rollover: " + fxDietCmds[1]);
+		// #542: a last-call finish always drinks; asking for a spend-down again is a fault
 		n = runLastCallCase("need_spend_down", "need_spend_down", true, 60);
-		check(n == 2 && smmDTaskProblem == "", "last call without room: no nightcap, left for the next run, no problem (n=" + n + ")");
+		check(n == 2 && smmDTaskProblem.contains_text("asked to spend down after last call"), "#542 a last call that answers need_spend_down is a problem (n=" + n + ", '" + smmDTaskProblem + "')");
 		// a failure of the last-call finish is reported like any finish failure
 		n = runLastCallCase("need_spend_down", "failed:over_budget", true, 60);
 		check(n == 2 && smmDTaskProblem == "diet.finish failed (over_budget)", "a failed last-call finish is a problem as before");
@@ -233,7 +235,7 @@ void testLastCallFinish() {
 		// a plain finish that drinks needs no second call
 		n = runLastCallCase("ok", "ok", true, 60);
 		check(n == 1 && !contains_text(fxDietCmds[0], "lastcall"), "the nightcap at the stop point needs no last-call word");
-		check(smmDTFinishPart(false) == "finish pgtier=finish" && smmDTFinishPart(true) == "finish pgtier=finish lastcall overdrunk=0", "the finish's words");
+		check(smmDTFinishPart(false) == "finish pgtier=finish" && smmDTFinishPartFrom(true, -1) == "finish pgtier=finish lastcall overdrunk=0", "the finish's words");
 		smmDSet("smm.daily.crimboLastCallNightcap", "");
 		check(smmDTLastCallNightcapOn(), "crimboLastCallNightcap ships on (plan 1.15)");
 	} finally {

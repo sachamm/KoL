@@ -100,7 +100,7 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `diet.turngen` | `call diet.ash turngen sweat yes`: catches newly ground sausages and newly built sweat after garbo, and sets `_smm.diet.stopAt` before `garbo.final` | on | on |
 | | `crimbo.tower` | Crimbo 2026 (plan v5 2.6, D5, #515): a guard tower standing on the live map is fought once with the labyrinth's macro when the winnability rule passes; otherwise, or in report mode, the alert `guard tower standing, not fought: <reason>`. `smm.daily.crimboTowerFight`: off, report (default) or act. See **Guard towers** below | off | on |
 | | `garbo.final` | Fence, garbo down to the diet's stop point (`_smm.diet.stopAt`, all adventures when it is 0), unfence | on | on |
-| | `diet.finish` | `call diet.ash finish yes`: the rest of the diet and the nightcap drink. When finish's stop point is lower than turngen's (Sweat Out Some Booze is counted only by finish), it runs garbo down to the new one and finishes again, at most twice. After last call it may still drink the nightcap (`crimboLastCallNightcap`, #516). | on | on |
+| | `diet.finish` | `call diet.ash finish yes`: the rest of the diet and the nightcap drink. When finish's stop point is lower than turngen's (Sweat Out Some Booze is counted only by finish), it runs garbo down to the new one and finishes again, at most twice. Wherever it cannot spend the adventures over the stop point sober, it still drinks the most efficient nightcap, and `goodnight.adv.excess` burns what passes 200 with Drunkula's wineglass (`crimboLastCallNightcap`, #542). | on | on |
 | | `goodnight.adv` | `good_night_adv`: the overdrunk turns | legacy | on |
 | | `halloween.leftover` | Halloween only, overdrunk, after the fax, Time-Spinner, locket and Daycare turns and before `goodnight.adv.excess`: every adventure left goes to `freecandy` blocks instead of rolling over, while a block beats the turn value | off | on |
 | | `goodnight` | `good_night`, then the rollover check again, since its free turn generation can add adventures. It takes the Kramco sausage grinder off a familiar before making sausages, and goes on without new sausages if they can't be made (#506). When the excess goes to garbo (Drunkula's wineglass), here and in `goodnight.adv.excess`, garbo starts like every other garbo run of the day: fenced when `smm.daily.garboFence` is on, under the worker `smm.daily.garboGuarded` chooses, with its purchases marked as garbo's; a sink that does not finish falls to the next one, and fenced items that do not come back stop every later sink and leave the gear alone. Every rollover dress-up records its result in `_smm.daily.rolloverDressed`, and the task is done only when the last one succeeded: otherwise it stays unfinished, so the next run tries again and the runner's emergency dress-up still runs. The runner also dresses whenever `_smm.daily.rolloverDressed` is `false`, and records a success there | legacy | on |
@@ -283,7 +283,7 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.crimboChiselSell` | false | Plan v5 2.3 (#471): once a game day, `crimbo.store` takes one closeted infernal chisel out and lists it at the store's rolling market ask (`smmDCRollingAskFrom`: the lower of the day average and the last-20 median, raised to 90% of the mall price; none when the price block refuses it). With no ask nothing is taken out, and a read-only run only reports. `false` (the default, plan 5.4's report-only night) logs `infernal chisel: n in the closet; would take one out and list it at <ask>` and lists nothing. A chisel that could not be listed stays in inventory until the next vein closets it. |
 | `smm.daily.crimboLastCallMin` | 25 | Plan v5 1.12(a) (#523), last call: on a labyrinth day the rollover buffer is this many minutes (never shorter than `rolloverBufferMin`) at every site that reads it, and `garbo.final` and `diet.finish` run `garbo <n>` for the turns that end before it, under `garbo_rolloverBuffer` = this - 5. `0` restores `rolloverBufferMin` and `garbo -<stop point>` (1.15). See **Crimbo 2026 safe finish**. |
 | `smm.daily.crimboGarboMinTurns` | 40 | Plan v5 1.12(f) (#523), the ticket guard: without Dinsey access no garbo call without `nobarf` is launched for fewer turns unless the turn split priced the ticket in. `garbo.final` and `diet.finish` still run when their call reaches the stop point (the nightcap pays for the ticket); the overdrunk burn's garbo sink is skipped and the excess lapses. `0` = no guard. |
-| `smm.daily.crimboLastCallNightcap` | true | Plan v5 2.7 (#516): when `diet.finish` cannot spend down to its stop point because rollover is too close, or the turn split finds garbo not worth its ticket, it asks the finish once more with `lastcall overdrunk=0`, which drinks the nightcap if the adventures held plus the projected rollover gain are at most 198. `false` ends the day without the nightcap, as before (plan 1.15). See "Crimbo 2026 diet and last-call nightcap". |
+| `smm.daily.crimboLastCallNightcap` | true | #542 (superseding plan v5 2.7's 198 test, #516): wherever `diet.finish` cannot spend the adventures over its stop point sober, it asks the finish once more with `lastcall overdrunk=0 burnturns=N`, which always drinks the most efficient nightcap; `goodnight.adv.excess` burns what passes 200 overdrunk. `false` ends the day at those exits without the nightcap, as before plan 2.7 (plan 1.15). See "Always nightcap and the wineglass burn". |
 | `smm.daily.crimboHotMaxHp` | 10000 | Hot rooms only with at least this maximum HP. |
 | `smm.daily.crimboHotStartHp` | 3200 | A hot fight starts at full HP and at least this. |
 | `smm.daily.crimboHpFloor` | 1600 | HP under this after a fight stops the day's labyrinth turns. |
@@ -2101,7 +2101,9 @@ when X is above 5,900 and (its price + the fill it makes room for) / those
 adventures is under 0.85 x X. An owned melange is used either way. Without
 `tailx` (any other day) the diet is unchanged.
 
-**Last-call nightcap.** When `diet.finish` asks for a spend-down and rollover is
+**Last-call nightcap.** *Superseded by #542 (Sacha, 2026-12-23): see "Always
+nightcap and the wineglass burn" below. The 198 test and the "no nightcap"
+answers described here are gone; this paragraph records what P5 built.* When `diet.finish` asks for a spend-down and rollover is
 already within the rollover buffer (`rolloverBufferMin`, or last call on a labyrinth day, #523) (the branch that logged "left for the next
 run"), or the turn split finds garbo is not worth its ticket for the turns
 above the stop point (the split's form of plan 1.12(f), which P2 extends), it
@@ -2120,8 +2122,8 @@ last-call finish does not write `_smm.diet.stopAt`. A plain `diet.ash finish` is
 unchanged. `smm.daily.crimboLastCallNightcap = false` turns it off (plan 1.15).
 
 The labyrinth spend-down that stops at the rollover buffer ("labyrinth spend-down
-reached rollover buffer; skipping garbo fallback") is not one of the two places
-the plan names, so it still ends without the nightcap. The rollover outfit,
+reached rollover buffer; skipping garbo fallback") was not one of the two places
+the plan named (#537); since #542 it asks the last-call finish too. The rollover outfit,
 `crimbo.shop.close` and `crimbo.store` after last call are plan 1.12(c) (P2).
 
 **`crimboDietGems` on the same night.** The switch is already built (#390 3.1):
@@ -2134,6 +2136,93 @@ Tests: `smmDietTest` (`testLastCallAndD8`: 2.7's last-call cases with gains 164,
 148 and 166, the plain finish unchanged, the D8 stock rows, the milk cap and the
 melange rule on a toy day) and `smmDailyCrimboTest` (`testLastCallFinish`: the
 second call's words, no room, failure, the off-setting, `tailx`, and the stored X).
+
+## Always nightcap and the wineglass burn (issue #542)
+
+Sacha's decision (2026-12-23), which supersedes plan v5 2.7's last-call rule
+(nightcap only when the adventures held plus rollover's gain are at most 198)
+and #537:
+
+> diet should always nightcap with the most efficient drink and should adventure
+> with drunkula's wineglass if rollover with max +adv gear would go over the 200
+> adv cap. "most efficient nightcap" should take into account reduce efficiency
+> from overdrunk adventure turns due to one equipment slot taken up by
+> drunkula's wineglass
+
+**The wineglass slot.** smmUtils' `overdrunkSinks()` (KoLUtils) values the
+wineglass sink at `smm.WineglassTurnValue` when set, else at garbo's
+`valueOfAdventure` (a whole farming turn: the off-hand is not taken off), else
+at 90% of `smm.TurnValue`. The diet corrects it (`smmDietCorrectSinks`):
+without `smm.WineglassTurnValue`, a wineglass turn is worth `valueOfAdventure`
+(else `smm.TurnValue`) less the slot cost, the turn value of the best owned
+off-hand it displaces: its valued modifiers (`smmDietEffectModifiers`, Meat Drop,
+Item Drop, Familiar Weight and the rest) less the wineglass's own. An off-hand
+worth more than its modifiers (the Kramco's goblins) needs `wineslot=N` or
+`smm.WineglassSlotValue`. `smm.WineglassTurnValue` is taken as your own net
+figure. The sinks are then sorted again, so a dear enough off-hand puts the Beach
+Comb first.
+
+**The most efficient nightcap.** The overdrink is chosen with the finish's other
+units by net value: the adventures that survive the cap at the turn value, the
+ones past it at the best sink's (corrected) value, less the price. Since #542 the
+finish always drinks one while the plan has an overdrink candidate (liver free,
+not overdrunk, no other owner's hold): when no drink is worth its overflow, or
+no sink can take it, the one that loses least is drunk and its adventures past
+what the sink takes lapse (`plan.lapse`, valued at nothing). Other units are
+still dropped rather than let lapse.
+
+**A plain finish** (`diet.ash finish`, `diet.finish` before last call) keeps its
+stop point: adventures over it are worth more spent sober, so it answers
+`need_spend_down` and `diet.finish` spends down first. It no longer refuses a
+projected rollover loss: with no sink it drinks anyway and says how many pass
+the cap.
+
+**Last call** (`finish lastcall overdrunk=0 burnturns=N`). Every `diet.finish`
+exit that cannot spend the adventures over the stop point sober asks it:
+rollover within the buffer, the labyrinth spend-down stopping at the rollover
+buffer (#537), the turn split finding garbo not worth its ticket, garbo not
+ready, `garbo.final` failed today on a labyrinth day (1.12 c: no garbo
+spend-down, but no more waiting for the stop point), garbo's own call not called
+or cut short, and a spend-down that does not settle. That finish never refuses
+for the adventures held: it plans with them staying held, so its room under the
+cap is 200 - rollover's gain - held, and what passes goes to the sink. `N` is
+the turns that fit before the cutoff (`smmDBurnTurnsNow`: 0 inside it, on a
+last-call day (seconds to last call - 200) / 9.2, otherwise no limit); the sink
+takes at most N of them, the adventures already held past the cap first, and the
+rest lapse in the plan's valuation. A last-call finish that still answers
+`need_spend_down` is a task problem.
+
+**The burn.** `goodnight.adv.excess` (and `goodnight`'s second check) spends
+what would pass 200 with the best adventure rollover gear on the sinks, best
+first: the wineglass (garbo), the Beach Comb, trick-or-treating on Hallowe'en. On
+a last-call day it spends at most the turns that fit before last call. Without
+Dinsey access a short garbo burn is skipped by the ticket guard (1.12 f): the
+turns go to the next sink that needs no ticket (the Beach Comb; garbo `nobarf`
+spends no Barf turns, so it is no sink). What no sink takes, or what does not fit
+in time, lapses and the journal says how many and why
+(`smmDLBurnExcess`). Inside the buffer `goodnight.adv.excess` starts no sink
+(1.12 b) and its skip says how many lapse.
+
+**Off-setting.** `smm.daily.crimboLastCallNightcap = false` ends the day at
+those exits without the nightcap, as before plan 2.7. The setting keeps its name.
+Agents changed no setting on the account.
+
+**Limits.** The diet values the sink with the wineglass even on a day the burn's
+garbo sink will be skipped by the ticket guard (no Dinsey access, under
+`crimboGarboMinTurns`); the burn then uses the Beach Comb. The burn's order of
+sinks is `overdrunkSinks()`'s, without the slot correction (the wineglass is
+first unless the off-hand is worth more than 3,500 a turn). A last-call finish
+counts no `good_night_adv` turns (fax, Time-Spinner, locket, Daycare); when they
+run before the burn they leave less to burn. Tested offline only.
+
+Tests: `smmDietTest` (`testAlwaysNightcap`: the slot correction, the slot cost
+from owned off-hands, a fixture where the slot cost flips big wine to small
+wine, the forced nightcap with no sink, the time-limited sink, a last call
+through the planner with 40 and 10 held, the plain finish to the stop point and
+trimmed; `testLastCallAndD8`: a last call always `ok`), `smmDailySafeFinishTest`
+(`testExcessBurn`: the no-Dinsey short burn on the Beach Comb, the partial burn
+before the cutoff, no sink, `smmDBurnTurnsFrom`, every `diet.finish` exit asking
+the last-call finish, the switch) and `smmDailyCrimboTest` (`testLastCallFinish`).
 
 ## Crimbo 2026 safe finish (issue #523, plan v5 1.12 a, b, c, e, f and 1.15)
 
@@ -2171,8 +2260,8 @@ garbo call: no task problem, no stop, a journal note. The task stays open
 burn sink starts inside last call.
 
 **(c) After last call or a failed `garbo.final`.** `diet.finish` drinks the
-nightcap at or under the stop point, or through plan 2.7's last-call finish
-(#516, `crimboLastCallNightcap`) when the turns held leave room for it. Turns
+nightcap at or under the stop point, or through the last-call finish
+(`crimboLastCallNightcap`), which since #542 always drinks it. Turns
 over the stop point that its garbo call leaves (garbo not called at last call or
 by the ticket guard, garbo's own rollover stop, or the call cut at last call) go
 to that last-call finish too; with `crimboLastCallNightcap = false` they wait and
@@ -2180,7 +2269,7 @@ the run has no nightcap. On a labyrinth day a failed `garbo.final` or
 `diet.finish` does not stop the run: `TASK_ABORT` is still recorded, so the
 runner's resume tries it again, and the run goes on to the finish. After a failed
 `garbo.final` (`_smm.daily.garboFinalFailed`) `diet.finish` runs no garbo
-spend-down. Either way `close.outfit` puts the rollover outfit on (when
+spend-down; since #542 it asks the last-call finish instead of waiting. Either way `close.outfit` puts the rollover outfit on (when
 `goodnight` has not), before any closing buy, then `crimbo.shop.close` and
 `crimbo.store` run. All three are teardown tasks, and `close.outfit` is allowed
 under the capacity lock. A run stopped before the close phase is left to the
@@ -2205,8 +2294,9 @@ and the overdrunk burn's garbo sink (`goodnight.adv.excess` and `goodnight`).
 turns still over the stop point are ones the spend-down cannot take (map down,
 stopped, ceiling, no vein at or above the floor): garbo runs anyway when the call
 reaches the stop point, since the nightcap it unlocks is worth more than the
-ticket, and is skipped when last call cuts it short. A skipped burn lets the
-excess lapse (the next sink may still take it) and the journal says how many.
+ticket, and is skipped when last call cuts it short. A skipped burn leaves the
+excess to the next sink that needs no ticket (#542); what none takes lapses and
+the journal says how many.
 The turn split's own form of the guard in `diet.finish` ("turns < ticket") is 2.7's
 (#516).
 

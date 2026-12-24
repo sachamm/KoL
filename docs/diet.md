@@ -108,6 +108,41 @@ before casing):
 
 `smmDietTest`'s `testLastCallAndD8` covers each of these (43 checks).
 
+**Superseded (#542, Sacha 2026-12-23):** the last-call rule above (the 198 test,
+no sink, `need_spend_down` otherwise) is replaced; see the next section.
+
+## Always nightcap and the wineglass slot (#542)
+
+Sacha's decision of 2026-12-23: always nightcap with the most efficient drink,
+burn what rollover would put over 200 with Drunkula's wineglass, and count the
+off-hand the wineglass takes against those overdrunk turns. It supersedes plan
+v5 2.7's last-call rule and #537. The whole rule, with smmdaily's side, is in
+[daily-script.md](daily-script.md#always-nightcap-and-the-wineglass-burn-issue-542).
+
+- **The wineglass sink, net of its slot** (`smmDietOverdrunkSink`,
+  `smmDietCorrectSinks`). KoLUtils' `overdrunkSinks()` values it at a whole
+  farming turn (garbo's `valueOfAdventure`) unless `smm.WineglassTurnValue` is
+  set. The diet takes off the slot cost: option `wineslot=N`, else
+  `smm.WineglassSlotValue`, else the best owned off-hand's valued modifiers less
+  the wineglass's own (`smmDietWineglassSlotCost`). `smm.WineglassTurnValue`, when
+  set, is taken as it is. KoLUtils is not changed here.
+- **Always an overdrink** (`alwaysNightcap`). In the late knapsack the overdrink
+  may pass what the sink takes; those adventures lapse (`plan.lapse`) and are
+  worth nothing, so the drink worth most net of that is chosen. The finish no
+  longer refuses a projected rollover loss (`failed:rollover_loss` is gone); it
+  still answers `need_spend_down` above the stop point, since those adventures are
+  worth more spent sober.
+- **Last call** (`finish lastcall`): overdrunk=0 but the sink stays; the room is
+  200 - gain - the adventures held (`heldNow`), and `burnturns=N` caps the turns
+  the sink can take (`smmDietSinkRoom`: N less those held past the cap). The
+  preflight is always `ok`. The 198 test (`smmDietLastCallOk`) is removed.
+- The Crimbo grid counts only burned turns at the sink's value
+  (`smmDietPlanSinkTurns` less the lapse) and refuses no candidate for a rollover
+  loss.
+
+`smmDietTest`'s `testAlwaysNightcap` covers these, including a fixture where the
+slot cost changes the drink chosen.
+
 ## Checks
 
 - Before diet.js was removed, both optimizers were run on the same 37 random catalogs built from KoLmafia's item data, with random prices, organs, skills and helpers. Six were full size, about 1,400 items. diet.js crashed on one full-size catalog (the beer nuts case above). On the other 36 the plans matched exactly. In ASH a full-size plan takes about 0.5 to 1.5 seconds; diet.js took 30 to 100 ms.
