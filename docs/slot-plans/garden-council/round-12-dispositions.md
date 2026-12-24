@@ -25,3 +25,14 @@ An independent pre-review (agy) of `6825cd2` found six P2s. All were checked aga
 | Bowlet missing from the pause table | Fixed |
 | A colossal listed in our shop did not count as held | Fixed: 5.2, 5.2.1, F1 test |
 | P3: the eight shop items, the six other rocks, mushroom filet | Fixed: pause table; the filet's keep is left alone |
+
+A second pre-review (agy) of `1a55afa` found two P2s and four P3s. All are fixed, and the fixes were not reviewed again.
+
+| Finding | Change |
+|---|---|
+| An approved shop item could be bought in the mall before the cheaper cornucopia purchases | Section 7: it keeps its full pause until they are done |
+| *Slabs covered* added displayed, folded and loose slabs into one count | 5.2: the tattoo's and the top ten's needs are counted apart; F1 test |
+| P3: step 1 and `smmGardenEnsureGrass()` name only rock and grass | 5.1: any crop, and the daily crop chosen by section 6 |
+| P3: no count of yesterday's fertilizer after rollover | 5.1 step 5: `garden.close` saves it |
+| P3: wording of the shop places | Section 7 |
+| P3: hatchlings in the inventory before their lookup | F0 step 3 |
