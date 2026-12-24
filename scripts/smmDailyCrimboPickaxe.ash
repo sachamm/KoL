@@ -413,6 +413,8 @@ void smmDCPStop(string why) {
 // The run
 
 string smmDCPMode() { return smmDCPModeFrom(smmDSetting("crimboPickaxeResale")); }
+// The closing notice: set by hand, or the one crimbo.notice found or Sacha dated (plan v5 3.6, #527).
+boolean smmDCPClosingNoticeNow() { return smmDSettingBool("crimboPickaxeClosingNotice") || smmDCCPhaseNow().notice; }
 
 string smmDCPReady() {
 	// off with stock still on the ledger: the books are kept (sales, stock) until it is sold, so
@@ -537,7 +539,7 @@ SmmDCPRun smmDCPLadder(string mode) {
 	// 4. May the ladder buy today at all?
 	string eventEnd = smmDSetting("crimboEventEnd");
 	run.ended = smmDCPDayBlock(smmDGet(kSmmDCPStopKey), smmDCSValidDateFrom(eventEnd), smmDCSDaysBetweenFrom(today.to_string(), eventEnd),
-		smmDSettingBool("crimboPickaxeClosingNotice"), carried, run.reference);
+		smmDCPClosingNoticeNow(), carried, run.reference);
 
 	// 5. The ladder: read, coupon, test, buy, check; one pickaxe at a time.
 	SmmDCPPage page;
@@ -766,7 +768,7 @@ string [int] smmDCPDecisionLines() {
 	string [int] lines;
 	string mode = smmDCPMode();
 	lines[0] = "smm.daily.crimboPickaxeResale = " + mode + (mode == "off" ? " (the ladder reads, buys and lists nothing)" : mode == "report" ? " (reads and logs; no purchase, coupon or listing)" : " (buys and lists)")
-		+ "; float " + max(0, smmDSettingInt("crimboPickaxeFloat")) + "; closing notice " + (smmDSettingBool("crimboPickaxeClosingNotice") ? "yes" : "no");
+		+ "; float " + max(0, smmDSettingInt("crimboPickaxeFloat")) + "; closing notice " + (smmDCPClosingNoticeNow() ? "yes" : "no");
 	string report = smmDGet(kSmmDCPReportKey);
 	lines[1] = "last ladder run today: " + (report == "" ? "none (this report sends no request: the ladder's own run reads the shop)" : report);
 	string stop = smmDGet(kSmmDCPStopKey);

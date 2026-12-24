@@ -174,6 +174,8 @@ void main() {
 	// protection: no sell, listing, repricing or Display Case path takes them
 	check(smmSpendHeldKeepFrom("demonhorn cap") && smmSpendHeldKeepFrom("Double-Ended Trumpet") && !smmSpendHeldKeepFrom("Hell ruby"), "the held-keep list: both drops, any case, nothing else");
 	check(smmSpendCrimboSellBlockedFrom("double-ended trumpet") && smmSpendCrimboSellBlockedFrom("demonhorn cap"), "the surplus portfolio never offers either for sale");
+	boolean [string] fxNoneHandSold;
+	check($item[demonhorn cap].tradeable && !smmDCCListable($item[demonhorn cap], "demonhorn cap", fxNoneHandSold), "crimbo.close never lists the tradeable demonhorn cap");
 	// r29555 knows the cap and its guard (data/items.txt 12529, data/monsters.txt 2580)
 	check(smmDCItem("demonhorn cap") != $item[none] && smmDGTMonster("1-Horned Demon") != $monster[none], "the pinned jar knows the demonhorn cap and the 1-Horned Demon");
 	check(smmDGTMonster("1-Horned") == $monster[none] && smmDGTMonster("") == $monster[none], "a guard name must match a monster exactly");

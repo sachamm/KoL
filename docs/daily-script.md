@@ -65,6 +65,7 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `store.open` | `stockStore` | legacy | on |
 | | `ask.fax` | Asks now, in a dialog, whether `completion.fax` may later ask clan chat to change the clan fax to the monster the locket lacks; no answer within a minute is no. Every question comes at the start of the run | on | on |
 | | `ask.crimbo` | Crimbo 2026: asks whether to spend labyrinth turns today (no answer in a minute, or headless, takes `smm.daily.crimboTrialDefault`, yes) and, when a spare unread Grimoire of Wrath is held, whether to read it (no answer is no). Asks only what applies. See **Crimbo 2026** below | off | on |
+| | `crimbo.notice` | Crimbo 2026 close: looks for the closing notice (`main.php`, the island) until one is seen and prints the notice or the fallback in force, every day of the event. See **Crimbo 2026 close** below | off | on |
 | breakfast | `reserve.stock` | Buys each item the run uses up to its run reserve (`data/smm-run-reserve.txt`); see **Run reserves** below | on | on |
 | | `mp.bootstrap` | Restores MP from free sources, then repeats breakfast if a summon failed. A summon breakfast still cannot confirm is a shortfall: the task stays open and the next run repeats it, without spending one of its two critical attempts (#419) | on | on |
 | | `breakfast.second` | `secondBreakfast`, `burnHP`, `burnMP` | legacy | on |
@@ -106,6 +107,7 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `close.book` | Books the day's purchases | on | on |
 | | `crimbo.shop.close` | Crimbo 2026: the 1-, 10- and 100-gem rows at A Demonic Store, made from spare gems once the day's gems are in, including chicken vapor from spare rubies. Each row runs up to the Museum gap plus the day's sales cap. See **Crimbo 2026** below | off | on |
 | | `crimbo.store` | Crimbo 2026: Display Case deposits up to the Museum target, then spare copies listed within the day's sales caps | off | on |
+| | `crimbo.close` | Crimbo 2026 close (`smm.daily.crimboClose`, `crimboCloseBuy`: off, report or act; report by default): from the notice or game day Jan 2, the gems and 1- and 10-gem store items topped up and everything else listed; the account's close list (D3) bought from the final day. See **Crimbo 2026 close** below | off | on |
 | | `close.store` | `stockStore` | legacy | on |
 | | `crimbo.towerbuy` | D5 (#515): one demonhorn cap and one double-ended trumpet for inventory, once each, when none is held anywhere. `smm.daily.crimboTowerBuy`: off, report (default) or act. See **Guard towers** below | off | on |
 | | `close.spend` | `smmSpendRun` | legacy | on |
@@ -123,7 +125,7 @@ The `close` tasks run on every `smmdaily run`, and come after `good_night`, so t
 - `crimbo.shop.early` (phase 2, never buys from the mall): with `crimboFamiliarShackleSafe` on, makes one familiar shackle from 100 spare Hell diamonds. It does so only when none is owned or displayed and the craft costs less than the mall price.
 - `crimbo.shop.close` (close phase, after garbo and the day's gems):
   - **1-gem rows** (torment jacks, smoldering fireball, ice-cold bath bomb, can of Stinky String, cursed top, slimy hand): it makes the Museum gap plus the day's cap, one at a time, while the item is worth more than its gem. The gem is a spare one from inventory above `crimboGemReserve`. If none is spare, it buys one mall gem at the price cap, but only when that copy would come out spare (`smmSpendGuardedBuy`, so the fence and half-net allowance hold).
-  - **10-gem rows**, chicken vapor among them: copies are made only from 10 spare gems above the reserve, up to the gap plus the cap. A copy for the Museum is made when the craft beats the mall price. A copy for sale is made when 0.7 x the item's mall price, or its rule value if lower, beats the gems' cost by 15% (`smmDCArbitrageOk`).
+  - **10-gem rows**, chicken vapor among them: copies are made only from 10 spare gems above the reserve, up to the gap plus the cap. A copy for the Museum is made when the craft beats the mall price. A copy for sale is made when 0.7 x the item's mall price, or its rule value if lower, beats the gems' cost by 15% (`smmDCArbitrageOk`). From game day Dec 31 no deviled ham, bloodsicle or bottle of Lacryma Diaboli is made for sale (December-only consumables, plan v5 3.6); a copy for the Museum still is.
   - **100-gem rows**: one copy for the Museum gap when the craft beats the mall. Otherwise at most one unsold copy for sale under the same 15% margin. The familiar shackle is skipped unless `crimboFamiliarShackleSafe` is on.
   - With `crimboArbitrage` on, every copy made for sale must also clear P(e) (see the setting).
   - The task runs only while the store is open (`is_accessible`), skips a row the store does not sell today (`sells_item`), and never spends an owned gem that has no price.
@@ -144,7 +146,7 @@ The `close` tasks run on every `smmdaily run`, and come after `good_night`, so t
   - **Soft failure.** A lost fight is alerted, Beaten Up is cured with Tongue of the Walrus where owned MP allows, and the day goes on; the step fights no more towers that day and alerts the rest. Only a fight or choice left open (including a choice its way out did not close) marks the task failed, since nothing may start on top of it. The step never runs overdrunk.
   - `smmdaily decisions` prints, for each tower standing on today's cached map, what the step would do and why, with no request.
 - **Tower drops for inventory** (`crimbo.towerbuy`, D5, #515; `smm.daily.crimboTowerBuy`, default `report`). One demonhorn cap and one double-ended trumpet, held, not cased. It runs in the close phase between `close.store` and `close.spend`, after garbo, since it draws on the same shared allowance. For each item: nothing when one is held anywhere (inventory, closet, Display Case, storage, worn or in the shop), including one Sacha bought by hand or a fight dropped; nothing when `smm.crimbo.towerDropsBought` says it was bought once already; otherwise a fresh mall search and Pricegun's average, and it buys one through `smmSpendGuardedBuy` at up to the lower of the unit ceiling (`smm.daily.crimboTowerCapCeiling` 16,000,000, `crimboTowerTrumpetCeiling` 9,000,000) and the verified average + 10%, only while the day's shared allowance covers that limit and no buy fence is up. Report mode logs the price it would pay and buys nothing. A buy is in KoLmafia's session log like any purchase (booked by the spending ledger as the script's own spend), in the journal, and in `smm.crimbo.towerDropsBought` (`item:Meat:yyyyMMdd`). An item this KoLmafia does not know (the trumpet in r29555) is skipped until KoLmafia knows it.
-- **Kept, never sold.** Both drops are on the held-keep list (`smmSpendHeldKeepFrom` in `smmSpend.ash`): `crimbo.store` neither deposits, lists nor reprices them, and the surplus portfolio never offers them for sale (`smmSpendCrimboSellBlocked`). No other repository path sells or lists either item.
+- **Kept, never sold.** Both drops are on the held-keep list (`smmSpendHeldKeepFrom` in `smmSpend.ash`): `crimbo.store` neither deposits, lists nor reprices them, `crimbo.close` never lists them (`smmDCCListable`), and the surplus portfolio never offers them for sale (`smmSpendCrimboSellBlocked`). No other repository path sells or lists either item.
 - `tools/crimbo26_extract.py`: reads session logs and prints the labyrinth turns, or with `--summary` the fights and room-item rate per place word, gems by monster letter and the pickaxes (the extractor behind the 16 Dec tables).
 - `crimbo.grimoires`: reads a spare Grimoire of Wrath, only after a yes from `ask.crimbo` today, for Wrath Enthusiast (an instakill that gives Everything Looks Red). The other six sin skills (Greed: +5% item drop; Sloth: 5 free rests; Gluttony; Pride; Lust; Envy) are in KoLmafia, but their books' names are guessed as "Grimoire of <Sin>" and skipped until KoLmafia knows them.
 - Nothing visits Abuela's chrysalis: shards of Helletite are untradeable Museum items and merge into it there, every shard held at once. Decision D6 (digging) is deferred, so no script requests it: the suite fails if a script line outside a comment names `crimbo26_chrysalis`, and `crimbo.tammy` refuses any URL containing "chrysalis" (plan v5 3.4, #525).
@@ -251,7 +253,7 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.crimboTammy` | true | `false` stops `crimbo.tammy`, the daily Tammy visit. `smm.crimbo.tammyStop`, written by a visit that went wrong, also stops it until cleared by hand. |
 | `smm.daily.crimboGrimoires` | true | `ask.crimbo` asks (default no) whether to read a spare sin grimoire; `false` never asks or reads. |
 | `smm.daily.crimboShop` | true | `false` stops `crimbo.shop.early` and `crimbo.shop.close`. |
-| `smm.daily.crimboGemReserve` | 0 | Spare copies of each Hell gem that the store tasks and the diet never spend. |
+| `smm.daily.crimboGemReserve` | 0 | Spare copies of each Hell gem that the store tasks and the diet never spend. Released (0) from the close's final day, like the approved sinks' reserves. |
 | `smm.daily.crimboFamiliarShackleSafe` | false | `true`, once its downside is checked, lets the store make the familiar shackle; while `false`, labyrinth outfits also exclude it. |
 | `smm.daily.crimboSellPickaxe` | true | `crimbo.store` lists a spare Crimbonium pickaxe at the store's ask (no 2,000,000 floor since #473), except while the pickaxe ladder is on or holds stock; `false` keeps every pickaxe. |
 | `smm.daily.crimboEarlyLiquidity` | true | From 15 to 19 December, the day's sales cap on drops the store does not make is at least 5. |
@@ -296,7 +298,13 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.crimboTowerBuy` | report | `crimbo.towerbuy` (D5): `off`, `report` (logs the price it would pay; no purchase) or `act`. |
 | `smm.daily.crimboTowerCapCeiling` | 16000000 | Most Meat `crimbo.towerbuy` pays for the demonhorn cap. |
 | `smm.daily.crimboTowerTrumpetCeiling` | 9000000 | Most Meat `crimbo.towerbuy` pays for the double-ended trumpet. |
-| `smm.daily.crimboPickaxeClosingNotice` | false | Set true once the game posts Crimbo's closing notice: the ladder then buys only on a day that starts with no unsold pickaxe. |
+| `smm.daily.crimboPickaxeClosingNotice` | false | Set true once the game posts Crimbo's closing notice: the ladder then buys only on a day that starts with no unsold pickaxe. Since #527 the ladder also takes the notice `crimbo.notice` found or `crimboClosingNotice` dates, and `crimbo.notice` records this setting as the notice (dated the day it first sees it true). |
+| `smm.daily.crimboClosingNotice` | (empty) | The game day (yyyyMMdd) of the closing notice, set by hand; it wins over the notice `crimbo.notice` keeps in `smm.crimbo.closingNotice`. Empty with no notice seen: the fallback (the close on game day 20270102, the final day 20270103). |
+| `smm.daily.crimboClose` | report | `crimbo.close`'s top-up and listing: `off`, `report` (logs what it would refresh, deposit, make, buy and list; rule 5.4) or `act`. |
+| `smm.daily.crimboCloseTopUpMeat` | 10000000 | The most Meat the top-up spends a game day in the mall; each copy is also within the shared price cap and allowance (`smmSpendGuardedBuy`). |
+| `smm.daily.crimboCloseBuy` | report | D3, the account's close list (each sinner, the Hellish tattoo, the grimoires not yet read, the chicken vapor stock): `off`, `report` (rule 5.4) or `act`, which buys a row from the final day on at or under its ceiling. |
+| `smm.daily.crimboCloseSinnerMax`, `crimboCloseTattooMax`, `crimboCloseGrimoireMax`, `crimboCloseVaporMax` | 0 | D3 ceilings: the most one copy of the row may cost in the mall. 0 never buys, whatever `crimboCloseBuy` says. |
+| `smm.daily.crimboCloseVaporStock` | 365 | D3: chicken vapor kept for own use beyond the Museum's copies (E: 5 adventures a day after the event). From the close's first day `crimbo.store` and `crimbo.close` list no vapor below it, while `crimboCloseBuy` is not off. |
 | `smm.daily.crimboEventEnd` | 20270109 | First day (yyyyMMdd) event counts as over (estimated from past Crimbos); releases vapor rubies and approved sink reserves. Also triggered when `crimbo.store` reads a complete, error-free empty shop page (`smm.crimbo.storeClosed`). Malformed dates end nothing and are logged. |
 | `smm.daily.crimboSandwormEv` | 0 | Garbo sandworm EV per free kill for 2.7 baseline (0 keeps `crimboGarboFkBaseline`). |
 | `smm.daily.crimboGarboExtras` | 50000 | e(n) in the split's G(n) (plan v5 Definitions, #526): what a garbo call without `nobarf` earns beyond n x VOA, all of it from 10 turns, a tenth a turn below; 50,000 refitted from the P&L (was 40,000). 0 once garbo's Barf call has started today. |
@@ -404,6 +412,8 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 | `scripts/smmDailyCrimboPickaxe.ash` | Crimbo 2026: `crimbo.pickaxe`, the pickaxe ladder at Uncle P's Antiques (plan v5 3.1, #473). |
 | `scripts/smmDailyCrimboTower.ash` | Crimbo 2026: `crimbo.tower` and `crimbo.towerbuy` (plan v5 2.6, D5, #515): the guard tower fight with its winnability rule, and the one-time tower drop purchase. |
 | `scripts/smmDailyCrimboTammy.ash` | Crimbo 2026: `crimbo.tammy`, the daily Tammy visit, and the chrysalis guard (plan v5 3.4, #525). |
+| `scripts/smmDailyCrimboCloseRules.ash` | Crimbo 2026 close (plan v5 3.6, #527): the pure rules (the notice, the fallback dates, the Dec 30 cutoff, the top-up target, the D3 rows). Imported by `smmDailyCrimbo.ash`. |
+| `scripts/smmDailyCrimboClose.ash` | Crimbo 2026 close: `crimbo.notice`, `crimbo.close` and the D3 close list. |
 | `scripts/smmPickaxeLedger.ash` | The ladder's own ledger: its purchases kept out of operating spend and its stock added back to the day's net. |
 | `scripts/smmDailyCrimboPnl.ash` | Crimbo 2026: the close-of-day P&L. It covers the labyrinth's realised gems against the pile model and the floor, its room fights (turns, Meat, items and pickaxes, realised against modelled, #433), garbo's raw Meat and item gains from its session-log segments (the items also on the gems' 0.7 x basis), and what the store made and listed. Since #393's lane B follow-up the floor is O when the turn split is on, and it adds P(e) at the close (the Museum need and the approved sinks' remaining capacity, the day's gems at full P(e)), garbo.final's and diet.finish's turn split against their spend-down, Barf and other garbo turns (garbo's value against n x VOA + e(n), with the bone term the split assumed shown beside it, #526), and the Hell gems sold since the income report's opening shop book. |
 | `data/smm-crimbo26-rooms.txt` | Labyrinth place word -> room item, with the 16 Dec fights and drops. |
@@ -1898,6 +1908,129 @@ line. Rooms are built only if either:
 If neither holds, rooms are dropped for the event. If one holds, a follow-up
 issue is opened that day for 2.5: a report-only night on Dec 30, and acting from
 Dec 31.
+
+## Crimbo 2026 close (issue #527, plan v5 3.6, decision D3)
+
+The close replaces plan v4's 3.5. Its rules are pure functions in
+`scripts/smmDailyCrimboCloseRules.ash`; the tasks are in
+`scripts/smmDailyCrimboClose.ash`; `smmDailyCrimboCloseTest` covers both.
+
+**The notice and the fallback.** `crimbo.notice` (phase 0, after `ask.crimbo`,
+which is skipped on a day with nothing to ask) runs once a game day while the
+event is on. Until a notice is seen it reads `main.php` and
+`place.php?whichplace=crimbo26` (page views, no action) for a sentence that says
+the island will "fade into the mists", names a "closing" or "final" rollover, or
+says the island or Crimbo "will close / vanish / disappear / fade / sink" at a
+rollover. On `main.php` the sentence must also name Crimbo, the island, the
+mountains, Hell, the labyrinth or the Demonic store, so another event's ending
+never starts the close. The first one seen is kept, with its game day, in
+`smm.crimbo.closingNotice`; `smm.daily.crimboClosingNotice` (a date set by hand)
+wins over it, and `smm.daily.crimboPickaxeClosingNotice = true` is recorded as a
+notice on the first day the check sees it. The task then prints, and journals,
+the notice or the fallback in force. With no notice:
+
+| Game day | What the close does |
+|---|---|
+| to Dec 30 | Nothing but the daily preview. December-only consumables (deviled ham, bloodsicle, bottle of Lacryma Diaboli) are still made for sale. |
+| Dec 31, Jan 1 | The preview; `crimbo.shop.close` makes no December-only consumable for sale. |
+| Jan 2 | The close starts: rankings refreshed, the top-up, everything else listed. |
+| Jan 3 | The final day: as Jan 2, plus D3's close list; the gem reserves are released. |
+| Jan 4 on | As Jan 3, plus an alert naming any spare copy still held unlisted. |
+
+A notice before Jan 2 moves the close's start and the final day to the notice's
+day; a notice on Jan 2 makes Jan 2 the final day too; a notice later moves nothing.
+The notice's own day counts, not a date named in its text: a notice posted days
+ahead ends the event early (reserves released, uncapped listing, D3 eligible).
+If a notice names a later date, set `smm.daily.crimboClosingNotice` to that
+day: a date set by hand wins over the one seen. The run goes on daily until the island is
+gone: the top-up repeats every day until the event ends (`crimboEventEnd` or the
+store seen closed), so the last game day is covered without knowing it in
+advance. Once a notice is in force and `crimboEventEnd` is still its estimate,
+the daily line asks for it to be set to the first game day the island is gone.
+The plan's "run the last game day as late as is safe" is a scheduling step, not
+code.
+
+**`crimbo.close`** (phase 7, after `crimbo.store`, before `close.store`).
+`smm.daily.crimboClose` is `off`, `report` (the default) or `act`:
+
+- Before the close, once a day, a preview: each item's target from the stored
+  ranking and what the top-up would deposit, make and buy. Nothing is refreshed,
+  made, bought, deposited or listed.
+- From the close's first day, once a day: one new Museum request for each of the
+  six gems and the 1- and 10-gem store items (18 items; 0.5 "where code can"),
+  then each is topped up to the strongest other collector plus the larger of 11
+  and 10% of that collector's count (rounded up). Inventory copies go into the
+  case first (less the operating keep and, with `crimboStorePricing`, tomorrow's
+  10 vapor rubies), then the rest is made at A Demonic Store from spare gems or
+  bought in the mall, the cheaper way first. The gems are topped up before any
+  row is made from them. Mall copies go through `smmSpendGuardedBuy` (fence,
+  shared price cap and allowance) and within `crimboCloseTopUpMeat` a game day.
+  `report` refreshes the rankings and logs the same lines with "would". The
+  once-a-day mark is kept with its kind (preview, report or act), so switching
+  to `act` after a preview or report the same game day still tops up before
+  anything is listed.
+- From the close's first day, every run: every other spare Crimbo copy in
+  inventory is listed with no daily cap, gems at the ask `crimbo.store` searched
+  that run (none when it had none), other items at the store's rolling ask. A
+  lot listed by hand (or a gem lot parked at 1,000,000 or more) is never added
+  to; items `crimbo.store` never lists (grimoires, jigsaw pieces, Helletite, the
+  ladder's pickaxes) are left out; so are the D3 vapor stock, one Hellish tattoo
+  and one of each sinner whose familiar the account lacks. Converting gems into
+  store items stays with `crimbo.shop.close` under its own tests.
+- After the final day: one alert (`ALERT crimbo close`) naming every spare copy
+  still held unlisted, so "nothing unconverted after Jan 3" is checked daily.
+  Once the event has ended (`crimboEventEnd` or the store seen closed) the task
+  only runs the D3 rows still wanted: no top-up, listing or alert.
+- `act` under the no-buy fence or a spending dry run does not mark the top-up
+  done, so a later run the same day buys what was refused. Every copy made or
+  bought for the top-up goes into the case; the keep already held stays.
+
+**D3: the close list is bought** (Sacha, 2026-12-23: "buy it"). The account's own
+list, one of each sinner (flame-broiled, flash-frozen, bile-drowned,
+oblivion-haunted, lard-bound), the Hellish tattoo, each sin grimoire whose skill
+is not known and of which no copy is held, and `crimboCloseVaporStock` (365)
+chicken vapor beyond the Museum's copies, is never made from gems.
+`smm.daily.crimboCloseBuy` is `off`, `report` (the default) or `act`. Once a
+game day for each mode (a switch to `act` the same day runs the rows again,
+and so does a later run once a no-buy fence or dry run has cleared) the task
+logs each row still wanted with its mall price and verdict. A row counts copies
+in inventory, the closet and Hagnk's; a copy in the store is for sale, so the
+row says how many are listed (take one down by hand to keep it).
+`act` buys a row only from the final day on and only at or under its ceiling
+(`crimboCloseSinnerMax`, `crimboCloseTattooMax`, `crimboCloseGrimoireMax`,
+`crimboCloseVaporMax`, all 0 by default: 0 never buys). A row over its ceiling
+waits for the mall after the event, which may be cheaper; the task keeps running
+after the event while any row is wanted. The purchase is a mall `buy` capped at
+the ceiling, of no more copies than the Meat above the larger of
+`smm.daily.meatReserve` and `smm.spend.meatReserve` pays at that ceiling, and
+refused under the no-buy fence or a spending dry run. A sinner is
+not used (hatched) by the script, and the run cannot see a tattoo already
+unlocked, so its line says so: check it before setting a ceiling. The first game
+day a tattoo is held or bought is kept in `smm.crimbo.closeTattooSeen`, and the
+tattoo is never bought again (clear it to buy another). The vapor row buys
+nothing on a day the Museum goal is not known, since the copies held beyond it
+are not known either. While the close list is not `off`, `crimbo.store` and the
+close keep one tattoo and one of each sinner the account lacks out of the store,
+so a copy held is not bought and one bought is never relisted. Nothing is held
+from gems for these rows (3.5): from the final day `crimboGemReserve` and the
+approved sinks' reserves are released (while `crimboClose` is not `off`; the
+event's end releases them in any mode). From the close's first day
+`crimbo.shop.close` makes no chicken vapor for sale while the vapor stock is
+kept.
+
+**The pickaxe ladder** reads the same notice: `crimboPickaxeClosingNotice` or a
+notice in force.
+
+**Before it acts (Sacha):** the close and the close list ship in `report` (rule
+5.4). Read the preview lines (`smmdaily journal`, or `smmdaily decisions`, which
+prints the phase, the modes, the last run and the case/target of all 18 items)
+on the morning of game day Jan 1, then set `smm.daily.crimboClose = act` before
+the Jan 2 run, or before the run of the day after a notice. For D3, set each
+ceiling you accept (and `crimboCloseBuy = act`); the rows stay report-only until
+then.
+
+**Not built:** 3.3's flat-gem rule and P(e) test (`crimboStorePricing`, "if
+room"): the gem ask (#472) prices the six gems, and `crimboStorePricing` is off.
 
 ## Crimbo 2026 diet and last-call nightcap (issue #516, plan v5 2.7, decision D8)
 

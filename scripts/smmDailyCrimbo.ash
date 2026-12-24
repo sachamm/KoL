@@ -33,6 +33,7 @@ import <smmMuseumPolicy.ash>
 import <smmPricegun.ash>
 import <smmConfirm.ash>
 import <smmDailyCrimboSplit.ash>
+import <smmDailyCrimboCloseRules.ash>
 
 boolean smmDCSettings =
 	smmDDeclare("crimboVapor", "true", "during and after Crimbo 2026, get and use one chicken vapor a day (+5 adventures) when it costs less than 5 x effective turn value")
@@ -233,7 +234,51 @@ boolean smmDCShopSellsVapor() {
 	return page.contains_text("chicken vapor");
 }
 
-int smmDCGemReserve() { return max(0, smmDSettingInt("crimboGemReserve")); }
+// Plan v5 3.6 (#527): the close's dates as the store and the shop read them.
+// The rules are in smmDailyCrimboCloseRules.ash, the close's own tasks in
+// smmDailyCrimboClose.ash.
+boolean smmDCCHookSettings =
+	smmDDeclare("crimboClosingNotice", "", "plan v5 3.6: the game day (yyyyMMdd) of Crimbo's closing notice, set by hand; empty uses the notice crimbo.notice found (smm.crimbo.closingNotice), else the fallback (the close on game day 20270102, the final day 20270103)")
+	&& smmDDeclare("crimboClose", "report", "plan v5 3.6: the close (rankings refreshed, the six gems and the 1- and 10-gem store items topped up, everything else listed): off, report (logs what it would do; the default, rule 5.4) or act")
+	&& smmDDeclare("crimboCloseBuy", "report", "plan v5 3.6 with D3 (buy it): the account's close list (each sinner, the Hellish tattoo, unread grimoires, the chicken vapor stock): off, report (the default, rule 5.4) or act (buys each row at or under its ceiling from the final day on)")
+	&& smmDDeclare("crimboCloseVaporStock", "365", "D3: chicken vapor kept for own use beyond the Museum's copies; from the close's first day crimbo.store and the close list no vapor below it");
+string smmDCCTodayNow() {
+	string epoch = smmDEpoch();
+	return length(epoch) >= 8 ? epoch.substring(0, 8) : "";
+}
+SmmDCCPhase smmDCCPhaseNow() {
+	return smmDCCPhaseFrom(smmDCCTodayNow(), smmDCCNoticeDateFrom(smmDSetting("crimboClosingNotice"), smmDGet(kSmmDCCNoticeKey)));
+}
+boolean smmDCEventEnded();
+// Gem reserves (crimboGemReserve, the approved sinks) are released on the
+// final day while crimboClose is not off: D3's rows are bought, so nothing is
+// held for them (3.5, 3.6). The event's end releases them in any mode.
+boolean smmDCReservesReleased() { return smmDCEventEnded() || (smmDCCPhaseNow().finalOn && smmDCCModeFrom(smmDSetting("crimboClose")) != "off"); }
+boolean smmDCDecemberSaleBlockedNow(string name) { return smmDCCDecemberSaleBlockedFrom(name, smmDCCTodayNow()); }
+// Copies of an item no store run lists: from the close's first day, the D3
+// chicken vapor stock while the close list is not off (the close never sells
+// on Jan 2 what the list buys back on Jan 3).
+int smmDCCloseKeepFrom(string name, boolean closeOn, string buyMode, int vaporStock) {
+	return (name == "chicken vapor" && closeOn && buyMode != "off") ? max(0, vaporStock) : 0;
+}
+boolean smmDCCHaveFamiliarFrom(item hatchling) {
+	if (hatchling == $item[none]) return false;
+	foreach f in $familiars[]
+		if (f.hatchling == hatchling && have_familiar(f)) return true;
+	return false;
+}
+// The vapor stock from the close's first day, and D3's tattoo and sinners (3.6).
+int smmDCCloseKeepNow(string name) {
+	string buyMode = smmDCCModeFrom(smmDSetting("crimboCloseBuy"));
+	if (name == "Hellish tattoo" || (smmDCCSinnersFrom() contains name)) {
+		item it = smmDCItem(name);
+		return smmDCCD3KeepFrom(name, buyMode, name != "Hellish tattoo" && smmDCCHaveFamiliarFrom(it));
+	}
+	if (name != "chicken vapor") return 0;
+	return smmDCCloseKeepFrom(name, smmDCCPhaseNow().closeOn, buyMode, smmDSettingInt("crimboCloseVaporStock"));
+}
+
+int smmDCGemReserve() { return smmDCReservesReleased() ? 0 : max(0, smmDSettingInt("crimboGemReserve")); }
 int smmDCSpareGemsAboveReserve(item gem) {
 	if (gem == $item[none]) return 0;
 	return max(0, min(item_amount(gem), smmMuseumSpareCopies(gem)) - smmDCGemReserve());
@@ -282,7 +327,7 @@ int [int] smmDCSinkHeldNow(item gem, SmmDCSSink [int] sinks) {
 }
 // #390 3.4: gems held for the approved sinks (released at the event's end).
 int smmDCSinkReserveNow(item gem) {
-	if (!smmDCStorePricingOn() || smmDCEventEnded()) return 0;
+	if (!smmDCStorePricingOn() || smmDCReservesReleased()) return 0;
 	int held = 0;
 	foreach i, n in smmDCSinkHeldNow(gem, smmDCApprovedSinksFor(gem)) held += n;
 	return held;
@@ -1140,7 +1185,7 @@ float smmDCGemAskANow(item gem) {
 // A sink counts only if today's yield fills it, and everything ahead of it,
 // before the deadline. None approved, or the event over: no segment.
 void smmDCSinkSegsForNow(item gem, float yieldPerDay, int museumAhead, int [int] segCap, float [int] segVal) {
-	if (gem == $item[none] || smmDSetting("crimboApprovedSinks") == "" || smmDCEventEnded()) return;
+	if (gem == $item[none] || smmDSetting("crimboApprovedSinks") == "" || smmDCReservesReleased()) return;
 	int daysLeft = max(0, smmDCSDaysBetweenFrom(smmGameDate(), smmDSetting("crimboEventEnd")));
 	int ahead = max(0, museumAhead); // the Museum's missing copies fill first
 	if (gem.name == "Hell ruby" && smmDCHoldVaporRubies()) {
@@ -1173,7 +1218,7 @@ void smmDCSinkSegsForNow(item gem, float yieldPerDay, int museumAhead, int [int]
 float smmDCGemSpendValueNow(item gem, int gemCount) {
 	if (gemCount <= 0) return 0.0;
 	float ask = smmDCGemAskANow(gem);
-	if (smmDSetting("crimboApprovedSinks") == "" || smmDCEventEnded()) return ask;
+	if (smmDSetting("crimboApprovedSinks") == "" || smmDCReservesReleased()) return ask;
 	SmmDCSSink [int] sinks = smmDCApprovedSinksFor(gem);
 	int daysLeft = max(0, smmDCSDaysBetweenFrom(smmGameDate(), smmDSetting("crimboEventEnd")));
 	int [int] targets;
@@ -1290,6 +1335,14 @@ void smmDCShop() {
 						&& (smmDCArbitrageOn() ? smmDCArbitrageAtShadowOk(it, gem, 10)
 							: smmDCArbitrageOk(smmDCValue(it), mall_price(it), 10, smmDCValue(gem), mall_price(gem)))))) {
 			boolean forSale = smmDCMuseumGap(it) <= 0;
+			if (forSale && smmDCDecemberSaleBlockedNow(name)) { // plan v5 3.6: December-only consumables are not made for sale after Dec 30
+				smmDLog(task, "NOTE", "made no " + name + " for sale: it is December-only and the last game day to make it for sale was " + kSmmDCCDecemberLast);
+				break;
+			}
+			if (forSale && name == "chicken vapor" && smmDCCloseKeepNow(name) > 0) { // D3: the vapor stock is bought, never made from gems; one made for sale would be kept
+				smmDLog(task, "NOTE", "made no chicken vapor for sale: from the close's first day the D3 vapor stock keeps it out of the store");
+				break;
+			}
 			int before = item_amount(it);
 			if (!buy(store, 1, it) || item_amount(it) <= before) break;
 			made += 1;
@@ -1423,8 +1476,8 @@ void smmDCReserveReportNow() {
 		out.append(gem.name + " " + held + " (" + round(v) + ")");
 	}
 	smmDLog("crimbo.store", "NOTE", "gem reserves: " + (length(out) > 0 ? out.to_string() : "none") + "; worth " + round(total) + " at (a)"
-		+ (smmDCEventEnded() ? "; the event is over, so approved reserves are released (conversion to approved items is not automated)"
-			: "; reserves are released on " + smmDSetting("crimboEventEnd")));
+		+ (smmDCReservesReleased() ? "; the event is over or the close's final day has come, so approved reserves are released (D3's rows are bought, 3.6)"
+			: "; reserves are released on " + (smmDCSValidDateFrom(smmDSetting("crimboEventEnd")) ? smmDCCEarlierFrom(smmDSetting("crimboEventEnd"), smmDCCPhaseNow().finalDay) : smmDCCPhaseNow().finalDay)));
 }
 
 // ---------------------------------------------------------------------------
@@ -1705,6 +1758,7 @@ void smmDCStore() {
 		string listedKey = "_smm.daily.crimboListed." + it.to_int();
 		if (smmDCIsGem(name)) smmDCNoteGemShop(it, inShop, inShop);
 		int spareInv = smmDCIsGem(name) ? smmDCGemsForMarket(it) : min(item_amount(it), smmMuseumSpareCopies(it));
+		spareInv = max(0, spareInv - smmDCCloseKeepNow(name)); // plan v5 3.6, D3: the chicken vapor stock from the close's first day
 		int list = smmDCListToday(spareInv, smmDCCap(it, storeMade contains name), smmDGet(listedKey).to_int(), inShop);
 		if (list <= 0 && !managedInShop) continue;
 		// Rolling market ask (no permanent Day-2 crimboListFloor that strands drops unsold, #370).
