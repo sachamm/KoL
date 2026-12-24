@@ -352,6 +352,15 @@ void main() {
  check(noBarfLab.contains_text("Crimbo-first") && smmDTYachtzeeNoBarfFrom(false, false, true).contains_text("Crimbo-first"), "labyrinth day or map hold names the Crimbo-first nobarf");
  check(smmDTYachtzeeNoBarfFrom(true, true, true).contains_text("smm.daily.garboArgs"), "nobarf in garboArgs is named first");
  check(smmDLYachtzeeNoBarfFn == "smmDTYachtzeeNoBarfWhy", "smmDailyTasks hooks the nobarf reason into the Yachtzee plan");
+ string savedGarboArgs = smmDGet("smm.daily.garboArgs");
+ string savedCrimboFirst = smmDGet("smm.daily.crimboFirst");
+ smmDSet("smm.daily.garboArgs", "nobarf");
+ check(smmDLYachtzeeNoBarfNow().contains_text("smm.daily.garboArgs"), "the hook dispatches: nobarf in garboArgs reaches the Yachtzee plan");
+ smmDSet("smm.daily.garboArgs", "-5");
+ smmDSet("smm.daily.crimboFirst", "false");
+ check(smmDLYachtzeeNoBarfNow() == "", "the hook dispatches: no nobarf arg and no Crimbo-first day leaves Yachtzee free");
+ smmDSet("smm.daily.garboArgs", savedGarboArgs);
+ smmDSet("smm.daily.crimboFirst", savedCrimboFirst);
 
  check(smmDLYachtzeeReservesFishy(true, 14, 10), "reserves Fishy when other Fishy < forces");
  check(!smmDLYachtzeeReservesFishy(true, 14, 40), "allows fishing when other Fishy covers forces");

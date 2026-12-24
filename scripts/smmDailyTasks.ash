@@ -665,7 +665,8 @@ string smmDTYachtzeeNoBarfFrom(boolean argsNoBarf, boolean labyrinthDay, boolean
 string smmDTYachtzeeNoBarfWhy() {
 	if (smmDCSHasNoBarfFrom(smmDSetting("garboArgs"))) return smmDTYachtzeeNoBarfFrom(true, false, false);
 	if (!smmDSettingBool("crimboFirst")) return ""; // both labyrinth tests need it
-	return smmDTYachtzeeNoBarfFrom(false, smmDCLabyrinthDay(), smmDCLMapHoldNow());
+	boolean labyrinthDay = smmDCLabyrinthDay();
+	return smmDTYachtzeeNoBarfFrom(false, labyrinthDay, !labyrinthDay && smmDCLMapHoldNow());
 }
 boolean smmDTYachtzeeNoBarfHooked = smmDLYachtzeeSetNoBarfFn("smmDTYachtzeeNoBarfWhy");
 
