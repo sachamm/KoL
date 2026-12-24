@@ -36,6 +36,36 @@ void main() {
 	check(macro.contains_text("monsterid 2459") && macro.contains_text("monsterid 2474") && macro.contains_text("skill 7542"),"construct combat uses the actual zero-RAM cyber skill");
 	check(macro.contains_text("abort pastround 25") && macro.contains_text("abort hppercentbelow 50"),"combat is bounded by rounds and health");
 	check(!macro.contains_text("skill 7548") && !macro.contains_text("skill 7547"),"cyber combat does not spend scarce grenades or banishes");
+
+	// Monster Level: 23 December 2026's gear, the device at 11 and +20 of buffs
+	item [slot] worn;
+	int [slot] level;
+	int [item] owned;
+	worn[$slot[hat]]=$item[eldritch hat]; worn[$slot[weapon]]=$item[June cleaver]; worn[$slot[off-hand]]=$item[Kramco Sausage-o-Matic&trade;];
+	worn[$slot[shirt]]=$item[Crimbuccaneer shirt]; worn[$slot[acc1]]=$item[&quot;I Voted!&quot; sticker]; worn[$slot[acc3]]=$item[ring of the Skeleton Lord];
+	owned[$item[imposing pilgrim's hat]]=-20; owned[$item[security flashlight]]=-10;
+	SmmDCyberGear plan=smmDCyberGearFrom(31,11,worn,level,owned,false);
+	check(plan.monsterLevel==0 && plan.change[$slot[hat]]==$item[imposing pilgrim's hat],"the device and the pilgrim's hat cancel the leftover +20 buffs");
+	check((plan.change contains $slot[off-hand]) && plan.change[$slot[off-hand]]==$item[none] && (plan.change contains $slot[acc1]) && count(plan.change)==3,"wanderer gear comes off, other slots stay, and no more is put on than needed");
+	plan=smmDCyberGearFrom(41,11,worn,level,owned,false);
+	check(plan.monsterLevel==0 && plan.change[$slot[off-hand]]==$item[security flashlight],"the off-hand is used when the hat is not enough");
+	plan=smmDCyberGearFrom(41,11,worn,level,owned,true);
+	check(plan.monsterLevel==10,"a two-handed weapon leaves no off-hand to use");
+	state=ready(); state.monsterLevel=plan.monsterLevel; check(smmDCyberBlock(state).contains_text("+10"),"what can't be lowered still stops the task, with the amount");
+	worn[$slot[weapon]]=$item[party whip]; level[$slot[weapon]]=15;
+	clear(owned);
+	plan=smmDCyberGearFrom(15,0,worn,level,owned,false);
+	check(plan.monsterLevel==0 && plan.change[$slot[weapon]]==$item[none],"gear that raises Monster Level comes off");
+	owned[$item[red badge]]=-25;
+	plan=smmDCyberGearFrom(20,0,worn,level,owned,false);
+	check(plan.monsterLevel==-20 && plan.change[$slot[acc3]]==$item[red badge],"an accessory goes in the third slot");
+	worn[$slot[acc3]]=$item[red badge]; level[$slot[acc3]]=-25; level[$slot[weapon]]=0;
+	plan=smmDCyberGearFrom(5,0,worn,level,owned,false);
+	check(plan.monsterLevel==5,"gear already worn is not counted twice");
+	foreach i,it in kSmmDCyberLowML check(numeric_modifier(it,"Monster Level")<0 && (kSmmDCyberSlots contains it.to_slot()),it+" lowers Monster Level");
+	check(smmDCyberWandered($monster[sausage goblin],2,2,2,2,0),"a free wanderer is not an error");
+	check(!smmDCyberWandered($monster[sausage goblin],2,2,2,2,1),"a wanderer that cost a turn still stops the worker");
+	check(!smmDCyberWandered($monster[firewall],2,2,2,2,0) && !smmDCyberWandered($monster[none],2,2,2,2,0),"a CyberRealm fight that moved no counter still stops the worker");
 	SmmDTask task=smmDTasks[smmDTaskIndex["cyber.free"]];
 	check(task.phase==2 && task.do_fn=="smmDCyber" && !smmDSpendsTurns(task),"the new worker is registered in the free phase");
 	check(smmDCyberReady()!="","a logged-out account is refused without a request");
