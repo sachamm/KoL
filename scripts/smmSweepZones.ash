@@ -29,6 +29,7 @@ string [string] kSmmCCheckedZones = {
 
 string kSmmCSweepZoneKey = "_smm.completion.sweepZone";        // the zone the locket sweep is in now; "" outside it
 string kSmmCPeridotWantKey = "_smm.completion.peridotWant";    // id of the monster the Peridot should pick there
+string kSmmCPeridotPeaceKey = "_smm.completion.peridotPeace";  // "true" once the Peridot walked off this turn
 string kSmmCPeridotTriedKey = "_smm.completion.peridotTried";  // zones where it was tried today
 string kSmmCChoiceZonesKey = "smm.completion.choiceZones";     // kept: zones left after a choice without an answer
 string kSmmCNotOfferedKey = "smm.completion.notOffered";       // kept: "<zone id>#<monster id>" the Peridot did not offer
@@ -130,10 +131,28 @@ float [monster] smmCOfferedRates(float [monster] rates, int zoneId, string notOf
 monster smmCPeridotPick(float [monster] rates, boolean [monster] missing) {
 	monster pick = $monster[none];
 	foreach foe, rate in rates {
-		if (foe == $monster[none] || rate <= 0.0 || foe.to_int() < 1 || !(missing contains foe)) continue;
+		if (foe == $monster[none] || rate <= 0.0 || foe.to_int() < 1 || !(missing contains foe) || is_banished(foe)) continue;
 		if (pick == $monster[none] || rate < rates[pick] || (rate == rates[pick] && foe.to_int() < pick.to_int())) pick = foe;
 	}
 	return pick;
+}
+
+// The accessory slot to use for an item, from what each slot holds: one with
+// nothing the coming turn needs, slot 2 first. none when all are needed.
+slot smmCSpareSlot(item [slot] worn, boolean [item] needed) {
+	foreach acc in $slots[acc2, acc1, acc3]
+		if (worn[acc] == $item[none] || !(needed contains worn[acc])) return acc;
+	return $slot[none];
+}
+
+// What a turn of the sweep must keep on.
+boolean [item] smmCTurnAccessories(boolean peridot, boolean fledges) {
+	boolean [item] needed;
+	needed[$item[combat lover's locket]] = true;
+	needed[$item[Heartstone]] = true;
+	if (peridot) needed[$item[Peridot of Peril]] = true;
+	if (fledges) needed[$item[pirate fledges]] = true;
+	return needed;
 }
 
 // ---------------------------------------------------------------------------
@@ -199,6 +218,7 @@ void smmCAnswerChoice(int choice, string page) {
 	// A banished monster may be back another day, so that is not remembered.
 	if (plan.notOffered != "" && !is_banished(want.to_monster()))
 		set_property(kSmmCNotOfferedKey, smmCWithEntry(get_property(kSmmCNotOfferedKey), plan.notOffered));
+	if (plan.notOffered != "") set_property(kSmmCPeridotPeaceKey, "true");
 	if (plan.line != "") print(plan.line, plan.notOffered != "" ? "gray" : "orange");
 	if (plan.option > 0) run_choice(plan.option);
 }

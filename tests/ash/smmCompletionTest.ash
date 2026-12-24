@@ -682,6 +682,20 @@ void main() {
 	check(smmDGet("choiceAdventureScript") == "other.ash", "an interrupted sweep's hook is turned off by the next run");
 	smmDSet("choiceAdventureScript", "");
 
+	smmDSet(kSmmCPeridotPeaceKey, "true");
+	smmCHookOn(sewers, $monster[sewer gator]);
+	check(smmDGet(kSmmCPeridotPeaceKey) == "", "each turn starts without the Peridot's walk-off mark");
+	smmCHookOff();
+
+	// Accessories: two of three slots taken by the locket and the Heartstone
+	item [slot] full = { $slot[acc1]: $item[Heartstone], $slot[acc2]: $item[Peridot of Peril], $slot[acc3]: $item[combat lover's locket] };
+	check(smmCSpareSlot(full, smmCTurnAccessories(false, true)) == $slot[acc2], "the fledges take the slot of a Peridot this turn does not use");
+	full[$slot[acc2]] = $item[pirate fledges];
+	check(smmCSpareSlot(full, smmCTurnAccessories(true, false)) == $slot[acc2], "and the Peridot the slot of fledges it does not need");
+	check(smmCSpareSlot(full, smmCTurnAccessories(true, true)) == $slot[none], "with the Heartstone on, the F'c'le has no slot for both");
+	full[$slot[acc1]] = $item[none];
+	check(smmCSpareSlot(full, smmCTurnAccessories(true, true)) == $slot[acc1], "an empty slot is free, and the locket is never displaced");
+
 	// Zone choice: missing monsters per turn, the Peridot's pick and its limits
 	float [monster] sewerRates = { $monster[C. H. U. M.]: 31.7, $monster[giant zombie goldfish]: 31.7, $monster[sewer gator]: 31.7, $monster[none]: 5.0 };
 	boolean [monster] sweepLacks;

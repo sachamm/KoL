@@ -687,27 +687,32 @@ string smmCZoneSkip(location place) { return smmCZoneSkip(place, false); }
 boolean smmCPeridotZone(location place) {
 	item peridot = $item[Peridot of Peril];
 	if (item_amount(peridot) + equipped_amount(peridot) < 1 || !can_equip(peridot)) return false;
+	// The F'c'le also needs the pirate fledges: with the locket and a Heartstone
+	// that still has a word to spell, that is one accessory too many.
+	if (place.zone == "Pirate" && available_amount($item[Heartstone]) > 0 && smmHLocked() != "") return false;
 	return place.wanderers && place.combat_percent > 0 && place.environment != "underwater"
 		&& !place.zone.starts_with("Crimbo") && !place.parent.starts_with("Crimbo");
 }
 
-// An accessory slot that holds nothing the sweep needs; none when all do.
-slot smmCSpareAccessory() {
-	foreach acc in $slots[acc2, acc1, acc3]
-		if (!($items[combat lover's locket, Heartstone, Peridot of Peril, pirate fledges] contains equipped_item(acc))) return acc;
-	return $slot[none];
-}
-
-// Wears an accessory in a spare slot.
-boolean smmCWearSpare(item it) {
-	if (have_equipped(it)) return true;
-	slot where = smmCSpareAccessory();
-	return where != $slot[none] && equip(where, it);
+// Dresses for one turn of the locket sweep: the Peridot of Peril only when it
+// has a monster to pick (worn without one it would walk off and waste the
+// visit), and the pirate fledges in the F'c'le (KoLmafia would put them on
+// accessory 1, whatever is there). The sweep puts the old accessories back.
+boolean smmCDressTurn(boolean peridot, boolean fledges) {
+	boolean [item] needed = smmCTurnAccessories(peridot, fledges);
+	foreach acc in $slots[acc1, acc2, acc3]
+		if (!peridot && equipped_item(acc) == $item[Peridot of Peril] && !equip(acc, $item[none])) return false;
+	foreach it in $items[Peridot of Peril, pirate fledges] {
+		if (!(needed contains it) || have_equipped(it)) continue;
+		item [slot] worn;
+		foreach acc in $slots[acc1, acc2, acc3] worn[acc] = equipped_item(acc);
+		slot where = smmCSpareSlot(worn, needed);
+		if (where == $slot[none] || !equip(where, it)) return false;
+	}
+	return true;
 }
 
 // And whether it still can today, with nothing else about to take the turn.
-// The F'c'le also needs the pirate fledges: with the Heartstone on, that is
-// one accessory too many.
 boolean smmCPeridotReady(location place) {
 	return smmCPeridotZone(place) && have_effect($effect[Lucky!]) <= 0 && get_property("noncombatForcers") == ""
 		&& get_property("_seadentWaveZone") != place.to_string()
@@ -741,6 +746,7 @@ void smmCHookOff() {
 	smmDSet(kSmmCScriptWasKey, "");
 	smmDSet(kSmmCSweepZoneKey, "");
 	smmDSet(kSmmCPeridotWantKey, "");
+	smmDSet(kSmmCPeridotPeaceKey, "");
 }
 
 void smmCHookOn(location place, monster want) {
@@ -750,6 +756,7 @@ void smmCHookOn(location place, monster want) {
 	}
 	smmDSet(kSmmCSweepZoneKey, place.to_string());
 	smmDSet(kSmmCPeridotWantKey, want == $monster[none] ? "" : want.to_int().to_string());
+	smmDSet(kSmmCPeridotPeaceKey, "");
 }
 
 // The reachable zone where one adventure is most likely to meet a monster the
@@ -1823,12 +1830,11 @@ void smmCSweep(string mode) {
 					if (!(choicesWere contains choice)) choicesWere[choice] = get_property("choiceAdventure" + choice);
 					set_property("choiceAdventure" + choice, option.to_string());
 				}
-			string notOffered = smmDGet(kSmmCNotOfferedKey);
 			if (mode == "locket") {
-				// Tried once a zone each day, whatever comes of it.
+				// Tried once a zone each day, whatever comes of it: a failure to
+				// dress would only repeat, and an abort must not try again.
 				if (pick != $monster[none]) smmDSet(kSmmCPeridotTriedKey, smmCWithEntry(smmDGet(kSmmCPeridotTriedKey), place.to_string()));
-				// KoLmafia would put the fledges on accessory 1, whatever is there.
-				if ((pick != $monster[none] && !smmCWearSpare($item[Peridot of Peril])) || (place.zone == "Pirate" && !smmCWearSpare($item[pirate fledges]))) {
+				if (!smmCDressTurn(pick != $monster[none], place.zone == "Pirate")) {
 					print("smmDaily: completion.locket could not dress for " + place + "; it chooses again.", "orange");
 					if (pick == $monster[none]) smmDSet(kSmmCBadZonesKey, smmCWithEntry(smmDGet(kSmmCBadZonesKey), place.to_string()));
 					continue;
@@ -1858,7 +1864,7 @@ void smmCSweep(string mode) {
 			boolean went = adv1(place, -1, "");
 			int spent = max(0, total_turns_played() - before);
 			// The Peridot did not offer the pick and walked off: no fight, no turn.
-			boolean peace = smmDGet(kSmmCNotOfferedKey) != notOffered;
+			boolean peace = mode == "locket" && smmDGet(kSmmCPeridotPeaceKey) == "true";
 			if (went && spent == 0 && !peace) {
 				freeFights += 1;
 				smmDSet(kSmmCFreeFightsKey, (smmDGet(kSmmCFreeFightsKey).to_int() + 1).to_string());
