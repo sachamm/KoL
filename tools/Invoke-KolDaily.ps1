@@ -6,7 +6,8 @@
      jar its working directory) is this root through junctions. It refuses to
      start beside one it cannot place and never closes other roots' processes.
   2. Installs the newest KoLmafia jar from github.com/kolmafia/kolmafia releases.
-  3. Runs `git update` (sachamm/KoL, KoLUtils and the other git installs) logged out,
+  3. Asks GitHub whether integration CI passed on main's tip (#462). Only then runs
+     `git update` (sachamm/KoL, KoLUtils and the other git installs) logged out,
      then `git sync` for KoL and KoLUtils so a checkout moved by hand is fully installed,
      and moves aside scripts the repo no longer ships that would shadow new ones
      (diet.js after diet.ash replaced it).
@@ -23,6 +24,9 @@
   Other configured login hooks can act; Plan is not a read-only account API.
   For read-only inspection use the existing session; do not start this runner.
   -SkipJarUpdate / -SkipGitUpdate skip those steps.
+  A failed, running or missing CI result, or GitHub out of reach, holds the whole
+  git update: the night runs the scripts already installed (status gitUpdate=held,
+  with the reason in ciGate in the status and evidence files).
 
   KoLmafia is always launched from the canonical root (-MafiaRoot with every
   junction resolved): from C:\Users\sacha\Projects, a junction to D:\Projects,
@@ -100,7 +104,7 @@ $lockFile = Join-Path $logDir 'runner.lock'
 
 $status = [ordered]@{
   started = (Get-Date).ToString('o'); finished = $null; mode = $(if ($NoLogin) { 'NoLogin' } else { $Mode }); result = 'running'
-  log = $logFile; jarBefore = $null; jarAfter = $null; jarUpdate = $null; gitUpdate = $null
+  log = $logFile; jarBefore = $null; jarAfter = $null; jarUpdate = $null; gitUpdate = $null; ciGate = $null
   closedProcesses = 0; movedStaleScripts = @(); mafiaExitCode = $null; timedOut = $false
   loggedIn = $false; errors = @(); warnings = @(); smmdailyLines = @()
   compileCheck = $null
@@ -338,8 +342,27 @@ try {
   Write-Log "Preflight passed: Local Directory $($status.localDirectory); data\$probeName created, read back and deleted."
   Save-Status
 
+  $kolCheckout = Join-Path $MafiaRoot 'git\sachamm-KoL-main'
+  $ciGate = $null
+  if (-not $SkipGitUpdate) {
+    # Issue #462: install main's tip only when integration CI passed on it. Anything
+    # else (failed, still running, no result, GitHub out of reach) holds the whole
+    # update and keeps the scripts already installed, as after a failed git update.
+    $installedBefore = Get-KolDailyCheckoutHead $kolCheckout
+    try { $ciGate = Invoke-KolDailyCiGate }
+    catch { $ciGate = Get-KolDailyCiGateDecision $null ([string]$_) }
+    $status.ciGate = [ordered]@{ checkedUtc = [datetime]::UtcNow.ToString('o'); state = $ciGate.State; install = $ciGate.Install
+                                 checkedSha = $ciGate.Sha; approvedSha = $(if ($ciGate.Install) { $ciGate.Sha } else { '' }); reason = $ciGate.Reason; url = $ciGate.Url
+                                 installedBefore = $installedBefore; installedAfter = $null }
+  }
   if ($SkipGitUpdate) { Write-Log 'Skipping git update.'; $status.gitUpdate = 'skipped' }
+  elseif (-not $ciGate.Install) {
+    Write-Log "$($ciGate.Reason); holding git update. Continuing with the scripts already installed$(if ($installedBefore) { " (sachamm/KoL $($installedBefore.Substring(0, 12)))" })." 'WARN'
+    $status.gitUpdate = 'held'
+    $status.ciGate.installedAfter = $installedBefore
+  }
   else {
+    Write-Log "$($ciGate.Reason); running git update."
     # `git update` copies only the files changed between the checkout's old and new
     # commit. A `git pull` run straight in a checkout (2026-12-03) moved it past
     # commits that were never copied, so smmIotmCupid.ash and others went missing.
@@ -353,6 +376,14 @@ try {
       Write-Log 'git update reported a problem; see the output above. Continuing with the scripts already installed.' 'WARN'
       $status.gitUpdate = 'problem'
     } else { $status.gitUpdate = 'ok' }
+    # The check and the update are seconds apart; a merge between them installs a
+    # commit the check did not see. KoLmafia's git update cannot pin a commit, so
+    # that case is reported, never hidden.
+    $status.ciGate.installedAfter = Get-KolDailyCheckoutHead $kolCheckout
+    if ($status.ciGate.installedAfter -cne $ciGate.Sha) {
+      $installedText = if ($status.ciGate.installedAfter) { $status.ciGate.installedAfter.Substring(0, 12) } else { 'an unreadable commit' }
+      Write-Log "sachamm/KoL is at $installedText after git update, not the CI-green $($ciGate.Sha.Substring(0, 12)) the check approved (main moved during the update, or the update did not reach it)." 'WARN'
+    }
   }
   if (-not $NoLogin) { Remove-StaleScripts }
   # Dynamic CLI workers are not part of smmdaily's static import graph.
@@ -366,7 +397,7 @@ try {
   $sourceBefore = Get-KolDailySourceManifest $MafiaRoot (Join-Path $MafiaRoot (Get-NewestJar).Name) $PSScriptRoot
   $status.sourceDigest = $sourceBefore.digest
   # Persist the source identity before any login or custom command can act.
-  Write-KolDailyJson $evidenceFile ([ordered]@{schemaVersion=1;runId=$runId;state='before-login';sourceBefore=$sourceBefore;candidateForLiveReview=$false})
+  Write-KolDailyJson $evidenceFile ([ordered]@{schemaVersion=1;runId=$runId;state='before-login';sourceBefore=$sourceBefore;ciGate=$status.ciGate;candidateForLiveReview=$false})
   Save-Status
   if ($NoLogin) {
     Write-Log 'NoLogin: preflight and compile check passed; stopping before any login.'
@@ -396,7 +427,7 @@ try {
     } else { @() }
     $rolloverDressupCommands = if ($Mode -eq 'Run') {
       @(
-        'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("smm.daily.runner") == "true" && get_property("smm.daily.dryRun") != "true" && get_property("_smm.daily.haltKind") != "INVARIANT" && get_property("_smm.daily.haltKind") != "HALT" && get_property("_smm.daily.haltKind") != "IO" && get_property("_smm.daily.complete") == "" && get_property("_smm.daily.done.goodnight") == "" && get_property("smm.daily.task.goodnight") != "off" && get_property("smm.daily.task.goodnight") != "dry" && get_property("smm.daily.fenced") == "" && my_inebriety() > inebriety_limit() && current_round() == 0 && !handling_choice()) { string mall = get_property("autoSatisfyWithMall"); string npcs = get_property("autoSatisfyWithNPCs"); string cm = get_property("autoSatisfyWithCoinmasters"); string lim = get_property("autoBuyPriceLimit"); string closet = get_property("autoSatisfyWithCloset"); try { set_property("autoSatisfyWithCloset", "false"); set_property("autoSatisfyWithMall", "false"); set_property("autoSatisfyWithNPCs", "false"); set_property("autoSatisfyWithCoinmasters", "false"); set_property("autoBuyPriceLimit", "-1"); if (!maximize("adventures, switch tot", false)) abort("emergency rollover dressup failed"); } finally { set_property("autoSatisfyWithMall", mall); set_property("autoSatisfyWithNPCs", npcs); set_property("autoSatisfyWithCoinmasters", cm); set_property("autoBuyPriceLimit", lim); set_property("autoSatisfyWithCloset", closet); } }',
+        'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("smm.daily.runner") == "true" && get_property("smm.daily.dryRun") != "true" && get_property("_smm.daily.haltKind") != "INVARIANT" && get_property("_smm.daily.haltKind") != "HALT" && get_property("_smm.daily.haltKind") != "IO" && (get_property("_smm.daily.rolloverDressed") == "false" || (get_property("_smm.daily.complete") == "" && get_property("_smm.daily.done.goodnight") == "")) && get_property("smm.daily.task.goodnight") != "off" && get_property("smm.daily.task.goodnight") != "dry" && get_property("smm.daily.fenced") == "" && my_inebriety() > inebriety_limit() && current_round() == 0 && !handling_choice()) { string mall = get_property("autoSatisfyWithMall"); string npcs = get_property("autoSatisfyWithNPCs"); string cm = get_property("autoSatisfyWithCoinmasters"); string lim = get_property("autoBuyPriceLimit"); string closet = get_property("autoSatisfyWithCloset"); try { set_property("autoSatisfyWithCloset", "false"); set_property("autoSatisfyWithMall", "false"); set_property("autoSatisfyWithNPCs", "false"); set_property("autoSatisfyWithCoinmasters", "false"); set_property("autoBuyPriceLimit", "-1"); if (!maximize("adventures, switch tot", false)) abort("emergency rollover dressup failed"); set_property("_smm.daily.rolloverDressed", "true"); } finally { set_property("autoSatisfyWithMall", mall); set_property("autoSatisfyWithNPCs", npcs); set_property("autoSatisfyWithCoinmasters", cm); set_property("autoBuyPriceLimit", lim); set_property("autoSatisfyWithCloset", closet); } }',
         'else; ash print("SMM_DAILY_ROLLOVER_DRESSUP_FAILED");'
       )
     } else { @() }
@@ -539,6 +570,8 @@ finally {
    # A relaunched day keeps its earlier attempts in the evidence (#402 pre-review).
    $earlierTexts = @(); if (@($attempts).Count -gt 1) { $earlierTexts = @($attempts[0..(@($attempts).Count - 2)] | ForEach-Object { [string]$_.R.Text }) }
    $evidence = Get-KolDailyRunEvidence $r.Text $runId $sourceBefore $sourceAfter $Mode ($status.errors.Count -eq 0 -and $status.loggedIn -and -not $status.timedOut -and $r.ExitCode -eq 0) -EarlierAttemptTexts $earlierTexts
+   # Issue #462: which commit the night installed, or held, and why.
+   $evidence | Add-Member -NotePropertyName ciGate -NotePropertyValue $status.ciGate -Force
    $status.sourceStable = $evidence.sourceStable
    if (-not $evidence.sourceStable) { Write-Log 'Installed source changed during the run or could not be verified.' 'ERROR' }
    if ($Mode -eq 'Run') {

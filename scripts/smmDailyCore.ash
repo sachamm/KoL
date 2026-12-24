@@ -35,7 +35,9 @@ string smmDGet(string name) {
 string kSmmDHealShortKey = "_smm.daily.healShort";
 // Critical tasks a heal shortfall fails for the day instead of exhausting it:
 // forced.nc's heal check stopped the whole day on 2026-12-19 (#378, plan 1.4),
-// and garbo runs fine without its forced noncombats.
+// and garbo runs fine without its forced noncombats. forced.nc is no longer
+// critical at all (#419), so every failure of it is soft; it stays listed so
+// the heal-short rule holds if it is ever made critical again.
 boolean [string] kSmmDHealSoftCriticalIds = $strings[forced.nc];
 string kSmmDHealShortProblem = "pre-fight heal fell short";
 boolean smmDHealSoftFailure(string taskId, string error) {
@@ -447,7 +449,12 @@ SmmDTask [int] smmDTasks;
 int [string] smmDTaskIndex;
 
 int kSmmDCriticalMaxAttempts = 2;
-boolean [string] kSmmDCriticalTaskIds = $strings[day.open, mp.bootstrap, breakfast.second, diet, forced.nc, garbo, diet.turngen, garbo.final, diet.finish, goodnight, close.unfence, close.book, close.report];
+// Only tasks whose failure makes later work unsafe are critical (#419, Sacha's
+// decision of 2026-12-23). forced.nc and breakfast.second are ordinary tasks:
+// garbo needs neither, so two failures skip only that task for the day.
+// mp.bootstrap stays critical, but a breakfast summon it cannot confirm is a
+// shortfall (it stays open and costs no attempt), not a failure.
+boolean [string] kSmmDCriticalTaskIds = $strings[day.open, mp.bootstrap, diet, garbo, diet.turngen, garbo.final, diet.finish, goodnight, close.unfence, close.book, close.report];
 
 boolean smmDIsCriticalTask(SmmDTask t) {
 	return t.critical || (kSmmDCriticalTaskIds contains t.id);
@@ -812,6 +819,31 @@ void smmDBuyFenceRestore() {
  smmDBuyFenceTask = "";
 }
 
+// What a killed run leaves behind that a `finally` would have cleared: the
+// no-buy fence, and the marker of the collection grind it died in. Both are
+// put right at the start of the next run and by `smmdaily reset` (#420).
+//
+// The grind marker (_smm.grind.active, set by dailyGrindBegin) makes
+// smmDCombatPrepare abort a fight once the grind's funded paid turns are
+// used. Left set by a KoLmafia that died inside a grind, it aborted the first
+// fight of an unrelated task later that day, naming a grind that was not
+// running. No grind is running when a run starts. Only the marker is cleared:
+// the grind's reservation and turn limit (_smm.grind.reserved.<name>,
+// .start.<name>, .limit.<name> and their startTurns/turnLimit copies) stay, and dailyGrindBegin sets the marker
+// again when the grind is retried.
+string kSmmDGrindActiveKey = "_smm.grind.active";
+void smmDClearStaleGrind() {
+	string grind = smmDGet(kSmmDGrindActiveKey);
+	if (grind == "") return;
+	print("smmDaily: cleared the stale collection-grind marker '" + grind + "' a stopped run left; its paid-turn reservation is kept.", "orange");
+	smmDSet(kSmmDGrindActiveKey, "");
+}
+
+void smmDResetStaleRunState() {
+	smmDBuyFenceRestore();
+	smmDClearStaleGrind();
+}
+
 void smmDBuyFenceOn() {
  smmDBuyFenceRestore(); // never save fenced values over the real ones
  string saved = "";
@@ -1162,7 +1194,7 @@ void smmDRun(string selector) {
 	if (!dry) {
 		smmDSetHaltKind("");
 		smmDRecoverState();
-		smmDBuyFenceRestore();
+		smmDResetStaleRunState();
 		smmDSet("_smm.daily.garboUnguarded", "");
 		smmDSet("_smm.daily.complete", "");
 		smmDCloseInterrupted();

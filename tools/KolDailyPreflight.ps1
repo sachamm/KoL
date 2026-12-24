@@ -163,3 +163,94 @@ function Get-KolDailyHaltIoDetails([AllowEmptyString()][string] $Text, [string] 
  }
  $details
 }
+
+# Issue #462: install main's tip only when integration CI passed on it. Before
+# `git update`, one unauthenticated GitHub API call reads the "Repository CI"
+# check run for the commit main resolves to at that moment: the CI workflow's
+# gate job, which succeeds only when every CI job passed. A failure, a run still
+# going, no run yet, an unreadable answer or GitHub out of reach all hold the
+# update, and the night runs the scripts already installed, as after a failed
+# `git update`. Nothing here may decide toward installing an untested tip.
+function Get-KolDailyCiGateUri {
+ 'https://api.github.com/repos/sachamm/KoL/commits/main/check-runs?check_name=Repository%20CI&filter=latest&per_page=100'
+}
+
+# The gate's verdict from the API's answer (Invoke-RestMethod's object) or the
+# error the request raised. Install is true only for a completed, successful
+# check run with a full commit SHA.
+function Get-KolDailyCiGateDecision {
+ param($Response, [AllowEmptyString()][string] $RequestError = '')
+ # Sha is the commit checked (main's tip), approved only when Install is true.
+ $hold = { param([string] $State, [string] $Reason, [string] $Sha = '', [string] $Url = '')
+  [pscustomobject]@{ Install = $false; State = $State; Sha = $Sha; Reason = $Reason; Url = $Url } }
+ if ($RequestError) {
+  $text = ($RequestError -split '\r?\n' | Where-Object { $_.Trim() } | Select-Object -First 1)
+  if ("$text".Length -gt 200) { $text = "$text".Substring(0, 200) + '...' }
+  return (& $hold 'unreachable' "GitHub could not be asked whether CI passed on main's tip ($text)")
+ }
+ if ($null -eq $Response -or $null -eq $Response.PSObject.Properties['check_runs'] -or $null -eq $Response.check_runs -or
+     $Response.check_runs -is [string] -or $Response.check_runs -isnot [Collections.IEnumerable]) {
+  return (& $hold 'unreadable' "GitHub's answer about CI on main's tip had no check runs to read")
+ }
+ # A page that does not hold every check run might miss the newest one.
+ if ($null -ne $Response.PSObject.Properties['total_count'] -and [string]$Response.total_count -cmatch '^[0-9]{1,9}$' -and
+     [int]$Response.total_count -gt @($Response.check_runs).Count) {
+  return (& $hold 'unreadable' "GitHub listed only part of the check runs for main's tip ($(@($Response.check_runs).Count) of $($Response.total_count))")
+ }
+ $runs = @(@($Response.check_runs) | Where-Object {
+  $null -ne $_ -and [string]$_.name -ceq 'Repository CI' -and $null -ne $_.app -and [string]$_.app.slug -ceq 'github-actions' })
+ if ($runs.Count -eq 0) { return (& $hold 'missing' "CI has no Repository CI result for main's tip yet") }
+ if (@($runs | Where-Object { [string]$_.id -cnotmatch '^[0-9]{1,18}$' }).Count) {
+  return (& $hold 'unreadable' "GitHub's Repository CI result for main's tip has no readable check run id")
+ }
+ # A re-run adds a newer check run for the same commit; check run ids only grow.
+ $run = $runs | Sort-Object { [long]$_.id } | Select-Object -Last 1
+ $sha = [string]$run.head_sha
+ if ($sha -cnotmatch '^[0-9a-f]{40}$') { return (& $hold 'unreadable' "GitHub's Repository CI result for main's tip names no commit") }
+ $short = $sha.Substring(0, 12)
+ if ([string]$run.status -cne 'completed') { return (& $hold 'running' "CI is still running on main's tip $short ($($run.status))" $sha ([string]$run.html_url)) }
+ if ([string]$run.conclusion -cne 'success') {
+  $conclusion = if ($run.conclusion) { [string]$run.conclusion } else { 'no conclusion' }
+  return (& $hold 'failed' "CI did not pass on main's tip $short ($conclusion)" $sha ([string]$run.html_url))
+ }
+ [pscustomobject]@{ Install = $true; State = 'success'; Sha = $sha; Reason = "CI passed on main's tip $short"; Url = [string]$run.html_url }
+}
+
+# Makes the one request and returns the verdict. $Request is the seam the
+# fixtures replace; it is given the URI and returns the parsed answer.
+function Invoke-KolDailyCiGate {
+ param([scriptblock] $Request = {
+  param([string] $Uri)
+  Invoke-RestMethod -Uri $Uri -TimeoutSec 30 -Headers @{ 'User-Agent' = 'kol-daily-runner'; 'Accept' = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
+ })
+ try { $response = & $Request (Get-KolDailyCiGateUri) }
+ catch { return (Get-KolDailyCiGateDecision $null ([string]$_)) }
+ Get-KolDailyCiGateDecision $response
+}
+
+# The commit a KoLmafia git install (a JGit clone) has checked out, read from
+# its .git folder without running git, or '' when it cannot be read.
+function Get-KolDailyCheckoutHead {
+ param([string] $Checkout)
+ try {
+  $gitDir = Join-Path $Checkout '.git'
+  $headFile = Join-Path $gitDir 'HEAD'
+  if (-not (Test-Path -LiteralPath $headFile -PathType Leaf)) { return '' }
+  $head = ([IO.File]::ReadAllText($headFile)).Trim()
+  if ($head -cmatch '^[0-9a-f]{40}$') { return $head }
+  if ($head -notmatch '^ref: (refs/[^\s]+)$') { return '' }
+  $ref = $Matches[1]
+  $loose = Join-Path $gitDir ($ref -replace '/', '\')
+  if (Test-Path -LiteralPath $loose -PathType Leaf) {
+   $sha = ([IO.File]::ReadAllText($loose)).Trim()
+   return $(if ($sha -cmatch '^[0-9a-f]{40}$') { $sha } else { '' })
+  }
+  $packed = Join-Path $gitDir 'packed-refs'
+  if (Test-Path -LiteralPath $packed -PathType Leaf) {
+   foreach ($line in [IO.File]::ReadAllLines($packed)) {
+    if ($line -cmatch ('^([0-9a-f]{40}) ' + [regex]::Escape($ref) + '$')) { return $Matches[1] }
+   }
+  }
+ } catch { }
+ return ''
+}

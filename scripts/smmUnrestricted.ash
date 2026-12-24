@@ -5886,6 +5886,15 @@ void beforeOverdrunkGoodNight() {
 // Adventures that would still pass the rollover cap go to the best way of spending them while
 // overdrunk (smmUtils' overdrunkSinks: trick-or-treating on Hallowe'en, garbo with Drunkula's
 // wineglass, the Beach Comb). Rollover is counted with the best adventure gear, as diet.ash does.
+// gOverdrunkSinkRunner names a boolean fn(string sinkName, string command) that runs a sink's
+// command in place of cli_execute. smmdaily sets it (smmDailyTasks.ash), so its garbo sink goes
+// through the fence, the chosen garbo worker and the purchase markers like every other garbo
+// start of the day (#416). Empty, as when run by hand: the command is run as it is.
+string gOverdrunkSinkRunner;
+boolean burnOverdrunkSinkRun(string name, string command) {
+	if (gOverdrunkSinkRunner != "") return call boolean gOverdrunkSinkRunner(name, command);
+	return cli_execute(command);
+}
 void burnOverdrunkExcess() {
 	if (my_inebriety() <= inebriety_limit()) return; // only after the nightcap
 	int excess = my_adventures() + adventureGainAtRollover(true) - 200;
@@ -5899,7 +5908,7 @@ void burnOverdrunkExcess() {
 		if (sink.name == "Beach Comb") amount += max(0, 11 - get_property("_freeBeachWalksUsed").to_int());
 		int before = my_adventures();
 		print("spending " + excess + " overdrunk adventures on " + sink.name + " (" + sink.value + " meat each)", "blue");
-		if (!cli_execute(sink.how.replace_string("%d", amount.to_string())))
+		if (!burnOverdrunkSinkRun(sink.name, sink.how.replace_string("%d", amount.to_string())))
 			print(sink.name + " failed, trying the next way", "orange");
 		excess -= before - my_adventures();
 	}
@@ -8427,15 +8436,23 @@ boolean smmGoodNightShouldDressRollover(int round, boolean inChoice) {
 	return round == 0 && !inChoice;
 }
 
+// Every rollover dress-up records its result here, so smmdaily's goodnight task can tell whether
+// the last one of the night succeeded (#417).
+string kSmmGoodNightDressedKey = "_smm.daily.rolloverDressed";
+boolean smmGoodNightRecordDress(boolean dressed) {
+	set_property(kSmmGoodNightDressedKey, dressed.to_string());
+	return dressed;
+}
+
 boolean smmGoodNightDressRollover() {
 	if (!smmGoodNightShouldDressRollover(current_round(), handling_choice())) {
 		print("good_night: skipping rollover dressup while an encounter or choice is open", "orange");
-		return false;
+		return smmGoodNightRecordDress(false);
 	}
 	boolean dressed = maximize("adventures, switch tot", false);
 	if (!dressed)
 		print("good_night: rollover dressup did not fully succeed", "orange");
-	return dressed;
+	return smmGoodNightRecordDress(dressed);
 }
 
 // burn all remaining buffs and 0-adv stuff like free combats

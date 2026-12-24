@@ -45,12 +45,28 @@ int smmRunReserveFromCloset(int inventory, int closet, int reserve) {
 	return min(max(0, closet), smmRunReserveShortfall(inventory, reserve));
 }
 
-// Only reserve.stock may skip the average-price ceiling (Sacha, 2026-12-14).
-// A current quote is still required. An item cap of zero means no extra limit.
-int smmRunReserveCap(int mallPrice, int itemCap) {
+// The most reserve.stock pays for one copy. Only reserve.stock may skip the
+// average-price ceiling (Sacha, 2026-12-14), but a spiked mall price must not
+// raise its cap with it (Sacha, 2026-12-23, #424): the cap is the lowest of
+// twice the mall price, twice Pricegun's average sale price and the item cap.
+// With no average (0), only a row with an item cap is bought, at no more than
+// that cap. A current quote is always required. An item cap of zero means none.
+// 0 means do not buy; the caller also refuses when the mall price is above the cap.
+int smmRunReserveCap(int mallPrice, float average, int itemCap) {
 	if (mallPrice <= 0) return 0;
 	int cap = 2 * mallPrice;
+	if (average > 0) cap = min(cap, floor(2 * average));
+	else if (itemCap <= 0) return 0;
 	return itemCap > 0 ? min(cap, itemCap) : cap;
+}
+
+// Why a row was refused, for the orange reserve.stock line.
+string smmRunReserveCapWhy(int mallPrice, float average, int itemCap) {
+	if (average <= 0) return itemCap > 0
+		? "no Pricegun average, so only up to its item cap " + itemCap
+		: "no Pricegun average and no item cap";
+	return "cap is the lowest of 2x mall " + (2 * mallPrice) + ", 2x average " + floor(2 * average)
+		+ (itemCap > 0 ? " and item cap " + itemCap : "");
 }
 
 // Item caps that predate run reserves.

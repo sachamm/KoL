@@ -1037,6 +1037,20 @@ void testWorkshed() {
 	check(smmDTAsdonGoal("250") == 250 && smmDTAsdonGoal("0") == 1, "Asdon goal setting, at least one turn");
 	SmmDTask w = smmDTasks[smmDTaskIndex["workshed"]];
 	check(w.do_fn == "smmDLWorkshed" && w.done_fn == "" && w.mode_plan == "on" && w.mode_legacy == "on", "workshed: the observed comparison can select any evidenced owned installation without a train-only done test");
+	// #418: a switch that cannot be confirmed fails this task softly. The assert
+	// it replaced aborted the run before the diet and garbo. Logged out no switch
+	// can be confirmed, so the call below ended this test before the fix.
+	string problemBefore = smmDTaskProblem;
+	smmDTaskProblem = "";
+	smmDLWorkshed();
+	same(smmDTaskProblem, kSmmDLWorkshedProblem, "an unconfirmed workshed switch is a task problem, not an abort");
+	smmDTaskProblem = problemBefore;
+	check(!smmDIsCriticalTask(w) && !w.repeatable, "and the workshed is an ordinary task: its problem costs an attempt and never stops the day");
+	string workshedSrc = file_to_buffer("scripts/smmDailyLegacy.ash").to_string();
+	int workshedAt = workshedSrc.index_of("void smmDLWorkshed()");
+	int workshedEnd = workshedAt < 0 ? -1 : workshedSrc.index_of("\n}", workshedAt);
+	check(workshedAt >= 0 && workshedEnd > workshedAt && !workshedSrc.substring(workshedAt, workshedEnd).contains_text("assert(")
+		&& !workshedSrc.substring(workshedAt, workshedEnd).contains_text("abort("), "smmDLWorkshed neither asserts nor aborts");
 }
 
 void testNewImplementations() {

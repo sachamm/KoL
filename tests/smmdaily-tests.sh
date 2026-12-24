@@ -999,7 +999,7 @@ if case_done crimbo_replay && grep -q "SMM_REPLAY_DONE" "$cf"; then
 	# Update mode rewrites the golden only when every section and expected count
 	# came out: a logging change that drops lines must fail, not shrink the golden.
 	replay_missing=""
-	for sec in pe day map floor piles pile pilevalue veins vein curve tomorrow gv2 diet dietfinish page; do
+	for sec in pe day map floor piles pile pilevalue veins vein curve tomorrow gv2 diet dietfinish page shadow shadowelem shadowtop shadowfull veinvalues ranked split splitfloor splitstate turns extras ticket; do
 		grep -q "^$sec	" "$replay_out" || replay_missing="$replay_missing $sec"
 	done
 	exp_piles="$(awk -F'\t' '$1=="piles"{print $2; exit}' "$replay_out")"
