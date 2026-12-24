@@ -46,9 +46,9 @@ string [int] kSmmDEKeys = {1: "penpal", 2: "game", 3: "xi", 4: "newyou", 5: "can
 string [int] kSmmDENames = {1: "My Own Pen Pal kit", 2: "GameInformPowerDailyPro", 3: "Xi Receiver Unit", 4: "New-You Club", 5: "Our Daily Candles", 6: "Black and White Apron"};
 // What eudora() returns.
 string [int] kSmmDEMafiaNames = {1: "Penpal", 2: "GameInformPowerDailyPro Magazine", 3: "Xi Receiver Unit", 4: "New-You Club", 5: "Our Daily Candles", 6: "Black & White Apron"};
-// A text that names the correspondent, for knowing that a saved message list holds its message.
 // The sender of each correspondent whose message format is known, as the message list spells it.
 string [int] kSmmDESenders = {6: "Black &amp; White Apron"};
+// A text that names the correspondent, for knowing that a saved message list holds its message.
 string [int] kSmmDEMessageWords = {1: "pen pal", 2: "gameinform", 3: "planet xi", 4: "new-you", 5: "daily candles", 6: "white apron"};
 
 string kSmmDESetKey = "smm.daily.eudoraSet";                // id|date of the last switch, until the next run confirms it
@@ -445,18 +445,18 @@ record SmmDEMessage {
 	SmmDEVip vip;
 };
 
-// Reads the message list: today's delivery, and for New-You its total, only from
+// Reads the message list (expected: whose message today's should be): today's delivery, and for New-You its total, only from
 // messages the game sent. The raw list is kept while the first message of this
 // correspondent is still wanted, and when something in it was not understood. It
 // can hold other players' messages: it stays in KoLmafia's data folder.
-SmmDEMessage smmDEReadMessage(int active, string today) {
+SmmDEMessage smmDEReadMessage(int expected, string today) {
 	SmmDEMessage m;
 	m.vip.points = -1;
 	string page = smmDEIo("kmail", "");
 	SmmDEMailbox box = smmDEMailboxFrom(page);
 	m.delivery = smmDEDeliveryFrom(box.mails, today);
 	if (box.problem != "") m.delivery.problem = box.problem;
-	int id = m.delivery.by > 0 ? m.delivery.by : active;
+	int id = m.delivery.by > 0 ? m.delivery.by : expected;
 	string text = "";
 	foreach i, mail in box.mails text += mail.sender + " " + mail.text + " ";
 	if (id == kSmmDENewYou) m.vip = smmDEVipFrom(text);
@@ -701,18 +701,15 @@ void smmDERun() {
 		SmmDEDay d;
 		d.active = o.active;
 		d.days = (before contains 0) ? max(0, smmDEDaysBetween(before[0].to_string(), today)) : 0;
-		SmmDEMessage message = smmDEReadMessage(o.active, today);
+		SmmDEGain g = smmDEGainFrom(before, smmDECounts(today), o.active, d.days);
+		SmmDEMessage message = smmDEReadMessage(g.by > 0 ? g.by : o.active, today); // the setting may have changed since the delivery
 		SmmDEVip v = message.vip;
-		SmmDEGain g;
 		if (message.delivery.by > 0) { // proof, and of today alone
 			g.by = message.delivery.by;
 			g.items = message.delivery.items;
 			g.how = "message";
 			d.days = 1;
-		} else {
-			g = smmDEGainFrom(before, smmDECounts(today), o.active, d.days);
-			if (message.delivery.problem != "") g.how += "; " + message.delivery.problem;
-		}
+		} else if (message.delivery.problem != "") g.how += "; " + message.delivery.problem;
 		d.by = g.by;
 		d.items = g.items == "" ? "-" : g.items;
 		d.how = g.how;

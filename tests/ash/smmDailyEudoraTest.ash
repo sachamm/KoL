@@ -243,6 +243,16 @@ void testMessageDelivery() {
 	fxMail = "[" + apronRow("20261230") + "]";
 	smmDERun();
 	check(smmDELoadDays()["20261230"].by == 6, "the sender decides, not the setting");
+
+	fresh("report", 4);
+	smmDERun(); smmDESaveCounts();
+	day("20261226");
+	smmDETestCounts[collecting.to_int()] = 1;
+	fxActive = 5; // switched by hand after New-You's delivery
+	fxMail = "[" + newYouRow(vipText(31, 60)) + "]";
+	smmDERun();
+	d = smmDELoadDays()["20261226"];
+	check(d.by == 4 && d.vip == "31/60" && smmDGet("smm.daily.eudoraRaw.4") == "20261226", "New-You's first message is read and kept after a switch away: " + d.vip);
 }
 
 void testReport() {
