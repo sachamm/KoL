@@ -326,3 +326,5 @@ The case has grown since: on 2026-12-23 it held 182 Breathitin (stored leader 17
 - **Booze ranks on the public Museum pages, 2026-12-24 (council round 14):** tenth place is still 19,669 for gin and 12,648 for boxed wine.
 - **Train booze (council round 14):** about 173 bottles a day in the logs, against 224 burned on a Barf day.
 - **Free-kill Meat limit (council round 14):** a tourist beaten with a free kill pays exactly 1,000 Meat; 10 such fights on 12-07 and 13 on 12-08.
+- **Train candies (council round 15, rerun by the author):** 57 kinds seen in the logs from 12-14; 39 without a stored rank, all read on the public Museum pages of 12-24. Special Reserve Wine's leader now has 290, Fortifying Wine's 800 and Limbering Wine's 1,240. Tenth place for whiskey is 30,051.
+- **Train booze by kind (council round 15):** 486 bottles from 12-17 to 12-23, of which 88 were rum.

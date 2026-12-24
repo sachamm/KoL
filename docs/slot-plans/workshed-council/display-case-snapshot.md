@@ -8,7 +8,6 @@ Input for follow-up 1 of the [workshed plan](../workshed.md), whose section 6.2 
 |---|---|---|
 | velcro ore | 33,000 | by hand; first place (2.3 million) fails |
 | chrome ore | 57,000 | 285 in Hagnk's, placed first; first place fails |
-| pile of candy | 73,000 | 847 held; waits: quote 449, ceiling 148 |
 | styrofoam ore | 114,000 | only about 300 sold since August, so mostly from the train |
 | linoleum ore | 147,000 | 343 in Hagnk's; first place fails |
 | cardboard ore | 174,000 | by hand; first place (950,000) fails |
@@ -44,4 +43,52 @@ Input for follow-up 1 of the [workshed plan](../workshed.md), whose section 6.2 
 
 **Fails at both milestones, or already holds the top ten and fails for #1**
 
-Breathitin is already #1. Extrovermectin (10.4 million), Special Reserve Wine (3.3 million), prescription candy (917,000), Medical-Grade Wine (993,000), the three single-stat wines (2.5 to 9.7 million), Homebodyl (1.05 million), Fleshazole (1.96 million), anti-freeze (3.6 million), anti-burn (1.16 million), anti-odor (7.3 million) and anti-pain (1.94 million) creams, luxury garments (1.23 million), Polka Pop (59 million; the top ten costs about 1.8 million counting the 791 held), Mr. Mediocrebar, Senior Mints, Daffy Taffy, rolls and toast. Whiskey (1.01 million at autosell value for the top ten), vodka and tequila (neither held in sufficient number) and rum (#4 already) also fail; the plan uses them as fuel or sells them.
+Breathitin is already #1. Extrovermectin (10.4 million), Special Reserve Wine (6.3 million), prescription candy (917,000), Medical-Grade Wine (993,000), the three single-stat wines (4.4 to 11.7 million), Homebodyl (1.05 million), Fleshazole (1.96 million), anti-freeze (3.6 million), anti-burn (1.16 million), anti-odor (7.3 million) and anti-pain (1.94 million) creams, luxury garments (1.23 million), Polka Pop (59 million; the top ten costs about 1.8 million counting the 791 held), rolls and toast. Whiskey (1.05 million at autosell value for the top ten; tenth place 30,051 on 12-24), vodka and tequila (neither held in sufficient number) and rum (#4 already) also fail; the plan uses them as fuel or sells them.
+
+## Train candies
+
+The Candy Factory dropped 57 kinds of candy in the December logs. Eighteen have a stored rank and are left to the route and the spending step. The other 39 have none. For them this table uses the public Museum pages of 12-24, pricegun averages, and the stock in inventory on 12-05. The case held none of them. Costs count the sale value of the copies held.
+
+**Top ten with nothing to buy: place these**
+
+| Candy | Held | Place | First place after that |
+|---|---|---|---|
+| cotton candy skoshe | 788 | all | 218,000, passes |
+| cotton candy plug | 790 | all | 251,000, passes |
+| cotton candy cone | 752 | all | 362,000, passes |
+| cotton candy pillow | 785 | all | 380,000, passes |
+| cotton candy smidgen | 766 | 239 | fails |
+| cotton candy bale | 787 | 445 | fails |
+| cotton candy pinch | 791 | 485 | fails |
+| Sugar Cog | 797 | 395 | fails |
+| pack of chewing gum | 803 | 441 | fails |
+| Elvish delight | 792 | 326 | fails |
+| gummi salamander | 781 | 687 | fails |
+| lime-and-chile-flavored chewing gum | 2,602 | 1,778 | fails |
+
+Recheck the tenth place before placing the exact number, and sell the rest.
+
+**The top ten passes, with some to buy: keep the copies held**
+
+| Candy | Held | Needed | Cost |
+|---|---|---|---|
+| Bit O' Ectoplasm | 784 | 848 | 77,000; first place 359,000, also passes |
+| jabañero-flavored chewing gum | 640 | 1,488 | 142,000 |
+| BitterSweetTarts | 775 | 1,747 | 166,000 |
+| pile of candy | 847 | 1,338 | 169,000; waits: quote 449, ceiling 148 |
+| tamarind-flavored chewing gum | 713 | 1,752 | 172,000 |
+| candy brain | 782 | 1,771 | 183,000 |
+| green gummi ingot | 657 | 2,643 | 258,000 |
+| yellow gummi ingot | 768 | 2,880 | 280,000 |
+| Gummi-Gnauga | 805 | 2,900 | 282,000 |
+| red gummi ingot | 816 | 2,909 | 283,000 |
+| Piddles | 754 | 3,729 | 366,000 |
+| lavender candy heart | 778 | 3,815 | 374,000 |
+| pixellated candy heart | 764 | 4,299 | 422,000 |
+| sugar shard | 876 | 2,913 | 451,000 |
+
+First place fails for all of these except Bit O' Ectoplasm. The mall may not hold enough copies at the minimum price.
+
+**Both milestones fail: sell, if nothing uses them**
+
+Polka Pop (791), pink (699) and green (619) candy hearts, Yummy Tummy bean (4,608), marzipan skull (5,052), Senior Mints (3,442), Daffy Taffy (2,738), Cold Hots candy (1,925), Mr. Mediocrebar (1,586), yellow (849) and orange (782) candy hearts, Rock Pops (752). Keep the white candy hearts (748), which the scripts use.

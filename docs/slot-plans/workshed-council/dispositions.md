@@ -16,6 +16,7 @@
 | 12 | 9.8 | 9.7 | 9.8 | 9.0 | 9.7 | **9.60** |
 | 13 | 9.7 | 9.8 | 9.5 | 9.2 | 9.8 | **9.60** |
 | 14 | 9.7 | 9.9 | 9.7 | 9.6 | 9.8 | **9.74** |
+| 15 | 9.8 | 9.9 | 9.7 | 9.3 | 9.9 | **9.72** |
 
 ## Round 1
 
@@ -246,3 +247,13 @@ The author then listed every slot product in the 12-05 capture, to make sure tha
 | 6 | The first Asdon load can start an evening earlier (efficiency) | Done (1) |
 | 7 | A refused wish and the later wishes need a rule (IoTM) | Added (6.3, 6.4) |
 | 8 | Free kills pay at most 1,000 Meat and disturb the payment check (KoL) | Left out (9) |
+
+## Round 15
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | Twelve train candies reach the top ten for nothing, and other candies have no verdict (Museum) | The snapshot now lists every one of the 39 unranked candies that the train dropped in December (6.2, snapshot) |
+| 2 | Whiskey would be autosold for less than a top-ten place costs elsewhere (efficiency) | Placed if enough is left after two weeks; new point 5 in the rule (6.2) |
+| 3 | After the piles are gone, the route would deposit the train's bottles; the fuel sum needs every kind burned (KoLmafia, KoL) | `keepItem` for all six, left set; loader burns the train's bottles first (3.1, 6.2, follow-up 4) |
+| 4 | No steps if Sacha opens the box; only the cube is put to Sacha as an exception (IoTM) | Follow-up 7; ask before placing any appliance (6.2) |
+| 5 | Some leaders have moved (Museum) | Snapshot updated |
