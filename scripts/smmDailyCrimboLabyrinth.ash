@@ -1548,8 +1548,16 @@ float smmDCLGemRawAskNow(string e){
 string smmDCLPeSourceFrom(boolean askMall, float [string] searched, string elem, string block) {
 	if (!askMall) return "today's rule (crimboGemAskMall is false)";
 	if (smmDCLPeSearchedFrom(askMall, searched, elem)) return "searched";
-	if (!(searched contains elem)) return "today's rule (no search this game day)";
+	if (!(searched contains elem)) return "today's rule (" + (block != "" ? block : "no search this game day") + ")";
 	return "today's rule (3.3 would list nothing" + (block != "" ? ": " + block : "") + ")";
+}
+// A second unbounded run the same game day searches again (#514 review): a search that returned no
+// price at all (searched 0) keeps the day's earlier ask above 0; an ask of 0 from a search that did
+// price the gem (3.3 would list nothing) replaces it.
+float smmDCLPeMergeFrom(float [string] prev, string elem, int ask, int searched) {
+	if (ask > 0) return ask.to_float();
+	if (searched <= 0 && (prev contains elem) && prev[elem] > 0.0) return prev[elem];
+	return 0.0;
 }
 // The start of crimbo.labyrinth: refresh_shop() once, then one search a gem (six requests), one
 // journal line for all six. Nothing is searched with crimboGemAskMall false, logged out or offline.
@@ -1560,12 +1568,13 @@ void smmDCLPeSearchNow(string task) {
 	if (!refresh_shop()) smmDLog(task, "NOTE", "P(e) (a): the shop did not refresh; own-lot sizes may be old");
 	float [string] asks;
 	string [string] blocks;
+	float [string] prev = smmDCLPeAsksNow();
 	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] {
 		item gem = smmDCItem(smmDCLElementGem(elem));
-		if (gem == $item[none] || !gem.tradeable) continue;
+		if (gem == $item[none] || !gem.tradeable) { blocks[elem] = "not searched: this KoLmafia does not know the gem, or it is not tradeable"; continue; }
 		SmmDCGemAsk a = smmDCGemAskSearchNow(gem);
-		asks[elem] = max(0, a.ask).to_float();
-		blocks[elem] = a.block;
+		asks[elem] = smmDCLPeMergeFrom(prev, elem, a.ask, a.searched);
+		blocks[elem] = (a.ask <= 0 && asks[elem] > 0.0) ? "" : a.block;
 	}
 	smmDSet(kSmmDCLPeAskKey, smmDCLPeFormatFrom(smmDEpoch(), asks));
 	buffer b;
@@ -2275,8 +2284,9 @@ SmmDCLPile [int] smmDCLRawExecutablePiles(float [string] gemValues) {
 	if (!any) return none;
 	boolean atShadow = smmDCLSplitOn();
 	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] gemValues[elem] = atShadow ? smmDCLGemAskNow(elem, false) : smmDCLGemValue(elem);
-	// Plan v5 2.1 (#471): with the split off, a Giant Vein is 620 x P(e) (a), the day's searched ask
-	// (today's rule without one). With the split on it keeps the shadow price, which the split owns (P6).
+	// Plan v5 2.1 (#471): with the split off, a Giant Vein is 620 x P(e) (a): the day's searched ask, or
+	// without one today's rule with no haircut (smmDCLGemRawAskNow); gemValues only where neither gives
+	// a price. With the split on it keeps the shadow price, which the split owns (P6).
 	float [string] giantValues;
 	if (!atShadow && smmDCLGiantNewOn() && !giantTried)
 		foreach pos, row in smmDCLMapRows() {

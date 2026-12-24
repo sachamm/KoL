@@ -157,6 +157,10 @@ void main() {
 	check(smmDCLPeSourceFrom(true, pe, "physical", "") == "searched" && smmDCLPeSourceFrom(true, noSearch, "physical", "").contains_text("no search this game day")
 		&& smmDCLPeSourceFrom(true, pe, "hot", "no day average").contains_text("3.3 would list nothing: no day average")
 		&& smmDCLPeSourceFrom(false, pe, "physical", "").contains_text("crimboGemAskMall is false"), "the journal says where each (a) came from");
+	check(smmDCLPeSourceFrom(true, noSearch, "sleaze", "not searched: unknown").contains_text("not searched: unknown"), "a gem the run did not search says why, not \"no search this game day\" (#514 review)");
+	check(smmDCLPeMergeFrom(pe, "physical", 0, 0) == 1500.0, "a later search that returned no price keeps the day's earlier ask (#514 review)");
+	check(smmDCLPeMergeFrom(pe, "physical", 0, 1400) == 0.0, "a later search that priced the gem but would list nothing replaces it with 0");
+	check(smmDCLPeMergeFrom(pe, "physical", 1450, 1451) == 1450.0 && smmDCLPeMergeFrom(noSearch, "physical", 0, 0) == 0.0, "a new ask replaces the old; with no earlier ask a failed search stores 0");
 	smmDCLGemValues["physical"] = 1425.0; // today's rule, offline
 	smmDCLGemValues["hot"] = 1360.0;
 	check(smmDCLGemRawAskNow("physical") == 1425.0, "before the labyrinth's search the floor reads today's rule");
