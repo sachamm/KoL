@@ -13,7 +13,7 @@ script "smmdaily";
 //   smmdaily audit               price check and unused daily resources
 //   smmdaily unfence             take fenced items back out of the closet
 //   smmdaily settings            every smm.daily.* setting and its value
-//   smmdaily reset               clear the run lock left by a crashed run
+//   smmdaily reset               clear the run lock, no-buy fence and grind marker a crashed run left
 
 import <smmDailyTasks.ash>
 import <smmDailyDecisions.ash>
@@ -112,8 +112,9 @@ void smmDailyCommand(string command) {
 		smmDSet("smm.daily.active", "");
 		smmDSet("_smm.daily.garboUnguarded", "");
 		smmDGarboPrefsRestore();
+		smmDResetStaleRunState(); // #420: the no-buy fence and the grind marker a killed run left
 		smmDLRunEnd();
-		print("smmDaily: cleared the run lock. Finished tasks, daily counters and spending were kept.");
+		print("smmDaily: cleared the run lock, lifted any no-buy fence a stopped run left and cleared its collection-grind marker. Finished tasks, daily counters and spending were kept.");
 		break;
 	default:
 		abort("Use smmdaily plan | dry | run [phase|task] | status | decisions | journal [n] | retry <task> | book | audit | income | fence-status | unfence [accept-missing] | settings | reset");
