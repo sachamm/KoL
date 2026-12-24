@@ -30,20 +30,20 @@ The slot is small. New-You earns about 0.7% of a 540-turn Barf Mountain day, so 
 
 ## 2. What is owned
 
-Ownership is an account flag, listed only on `account.php?tab=correspondence`. That page has not been captured, so this is evidence from local files, read on 2026-12-24.
+Ownership is an account flag, listed only on `account.php?tab=correspondence`. The correspondent task read that page on 2026-12-24, after this plan was approved: it lists New-You Club, Our Daily Candles and Black and White Apron, with the Apron active. The evidence from local files below came first and agrees.
 
 | Correspondent | Owned? | Evidence |
 |---|---|---|
 | Black and White Apron | **Yes** | Session log: form bought from Mr. Store and used on 2024-01-28. Kit stock rose by exactly one per game day across four state captures, 2026-11-27 to 2026-12-05. |
 | Our Daily Candles | **Yes** | Session log: order form used on 2021-08-02. A runed taper candle was wielded on days from 2022-04-19 to 2024-01-24. It is an untradeable quest item that vanishes at rollover and comes only from this subscription. |
 | New-You Club | **Yes** | Session log: membership form used on 2017-05-01. The New-You tattoo is on the "tattoos you have unlocked" page saved 2026-12-03. The wiki says it needs 14 VIP points, which come only from quests in New-You messages. A 2022-05-24 session log also shows 1,299 Daily Affirmations in stock, 154 to 205 of each kind: years of deliveries. The [audit](../iotm-completion-audit.md#correspondents) once listed it as not owned. |
-| My Own Pen Pal kit | Unknown | No conclusive evidence. Older than the oldest item the audit found owned. |
-| GameInformPowerDailyPro | Unknown | None found. Also older than that. |
-| Xi Receiver Unit | Probably not | KoLmafia shows no 5D printer recipe unlocked, and there is no printer or wrist-puter. The simcodes in Hagnk's prove nothing: they are tradeable, and a session log shows three wrist-puter simcodes coming from PirateRealm. |
+| My Own Pen Pal kit | No | Not on the Options page. |
+| GameInformPowerDailyPro | No | Not on the Options page. |
+| Xi Receiver Unit | No | Not on the Options page. KoLmafia shows no 5D printer recipe unlocked, and there is no printer or wrist-puter. The simcodes in Hagnk's prove nothing: they are tradeable, and a session log shows three wrist-puter simcodes coming from PirateRealm. |
 
-The issue listed five correspondents. The Apron is the sixth. It was still active on 2026-12-05; today's setting has not been read.
+The issue listed five correspondents. The Apron is the sixth, and the active one on 2026-12-24.
 
-**Question for Sacha (Q1):** which names are listed under "Choose your Active Correspondent"? The plan does not wait for the answer: [section 5](#5-the-schedule) covers every case, and the first follow-up issue reads the list automatically.
+**Q1, answered:** the names listed under "Choose your Active Correspondent" are the three above, so the default in [section 5](#5-the-schedule) is New-You Club.
 
 ## 3. What each one is worth
 
@@ -153,7 +153,7 @@ This table is quoted from the wiki ([source notes](correspondence-council/source
 
 - **Locket and other copiers:** no correspondent adds a monster. KoLmafia marks the Video Game monsters and the Xiblaxian political prisoner as not copyable.
 - **Candles, Apron, Pen Pal and GameInform** have no permanent progress.
-- **Xi** has seven permanent printer recipes. They are out of scope only because Xi is probably not owned. Its familiar is already in the terrarium.
+- **Xi** has seven permanent printer recipes. They are out of scope only because Xi is not owned. Its familiar is already in the terrarium.
 
 ## 5. The schedule
 
@@ -238,7 +238,7 @@ KoLmafia support (r29557):
 | VIP points are lost by switching | Not expected. Record the total before and after any switch |
 | The spending step buys too many kits | No `dc`, `targets` or `museumroute` command names the kits or the Apron enrollment form until follow-up 2's check shows the installed scripts exclude them |
 
-**Where the data comes from:** deliveries do not appear in session logs. The in-game message gives the VIP total and the quest, but the copy of its text we have does not name the item. So the first follow-up issue takes the item from the message's attachment if one is shown, and otherwise from the change in inventory. It saves the first raw message, outside the repository, before the parser is written.
+**Where the data comes from:** deliveries do not appear in session logs. The in-game message gives the VIP total and the quest, but the copy of its text we have does not name the item. So the first follow-up issue takes the item from the message's attachment if one is shown, and otherwise from the change in inventory. It saves the first raw message, outside the repository, before the parser is written. The Apron's messages, saved on 2026-12-24, do attach the item; no New-You message has been seen yet.
 
 **Judge it by:**
 
@@ -271,7 +271,7 @@ Filed after the council approved the plan, in this order:
    - It records the day's item, VIP total and quest, as described in section 8. The recent events log announces the message. For the inventory method, it saves item counts at the end of each run, because the delivery arrives at login.
    - Once a month it prints, without acting, each owned correspondent's value at current averages and the last 30 days' real mean. That is the monthly price check in section 5.
    - It moves to `act` after one night's report matches the Options page.
-   - **Built** (2026-12-24), in `report`: see [Correspondent](../daily-script.md#correspondent). Left: the move to `act`, and reading the item from a message once one has been saved.
+   - **Built** (2026-12-24), in `report`: see [Correspondent](../daily-script.md#correspondent). The item is read from the Apron's messages. Left: the move to `act`, and the first New-You message, to read its item and check its VIP sentence.
 2. **Protect and place the kits, then find other unranked items** ([#579](https://github.com/sachamm/KoL/issues/579)). In this order:
    - Add a setting that lists items `smmSpend` must not buy, starting with the kits. Built: `smm.IR.museumPause.<item ID>=buy`, on for the kits by default ([Museum settings](../collection-objective.md)).
    - Then deposit the kits with `dc addall`, which stores their ranking. First check that the installed scripts have the block: this must print `Museum pause buy`. An error, or anything else, means stop.

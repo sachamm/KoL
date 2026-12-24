@@ -11,15 +11,18 @@
 //   act     also switches the correspondent
 //
 // What the parsing rests on:
-// - The options page (account.php?tab=correspondence) has not been saved from
-//   this account. KoLmafia (ValhallaDecorator), autoscend and greenbox all read
-//   it as a select named whichpenpal with option values 1 to 6, the current one
-//   marked selected. smmDEOptionsFrom refuses anything else, and a page that
-//   disagrees with KoLmafia's own reading of the setting; the page is kept.
-// - No correspondence message has been saved either. The first one of each
-//   correspondent is kept in KoLmafia's data folder. Until one has been read,
-//   the only thing taken from a message is the sentence with the VIP total, in
-//   the KoL wiki's wording; the item comes from the change in inventory.
+// - The options page (account.php?tab=correspondence), saved from this account on
+//   2026-12-24: one select named whichpenpal, option 0 for none and 1 to 6 for the
+//   owned correspondents, the current one marked selected. smmDEOptionsFrom
+//   refuses anything else, and a page that disagrees with KoLmafia's own reading
+//   of the setting; the page is kept.
+// - The message list (api.php?what=kmail), saved the same day with 19 deliveries
+//   of the Black and White Apron. The messages.php inbox page leaves
+//   correspondence out, so it is not read. Only the Apron's messages have been
+//   seen: kSmmDESenders lists the senders whose item is read. Any other
+//   correspondent's item comes from the change in inventory until its first
+//   message, kept in KoLmafia's data folder, has been read.
+// - The New-You VIP total still rests on the KoL wiki's wording.
 // - The day's New-You quest comes from KoLmafia's own quest log preferences.
 //
 // Everything that touches the game goes through smmDEIo(), smmDECountNow() and
@@ -37,13 +40,15 @@ int kSmmDEXi = 3;
 int kSmmDENewYou = 4;
 int kSmmDECandles = 5;
 int kSmmDEXiDeliveries = 25;    // section 5: the Xi stint
-int kSmmDEMessageTries = 7;     // days an inbox that does not name the correspondent is kept
+int kSmmDEMessageTries = 7;     // days a message list that is not understood, or does not name the correspondent, is kept
 // KoLmafia's keywords (the eudora command) and names, by option number.
 string [int] kSmmDEKeys = {1: "penpal", 2: "game", 3: "xi", 4: "newyou", 5: "candle", 6: "apron"};
 string [int] kSmmDENames = {1: "My Own Pen Pal kit", 2: "GameInformPowerDailyPro", 3: "Xi Receiver Unit", 4: "New-You Club", 5: "Our Daily Candles", 6: "Black and White Apron"};
 // What eudora() returns.
 string [int] kSmmDEMafiaNames = {1: "Penpal", 2: "GameInformPowerDailyPro Magazine", 3: "Xi Receiver Unit", 4: "New-You Club", 5: "Our Daily Candles", 6: "Black & White Apron"};
-// A text that names the correspondent, for knowing that a saved inbox holds its message.
+// The sender of each correspondent whose message format is known, as the message list spells it.
+string [int] kSmmDESenders = {6: "Black &amp; White Apron"};
+// A text that names the correspondent, for knowing that a saved message list holds its message.
 string [int] kSmmDEMessageWords = {1: "pen pal", 2: "gameinform", 3: "planet xi", 4: "new-you", 5: "daily candles", 6: "white apron"};
 
 string kSmmDESetKey = "smm.daily.eudoraSet";                // id|date of the last switch, until the next run confirms it
@@ -90,7 +95,6 @@ string smmDEIo(string op, string arg) {
 		case "today": return smmGameDate();
 		case "options": return visit_url("account.php?tab=correspondence");
 		case "active": return eudora();
-		case "inbox": return visit_url("messages.php?box=Inbox");
 		case "kmail": return visit_url("api.php?what=kmail&count=100&for=smmdaily");
 		case "quests": { boolean ok = cli_execute("refresh quests"); return ok.to_string(); }
 		case "switch": { // KoLmafia reads the setting back from the game: true is a confirmed switch
@@ -313,7 +317,7 @@ record SmmDEDay {
 	int by;       // whose delivery it was, 0 = unknown
 	string items; // see SmmDEGain
 	string how;
-	int days;     // game days since the counts it was measured from
+	int days;     // game days it covers: 1 from a message, else those since the saved counts
 	string vip;   // "points/next", "-" when not read
 	string quest;
 };
@@ -331,7 +335,82 @@ int smmDEDeliveriesFrom(SmmDEDay [string] days, int id) {
 }
 
 // ---------------------------------------------------------------------------
-// The message and the quest
+// The messages and the quest
+
+record SmmDEMail {
+	string sender;
+	int sent;     // unix time, seconds
+	string text;  // HTML
+};
+record SmmDEMailbox {
+	SmmDEMail [int] mails; // only those the game sent
+	string problem;        // "" when the list was understood
+};
+
+// The messages the game itself sent (sender id -1), from api.php?what=kmail: a
+// list of flat objects. Every quote inside a value is escaped, so nothing a
+// player writes can end a value or start a row. A list that is cut off or built
+// any other way is refused whole.
+SmmDEMailbox smmDEMailboxFrom(string page) {
+	SmmDEMailbox box;
+	if (page == "") { box.problem = "the message list did not load"; return box; }
+	string value = "(\"(?:[^\"\\\\]|\\\\.)*+\"|-?[0-9]+|null)";
+	string pair = "\"[a-z]+\":" + value;
+	string row = "\\{" + pair + "(?:," + pair + ")*+\\}";
+	if (!create_matcher("^\\[(?:" + row + "(?:," + row + ")*+)?\\]\\s*$", page).find()) { box.problem = "the message list has an unknown structure"; return box; }
+	string [int, string] rows;
+	int n = -1;
+	matcher part = create_matcher("\\{|\"([a-z]+)\":" + value, page);
+	while (part.find()) {
+		if (part.group(0) == "{") { n += 1; continue; }
+		string text = part.group(2);
+		if (text.starts_with("\"")) text = text.substring(1, length(text) - 1);
+		rows[n, part.group(1)] = create_matcher("\\\\([\"/])", text).replace_all("$1");
+	}
+	foreach i in rows {
+		foreach key in $strings[fromid, type, azunixtime, message, fromname] if (!(rows[i] contains key)) { box.problem = "a message without " + key; clear(box.mails); return box; }
+		if (rows[i, "fromid"] != "-1" || rows[i, "type"] != "normal") continue;
+		box.mails[count(box.mails)] = new SmmDEMail(rows[i, "fromname"], rows[i, "azunixtime"].to_int(), rows[i, "message"]);
+	}
+	return box;
+}
+
+// Whether a message was sent on this game day. A game day ends at rollover, 20:30
+// in Arizona (UTC-7 all year), so it runs from midnight to midnight at UTC-3:30.
+boolean smmDESentOn(int sent, string today) {
+	if (!create_matcher("^[0-9]{8}$", today).find()) return false;
+	int start = date_to_timestamp("yyyyMMddZ", today + "-0330") / 1000;
+	return sent >= start && sent < start + 86400;
+}
+
+record SmmDEDelivery {
+	int by;         // 0 = no message of today that can be read
+	string items;   // see SmmDEGain
+	string problem; // a message of today from a known sender that was not understood
+};
+
+// Today's delivery from its message: exactly one message of a known sender, with
+// exactly one attached item, whose number, name and correspondent agree.
+SmmDEDelivery smmDEDeliveryFrom(SmmDEMail [int] mails, string today) {
+	SmmDEDelivery d;
+	foreach i, mail in mails {
+		if (!smmDESentOn(mail.sent, today)) continue;
+		int source = 0;
+		foreach id, sender in kSmmDESenders if (mail.sender == sender) source = id;
+		if (source == 0) continue;
+		if (d.by != 0) { d.by = 0; d.items = ""; d.problem = "more than one delivery message today"; return d; }
+		matcher attached = create_matcher("(?s)<table class=\"item\"[^>]*? rel=\"id=([0-9]{1,6})&(?:[^\"]*&)?n=1(?:&[^\"]*)?\">(?:(?!<table).)*?You acquire an item: <b>([^<]+)</b>", mail.text);
+		string name = smmDEName(source);
+		if (count(split_string(mail.text, "<table")) != 2 || !attached.find()) { d.problem = "the message from " + name + " does not show one attached item"; return d; }
+		item it = attached.group(1).to_int().to_item();
+		boolean expected = false;
+		foreach j, known in smmDEItems(source) if (known == it) expected = true;
+		if (!expected || it.name != attached.group(2)) { d.problem = "the message from " + name + " shows an item it is not known to send"; return d; }
+		d.by = source;
+		d.items = it.to_int() + ":1";
+	}
+	return d;
+}
 
 string smmDEPlainText(string page) {
 	string text = create_matcher("<[^>]*>", page).replace_all(" ");
@@ -347,8 +426,8 @@ record SmmDEVip {
 
 // The VIP total, in the wiki's wording (New-You Club Messages): "You currently
 // have X VIP membership points. You'll reach the next VIP level at Y points!".
-// An inbox can hold older messages: points only ever rise, so the largest total
-// is the latest. Any other wording gives no answer.
+// Older messages stay in the list: points only ever rise, so the largest total is
+// the latest. Any other wording gives no answer.
 SmmDEVip smmDEVipFrom(string page) {
 	SmmDEVip v;
 	v.points = -1;
@@ -361,34 +440,43 @@ SmmDEVip smmDEVipFrom(string page) {
 	return v;
 }
 
-// Reads the inbox while a raw message of this correspondent is still wanted, and
-// for New-You every day for its total. The files can hold other players'
-// messages: they stay in KoLmafia's data folder.
-SmmDEVip smmDEReadMessage(int id, string today) {
-	SmmDEVip v;
-	v.points = -1;
-	if (id == 0) return v;
+record SmmDEMessage {
+	SmmDEDelivery delivery;
+	SmmDEVip vip;
+};
+
+// Reads the message list (expected: whose message today's should be): today's delivery, and for New-You its total, only from
+// messages the game sent. The raw list is kept while the first message of this
+// correspondent is still wanted, and when something in it was not understood. It
+// can hold other players' messages: it stays in KoLmafia's data folder.
+SmmDEMessage smmDEReadMessage(int expected, string today) {
+	SmmDEMessage m;
+	m.vip.points = -1;
+	string page = smmDEIo("kmail", "");
+	SmmDEMailbox box = smmDEMailboxFrom(page);
+	m.delivery = smmDEDeliveryFrom(box.mails, today);
+	if (box.problem != "") m.delivery.problem = box.problem;
+	int id = m.delivery.by > 0 ? m.delivery.by : expected;
+	string text = "";
+	foreach i, mail in box.mails text += mail.sender + " " + mail.text + " ";
+	if (id == kSmmDENewYou) m.vip = smmDEVipFrom(text);
+	if (id == 0) return m;
+
 	string savedKey = "smm.daily.eudoraRaw." + id;
 	string triesKey = "smm.daily.eudoraRawTries." + id;
-	boolean wanted = smmDGet(savedKey) == "" && smmDGet(triesKey).to_int() < kSmmDEMessageTries;
-	if (!wanted && id != kSmmDENewYou) return v;
-	string inbox = smmDEIo("inbox", "");
-	string kmail = smmDEIo("kmail", "");
-	if (wanted) {
-		boolean named = (inbox + kmail).to_lower_case().contains_text(kSmmDEMessageWords[id]);
-		string file = "smm-eudora-message-" + kSmmDEKeys[id] + "-" + today;
-		boolean saved = smmDESavePage(file + "-inbox.txt", inbox);
-		if (!smmDESavePage(file + "-api.txt", kmail)) saved = false;
-		if (saved && named) {
-			smmDSet(savedKey, today);
-			smmDESay("kept the first raw message page that names " + smmDEName(id) + ": data/" + file + "-inbox.txt and -api.txt (#578: the parser is written from it)");
-		} else if (saved) {
-			smmDSet(triesKey, smmDGet(triesKey).to_int() + 1);
-			smmDESay("the inbox does not name " + smmDEName(id) + "; kept it as data/" + file + "-inbox.txt and -api.txt", "orange");
-		}
+	boolean understood = m.delivery.problem == "";
+	if ((understood && smmDGet(savedKey) != "") || smmDGet(triesKey).to_int() >= kSmmDEMessageTries) return m;
+	string file = "smm-eudora-message-" + kSmmDEKeys[id] + "-" + today + "-api.txt";
+	if (!smmDESavePage(file, page)) return m;
+	if (understood && text.to_lower_case().contains_text(kSmmDEMessageWords[id])) {
+		smmDSet(savedKey, today);
+		smmDESay("kept the first message list that names " + smmDEName(id) + ": data/" + file
+			+ ((kSmmDESenders contains id) ? "" : " (#578: its item is read once the parser knows this message)"));
+	} else {
+		smmDSet(triesKey, smmDGet(triesKey).to_int() + 1);
+		smmDESay((understood ? "no message names " + smmDEName(id) : m.delivery.problem) + "; kept the message list as data/" + file, "orange");
 	}
-	if (id == kSmmDENewYou) v = smmDEVipFrom(inbox + " " + kmail);
-	return v;
+	return m;
 }
 
 record SmmDEQuest {
@@ -614,10 +702,17 @@ void smmDERun() {
 		d.active = o.active;
 		d.days = (before contains 0) ? max(0, smmDEDaysBetween(before[0].to_string(), today)) : 0;
 		SmmDEGain g = smmDEGainFrom(before, smmDECounts(today), o.active, d.days);
+		SmmDEMessage message = smmDEReadMessage(g.by > 0 ? g.by : o.active, today); // the setting may have changed since the delivery
+		SmmDEVip v = message.vip;
+		if (message.delivery.by > 0) { // proof, and of today alone
+			g.by = message.delivery.by;
+			g.items = message.delivery.items;
+			g.how = "message";
+			d.days = 1;
+		} else if (message.delivery.problem != "") g.how += "; " + message.delivery.problem;
 		d.by = g.by;
 		d.items = g.items == "" ? "-" : g.items;
 		d.how = g.how;
-		SmmDEVip v = smmDEReadMessage(g.by > 0 ? g.by : o.active, today);
 		d.vip = v.points < 0 ? "-" : v.points + "/" + v.next;
 		if (v.points > smmDGet(kSmmDEPointsKey).to_int() || (v.points >= 0 && smmDGet(kSmmDEPointsKey) == "")) smmDSet(kSmmDEPointsKey, v.points);
 		d.quest = o.active == kSmmDENewYou ? quest.text : "-";
