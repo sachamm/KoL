@@ -661,7 +661,8 @@ boolean smmCItemCounts(item it) {
 
 // sweep = the locket sweep asks: it alone sets the checked zones' answers and
 // has the way out of an unanswered choice, so it alone may enter them.
-string smmCZoneSkip(location place, boolean sweep) {
+// later = whether it could on a coming turn, whatever effect is on now.
+string smmCZoneSkip(location place, boolean sweep, boolean later) {
 	string access = smmCAccessEffect(place.zone);
 	if (access != "" && have_effect(to_effect(access)) <= 0) return "it would use up an access item (" + access + " is not active)";
 	string name = place.to_string();
@@ -671,7 +672,7 @@ string smmCZoneSkip(location place, boolean sweep) {
 		if (place.zone == "Pirate" && item_amount($item[pirate fledges]) + equipped_amount($item[pirate fledges]) < 1) return "no pirate fledges to wear there";
 		if (smmCHasEntry(smmDGet(kSmmCChoiceZonesKey), name)) return "a choice there had no answer (" + kSmmCChoiceZonesKey + ")";
 		if (smmCCheckedZone(name)) {
-			if (have_effect($effect[Lucky!]) > 0) return "Lucky! is active and would be spent there";
+			if (!later && have_effect($effect[Lucky!]) > 0) return "Lucky! is active and would be spent there";
 			skipList = smmCCheckedSkipList(name, skipList);
 			safe = smmCWithEntry(safe, name);
 		}
@@ -681,7 +682,11 @@ string smmCZoneSkip(location place, boolean sweep) {
 		skipList, smmDGet(kSmmCBadZonesKey), safe);
 }
 
-string smmCZoneSkip(location place) { return smmCZoneSkip(place, false); }
+string smmCZoneSkip(location place, boolean sweep) { return smmCZoneSkip(place, sweep, false); }
+string smmCZoneSkip(location place) { return smmCZoneSkip(place, false, false); }
+
+// Whether the Heartstone still has a word to spell, so that it stays on.
+boolean smmCHeartstoneNeeded() { return available_amount($item[Heartstone]) > 0 && smmHLocked() != ""; }
 
 // Whether the Peridot of Peril can pick a monster in a zone at all.
 boolean smmCPeridotZone(location place) {
@@ -689,7 +694,7 @@ boolean smmCPeridotZone(location place) {
 	if (item_amount(peridot) + equipped_amount(peridot) < 1 || !can_equip(peridot)) return false;
 	// The F'c'le also needs the pirate fledges: with the locket and a Heartstone
 	// that still has a word to spell, that is one accessory too many.
-	if (place.zone == "Pirate" && available_amount($item[Heartstone]) > 0 && smmHLocked() != "") return false;
+	if (place.zone == "Pirate" && smmCHeartstoneNeeded()) return false;
 	return place.wanderers && place.combat_percent > 0 && place.environment != "underwater"
 		&& !place.zone.starts_with("Crimbo") && !place.parent.starts_with("Crimbo");
 }
@@ -699,7 +704,7 @@ boolean smmCPeridotZone(location place) {
 // visit), and the pirate fledges in the F'c'le (KoLmafia would put them on
 // accessory 1, whatever is there). The sweep puts the old accessories back.
 boolean smmCDressTurn(boolean peridot, boolean fledges) {
-	boolean [item] needed = smmCTurnAccessories(peridot, fledges);
+	boolean [item] needed = smmCTurnAccessories(peridot, fledges, smmCHeartstoneNeeded());
 	foreach acc in $slots[acc1, acc2, acc3]
 		if (!peridot && equipped_item(acc) == $item[Peridot of Peril] && !equip(acc, $item[none])) return false;
 	foreach it in $items[Peridot of Peril, pirate fledges] {
@@ -716,7 +721,6 @@ boolean smmCDressTurn(boolean peridot, boolean fledges) {
 boolean smmCPeridotReady(location place) {
 	return smmCPeridotZone(place) && have_effect($effect[Lucky!]) <= 0 && get_property("noncombatForcers") == ""
 		&& get_property("_seadentWaveZone") != place.to_string()
-		&& !(place.zone == "Pirate" && have_equipped($item[Heartstone]))
 		&& !smmCPeridotUsed(place.to_int(), get_property("_perilLocations"))
 		&& !smmCHasEntry(smmDGet(kSmmCPeridotTriedKey), place.to_string());
 }
@@ -2070,11 +2074,12 @@ string smmCCrimboAllowedElements() {
 // sweep, while leaving excluded-element/POI-only letters faxable (#370).
 boolean [monster] smmCReachable(boolean [monster] missing) {
 	boolean [monster] seen;
-	int bonus = smmCBowNext() != $familiar[none] ? kSmmCCupidBowBonus : 0;
+	familiar rider = smmCBowNext();
 	foreach place in $locations[] {
-		if (place == $location[none] || smmCZoneSkip(place, true) != "" || !can_adventure(place)) continue;
+		if (place == $location[none] || smmCZoneSkip(place, true, true) != "" || !can_adventure(place)) continue;
 		float [monster] rates = smmCSweepRates(place);
 		float score = smmCSweepScore(rates, missing, smmCPeridotZone(place), place.combat_percent);
+		int bonus = rider != $familiar[none] && smmCCupidBowAllowed("completion", place.environment == "underwater", rider.underwater) ? kSmmCCupidBowBonus : 0;
 		if (score <= 0.0 || !smmCLocketAdmit(score, smmCLocketValueNow(), 0.0, 0.0, bonus, smmCTurnValueNow(), smmCDailyBudgetNow())) continue;
 		foreach foe, rate in rates
 			if (rate > 0.0) seen[foe] = true;

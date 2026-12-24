@@ -660,7 +660,8 @@ void main() {
 	check(plan.option == 0 && plan.choiceZone == "Spring Bros. Solenoids" && plan.line.contains_text("the run stops here"), "no safe way out: the run stops once, and never again for that zone");
 	plan = smmCPlanChoice(211, "", "A Maze of Sewer Tunnels", 0, "0", cage);
 	check(plan.option == 2 && plan.choiceZone == "A Maze of Sewer Tunnels", "caught in the sewers: wait, and stay out from then on");
-	string peridotPage = "<form><input type=hidden name=whichchoice value=1557><input type=hidden name=bandersnatch value=626><input type=submit value='clingy pirate'></form><input name='bandersnatch' type='hidden' value='6270'>";
+	// The form as KoL sends it (KoLmafia's test_choice_peridot.html), with other ids
+	string peridotPage = "<form method=\"post\"><input type=\"hidden\" name=\"option\" value=\"1\" /><input type=\"hidden\" name=\"whichchoice\" value=\"1557\" /><input type=\"hidden\" name=\"bandersnatch\" value=\"626\" /><input type=\"submit\" class=\"button\" value=\"a clingy pirate\" /></form><form method=\"post\"><input type=\"hidden\" name=\"bandersnatch\" value=\"6270\" /></form>";
 	plan = smmCPlanChoice(1557, peridotPage, "The F'c'le", 626, "1&bandersnatch=626", stay);
 	check(plan.option == 0 && plan.notOffered == "", "a monster the Peridot offers is left to choiceAdventure1557");
 	plan = smmCPlanChoice(1557, peridotPage, "The F'c'le", 627, "1&bandersnatch=627", stay);
@@ -689,12 +690,13 @@ void main() {
 
 	// Accessories: two of three slots taken by the locket and the Heartstone
 	item [slot] full = { $slot[acc1]: $item[Heartstone], $slot[acc2]: $item[Peridot of Peril], $slot[acc3]: $item[combat lover's locket] };
-	check(smmCSpareSlot(full, smmCTurnAccessories(false, true)) == $slot[acc2], "the fledges take the slot of a Peridot this turn does not use");
+	check(smmCSpareSlot(full, smmCTurnAccessories(false, true, true)) == $slot[acc2], "the fledges take the slot of a Peridot this turn does not use");
 	full[$slot[acc2]] = $item[pirate fledges];
-	check(smmCSpareSlot(full, smmCTurnAccessories(true, false)) == $slot[acc2], "and the Peridot the slot of fledges it does not need");
-	check(smmCSpareSlot(full, smmCTurnAccessories(true, true)) == $slot[none], "with the Heartstone on, the F'c'le has no slot for both");
+	check(smmCSpareSlot(full, smmCTurnAccessories(true, false, true)) == $slot[acc2], "and the Peridot the slot of fledges it does not need");
+	check(smmCSpareSlot(full, smmCTurnAccessories(true, true, true)) == $slot[none], "with the Heartstone needed, the F'c'le has no slot for both");
+	check(smmCSpareSlot(full, smmCTurnAccessories(true, true, false)) == $slot[acc1], "a Heartstone with every word unlocked gives up its slot there");
 	full[$slot[acc1]] = $item[none];
-	check(smmCSpareSlot(full, smmCTurnAccessories(true, true)) == $slot[acc1], "an empty slot is free, and the locket is never displaced");
+	check(smmCSpareSlot(full, smmCTurnAccessories(true, true, true)) == $slot[acc1], "an empty slot is free, and the locket is never displaced");
 
 	// Zone choice: missing monsters per turn, the Peridot's pick and its limits
 	float [monster] sewerRates = { $monster[C. H. U. M.]: 31.7, $monster[giant zombie goldfish]: 31.7, $monster[sewer gator]: 31.7, $monster[none]: 5.0 };

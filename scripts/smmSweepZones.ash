@@ -145,11 +145,12 @@ slot smmCSpareSlot(item [slot] worn, boolean [item] needed) {
 	return $slot[none];
 }
 
-// What a turn of the sweep must keep on.
-boolean [item] smmCTurnAccessories(boolean peridot, boolean fledges) {
+// What a turn of the sweep must keep on; the Heartstone only while it still has
+// a word to spell.
+boolean [item] smmCTurnAccessories(boolean peridot, boolean fledges, boolean heartstone) {
 	boolean [item] needed;
 	needed[$item[combat lover's locket]] = true;
-	needed[$item[Heartstone]] = true;
+	if (heartstone) needed[$item[Heartstone]] = true;
 	if (peridot) needed[$item[Peridot of Peril]] = true;
 	if (fledges) needed[$item[pirate fledges]] = true;
 	return needed;
