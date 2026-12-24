@@ -210,6 +210,7 @@ void testBuyBlock() {
 
 	item kit = kSmmMuseumApronKit.to_item();
 	check(kit.name == "Black and White Apron Meal Kit", "the default names the Apron meal kit, got " + kit);
+	check(kSmmSpendPickaxe.to_item().name == "Crimbonium pickaxe", "the pickaxe rule names the Crimbonium pickaxe, got " + kSmmSpendPickaxe.to_item());
 	item tooth = $item[seal tooth];
 	smmMuseumTestMode = true; // the pauses come from smmMuseumTestPause
 	smmSpendTestMode = true;
@@ -240,8 +241,11 @@ void testBuyBlock() {
 		check(at >= 0 && src.substring(at, src.index_of("\n}", at)).contains_text("smmSpendBuyBlock("), sig + ") asks smmSpendBuyBlock");
 	}
 	int buys;
-	matcher m = create_matcher("[^A-Za-z_]buy\\((quantity|offer)", src);
-	while (find(m)) buys += 1;
+	foreach i, line in split_string(src, "\\r?\\n") {
+		int comment = line.index_of("//");
+		string code = comment >= 0 ? line.substring(0, comment) : line;
+		if (create_matcher("(^|[^A-Za-z_])buy(_using_storage)?\\(", code).find()) buys += 1;
+	}
 	check(buys == 2, "a new native buy() in smmSpend.ash needs the block too, found " + buys);
 }
 
