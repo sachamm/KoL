@@ -772,7 +772,7 @@ The December 3 remaining-work pass adds `cyber.free` in phase 2, before the
 route and daily deeds. It uses the native ten-fight OVERCLOCK quota in Cyberzone
 1; garbo sees the same counter afterwards. Readiness requires active realm
 access, sober unrestricted aftercore, OVERCLOCK(10), Torso Awareness, an owned
-wearable zero-trust tanktop and no positive Monster Level. A keycode is not
+wearable zero-trust tanktop and no Monster Level above 0 that it can't remove. A keycode is not
 consumed and the shirt is not bought. These conservative equipment requirements
 match the installed garbo CyberRealm worker.
 
@@ -785,8 +785,19 @@ No eleventh fight or final zone-reward choice is requested. If Zone 1 cannot
 finish the shared quota, the task remains incomplete rather than claiming the
 other zones were cleared. Automatic purchasing is disabled during execution;
 autoattack, the halfway choice and purchasing settings are restored in finally
-blocks, and the old shirt is restored after a resolved encounter. Twenty-seven
-offline checks cover readiness, counters, macro boundaries and registration.
+blocks, and the old gear is restored after a resolved encounter. Offline checks
+cover readiness, gear, counters, macro boundaries and registration.
+
+For the fights the worker lowers Monster Level with what costs nothing (#567):
+the mind control device goes to 0, gear that raises Monster Level comes off, and
+an owned imposing pilgrim's hat, HOA regulation book, security flashlight or red
+badge goes on only as far as needed. Buffs stay, because the usual leftovers
+(Drescher's Annoying Noise and Pride of the Puffin) can't be shrugged. If Monster
+Level would still be above 0, the task stops before a fight and says by how much.
+Gear that brings wandering monsters comes off too. A free wanderer that still
+turns up is fought and the next attempt goes on, up to sixteen attempts; one that
+costs a turn, or an attempt without a fight, stops the worker.
+
 No live CyberRealm fight has been taken for acceptance yet ([#156](https://github.com/sachamm/KoL/issues/156)).
 
 KoLUtils' Beaten Up helper explicitly preserves hot-tub soaks for Coated in

@@ -1,6 +1,6 @@
 # Missing skills: the cheapest way to learn each one
 
-**Status: a proposal for Sacha, 2026-12-24 ([#567](https://github.com/sachamm/KoL/issues/567)).** Nothing here has been bought, crafted or read. It serves the skills part of [completionism](aftercore-goals.md#completionism) and follows the [spending rules](aftercore-goals.md#spending-rules).
+**Status: decided by Sacha on 2026-12-24 ([#567](https://github.com/sachamm/KoL/issues/567)); nothing has been bought, crafted or read yet.** [Learning them](#learning-them) has the decisions and the command that carries them out. It serves the skills part of [completionism](aftercore-goals.md#completionism) and follows the [spending rules](aftercore-goals.md#spending-rules).
 
 Of the 444 skills KoLmafia lists as able to be made permanent, Tquilla lacks 96:
 
@@ -8,6 +8,40 @@ Of the 444 skills KoLmafia lists as able to be made permanent, Tquilla lacks 96:
 - **2 need no purchase**, only an ascension: the already-read books are held.
 - **1** (Volcanometeor Showeruption) is taught by a tradeable item with no recorded sales.
 - **38 have no tradeable source.** Some need a clan dungeon, a path, another class or a PvP season, and some can't be obtained any more.
+
+## Learning them
+
+Sacha runs `smmLearnSkills` by hand in KoLmafia's gCLI. No `smmdaily` task runs it.
+
+| Command | What it does |
+|---|---|
+| `smmLearnSkills` | Previews the approved group and changes nothing |
+| `smmLearnSkills run` | Learns it: about 4.9M Meat, never more than 5.4M |
+| `smmLearnSkills later` | Previews the later group |
+| `smmLearnSkills later run` | Learns it, once the Crimbo close is on: about 3.6M at December 24 prices, never more than 4.0M |
+| `smmLearnSkills reset` | Forgets an unconfirmed step, after checking it by hand |
+
+**Run it after the day's `smmdaily` has finished.** The purchases are booked as the day's collection spending, so an earlier run would shrink that day's Museum buying and could trip the daily cap's warning.
+
+| Decision, 2026-12-24 | Group |
+|---|---|
+| OVERCLOCK(10) and a zero-trust tanktop | approved |
+| Steely-Eyed Squint | approved |
+| Read the five held tier 2 books | approved, held copies only |
+| The other seven tier 2 skills | approved, after checking each listing |
+| Read the four held shanties | approved, held copies only |
+| SLEEP(5), only together with Sloth | later |
+| The six Crimbo grimoires, Sloth included | later, at the Crimbo close |
+| Skills over 9M, Wrath included | not decided; the command can't buy them |
+| Karma at the next ascension | yes: see the [ascension checklist](ascension-checklist.md#1-set-the-route-before-spending-turns) |
+
+How it acts on each skill:
+
+- **Checks first:** it skips a skill already known, and one whose class or other needs aren't met.
+- **A held copy comes first**, from inventory, Hagnk's, the closet or the shop. The Display Case is never touched, and one copy at most is read.
+- **Otherwise it buys or crafts**, whichever is cheaper at live prices. Each item's ceiling is its average price here plus 10%. Anything over is skipped, with the reason.
+- **It confirms every step.** If a purchase, craft or read can't be confirmed, it stops, and later runs refuse to act until `reset`. Rerunning is otherwise safe.
+- **It never uses** The Art of Slapfighting or A Crimbo Carol, Ch. 5, read or unread.
 
 ## What the numbers rest on
 
@@ -62,7 +96,7 @@ The daily cap is half the day's net Meat. From December 18 to 23 that half was b
 
 - a zero-trust tanktop: none was held in either capture;
 - Torso Awareness: already permanent;
-- Monster Level at 0 or below: the 2026-11-27 capture showed +70, and the task stops rather than lowering it.
+- Monster Level at 0 or below: the 2026-11-27 capture showed +70. The task now [lowers it for the fights](daily-script.md) with the mind control device and owned gear.
 
 The return is an estimate from KoLmafia's drop data (hacker items at 15% base, a few "1"s, and 8 zeroes at the halfway choice), not a measurement. The first week of `cyber.free` would settle it.
 
