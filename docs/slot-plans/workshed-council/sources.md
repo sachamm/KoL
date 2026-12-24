@@ -228,7 +228,7 @@ Many items sit at the 100-Meat mall floor. Homebodyl, star pop, harpoon, groggle
 - **The workshed task:** The task has no done test in use (`smmDTWorkshedDone()` exists but nothing calls it). `scripts/smmUnrestricted.ash` calls the same switch.
 - **garbo arguments:** `smmDTGarboArgsProblem` refuses `workshed=` in `smm.daily.garboArgs` ("drains TakerSpace").
 - **TakerSpace worker:** `scripts/smmIotmRouteMore.ash` `smmIRGenerateTaker` collects the delivery and crafts only while the TakerSpace is installed, and saves supplies toward the best product per day of deliveries.
-- **Mayo Clinic:** `scripts/smmDiet.ash` and `smmDietOptimizer.ash` know the Mayo Clinic, which is not owned. No code knows the cabinet, pizza cube or Choir.
+- **Mayo Clinic:** `scripts/smmDiet.ash` and `smmDietOptimizer.ash` know the Mayo Clinic, which is not owned. No code in this repository knows the cabinet, pizza cube or Choir. KoLUtils knows two worksheds (`scripts/smmUtils.ash`): `preAdventureChecks()` fills the Asdon to 150 fuel (line 11353), and `postAdventure()` takes a ready cabinet consult by highest `mall_price` (lines 9023 and 11461). The second hook ran 99 to 130 times a day on five sampled December days (council round 11).
 - **Turn value:** `docs/resource-ledger.md`, "Measured turn value": 4,592 Meat per Barf turn and 237–371 Barf turns a day (2026-11-23 to 28, with the TakerSpace installed).
 - **Metrics:** `scripts/smmDailyMetrics.ash` records `barfRawMeatPerTurn`, `barfTurns`, `turnsGarbo` and `turnsTotal` per day, with no workshed column.
 ## Account evidence (derived figures only)
@@ -312,3 +312,5 @@ The case has grown since: on 2026-12-23 it held 182 Breathitin (stored leader 17
 - **Train items without horseradish (council round 10):** 44 diner passes copied jumping horseradish on days when garbo fought Witchess Knights, 24,000 of the 203,000 Meat listed. Without them items are worth about 89 Meat a step, or 63,000 a day. On such days garbo values the diner at the horseradish price.
 - **Choir equipment (council round 10):** each piece sells about 8 to 12 copies a day. The four Cenobite pieces sold for about 7,900 together on 12-24.
 - **Candies in inventory on 2026-12-05 (council round 10):** 3,442 Senior Mints, 2,738 Daffy Taffy, 1,586 Mr. Mediocrebar.
+- **Sale pace (council round 11):** 54 anti-pain creams sold from 12-11 to 12-23. A day sees about 35 Senior Mints, 3 Daffy Taffy and 100 Mr. Mediocrebar, all at the 100-Meat minimum.
+- **Yellow ray (council round 11):** Everything Looks Yellow was still running at the end of all six sampled Barf days, because garbo refires the Jurassic Parka's ray. The limit of three wished fights a day is general knowledge; KoLmafia counts them in `_genieFightsUsed`.

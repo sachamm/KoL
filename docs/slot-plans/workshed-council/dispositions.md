@@ -12,6 +12,7 @@
 | 8 | 9.5 | 9.8 | 9.7 | 9.3 | 9.6 | **9.58** |
 | 9 | 9.6 | 9.8 | 9.6 | 9.3 | 9.7 | **9.60** |
 | 10 | 9.7 | 9.9 | 9.7 | 9.5 | 9.6 | **9.68** |
+| 11 | 9.8 | 9.9 | 9.7 | 9.7 | 9.7 | **9.76** |
 
 ## Round 1
 
@@ -191,3 +192,15 @@ The full list of purchases drew most of the findings of rounds 7 to 9, and belon
 | 8 | The train's item figure includes a drop of Witchess Knight days (efficiency) | 63,000 (3) |
 | 9 | Three candies have no verdict (Museum) | Sell, last (6.2) |
 | 10 | The evening cold fight needs Drunkula's wineglass (KoL) | Follow-up 5 |
+
+## Round 11
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | KoLUtils already consults the cabinet and refuels the Asdon by itself; the source paper denied it (KoLmafia) | Confirmed in the code. Named in 4.3, avoided in 5, switch in follow-up 3, sources corrected |
+| 2 | The Crimbo test states no possible loss (efficiency) | Up to 70,000, and the break-even chance (3.4, 5) |
+| 3 | Anti-freeze creams and luxury garments missing from the #579 limits (Museum) | Added (6.2) |
+| 4 | Vinyl ore risk; two price bases for first places (Museum) | Done (snapshot, 6.2) |
+| 5 | The food and drink wishes should wait for #579; three wished fights a day; ask about the box first (IoTM) | Done (1, 6.3) |
+| 6 | The yellow ray is usually blocked on Barf days (KoL) | Timing stated (6.3) |
+| 7 | Sale pace of the candies and anti-pain creams (efficiency) | Corrected (6.2) |

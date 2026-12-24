@@ -1,6 +1,6 @@
 # Workshed products and the Display Case: snapshot of 2026-12-24
 
-Input for follow-up 1 of the [workshed plan](../workshed.md), whose section 6.2 gives the rule. It is not a schedule: run the rule again with fresh stock, ranks and prices before buying. Basis: the case file of 12-23, stored ranks (mostly from 11-23 to 11-28, ores from 12-21 and 12-23), public Museum pages, stock captured on 12-05, and pricegun averages and quotes of 12-24. Costs are the Meat still to be spent after placing the copies held, at the higher of average and quote but never above the price ceiling (the average plus 10%). "Waits" means that the quote is above the ceiling today.
+Input for follow-up 1 of the [workshed plan](../workshed.md), whose section 6.2 gives the rule. It is not a schedule: run the rule again with fresh stock, ranks and prices before buying. Basis: the case file of 12-23, stored ranks (mostly from 11-23 to 11-28, ores from 12-21 and 12-23), public Museum pages, stock captured on 12-05, and pricegun averages and quotes of 12-24. A first place is priced as if the top-ten place were already filled. Costs are the Meat still to be spent after placing the copies held, at the higher of average and quote but never above the price ceiling (the average plus 10%). "Waits" means that the quote is above the ceiling today.
 
 **Passes for a top-ten place**
 
@@ -31,12 +31,12 @@ Input for follow-up 1 of the [workshed plan](../workshed.md), whose section 6.2 
 | tofu pop | 269,000 | waits: quote 1,219, ceiling 1,033; recent sales at 1,000 fit |
 | chili powder cutlass | 287,000 | thin market |
 | teflon ore | 304,000 | 89 in Hagnk's |
-| vinyl ore | 320,000 | after its free #10 |
+| vinyl ore | 320,000 | after its free #10. Recheck the Museum page first: 8,389 copies sold within a minute on 12-13, and if one collector places them it costs about 1.1 million |
 | ten Choir equipment pieces | 490,000 together | wait until the leaders' counts settle |
 | golden pet rock | 363,000 | waits: quote 30,660, ceiling 21,345 |
 | styrofoam ore | 508,000 | no supply; wait |
 | star pop | 530,000 | thin market |
-| jolly roger tattoo kit | 620,000 | thin market; a top-ten place alone costs 62,000 |
+| jolly roger tattoo kit | 558,000 | thin market; after a top-ten place for 62,000 |
 | anchor bomb | 725,000 | started; two come from each TakerSpace visit |
 | six Choir foods and drinks | 200,000 to 350,000 each | wait until prices and counts settle |
 
