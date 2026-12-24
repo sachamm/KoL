@@ -14,6 +14,7 @@
 | 10 | 9.7 | 9.9 | 9.7 | 9.5 | 9.6 | **9.68** |
 | 11 | 9.8 | 9.9 | 9.7 | 9.7 | 9.7 | **9.76** |
 | 12 | 9.8 | 9.7 | 9.8 | 9.0 | 9.7 | **9.60** |
+| 13 | 9.7 | 9.8 | 9.5 | 9.2 | 9.8 | **9.60** |
 
 ## Round 1
 
@@ -220,3 +221,14 @@ The full list of purchases drew most of the findings of rounds 7 to 9, and belon
 | 8 | Audit corrections not named (IoTM) | Named (follow-up 6) |
 
 The author then listed every slot product in the 12-05 capture, to make sure that no other held stock was missed. It added 52 groggles and 23 tankards of spiced Goldschlepper.
+
+## Round 13
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | The scripts may buy vodka or tequila and put the fuel in the case (KoLmafia, Museum) | Rum is the fuel instead: the case is #4 and its next gap is millions of bottles. Vodka, tequila and whiskey go on the #579 list, and nothing but rum is touched before it exists. `keepItem` in follow-up 4 (3.1, 6.2) |
+| 2 | Which booze to burn and which to sell (efficiency, KoLmafia, Museum). The reviewers disagree on whether listings at 100 sell | Rum has not sold, so it is burned. The others get a trial of 1,000 each for two weeks, then more listings or autosell (6.2) |
+| 3 | Gin needs a quantity limit (efficiency, Museum) | At most 20,000 (6.2) |
+| 4 | The first wish does not test the foods and drinks (KoL) | Step 2 split (6.3) |
+| 5 | The January date is not a hard deadline; repeat fights cost turns (IoTM) | Done (1, 6.3) |
+| 6 | Cash share, stop rule, fuel source, skills (efficiency, KoL, IoTM) | Done (3.4, 4.2, 6.1, sources) |

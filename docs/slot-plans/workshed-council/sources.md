@@ -319,3 +319,7 @@ The case has grown since: on 2026-12-23 it held 182 Breathitin (stored leader 17
 - **Refuelling paths (council round 12):** `asdonFuel()` in KoLUtils accepts only craftable fuel under 100 Meat an adventure. `chooseInstaKillSkill()`, `banishToUse()` and `prepForYellowRay()` there, and `buffForMeatDrop()` and `buffForItemDrop()` in `smmAutomation.ash`, also refuel an installed Asdon.
 - **Choir foods and drinks (council round 12):** all six together sold 23 copies in three days.
 - **Yellow ray on labyrinth days (council round 12):** on 12-21 and 12-23 one early ray was followed by 560 to 660 turns without another.
+- **Base booze as fuel (council round 13):** KoLmafia's `inebriety.txt` gives exactly 3 adventures for each of the six, and none is in its NPC store list.
+- **Selling at the 100-Meat minimum (council round 13):** about 2,300 rum stood in the shop at 100 from November to 12-23 without a sale, although 110,054 sold elsewhere on 12-12. Pricegun shows 3.2 million whiskey sold on 12-23.
+- **Deposits (council round 13):** the route skips the booze only because `smmResourcePlanner.ash:607` refuses actions over 10,000 copies. The spending step's own deposit has no such limit. It bought top-ten gaps of 1.28 to 1.79 million from 12-20 to 12-23.
+- **Item drop (council round 13):** the logs show +798% to +866% on 12-12 to 12-14, and up to +1,098% on 12-20.
