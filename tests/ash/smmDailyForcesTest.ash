@@ -338,6 +338,21 @@ void main() {
  check(!smmDLYachtzeeEvaluate(true, false, true, true, false, 14, 15, 0, 0, 0, 300000, 45000, 15000).active, "garbo off disables");
  check(!smmDLYachtzeeEvaluate(true, true, false, false, false, 14, 15, 4, 200000, 200000, 300000, 45000, 15000).active, "closed beach with access off refuses");
 
+ // #177: 2026-12-23 replay. 6 Fiesta Exits + 5 spikes + 3 Avalanches, the 10 Fishy of an unused pipe,
+ // a 134,000 ticket: active with garbo barfing (8 usable, +16,000 over the Rift) ...
+ SmmDLYachtzeePlan yDec23 = smmDLYachtzeeEvaluate(true, true, true, false, false, 6, 8, 10, 600, 10000, 0, true, -1, 134000, 140000, 300000, 45000, 15000, "");
+ check(yDec23.active && yDec23.needTicket && yDec23.usable == 8 && yDec23.netGain == 16000.0, "Dec 23 inputs activate Yachtzee when garbo barfs");
+ // ... but garbo ran nobarf that day (a Crimbo-first labyrinth day), so no Yachtzee was reached: no ticket, no deferral
+ string noBarfLab = smmDTYachtzeeNoBarfFrom(false, true, false);
+ SmmDLYachtzeePlan yDec23NoBarf = smmDLYachtzeeEvaluate(true, true, true, false, false, 6, 8, 10, 600, 10000, 0, true, -1, 134000, 140000, 300000, 45000, 15000, noBarfLab);
+ check(!yDec23NoBarf.active && yDec23NoBarf.ticketCost == 0.0 && yDec23NoBarf.reason == noBarfLab, "nobarf garbo keeps Yachtzee inactive (no ticket, forced.nc not deferred)");
+ check(!smmDLYachtzeeEvaluate(true, true, false, true, false, 6, 8, 20, 600, 10000, 0, true, -1, 0, 0, 300000, 45000, 15000, noBarfLab).active, "nobarf garbo keeps Yachtzee inactive even with a charter");
+ check(!smmDLYachtzeeDeferForcedNc(yDec23NoBarf.active, true), "nobarf garbo: forced.nc runs at the Rift even with the beach open");
+ check(smmDTYachtzeeNoBarfFrom(false, false, false) == "", "garbo barfing gives no nobarf reason");
+ check(noBarfLab.contains_text("Crimbo-first") && smmDTYachtzeeNoBarfFrom(false, false, true).contains_text("Crimbo-first"), "labyrinth day or map hold names the Crimbo-first nobarf");
+ check(smmDTYachtzeeNoBarfFrom(true, true, true).contains_text("smm.daily.garboArgs"), "nobarf in garboArgs is named first");
+ check(smmDLYachtzeeNoBarfFn == "smmDTYachtzeeNoBarfWhy", "smmDailyTasks hooks the nobarf reason into the Yachtzee plan");
+
  check(smmDLYachtzeeReservesFishy(true, 14, 10), "reserves Fishy when other Fishy < forces");
  check(!smmDLYachtzeeReservesFishy(true, 14, 40), "allows fishing when other Fishy covers forces");
  check(!smmDLYachtzeeReservesFishy(false, 14, 0), "inactive Yachtzee never blocks fishing");

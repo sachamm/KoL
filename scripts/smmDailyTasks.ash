@@ -653,6 +653,22 @@ boolean smmDTYachtzeeAccessDone() {
 	return smmDGet("sleazeAirportAlways") == "true" || smmDGet("_sleazeAirportToday") == "true";
 }
 
+// Why the day's garbo will run nobarf, which leaves garbo's Yachtzee task
+// unreached (smmDLYachtzeeEvaluate), or "". The labyrinth test is the one
+// smmDTGarbo makes: a Crimbo-first labyrinth day, or the map down on one.
+string smmDTYachtzeeNoBarfFrom(boolean argsNoBarf, boolean labyrinthDay, boolean mapHold) {
+	string why = ", and garbo's Yachtzee runs only in its Barf turns";
+	if (argsNoBarf) return "garbo runs nobarf (smm.daily.garboArgs)" + why;
+	if (labyrinthDay || mapHold) return "garbo runs nobarf on a Crimbo-first labyrinth day" + why;
+	return "";
+}
+string smmDTYachtzeeNoBarfWhy() {
+	if (smmDCSHasNoBarfFrom(smmDSetting("garboArgs"))) return smmDTYachtzeeNoBarfFrom(true, false, false);
+	if (!smmDSettingBool("crimboFirst")) return ""; // both labyrinth tests need it
+	return smmDTYachtzeeNoBarfFrom(false, smmDCLabyrinthDay(), smmDCLMapHoldNow());
+}
+boolean smmDTYachtzeeNoBarfHooked = smmDLYachtzeeSetNoBarfFn("smmDTYachtzeeNoBarfWhy");
+
 // KoL starts no fight, free or not, with 0 adventures, and preAdventureChecks
 // aborts the run there (2026-12-17, after the day's turns were spent by hand
 // in the Crimbo labyrinth). Wait for adventures instead.
