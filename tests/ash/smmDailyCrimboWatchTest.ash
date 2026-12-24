@@ -126,7 +126,9 @@ void main() {
 		"trusted spentshared leaves out a new vein others emptied before this character saw it, not a respawn");
 	sm["8,8"].spent = false;
 	boolean [string] shNone;
-	check(smmDCLUpdateGiantSeenFrom(st, sm, today, shNone, sh) && !st["6,6"].sharedStale, "the stale mark clears once a load shows the position out of the list");
+	check(!smmDCLUpdateGiantSeenFrom(st, sm, today, shNone, sh) && st["6,6"].sharedStale, "an empty list (a missing file or an answer without it) clears no stale mark (#528 review)");
+	boolean [string] shOther = { "9,9": true };
+	check(smmDCLUpdateGiantSeenFrom(st, sm, today, shOther, sh) && !st["6,6"].sharedStale, "the stale mark clears once a load shows the position out of the list");
 	boolean [string] sh6 = { "6,6": true };
 	check(smmDCLGiantExcludeFrom(sm, st, sh6, true, today) == 1 && sm["6,6"].spent, "a listing that comes after that leaves the vein out");
 	SmmDCLGiantSeen [string] st2;

@@ -658,7 +658,8 @@ float smmDCLGiantOrderKey(string pos, float distance) {
 }
 // Seen file upkeep from one map load; true when it changed. shared is the
 // feed's spentshared as loaded with this map, sharedBefore as it stood before
-// this fetch.
+// this fetch. An empty shared (a missing file or an answer without the list)
+// clears no stale mark (#528 review).
 boolean smmDCLUpdateGiantSeenFrom(SmmDCLGiantSeen [string] seen, SmmDCLMapRow [string] rows, string day, boolean [string] shared, boolean [string] sharedBefore) {
 	boolean changed = false;
 	foreach pos, row in rows {
@@ -666,7 +667,7 @@ boolean smmDCLUpdateGiantSeenFrom(SmmDCLGiantSeen [string] seen, SmmDCLMapRow [s
 		if (!giant || row.spent) { if (seen contains pos) { remove seen[pos]; changed = true; } continue; }
 		string sig = smmDCSRowSigFrom(row.poiKey, row.poiTitle, row.element);
 		if ((seen contains pos) && seen[pos].sig == sig) {
-			if (seen[pos].sharedStale && !(shared contains pos)) { seen[pos].sharedStale = false; changed = true; }
+			if (seen[pos].sharedStale && count(shared) > 0 && !(shared contains pos)) { seen[pos].sharedStale = false; changed = true; }
 			continue;
 		}
 		seen[pos] = new SmmDCLGiantSeen(day, sig, false, 0, "", (shared contains pos) && (sharedBefore contains pos)); // listed before and still listed
@@ -1567,9 +1568,10 @@ float smmDCLGemRawAskNow(string e){
 	return smmDCLPeAskFrom(on, s, e, smmDCLGemTodayAskNow(e));
 }
 // The journal's word for where a gem's (a) came from.
+string kSmmDCLPeKept = "kept from the day's earlier search";
 string smmDCLPeSourceFrom(boolean askMall, float [string] searched, string elem, string block) {
 	if (!askMall) return "today's rule (crimboGemAskMall is false)";
-	if (smmDCLPeSearchedFrom(askMall, searched, elem)) return "searched";
+	if (smmDCLPeSearchedFrom(askMall, searched, elem)) return block == kSmmDCLPeKept ? kSmmDCLPeKept : "searched";
 	if (!(searched contains elem)) return "today's rule (" + (block != "" ? block : "no search this game day") + ")";
 	return "today's rule (3.3 would list nothing" + (block != "" ? ": " + block : "") + ")";
 }
@@ -1596,7 +1598,7 @@ void smmDCLPeSearchNow(string task) {
 		if (gem == $item[none] || !gem.tradeable) { blocks[elem] = "not searched: this KoLmafia does not know the gem, or it is not tradeable"; continue; }
 		SmmDCGemAsk a = smmDCGemAskSearchNow(gem);
 		asks[elem] = smmDCLPeMergeFrom(prev, elem, a.ask, a.searched);
-		blocks[elem] = (a.ask <= 0 && asks[elem] > 0.0) ? "" : a.block;
+		blocks[elem] = (a.ask <= 0 && asks[elem] > 0.0) ? kSmmDCLPeKept : a.block; // #528 review: say the ask was kept
 	}
 	smmDSet(kSmmDCLPeAskKey, smmDCLPeFormatFrom(smmDEpoch(), asks));
 	buffer b;
