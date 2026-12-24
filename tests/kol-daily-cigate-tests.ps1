@@ -66,6 +66,14 @@ foreach ($bad in @($null, ([pscustomobject]@{ message = 'Not Found' }), ('{"tota
  $d = Get-KolDailyCiGateDecision $bad
  Assert-CiGate (-not $d.Install -and $d.State -eq 'unreadable') "An answer without check runs holds the update ($($d.State))"
 }
+foreach ($json in '{"total_count":1,"check_runs":null}', '{"total_count":1,"check_runs":"Repository CI"}', '{"total_count":1,"check_runs":{"name":"Repository CI"}}') {
+ $d = Get-KolDailyCiGateDecision ($json | ConvertFrom-Json)
+ Assert-CiGate (-not $d.Install -and $d.State -eq 'unreadable') "check_runs that is not a list holds the update as unreadable ($json, pre-review P3)"
+}
+$partial = New-Answer @((New-CheckRun 10 'completed' 'success')); $partial.total_count = 101
+$d = Get-KolDailyCiGateDecision $partial
+Assert-CiGate (-not $d.Install -and $d.State -eq 'unreadable' -and $d.Reason.Contains('1 of 101')) "A page holding only part of the check runs holds the update ($($d.Reason), pre-review P3)"
+Assert-CiGate ($uri.Contains('per_page=100')) 'The gate asks for the largest page'
 foreach ($badSha in '', 'main', '7bfa4a0', ($sha.ToUpperInvariant()), ($sha + '0')) {
  $d = Get-KolDailyCiGateDecision (New-Answer @((New-CheckRun 10 'completed' 'success' -Sha $badSha)))
  Assert-CiGate (-not $d.Install -and $d.State -eq 'unreadable') "A run without a full lower-case commit SHA ('$badSha') holds the update"

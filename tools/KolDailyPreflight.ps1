@@ -172,7 +172,7 @@ function Get-KolDailyHaltIoDetails([AllowEmptyString()][string] $Text, [string] 
 # update, and the night runs the scripts already installed, as after a failed
 # `git update`. Nothing here may decide toward installing an untested tip.
 function Get-KolDailyCiGateUri {
- 'https://api.github.com/repos/sachamm/KoL/commits/main/check-runs?check_name=Repository%20CI&filter=latest&per_page=20'
+ 'https://api.github.com/repos/sachamm/KoL/commits/main/check-runs?check_name=Repository%20CI&filter=latest&per_page=100'
 }
 
 # The gate's verdict from the API's answer (Invoke-RestMethod's object) or the
@@ -188,8 +188,14 @@ function Get-KolDailyCiGateDecision {
   if ("$text".Length -gt 200) { $text = "$text".Substring(0, 200) + '...' }
   return (& $hold 'unreachable' "GitHub could not be asked whether CI passed on main's tip ($text)")
  }
- if ($null -eq $Response -or $null -eq $Response.PSObject.Properties['check_runs']) {
+ if ($null -eq $Response -or $null -eq $Response.PSObject.Properties['check_runs'] -or $null -eq $Response.check_runs -or
+     $Response.check_runs -is [string] -or $Response.check_runs -isnot [Collections.IEnumerable]) {
   return (& $hold 'unreadable' "GitHub's answer about CI on main's tip had no check runs to read")
+ }
+ # A page that does not hold every check run might miss the newest one.
+ if ($null -ne $Response.PSObject.Properties['total_count'] -and [string]$Response.total_count -cmatch '^[0-9]{1,9}$' -and
+     [int]$Response.total_count -gt @($Response.check_runs).Count) {
+  return (& $hold 'unreadable' "GitHub listed only part of the check runs for main's tip ($(@($Response.check_runs).Count) of $($Response.total_count))")
  }
  $runs = @(@($Response.check_runs) | Where-Object {
   $null -ne $_ -and [string]$_.name -ceq 'Repository CI' -and $null -ne $_.app -and [string]$_.app.slug -ceq 'github-actions' })
