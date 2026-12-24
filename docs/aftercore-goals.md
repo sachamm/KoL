@@ -45,11 +45,11 @@ Sacha added skills on 2026-12-24:
 
 What it covers:
 
-- **Scope.** Every Item of the Month Tquilla owns, whether used from inventory, the campground, the workshed, the garden or the Chateau. Clan items (the fax machine, the clan VIP lounge furniture and other clan furnishings) are out of scope.
+- **Scope.** Every skill Tquilla can learn (see **Skills** below), and every Item of the Month Tquilla owns, whether used from inventory, the campground, the workshed, the garden or the Chateau. Clan items (the fax machine, the clan VIP lounge furniture and other clan furnishings) are out of scope.
 - **Zones.** Every zone an IoTM opens is unlocked and kept open where it can be: for example the Snojo, CyberRealm, the Shadow Rifts, the Neverending Party, the Gingerbread City, PirateRealm and the other "realm" and island zones. A zone that needs a daily or permanent unlock step (a quest, a ticket, a setting) has that step done.
 - **Copier collections.** Every copyable monster is in the combat lover's locket, and the same holds for every other IoTM that keeps a per-monster collection or record for later copying or summoning. The locket gains a monster only when Tquilla fights it with the locket equipped, so the work is to fight each missing copyable monster once with the locket on.
 - **Other permanent progress.** Upgrades, unlocks, trained levels, learned skills, collected letters and similar one-time or accumulating progress on an IoTM are completed, for example Heartstone letters and familiar training. "Prepared" means the item is ready to use at full strength on any day without further setup.
-- **Skills.** Every skill Tquilla can learn, whether or not an IoTM teaches it, for example OVERCLOCK(10) for the free CyberRealm fights. Where a skill can be made permanent, it is, because other skills are lost on ascension. [#567](https://github.com/sachamm/KoL/issues/567) works out what is missing and the cheapest way to get each one.
+- **Skills.** Every skill Tquilla can still obtain, whether or not an IoTM teaches it, for example OVERCLOCK(10) for the free CyberRealm fights. A skill that can no longer be obtained does not count as missing, and an expensive one waits for the spending rules to allow it. Making a skill permanent when Tquilla ascends counts too, where that is possible. This is an inference from the rule that completionism means progress that survives ascension, not something Sacha has said. [#567](https://github.com/sachamm/KoL/issues/567) works out what is missing and the cheapest way to get each one.
 
 How it relates to the first goal:
 
