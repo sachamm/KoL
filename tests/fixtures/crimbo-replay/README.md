@@ -7,7 +7,7 @@ Plan 5.2 replay harness (#390, lane C #393); copied read-only from runtime data 
 | `smm-replay-turns.txt` | 20 Dec turns (574 rows: 447 turns, 127 zero-turn skips) | Epoch ascensions/player replaced by `1`, turns renumbered from 1, unused columns blanked. |
 | `smm-replay-map.txt` | 574 visited map rows (21 Dec 00:43) | `spent` reset to `false`; unused columns blanked (`file_to_map` fills defaults). |
 | `smm-replay-pricegun.txt` | 21 Dec Pricegun JSON for the 6 Hell gems | Kept fields read by the gem rule; P(e) unchanged. |
-| `smm-replay-pages.txt` | One page per pile outcome class | Reconstructed from log text (no raw captures until lane B's 2.1). |
+| `smm-replay-pages.txt` | One page per pile outcome class | `resistance_short` is the raw capture of 23 Dec (`smm-crimbo26-page-20261223-<id>-1.txt`, the pile's body line, password hashes already redacted by the writer); `collected` and `unknown` are reconstructed from log text. |
 | `confirmed-dead-3day.json` | Plan 2.3/5.2 fixture (127 skips + 16 cold controls) | Real coordinates/elements; synthetic days and potion tests. |
 | `requirements.json` | 7 ++ stench piles naming resistance requirements | From 18-21 Dec `resistance_short` fingerprints (journal integer distance kept for provenance). |
 | `golden.txt`, `join-golden.txt` | Expected ASH replay and Node join output | Generated via `SMM_REPLAY_UPDATE=1 bash tests/smmdaily-tests.sh`. |
@@ -27,7 +27,7 @@ On 20 Dec at these prices every one of the 447 ranked values beats the turn valu
 
 ## Pages
 
-No raw pile pages are captured yet: `collected`, `resistance_short` (`requires 51 stench resistance`, have 48), and `unknown` are reconstructed from logs. Add `confirmed_spent` and raw captures once 2.1 logs them.
+`resistance_short` is the raw page the labyrinth kept on 23 Dec (#393): the stench pile at 255,550, choice 0, not opened, no options, `(requires 51 stench resistance)` with 50 worn, as the journal's outcome NOTE records. The retry at 52 took 102 gems (2 x 51). The writer keeps up to 20 pages a day of every outcome but `collected` (`smmDCSCaptureDueFrom`), so `collected` stays reconstructed; `unknown` and `confirmed_spent` are swapped in once a capture of them exists (none on 23 Dec, the only day with a capture so far).
 
 ## Running by hand
 

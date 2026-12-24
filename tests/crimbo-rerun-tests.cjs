@@ -406,3 +406,33 @@ test('pre-review 2: deferred vapor in a second labyrinth run and whitespace-padd
         ['crimbo.store', 2, 'list'],
     ]);
 });
+
+test('#393: labyrinth progress NOTEs logged from inside other tasks are not missing evidence', () => {
+    // The shapes of the 23 Dec journal: ask.crimbo reads the shared pile list,
+    // the labyrinth's END is followed by its day-order NOTE, and garbo.final's
+    // vein pass logs its turns under crimbo.labyrinth.
+    seq = 0;
+    const real = c.parseJournal([
+        line('ask.crimbo', 'BEGIN', 100, 1000, 'on'),
+        line('crimbo.labyrinth', 'NOTE', 100, 1000, 'shared pile list: 2311 piles'),
+        line('ask.crimbo', 'END', 100, 1000),
+        line('crimbo.labyrinth', 'BEGIN', 100, 1000, 'on'),
+        line('crimbo.labyrinth', 'NOTE', 120, 1000, 'took the hot gem pile at 482,450 (distance 662): Hell ruby:102'),
+        line('crimbo.labyrinth', 'END', 544, 9000, 'turns 444, Meat +7903'),
+        line('crimbo.labyrinth', 'NOTE', 544, 9000, 'Crimbo day order: now running champagne, science, nep'),
+        line('garbo.final', 'BEGIN', 544, 9000, 'on'),
+        line('crimbo.labyrinth', 'NOTE', 545, 9000, 'took the hot gem pile at 348,30 (distance 349): Hell ruby:60'),
+        line('crimbo.labyrinth', 'NOTE', 546, 9000, 'mined the vein at -139,-168: Hell diamond:3'),
+        line('garbo.final', 'END', 723, 9000, 'turns 179'),
+    ].join('\n'));
+    assert.deepEqual(c.rerunFindings(real), []);
+    // An orphaned action NOTE is still missing evidence wherever it is logged.
+    seq = 0;
+    const action = c.parseJournal([
+        line('garbo.final', 'BEGIN', 100, 1000, 'on'),
+        line('crimbo.store', 'NOTE', 100, 1000, 'listed 1 Hell ruby at 1000'),
+        line('crimbo.vapor', 'NOTE', 100, 1000, 'used 1 chicken vapor'),
+        line('garbo.final', 'END', 100, 1000),
+    ].join('\n'));
+    assert.deepEqual(c.rerunFindings(action).map(f => [f.task, f.kind]), [['crimbo.store', 'incomplete'], ['crimbo.vapor', 'incomplete']]);
+});
