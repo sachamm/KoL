@@ -109,6 +109,7 @@ void main() {
 	SmmDCLMapRow [string] noDisk;
 	check(smmDCLGiantSeedStep(sd, noDisk, today) == 0 && smmDCLGiantSeedPending && smmDGet(kSmmDCLGiantSeededKey) == "", "no map on disk: the first fetch is stamped instead");
 	check(smmDCLGiantStampDayFrom(true, today) == yesterday && smmDCLGiantStampDayFrom(false, today) == today, "a pending seed stamps the first fetch as seen the day before");
+	check(!smmDCLGiantSeedPendingFrom(true, 0) && smmDCLGiantSeedPendingFrom(true, 20000) && !smmDCLGiantSeedPendingFrom(false, 20000), "an empty first read leaves the seed pending for the next map");
 	smmDCLGiantSeedPending = false;
 	sd["4,4"] = new SmmDCLGiantSeen(older, "s");
 	check(smmDCLGiantSeedStep(sd, rows, today) == 0 && count(sd) == 1 && smmDGet(kSmmDCLGiantSeededKey) == today, "a seen file from before the marker is kept and marks seeding done");
@@ -236,7 +237,7 @@ void main() {
 	check(smmDCLVeinPrep() == "" && !smmDCLVeinPrepBlocked, "crimboVeinTool = false: veins are mined as dressed");
 	remove smmDTestProps["smm.daily.crimboVeinTool"];
 	check(smmDCLChiselBlocksVeinFrom(true, 1) && !smmDCLChiselBlocksVeinFrom(true, 0) && !smmDCLChiselBlocksVeinFrom(false, 1),
-		"a chisel still in inventory after the closet step blocks the vein (#504 review); with crimboVeinTool off it does not");
+		"a chisel still held or worn after the closet step blocks the vein (#504 review); with crimboVeinTool off it does not");
 	check(smmDCLVeinPrep() == "" && !smmDCLVeinPrepBlocked, "offline, no tool and no chisel: nothing wielded, nothing blocked");
 
 	// --- 2.2: the floor is held only by a vein of this pass (#504 review)

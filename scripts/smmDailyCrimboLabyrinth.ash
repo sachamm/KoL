@@ -691,6 +691,7 @@ int smmDCLSeedGiantSeenFrom(SmmDCLGiantSeen [string] seen, SmmDCLMapRow [string]
 string kSmmDCLGiantSeededKey = "smm.crimbo.giantSeenSeeded";
 boolean smmDCLGiantSeedPending;
 string smmDCLGiantStampDayFrom(boolean seedPending, string today) { return seedPending ? smmDCLDayBefore(today) : today; }
+boolean smmDCLGiantSeedPendingFrom(boolean pending, int mapRows) { return pending && mapRows > 0; }
 // Before the first fetch; returns how many Giant Veins were seeded from the map on disk.
 int smmDCLGiantSeedStep(SmmDCLGiantSeen [string] seen, SmmDCLMapRow [string] onDisk, string today) {
 	if (smmDGet(kSmmDCLGiantSeededKey) != "") return 0;
@@ -773,9 +774,11 @@ item smmDCLVeinToolNow() {
 // labyrinth ends. smmDCLVeinPrepBlocked: a chisel is still in inventory, so
 // the vein is not visited.
 boolean smmDCLVeinPrepBlocked;
+boolean smmDCLVeinPrepUndressed; // a worn chisel was taken off: the next pile or fight dresses again
 boolean smmDCLChiselBlocksVeinFrom(boolean toolOn, int heldAfter) { return toolOn && heldAfter > 0; }
 string smmDCLVeinPrep() {
 	smmDCLVeinPrepBlocked = false;
+	smmDCLVeinPrepUndressed = false;
 	if (!smmDSettingBool("crimboVeinTool")) return "";
 	string wielded = "";
 	item tool = smmDCLVeinToolNow();
@@ -785,14 +788,16 @@ string smmDCLVeinPrep() {
 	}
 	item chisel = "infernal chisel".to_item();
 	if (chisel == $item[none]) return wielded;
-	foreach sl in $slots[weapon, off-hand, acc1, acc2, acc3]
-		if (equipped_item(sl) == chisel && !equip(sl, $item[none])) smmDLog("crimbo.labyrinth", "NOTE", "could not take off the infernal chisel in the " + sl + " slot");
+	foreach sl in $slots[weapon, off-hand, acc1, acc2, acc3] if (equipped_item(sl) == chisel) {
+		if (equip(sl, $item[none])) smmDCLVeinPrepUndressed = true;
+		else smmDLog("crimbo.labyrinth", "NOTE", "could not take off the infernal chisel in the " + sl + " slot");
+	}
 	int n = item_amount(chisel);
 	if (n > 0) {
 		if (put_closet(n, chisel)) smmDLog("crimbo.labyrinth", "NOTE", "closeted " + n + " infernal chisel(s) before a vein");
 		else smmDLog("crimbo.labyrinth", "NOTE", "could not closet the infernal chisel before a vein");
 	}
-	smmDCLVeinPrepBlocked = smmDCLChiselBlocksVeinFrom(true, item_amount(chisel));
+	smmDCLVeinPrepBlocked = smmDCLChiselBlocksVeinFrom(true, item_amount(chisel) + equipped_amount(chisel)); // held or still worn
 	return wielded;
 }
 
@@ -1097,8 +1102,11 @@ void smmDCLApplyInvalidations() {
 	foreach pos in smmDCLInvalidSet()
 		if (smmDCLMapCache contains pos) remove smmDCLMapCache[pos];
 	if (smmDCLGiantNewOn()) { // plan v5 2.1 (#471): stamp new Giant Veins, leave out those found empty
-		boolean pending = smmDCLGiantSeedPending;
-		if (smmDCLUpdateGiantSeenFrom(smmDCLGiantSeenNow(), smmDCLMapCache, smmDCLGiantStampDayFrom(pending, smmGameDate()), smmDCLSpentSharedNow())) giantSeenChanged = true;
+		// a pending seed is used up only by a map that loaded (an empty read leaves it for the next), and,
+		// like seeding from disk, it marks nothing stale: these veins did not appear after their listing
+		boolean pending = smmDCLGiantSeedPendingFrom(smmDCLGiantSeedPending, count(smmDCLMapCache));
+		if (pending) { if (smmDCLUpdateGiantSeenFrom(smmDCLGiantSeenNow(), smmDCLMapCache, smmDCLGiantStampDayFrom(true, smmGameDate()))) giantSeenChanged = true; }
+		else if (smmDCLUpdateGiantSeenFrom(smmDCLGiantSeenNow(), smmDCLMapCache, smmGameDate(), smmDCLSpentSharedNow())) giantSeenChanged = true;
 		if (pending) {
 			smmDCLGiantSeedPending = false;
 			giantSeenChanged = true;
@@ -3606,9 +3614,9 @@ boolean smmDCLMine(string pos, float rankedValue) {
 	SmmDCLTurn turn = smmDCLNewTurn("vein", pos, "", "");
 	item weapon0 = equipped_item($slot[weapon]);
 	string tool = smmDCLVeinPrep(); // plan v5 2.3: the vein tool wielded, any infernal chisel closeted
-	if (equipped_item($slot[weapon]) != weapon0) smmDCLOutfitDone = ""; // the next pile or fight dresses again
+	if (equipped_item($slot[weapon]) != weapon0 || smmDCLVeinPrepUndressed) smmDCLOutfitDone = ""; // the next pile or fight dresses again
 	if (smmDCLVeinPrepBlocked) { // #504 review: a vein would use up the chisel that could not be closeted
-		smmDCLStop("an infernal chisel could not be closeted, and a vein would use it up; veins stop for today (closet or sell it by hand)", false);
+		smmDCLStop("an infernal chisel could not be taken off or closeted, and a vein would use it up; veins stop for today (closet or sell it by hand)", false);
 		return false;
 	}
 	visit_url("crimbo26.php?action=poi&pos=" + pos, false);
