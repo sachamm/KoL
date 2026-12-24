@@ -81,7 +81,9 @@ boolean smmDCLSettings =
 	&& smmDDeclare("crimboVeinFloor", "true", "plan v5 2.2 (#471): with crimboTurnSplit off, veins are mined worth-most first (4 gems at the gem's ask) and only at or above the turn value; false = every vein in map order, no value test")
 	&& smmDDeclare("crimboGiantNewest", "true", "plan v5 2.1 (#471): the Giant Vein is valued at 620 gems and tried newest first (first-seen today, then yesterday) and farthest first, past up to 150 empty coordinates, each remembered, until a take or the page says today's bonanza is used; false = 700 gems, nearest first, three tries")
 	&& smmDDeclare("crimboZeroTurnCap", "50", "plan v5 1.13 (#471): this many zero-turn pile and vein visits in a row, or three times as many in a run, end pile and vein visiting for the run; an unknown position is not retried the same day. 0 = no ceiling, the old retry")
-	&& smmDDeclare("crimboVeinTool", "true", "plan v5 2.3 (#471): before each vein, wield the first owned Mer-kin digpick, 7-Foot Dwarven mattock, cyber-mattock or dwarvish war mattock and closet any infernal chisel; false = mine as dressed");
+	&& smmDDeclare("crimboVeinTool", "true", "plan v5 2.3 (#471): before each vein, wield the first owned Mer-kin digpick, 7-Foot Dwarven mattock, cyber-mattock or dwarvish war mattock and closet any infernal chisel; false = mine as dressed")
+	&& smmDDeclare("crimboVeinMeanYield", "false", "plan v5 Definitions (#471): true = with crimboTurnSplit off, a vein is valued at the turns file's mean gems a mined vein, kept separately with and without a vein tool, once that class has 30 mined veins (4 gems until then); false = 4 gems. Each labyrinth run logs both means either way")
+	&& smmDDeclare("crimboGiantRankOrder", "false", "plan v5 2.1 (#471): true = once the turns file has three Giant Vein takes with a first-seen age, and their looter ranks follow distance more closely than first-seen age, Giant Veins are tried farthest first without the newest-first stamp order; false = newest first, then farthest. Each labyrinth run logs the comparison either way");
 
 // Sacha, 2026-12-19: "that is the default during crimbo: use the labyrinth and
 // then have garbo run in crimbo to burn our free fights and such" (issue #379).
@@ -479,6 +481,8 @@ record SmmDCLTurn {
 	int need;         // #392 5.3: the resistance the page asked for (0: none named)
 	float yieldHalf;  // modelled gems / 2 (the distance model's requirement)
 	string outcome;   // collected | resistance_short | confirmed_spent | unsafe | unknown | dead
+	string tool;      // plan v5 2.3 (#471): the vein tool wielded for a vein ("" none, or a row from before)
+	string seenAge;   // plan v5 2.1 (#471): a Giant Vein's first-seen age in game days ("" unknown)
 };
 SmmDCLTurn [string] smmDCLLog;
 boolean smmDCLLogRead;
@@ -629,9 +633,12 @@ float smmDCLGiantOrderKeyFrom(string stamp, string today, float distance) {
 	int age = smmDCLDayAgeFrom(stamp, today);
 	return (age == 0 ? 4.0 : (age == 1 ? 2.0 : 0.0)) + distance / 1000.0;
 }
+// crimboGiantRankOrder (#471): false once the looter ranks on record follow distance more closely
+// than first-seen age; Giant Veins are then ordered farthest first only (smmDCLLabReportsNow).
+boolean smmDCLGiantStampOrder = true;
 float smmDCLGiantOrderKey(string pos, float distance) {
 	SmmDCLGiantSeen [string] seen = smmDCLGiantSeenNow();
-	return smmDCLGiantOrderKeyFrom((seen contains pos) ? seen[pos].day : "", smmGameDate(), distance);
+	return smmDCLGiantStampOrder ? smmDCLGiantOrderKeyFrom((seen contains pos) ? seen[pos].day : "", smmGameDate(), distance) : distance / 1000.0;
 }
 // Seen file upkeep from one map load; true when it changed.
 boolean smmDCLUpdateGiantSeenFrom(SmmDCLGiantSeen [string] seen, SmmDCLMapRow [string] rows, string day) {
@@ -1464,12 +1471,129 @@ void smmDCLPeSearchNow(string task) {
 	}
 	smmDLog(task, "NOTE", "P(e) (a) for veins and the Giant Vein: " + b.to_string());
 }
+// Plan v5 Definitions, vein value (#471): the turns file's mean gems a mined vein, kept separately with
+// and without a vein tool. A row's tool column is "" for a vein mined without one, and for every row
+// from before the column, which were all mined without one.
+record SmmDCLVeinMean { int n; float mean; };
+int kSmmDCLVeinMeanMin = 30; // a class's mean is used from this many mined veins (it is 4 gems until then)
+string smmDCLTrim(string s) { return replace_all(create_matcher("^\\s+|\\s+$", s), ""); }
+int smmDCLGemsInItemsFrom(string items) {
+	int n = 0;
+	foreach i, part in split_string(items, ",") {
+		string [int] kv = split_string(part, ":");
+		if (count(kv) != 2) continue;
+		string name = smmDCLTrim(kv[0]);
+		string qty = smmDCLTrim(kv[1]);
+		if (smmDCLGemNameToElement(name) != "" && qty.is_integer()) n += qty.to_int();
+	}
+	return n;
+}
+SmmDCLVeinMean smmDCLVeinMeanFrom(SmmDCLTurn [string] log, boolean withTool) {
+	SmmDCLVeinMean m;
+	int gems = 0;
+	foreach key, t in log {
+		if (t.kind != "vein" || (t.tool != "") != withTool) continue;
+		m.n += 1;
+		gems += smmDCLGemsInItemsFrom(t.items);
+	}
+	if (m.n > 0) m.mean = gems.to_float() / m.n;
+	return m;
+}
+float smmDCLVeinYieldGemsFrom(boolean on, SmmDCLVeinMean m) { return on && m.n >= kSmmDCLVeinMeanMin && m.mean > 0.0 ? m.mean : kSmmDCSVeinGems; }
+boolean smmDCLVeinToolExpected() { return smmDSettingBool("crimboVeinTool") && smmDCLVeinToolNow() != $item[none]; }
+float smmDCLVeinYieldGemsNow() {
+	if (!smmDSettingBool("crimboVeinMeanYield")) return kSmmDCSVeinGems;
+	smmDCLReadLog();
+	return smmDCLVeinYieldGemsFrom(true, smmDCLVeinMeanFrom(smmDCLLog, smmDCLVeinToolExpected()));
+}
+string smmDCLR2(float v) { return (round(v * 100.0) / 100.0).to_string(); }
+string smmDCLVeinMeanFmt(SmmDCLVeinMean m) { return m.n > 0 ? smmDCLR2(m.mean) + " gems over " + m.n : "no veins"; }
+string smmDCLVeinMeanLineFrom(SmmDCLVeinMean with, SmmDCLVeinMean without, boolean on, boolean toolExpected) {
+	SmmDCLVeinMean used = toolExpected ? with : without;
+	return "vein yield: with a tool " + smmDCLVeinMeanFmt(with) + ", without " + smmDCLVeinMeanFmt(without) + "; a vein is valued at "
+		+ smmDCLR2(smmDCLVeinYieldGemsFrom(on, used)) + " gems"
+		+ (on ? " (crimboVeinMeanYield on; " + (toolExpected ? "with" : "without") + " a tool" + (used.n < kSmmDCLVeinMeanMin ? ", under " + kSmmDCLVeinMeanMin + " veins so 4" : "") + ")" : " (crimboVeinMeanYield off)");
+}
+
+// Plan v5 2.1 (#471): after three takes, order by whichever the log shows gives the lower looter rank.
+// A Giant Vein pays 1,000 gems to its first looter, then 900 ... 100, so a take's rank is (1,100 - gems)
+// / 100. Ranks are compared with distance (farther should mean a lower rank) and with first-seen age
+// (newer should mean a lower rank): the stronger of the two correlations, in its expected direction, wins.
+record SmmDCLGiantTake { float distance; int age; int gems; int rank; };
+int smmDCLLooterRankFrom(int gems) { return gems >= 100 && gems <= 1000 && gems % 100 == 0 ? (1100 - gems) / 100 : 0; }
+SmmDCLGiantTake [int] smmDCLGiantTakesFrom(SmmDCLTurn [string] log) {
+	SmmDCLGiantTake [int] out;
+	foreach key, t in log {
+		if (t.kind != "pile" || t.poiType != "giant") continue;
+		int g = smmDCLGemsInItemsFrom(t.items);
+		int r = smmDCLLooterRankFrom(g);
+		if (r <= 0) continue;
+		out[count(out)] = new SmmDCLGiantTake(t.distance, t.seenAge.is_integer() ? t.seenAge.to_int() : -1, g, r);
+	}
+	return out;
+}
+float smmDCLCorrFrom(float [int] x, float [int] y) {
+	int n = count(x);
+	if (n < 2 || count(y) != n) return 0.0;
+	float mx = 0.0; float my = 0.0;
+	foreach i in x { mx += x[i]; my += y[i]; }
+	mx /= n; my /= n;
+	float sxy = 0.0; float sxx = 0.0; float syy = 0.0;
+	foreach i in x { sxy += (x[i] - mx) * (y[i] - my); sxx += (x[i] - mx) * (x[i] - mx); syy += (y[i] - my) * (y[i] - my); }
+	return (sxx <= 0.0 || syy <= 0.0) ? 0.0 : sxy / square_root(sxx * syy);
+}
+record SmmDCLGiantRankCmp { int n; float meanRank; float distCorr; float ageCorr; string favour; };
+// favour: "farthest", "newest", or "" (under three takes with an age, or neither predicts a lower rank).
+SmmDCLGiantRankCmp smmDCLGiantRankCmpFrom(SmmDCLGiantTake [int] takes) {
+	SmmDCLGiantRankCmp c;
+	float [int] d; float [int] a; float [int] r;
+	float sum = 0.0;
+	foreach i, t in takes {
+		sum += t.rank;
+		if (t.age < 0) continue;
+		d[count(d)] = t.distance; a[count(a)] = t.age; r[count(r)] = t.rank;
+	}
+	c.n = count(r);
+	if (count(takes) > 0) c.meanRank = sum / count(takes);
+	if (c.n < 3) return c;
+	c.distCorr = smmDCLCorrFrom(d, r);
+	c.ageCorr = smmDCLCorrFrom(a, r);
+	float byDist = -c.distCorr; // farther, lower rank
+	float byAge = c.ageCorr;    // newer (smaller age), lower rank
+	if (byDist <= 0.0 && byAge <= 0.0) return c;
+	c.favour = byDist > byAge ? "farthest" : "newest";
+	return c;
+}
+boolean smmDCLGiantStampOrderFrom(boolean on, SmmDCLGiantRankCmp c) { return !(on && c.favour == "farthest"); }
+string smmDCLGiantRankLineFrom(SmmDCLGiantRankCmp c, int takes, boolean on) {
+	string head = "Giant Vein looter rank: " + takes + " take(s) on record" + (takes > 0 ? ", mean rank " + smmDCLR2(c.meanRank) : "");
+	if (c.n < 3) return head + "; " + c.n + " with a first-seen age, under the 3 needed to compare; order stays newest first, then farthest";
+	return head + "; over the " + c.n + " with an age, rank against distance " + smmDCLR2(c.distCorr) + ", against first-seen age " + smmDCLR2(c.ageCorr)
+		+ "; the log favours " + (c.favour == "" ? "neither" : c.favour + " first")
+		+ (on ? (c.favour == "farthest" ? " (crimboGiantRankOrder on: farthest first)" : " (crimboGiantRankOrder on: newest first, then farthest)") : " (crimboGiantRankOrder off: newest first, then farthest)");
+}
+// Once a crimbo.labyrinth run: the two lines above in the journal (and _smm.daily.crimboLabReports for
+// smmdaily decisions), and the Giant Vein order for the run.
+string kSmmDCLLabReportsKey = "_smm.daily.crimboLabReports";
+void smmDCLLabReportsNow(string task) {
+	smmDCLReadLog();
+	boolean toolExp = smmDCLVeinToolExpected();
+	string vl = smmDCLVeinMeanLineFrom(smmDCLVeinMeanFrom(smmDCLLog, true), smmDCLVeinMeanFrom(smmDCLLog, false), smmDSettingBool("crimboVeinMeanYield"), toolExp);
+	SmmDCLGiantTake [int] takes = smmDCLGiantTakesFrom(smmDCLLog);
+	SmmDCLGiantRankCmp c = smmDCLGiantRankCmpFrom(takes);
+	boolean rankOn = smmDSettingBool("crimboGiantRankOrder");
+	smmDCLGiantStampOrder = smmDCLGiantStampOrderFrom(rankOn, c);
+	string gl = smmDCLGiantRankLineFrom(c, count(takes), rankOn);
+	smmDLog(task, "NOTE", vl);
+	smmDLog(task, "NOTE", gl);
+	if (!smmDReadOnly) smmDSet(kSmmDCLLabReportsKey, vl + "|" + gl);
+}
 // Plan v5 2.2 (#471): with the turn split off, veins worth-most first and only at or above the floor.
 // A vein is worth kSmmDCSVeinGems x its gem's ask; vals gets each priced vein's value by position. A
 // vein with no element or no price is left out, as with the split on.
 string [int] smmDCLVeinsByValueFrom(string [int] veins,string [int] elems,float [string] ask,float floor,float [string] vals){
-float [int] vV;
-foreach i,pos in veins {string e=(elems contains i)?elems[i]:"";if (e==""||!(ask contains e)||ask[e]<=0.0) continue;vV[i]=smmDCLVeinValue(kSmmDCSVeinGems,ask[e]);vals[pos]=vV[i];}
+float [int] vV;float g=smmDCLVeinYieldGemsNow();
+foreach i,pos in veins {string e=(elems contains i)?elems[i]:"";if (e==""||!(ask contains e)||ask[e]<=0.0) continue;vV[i]=smmDCLVeinValue(g,ask[e]);vals[pos]=vV[i];}
 return smmDCSRankVeinsFrom(veins,vV,floor,false);
 }
 int [string] smmDCLTMNeed;float [string] smmDCLTRepl;int [string] smmDCLTPPrice;int [string] smmDCLTEff;
@@ -3497,6 +3621,7 @@ boolean smmDCLMine(string pos, float rankedValue) {
 	turn.meat = my_meat() - meat;
 	turn.hpAfter = my_hp();
 	turn.poiType = "vein";
+	turn.tool = mined ? tool : ""; // plan v5 Definitions: the vein mean is kept with and without a tool
 	turn.yieldHalf = kSmmDCSVeinGems / 2.0;
 	turn.outcome = mined ? "collected" : "unknown";
 	if (smmDCLMapCache contains pos) {
@@ -3644,6 +3769,8 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	boolean tried = smmDCLGiantTriedFrom(giantNew, looted || outcome == "collected", opened && !isShort, my_turncount() > before, bonanzaUsed);
 	if (pile.giant && !isShort && !tried) smmDCLGiantMisses += 1;
 	// plan v5 2.1 (#471): first-seen age, remembered misses and spentshared trust
+	SmmDCLGiantSeen [string] gsAge = smmDCLGiantSeenNow();
+	int seenAge = (pile.giant && (gsAge contains pile.pos)) ? smmDCLDayAgeFrom(gsAge[pile.pos].day, smmGameDate()) : -1;
 	string giantNote = smmDCLGiantBookkeep(pile, giantNew, isShort, tried, looted || outcome == "collected");
 	if (pile.giant && !isShort && smmDCLGiantDoneFrom(giantNew, tried, smmDCLGiantMisses)) {
 		smmDSet(kSmmDCLGiantKey, "true");
@@ -3656,6 +3783,7 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	turn.hpAfter = my_hp();
 	turn.distance = pile.distance;
 	turn.poiType = pile.giant ? "giant" : "pile";
+	turn.seenAge = seenAge >= 0 ? seenAge.to_string() : ""; // plan v5 2.1: for the looter-rank comparison
 	turn.expectedEV = pile.value;
 	turn.need = need;
 	turn.yieldHalf = (pile.gems > 0 ? pile.gems : smmDCLPileGems(pile.pos, pile.distance)) / 2.0;
@@ -4799,6 +4927,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	smmDCLRunReset(); // #392 2.3: this run's visits and unknowns
 	smmDCLUnknownSeenHold(); // plan v5 1.13: written once, when the run ends
 	if (!bounded && smmDCLHasLiveMap()) smmDCLPeSearchNow(task); // plan v5 Definitions, P(e) (a); a spend-down reuses the day's asks
+	if (!bounded) smmDCLLabReportsNow(task); // plan v5: vein yield with and without a tool, Giant Vein looter rank
 	if (smmDCLSwitch(kSmmDCSwitchResistBoost)) smmDCLDeferSeenShortNow();
 	// gem piles and the Giant Vein first, worth-most first, while each beats a
 	// turn (#374); the live map only
