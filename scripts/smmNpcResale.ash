@@ -1,4 +1,6 @@
 // NPC resale planning and form validation. No purchases or account mutations.
+import <smmDailyPolicy.ash> // smmLiquidMarketSteady()
+
 record SmmNRVendor {
 	item it;
 	string shop;
@@ -73,7 +75,7 @@ SmmNRMarket smmNRMarketFrom(string response, int average, int today) {
 	float median = n % 2 == 1 ? recent[n / 2] : (recent[n / 2 - 1] + recent[n / 2]) / 2.0;
 	out.price = floor(min(average, median));
 	// At least three selling dates, and no single-date whale dominating demand.
-	out.valid = out.price > 0 && out.volume > 0 && out.activeDays >= 3 && out.largestDay <= out.volume * 0.8;
+	out.valid = out.price > 0 && smmLiquidMarketSteady(out.volume, 1, out.activeDays, out.largestDay);
 	return out;
 }
 

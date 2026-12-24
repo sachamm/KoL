@@ -906,9 +906,11 @@ void testAuditTable() {
 	check(smmDTPoolProblem(smmDTParsePool("x|_x|1|pref:noEquals")) != "", "a pref requirement needs name=value");
 	check(smmDTPoolProblem(smmDTParsePool("x|_x|1|wand:thing")) != "", "an unknown kind of requirement is reported");
 	check(smmDTPoolProblem(smmDTParsePool("only a label")) != "", "a short line is reported");
-	check(smmLiquidUnitValue(1000.0, 1400, 100) == 900.0, "a surplus the market takes in 180 days keeps 90% of the price");
-	check(smmLiquidUnitValue(1000.0, 1400, 7200) == 450.0, "twice that surplus halves it again");
-	check(smmLiquidUnitValue(1000.0, 0, 5) == 0.0 && smmLiquidUnitValue(0.0, 1400, 0) == 0.0, "no sales or no price: no liquid value");
+	check(smmLiquidUnitValue(1000.0, 15.0, 2700, 5) == 900.0, "a surplus the market takes in 180 days keeps 90% of the price");
+	check(smmLiquidUnitValue(1000.0, 15.0, 5400, 5) == 450.0, "twice that surplus halves it again");
+	check(smmLiquidUnitValue(1000.0, 0.0, 5, 20) == 20.0 && smmLiquidUnitValue(1000.0, 0.0, 0, 20) == 20.0 && smmLiquidUnitValue(1000.0, -1.0, 5, 0) == 0.0,
+		"without a steady market a copy is worth its autosell price, held or not");
+	check(smmLiquidUnitValue(0.0, 15.0, 0, 20) == 0.0, "an unknown average has no liquid value");
 	float [item] garboVals = {$item[Bowl of Scorpions]: 412.4, $item[pocket wish]: 0.0};
 	check(smmDTGarboOverridesJson(garboVals) == "{\"Bowl of Scorpions\": 412}", "garbo's override file holds the valued items only");
 	float [item] noVals;

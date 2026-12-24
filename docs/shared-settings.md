@@ -43,6 +43,23 @@ Make changes on the development Mac, then publish them:
 
 On every other machine: run `git update` in the gCLI, then `smmPrefs apply`. Never run `git pull` inside KoLmafia's own `git/sachamm-KoL-main` checkout: `git update` then copies only what changed after that point, and the files the pull brought stay uninstalled (this broke the 2026-12-03 nightly run). If it happens, `git sync sachamm-KoL-main` (and `git sync sachamm-KoLUtils-main`) copies every file again; the nightly runner now does this after each `git update`. If moods or aliases changed, quit KoLmafia and copy the files from `git/sachamm-KoL-main/settings/` into `settings/`.
 
+## Spending and market settings
+
+These have working defaults. To change one, set it in `data/smm-prefs.txt` so
+that every machine gets the same value.
+[daily-spending.md](daily-spending.md) describes all the spending settings.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `smm.spend.maxSaleChecks` | 15 | Mall searches a Display Case pass may make to look for copies on sale |
+| `smm.spend.rankCapPercent` | 0 | Percent above the average a Museum gap that is not on sale may be paid (0–10) |
+| `smm.econ.marketShare` | 0.15 | Our shop's expected share of the mall's sales (0–0.25); wins over the older `smm.dailyGrind.marketShare` |
+| `smm.dailyGrind.liquidationDays` | 7 | Days of expected sales a farmed copy keeps its sale price for (0–30) |
+
+The portfolio's cursors (`smm.spend.portfolioCursor`, `smm.spend.surplusCursor`,
+`smm.spend.discoveryCursor`) and `smm.spend.portfolioMiss` are local state. Never
+share them.
+
 ## Latte unlock priorities
 
 `smm.latte.ingredients`, `smm.latte.lastRefillIngredients` and

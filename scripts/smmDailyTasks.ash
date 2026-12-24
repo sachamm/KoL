@@ -987,7 +987,7 @@ void smmDTGarboOverrides() {
 		item it = name.to_item();
 		if (it == $item[none]) continue;
 		int surplus = item_amount(it) + closet_amount(it) + storage_amount(it) + shop_amount(it);
-		values[it] = smmLiquidUnitValue(smmSpendAveragePrice(it), smmSpendSalesVolume(it), surplus);
+		values[it] = smmLiquidUnitValue(smmSpendAveragePrice(it), smmSpendDailyRate(it), surplus, autosell_price(it));
 	}
 	string json = smmDTGarboOverridesJson(values);
 	buffer out;
