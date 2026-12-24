@@ -194,6 +194,66 @@ void testDietGridFallbackExecuted() {
 	}
 }
 
+// Plan v5 2.7 (#516): diet.finish asks once more with lastcall when rollover is too close.
+int runLastCallCase(string firstReply, string secondReply, boolean switchOn, int secondsLeft) {
+	clear(fxDietCmds); clear(fxDietReplies);
+	fxDietFinishMode = true;
+	fxDietReplies[0] = firstReply; fxDietReplies[1] = secondReply;
+	smmDSet("smm.daily.crimboLastCallNightcap", switchOn ? "true" : "false");
+	smmDSet("smm.daily.rolloverBufferMin", "10");
+	smmDTestSecondsToRollover = secondsLeft;
+	smmDTTestAdventures = 30;
+	smmDTaskProblem = ""; smmDStopRun = "";
+	smmDTDietFinish();
+	return count(fxDietCmds);
+}
+void testLastCallFinish() {
+	boolean savedTest = smmDTestMode; string savedHook = smmDTestCommandHook; boolean savedActive = smmDTTestActiveDietDay;
+	string savedValArgs = smmDTTestDietValArgs; string savedTail = smmDTTestTailXArg;
+	try {
+		smmDTestMode = true; smmDTestCommandHook = "fxDietCommandHook";
+		smmDTTestActiveDietDay = true; smmDTTestDietValArgs = ""; smmDTTestTailXArg = " tailx=6400";
+		string okProblem = smmDTOverdrunk() ? "" : "diet.finish reported ok without overdrinking";
+		// last call: the finish is asked again with the word and overdrunk=0, and drinks when it can
+		int n = runLastCallCase("need_spend_down", "ok", true, 60);
+		check(n == 2 && !contains_text(fxDietCmds[0], "lastcall") && contains_text(fxDietCmds[1], "finish pgtier=finish lastcall overdrunk=0"),
+			"last call: the finish is asked once more with lastcall overdrunk=0 (n=" + n + ")");
+		check(smmDTaskProblem == okProblem, "last call, room for the nightcap: the finish drinks it ('" + smmDTaskProblem + "')");
+		check(contains_text(fxDietCmds[0], " tailx=6400") && contains_text(fxDietCmds[1], " tailx=6400"), "every diet call on a Crimbo day carries tailx");
+		// no room: need_spend_down again ends the day as before, with no problem
+		n = runLastCallCase("need_spend_down", "need_spend_down", true, 60);
+		check(n == 2 && smmDTaskProblem == "", "last call without room: no nightcap, left for the next run, no problem (n=" + n + ")");
+		// a failure of the last-call finish is reported like any finish failure
+		n = runLastCallCase("need_spend_down", "failed:over_budget", true, 60);
+		check(n == 2 && smmDTaskProblem == "diet.finish failed (over_budget)", "a failed last-call finish is a problem as before");
+		// off-setting: the day ends without the nightcap, as before
+		n = runLastCallCase("need_spend_down", "ok", false, 60);
+		check(n == 1 && smmDTaskProblem == "", "crimboLastCallNightcap=false: left for the next run as before (n=" + n + ")");
+		// a plain finish that drinks needs no second call
+		n = runLastCallCase("ok", "ok", true, 60);
+		check(n == 1 && !contains_text(fxDietCmds[0], "lastcall"), "the nightcap at the stop point needs no last-call word");
+		check(smmDTFinishPart(false) == "finish pgtier=finish" && smmDTFinishPart(true) == "finish pgtier=finish lastcall overdrunk=0", "the finish's words");
+		smmDSet("smm.daily.crimboLastCallNightcap", "");
+		check(smmDTLastCallNightcapOn(), "crimboLastCallNightcap ships on (plan 1.15)");
+	} finally {
+		smmDTestMode = savedTest; smmDTestCommandHook = savedHook; smmDTTestActiveDietDay = savedActive;
+		smmDTTestDietValArgs = savedValArgs; smmDTTestTailXArg = savedTail;
+		smmDTestSecondsToRollover = -1; smmDTTestAdventures = -1;
+		smmDTaskProblem = ""; smmDStopRun = "";
+		clear(smmDTestProps);
+	}
+	// 1.12(f)'s case as the split sees it: 10 turns are under the ticket, 25 are not
+	SmmDCSplit tk; tk.voa = 4500; tk.extras = 40000; tk.ticket = 149000;
+	check(!smmDCSGarboProfitableFrom(10, tk) && smmDCSGarboProfitableFrom(25, tk), "10 held: no garbo call and no ticket; 25 held: garbo runs, then the nightcap");
+	// X for the melange rule: the vein pass's best value, up to 36 hours old
+	int t0 = 1800000000;
+	check(smmDCLTailXFormat(t0, 6412.4) == t0 + "|6412", "tail X is stored with the time it was read");
+	check(smmDCLTailXFrom(t0 + "|6412", t0 + 3600) == 6412 && smmDCLTailXFrom(t0 + "|6412", t0 + 36 * 3600) == 6412, "a value up to 36 hours old is used");
+	check(smmDCLTailXFrom(t0 + "|6412", t0 + 36 * 3600 + 1) == 0 && smmDCLTailXFrom(t0 + "|6412", t0 - 1) == 0, "an older or future value is not");
+	check(smmDCLTailXFrom("", t0) == 0 && smmDCLTailXFrom("x|5", t0) == 0 && smmDCLTailXFrom(t0 + "|-5", t0) == 0 && smmDCLTailXFrom(t0 + "|5|6", t0) == 0,
+		"no value or a bad one gives tailx=0 (no melange bought)");
+}
+
 void main() {
 	// chicken vapor: 5 adventures at 4,500 are worth 22,500
 	float [string] costs;
@@ -1301,6 +1361,7 @@ void main() {
 	check(!smmDTDietGridFallbackFrom("failed:over_budget", "ash diet.ash execute curve=1:5000"), "another failure is not retried");
 	check(!smmDTDietGridFallbackFrom("ok", "ash diet.ash execute curve=1:5000"), "success is not retried");
 	testDietGridFallbackExecuted();
+	testLastCallFinish();
 
 	// One deferred-vapor reader (plan 5.4a): the four retry paths share it
 	check(smmDCVaporDeferredEpochFrom(true, "e1") == "e1" && smmDCVaporDeferredEpochFrom(false, "e1") == "",

@@ -72,6 +72,41 @@ Code review council fixes (2026-12-23):
   record or fresh Museum credit that no longer matches the account is cleared
   or lowered (never raised) instead of blocking every later run that day.
 
+## Plan v5 2.7 and decision D8 (#516)
+
+Crimbo plan v5 (#469) item 2.7, with Sacha's decision D8 (2026-12-23: turns
+before casing):
+
+- **Stock used before casing.** One distention pill and one synthetic dog hair
+  pill a day, and an owned spice melange and cuppa Sobrie tea, count as spare
+  even while the Museum still wants every copy (`smmDietD8Copies`). Each has a
+  once-a-day flag, so one copy is the most used.
+- **Milk of magnesium** is bought at up to 2,000 Meat a copy whatever its
+  average sale price says (`kSmmDietMilkCap`), within the diet's budget. No
+  Pricegun request is made for it. Every other item keeps the average plus 10%.
+- **Spice melange** (`tailx=N`): smmdaily passes X, the value of a turn in the
+  labyrinth's tail, on a Crimbo day. When a plan would buy a melange, the diet
+  plans the day again without it and keeps the melange only when X is above
+  5,900 and the difference in cost (its price + the fill it makes room for)
+  over the difference in adventures is under 0.85 x X. X can be a day old (the
+  diet runs before the day's price search), hence the 0.85. Without `tailx` the
+  diet decides as before; an owned melange is used either way.
+- **Last call** (`finish lastcall`): smmdaily adds the word, with
+  `overdrunk=0`, only when rollover is too close to spend the adventures above
+  the stop point, or when the turn split finds garbo not worth its ticket for
+  them. The finish then plans with no overdrunk turns and no sink. In place of
+  its usual refusals it drinks the nightcap whenever the adventures held plus
+  the projected rollover gain are at most 198 (`smmDietLastCallOk`), so at least
+  two of the nightcap's adventures survive the cap; otherwise it answers
+  `need_spend_down`. The gain is the projected one `smmDietProjectedRolloverLoss`
+  uses, not a fixed 164. The finish grid counts no spend-down and no rollover
+  loss after last call, and the last-call finish does not write
+  `_smm.diet.stopAt`. A plain `diet.ash finish` is unchanged; the decision is in
+  `smmDietFinishPreflightFrom`. Off-setting: `smm.daily.crimboLastCallNightcap =
+  false`.
+
+`smmDietTest`'s `testLastCallAndD8` covers each of these (43 checks).
+
 ## Checks
 
 - Before diet.js was removed, both optimizers were run on the same 37 random catalogs built from KoLmafia's item data, with random prices, organs, skills and helpers. Six were full size, about 1,400 items. diet.js crashed on one full-size catalog (the beer nuts case above). On the other 36 the plans matched exactly. In ASH a full-size plan takes about 0.5 to 1.5 seconds; diet.js took 30 to 100 ms.
