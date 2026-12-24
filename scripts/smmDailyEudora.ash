@@ -188,6 +188,7 @@ SmmDEOptions smmDEOptionsFrom(string page) {
 SmmDEOptions smmDEOptionsNow() {
 	string page = smmDEIo("options", "");
 	SmmDEOptions o = smmDEOptionsFrom(page);
+	if (o.problem != "") clear(o.listed); // never a partial list
 	int mafia = smmDEIdFromMafia(smmDEIo("active", ""));
 	if (o.problem == "" && mafia != o.active)
 		o.problem = "the options page says " + smmDEName(o.active) + " and KoLmafia says " + smmDEName(mafia);
@@ -465,7 +466,7 @@ void smmDEStep(SmmDEOptions o, SmmDEQuest quest, int defaultId, boolean late) {
 		// seen today: an override that stays unapplied must read as missed tomorrow, not as new
 		int waiting = smmDEIdFrom(smmDGet("smm.daily.eudoraOverride"));
 		if (waiting > 0 && !smmDGet(kSmmDEOverrideStateKey).starts_with(waiting + "|")) smmDSet(kSmmDEOverrideStateKey, waiting + "|" + today + "|pending");
-		if (late) { smmDEAlert(text); return; }
+		if (late) { smmDSet(kSmmDELateKey, ""); smmDEAlert(text); return; }
 		smmDSet(kSmmDELateKey, smmDEpoch());
 		smmDESay(text + "; eudora.late reads it again", "orange");
 		return;
@@ -601,8 +602,12 @@ void smmDERun() {
 	foreach id in o.listed listed += (listed == "" ? "" : ", ") + id + " " + smmDEName(id) + " ('" + o.label[id] + "')";
 	smmDESay("active: " + smmDEName(o.active) + "; on the options page: " + (listed == "" ? "not read" : listed));
 
+	SmmDEQuest quest;
+	if (o.active == kSmmDENewYou) quest = smmDEQuestNow();
+
 	// the day's delivery, once a day: later runs would compare with today's own counts
-	if (smmDGet(kSmmDESeenKey) != smmDEpoch()) {
+	if (days contains today) smmDSet(kSmmDESeenKey, smmDEpoch()); // also after an ascension on the same day
+	else {
 		int [int] before;
 		file_to_map(smmDEFile("counts"), before);
 		SmmDEDay d;
@@ -615,7 +620,7 @@ void smmDERun() {
 		SmmDEVip v = smmDEReadMessage(g.by > 0 ? g.by : o.active, today);
 		d.vip = v.points < 0 ? "-" : v.points + "/" + v.next;
 		if (v.points > smmDGet(kSmmDEPointsKey).to_int() || (v.points >= 0 && smmDGet(kSmmDEPointsKey) == "")) smmDSet(kSmmDEPointsKey, v.points);
-		d.quest = o.active == kSmmDENewYou ? smmDEQuestNow().text : "-";
+		d.quest = o.active == kSmmDENewYou ? quest.text : "-";
 		days[today] = d;
 		if (map_to_file(days, smmDEFile("days"))) smmDSet(kSmmDESeenKey, smmDEpoch());
 		else smmDESay("could not write data/" + smmDEFile("days"), "orange");
@@ -633,8 +638,6 @@ void smmDERun() {
 
 	int defaultId = smmDEDefaultNow(o, days);
 	if (o.listed contains kSmmDEXi) smmDESay("the Xi Receiver Unit is owned: its printer and recipe steps are by hand (docs/slot-plans/correspondence.md, section 5)", "orange");
-	SmmDEQuest quest;
-	if ((o.active == kSmmDENewYou && defaultId != kSmmDENewYou) || smmDGet("smm.daily.eudoraOverride") != "") quest = smmDEQuestNow();
 	smmDEStep(o, quest, defaultId, false);
 	smmDEMonth(o, days, today, defaultId);
 }

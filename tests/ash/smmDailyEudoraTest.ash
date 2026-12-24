@@ -205,6 +205,10 @@ void testDelivery() {
 	smmDERun(); // smmdaily retry eudora
 	days = smmDELoadDays();
 	check(days["20261226"].items == kit.to_int() + ":1" && !said("delivery:"), "a second run the same day keeps the record");
+	smmDTestEpoch = "20261226:2:1"; // ascended the same day
+	smmDTestProps[kSmmDESeenKey] = "";
+	smmDERun();
+	check(smmDELoadDays()["20261226"].items == kit.to_int() + ":1" && smmDGet(kSmmDESeenKey) == "20261226:2:1", "nor does an ascension overwrite it");
 }
 
 void testAct() {
@@ -283,6 +287,7 @@ void testOverride() {
 	smmDTestProps["smm.daily.eudoraOverride"] = "candle";
 	fxNoPage = true;
 	smmDERun(); smmDELate();
+	check(smmDELateReady() != "" && said("not understood"), "the late task reads once more, says so and gives up");
 	day("20261226");
 	smmDERun();
 	check(count(fxSwitches) == 0 && said("was missed"), "an override that met an unreadable page is missed too");
