@@ -158,6 +158,7 @@ void main() {
 		&& smmDCLPeSourceFrom(true, pe, "hot", "no day average").contains_text("3.3 would list nothing: no day average")
 		&& smmDCLPeSourceFrom(false, pe, "physical", "").contains_text("crimboGemAskMall is false"), "the journal says where each (a) came from");
 	check(smmDCLPeSourceFrom(true, noSearch, "sleaze", "not searched: unknown").contains_text("not searched: unknown"), "a gem the run did not search says why, not \"no search this game day\" (#514 review)");
+	check(smmDCLPeSourceFrom(true, pe, "physical", kSmmDCLPeKept) == kSmmDCLPeKept, "a failed search that keeps the day's earlier ask says so, not \"searched\" (#528 review)");
 	check(smmDCLPeMergeFrom(pe, "physical", 0, 0) == 1500.0, "a later search that returned no price keeps the day's earlier ask (#514 review)");
 	check(smmDCLPeMergeFrom(pe, "physical", 0, 1400) == 0.0, "a later search that priced the gem but would list nothing replaces it with 0");
 	check(smmDCLPeMergeFrom(pe, "physical", 1450, 1451) == 1450.0 && smmDCLPeMergeFrom(noSearch, "physical", 0, 0) == 0.0, "a new ask replaces the old; with no earlier ask a failed search stores 0");

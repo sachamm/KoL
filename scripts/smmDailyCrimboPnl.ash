@@ -537,6 +537,8 @@ record SmmDCPnlSplit {
 	int ticket;
 	int extras;       // assumed
 	int objective;
+	int bones;        // the bone term the split assumed for garbo's T - k turns (#526); -1 on a line from before P6
+	string rate;      // r as the line printed it
 	string outcome;   // the task's last "split: ..." NOTE, without the prefix
 	int taskTurns;    // spent inside the task
 	int labTurns;     // of which the labyrinth's spend-down
@@ -544,6 +546,7 @@ record SmmDCPnlSplit {
 
 SmmDCPnlSplit smmDCPnlSplitFrom(SmmDLine [int] journal, string epoch, string task) {
 	SmmDCPnlSplit sp;
+	sp.bones = -1;
 	int open = -1;
 	int labSeen = -1;
 	foreach seq, line in journal {
@@ -577,6 +580,8 @@ SmmDCPnlSplit smmDCPnlSplitFrom(SmmDLine [int] journal, string epoch, string tas
 			sp.ticket = m.group(5).to_int();
 			sp.extras = m.group(6).to_int();
 			sp.objective = m.group(7).to_int();
+			matcher bm = create_matcher(" r=([0-9.]+) .* bones=([0-9]+) ", line.note);
+			if (bm.find()) { sp.rate = bm.group(1); sp.bones = bm.group(2).to_int(); }
 			continue;
 		}
 		if (line.note.starts_with("split: ")) sp.outcome = line.note.substring(7);
@@ -596,13 +601,17 @@ float smmDCPnlGarboNet(SmmDCPnlGarbo g, float [string] itemValues, float [string
 }
 
 // garbo.final's (or diet.finish's) turns: spend-down / Barf / extras, and
-// garbo's value against G(n) = n x VOA + the assumed extras - the ticket
-// (plan 5.3, v5 5.3). garbo's net already takes off what it bought, a Dinsey
-// ticket included, so the extras realised are net - n x VOA + the ticket.
+// garbo's value against n x VOA + e(n) - the ticket (plan 5.3, v5 5.3 and
+// Acceptance 4), e(n) being the assumed extras, linear from 0 at n = 0 to all
+// of them at n >= 10 (the Definitions' G(n), #526). garbo's net already takes
+// off what it bought, a Dinsey ticket included, so the extras realised are
+// net - n x VOA + the ticket. The bone term the split assumed is shown beside
+// it and left out of the comparison: knucklebones are not sold.
 string smmDCPnlSplitLine(string task, SmmDCPnlSplit sp, boolean ranGarbo, SmmDCPnlGarbo g, float [string] itemValues, float [string] itemSaleValues) {
 	string out = task + " split: ";
 	if (sp.solved) out += "solved T " + sp.turns + ", k " + sp.k + " to the labyrinth and " + (sp.turns - sp.k) + " to garbo at O " + sp.outside
 		+ " (VOA " + sp.voa + ", extras " + sp.extras + " assumed, ticket " + (sp.ticket >= 1000000000 ? "unpriced" : sp.ticket.to_string())
+		+ (sp.bones >= 0 ? ", bone term " + sp.bones + " at r " + sp.rate : "")
 		+ (sp.solves > 1 ? "; " + (sp.solves - 1) + " re-solve" + (sp.solves == 2 ? "" : "s") : "") + ")";
 	else out += "no solve logged";
 	int garboTurns = ranGarbo ? g.turns : 0;
@@ -611,8 +620,9 @@ string smmDCPnlSplitLine(string task, SmmDCPnlSplit sp, boolean ranGarbo, SmmDCP
 	if (ranGarbo && sp.solved && garboTurns > 0) {
 		float net = smmDCPnlGarboNet(g, itemValues, itemSaleValues);
 		int ticket = (sp.ticket > 0 && sp.ticket < 1000000000) ? sp.ticket : 0;
-		out += "; garbo's net " + round(net) + " against " + garboTurns + " x VOA + extras" + (ticket > 0 ? " - ticket" : "") + " = "
-			+ (garboTurns * sp.voa + sp.extras - ticket) + ", so extras realised " + round(net - garboTurns * sp.voa + ticket);
+		int extrasAt = round(smmDCSExtrasAtFrom(garboTurns, sp.extras, kSmmDCSExtrasRampTurns));
+		out += "; garbo's net " + round(net) + " against " + garboTurns + " x VOA + " + (garboTurns >= kSmmDCSExtrasRampTurns ? "extras" : "e(" + garboTurns + ") " + extrasAt)
+			+ (ticket > 0 ? " - ticket" : "") + " = " + (garboTurns * sp.voa + extrasAt - ticket) + ", so extras realised " + round(net - garboTurns * sp.voa + ticket);
 	}
 	if (sp.outcome != "") out += "; " + sp.outcome;
 	return out;

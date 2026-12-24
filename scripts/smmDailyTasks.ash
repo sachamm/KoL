@@ -1098,6 +1098,7 @@ boolean smmDTGarboRunFor(string task, string command, boolean sink, int rollover
 	int operatingBefore = smmDBookPurchases(true);
 	int garboBefore = smmDTGarboSpendSnapshot();
 	int turnsBefore = total_turns_played();
+	int bonesBefore = max(0, smmDGet("_knuckleboneDrops").to_int()); // G(n)'s r (#526)
 	boolean finished = false;
 	boolean eep = false;
 	string problemBefore = smmDTaskProblem;
@@ -1162,6 +1163,7 @@ boolean smmDTGarboRunFor(string task, string command, boolean sink, int rollover
 		+ (operatingDelta > 0 ? " (plus " + operatingDelta + " Meat booked as operating)" : "")
 		+ "; its own count: Meat " + get_property("garboResultsMeat")
 		+ ", items " + get_property("garboResultsItems") + ", turns " + get_property("garboResultsTurns"));
+	smmDCLNoteGarboBonesNow(task, command, max(0, total_turns_played() - turnsBefore), bonesBefore);
 	if (!finished) {
 		if (eep) {
 			// (b): garbo's own rollover stop ("Eep!") is a soft end on every call
