@@ -1,0 +1,284 @@
+# Workshed plan: source paper
+
+The cited facts the [workshed plan](../workshed.md) and its council worked from. Compiled 2026-12-24 by a research subagent and the plan author, before the council met. Every line names its source.
+
+- **KoL wiki** pages are written `wiki:/Page_Name`, meaning `https://wiki.kingdomofloathing.com/Page_Name`. The wiki refuses automated fetches, so they were read as raw wikitext in a browser tab on 2026-12-24. No copy was kept, so the quotations below are the record.
+- **Code** was read at these heads: garbo `bb3bf55006`, libram `0f50871fd9`, KoLmafia `02f3e33b92` (2026-12-22 to 12-24).
+- **KoLmafia data files** (`items.txt`, `monsters.txt`, `modifiers.txt`, `combats.txt`, `defaults.txt`) were read from `kolmafia/kolmafia` `main` on 2026-12-24.
+- **Prices** are a pricegun snapshot (`https://pricegun.loathers.net/api/<ids>`) taken 2026-12-24 18:03 UTC. Only item IDs were sent.
+
+## General workshed rules
+
+- **One appliance, one change a day.** "The shed can contain only one installed appliance at a time. If you install another appliance while your workshed is occupied, your previously installed appliance will be returned to your inventory as an item. You may switch your installed appliance only once per day." (wiki:/Your_Workshed)
+- **An empty workshed is free to fill.** "two different workshed items can be installed on the same day if the workshed is empty" (2022-12-22 change; wiki:/Your_Workshed, wiki:/Workshed_item_strategy).
+- **KoLmafia** tracks the change in `_workshedItemUsed` (daily). It sets the flag only when an appliance was already installed ("an item placed in an empty workshed does not prevent replacing it") and refuses another change while it is true (`UseItemRequest.java`).
+- **Ascension:** "Workshed items are automatically ejected upon Ascension" (wiki:/Your_Workshed).
+- **Workshed IoTMs from 2015 to 2026:**
+
+  | Item | Released |
+  |---|---|
+  | portable Mayo Clinic | May 2015 |
+  | Asdon Martin | Jul 2017 |
+  | diabolic pizza cube | Nov 2019 |
+  | cold medicine cabinet | Dec 2021 |
+  | model train set | Dec 2022 |
+  | TakerSpace | Dec 2024 |
+  | **Hell's Bell Choir** | **Dec 2026** |
+
+  The snow machine and spinning wheel are not IoTMs, and the Little Geneticist DNA lab is from 2014 (wiki:/Your_Workshed).
+
+## Model train set (December 2022)
+
+- "The train passes one of the eight configured station at the start of a fight." Free fights advance it; noncombats do not (wiki:/Play_with_your_train).
+- **Reconfiguring:** "The trainset can only be reconfigured every 40 turns." In-game: "You can rearrange your train as much as you want right now. Once you start a fight, you'll have to let the train run around the track at least 5 times." Sources:
+  - same page;
+  - KoLmafia `TrainsetManager.TURNS_BETWEEN_CONFIGURE = 40`;
+  - libram `TrainSet.ts`: `nextConfigurable() = clamp(lastTrainsetConfiguration + 40 - trainsetPosition, 0, 40)`.
+- **Stations** (Level is capped at 15):
+
+  | Station | Gives |
+  |---|---|
+  | Meat Mine | 800–1,000 Meat |
+  | Trackside Diner | Duplicates the last food that dropped, else cottage cheese, roll or toast |
+  | Candy Factory | A random candy |
+  | Grain Silo | 1–2 base booze |
+  | Ore Hopper | An ore (any of nine once the Trapper quest is done) |
+  | Logging Mill | Bridge parts, else substats |
+  | Viewing Platform | Substats |
+  | Brawn, Brain and Groin Silos | Substats |
+  | Coal Hopper | Doubles the next station |
+  | Effect stations | 8 turns of an effect, such as +ML or food drops |
+
+- **Preferences:** `trainsetConfiguration`, `trainsetPosition`, `lastTrainsetConfiguration` (default −40). All three reset on ascension, none daily (`defaults.txt`).
+- **Not documented:** whether removing and reinstalling the train set keeps its configuration, position or 40-turn lock.
+- **Tradeability:** the installed set is notrade (`items.txt` 11045).
+- **garbo** (`packages/garbo/src/resources/trainset.ts`, `tasks/post/worksheds.ts`):
+  - The train set is the one workshed garbo never treats as done ("We should always get value from the trainset, so we would never switch from it", `done: () => false`).
+  - It rotates to the best cycle whenever it can reconfigure.
+  - Station values: Meat 900; diner = mean of cottage cheese, roll and toast; candy = mean candy value; grain silo = 2 × mean base booze; ore = mean ore; fizzy and viewing platform 0.
+  - Cycle: coal hopper, then those five stations by value (so the Meat Mine is doubled), then fizzy, then viewing platform.
+
+## Cold medicine cabinet (December 2021)
+
+- "You can receive 5 items per day, and you must wait 20 adventures between receiving each item." (wiki:/Cold_Medicine_Cabinet)
+  - garbo: done at `_coldMedicineConsults >= 5`; ready when `_nextColdMedicineConsult <= totalTurnsPlayed()`.
+- **Offers:**
+
+  | Offer | What decides it |
+  |---|---|
+  | Equipment | Ice crown, then frozen jeans, then ice wrap; the sequence resets at rollover |
+  | Food | The phylum of monsters fought (vague) |
+  | Booze | The highest buffed stat (Fortifying, Smartifying or Limbering); equal buffs give Medical-Grade (buff ≤5) or Special Reserve (≥6) |
+  | Cream | The damage taken (unclear) |
+  | Pill | The majority environment of the last 20 turn-taking combats (at least 11): underground → Breathitin, indoor → Extrovermectin, outdoor → Homebodyl, none or underwater → Fleshazole |
+
+  The combat record is kept "even if the cabinet isn't installed", and stops at the day's fifth consult (wiki:/Cold_Medicine_Cabinet).
+- **Pills** are 2-spleen and tradeable (`items.txt` 10828–10831):
+  - Breathitin: "next 5 fights in outdoor zones will not take an adventure".
+  - Homebodyl: 11 free crafts.
+  - Extrovermectin: one use of Be Gregarious.
+  - Fleshazole: Level×1000 ± 500 Meat (Level capped at 11).
+- **Tradeability:**
+  - The equipment is a quest item that disappears at rollover (`items.txt` 10816–10818).
+  - The foods, wines, creams and pills are tradeable (`items.txt` 10819–10838).
+  - The cabinet is notrade.
+- **Preferences:** `_coldMedicineConsults`, `_nextColdMedicineConsult`, `_coldMedicineEquipmentTaken` (daily); `lastCombatEnvironments` (20 characters, reset on ascension).
+- **Not documented:** whether a removal affects the consult timer or count.
+
+## Diabolic pizza cube (November 2019)
+
+- **Ingredients:** four, each tradeable, discardable, not NPC-sold and not a gift. "You can't make another diabolic pizza until you get rid of the last one." No daily limit is given (wiki:/Diabolic_pizza_cube).
+- **The pizza** (wiki:/Diabolic_pizza, wiki:/Workshed_item_strategy):
+  - 3 fullness.
+  - Adventures: about the total characters of the ingredients' names ÷ 10, between 3 and 15 (15 needs 145+ characters; the wiki wording is garbled).
+  - Effect: chosen from the ingredients' initials among wishable effects, lasting √(total autosell of the ingredients) turns, between 5 and 100 (100 needs 9,901+ autosell).
+  - Special results: "green"/"luck" gives a disassembled clover; "star"/"space"/"dot" gives 5 stars; otherwise about 400–600 Meat.
+- **Tradeability:** the pizza is a quest item (`items.txt` 10336) and disappears at rollover. The cube is notrade.
+- **Preferences and garbo:** the cube has no KoLmafia preferences, and garbo does nothing with it.
+
+## Asdon Martin (July 2017)
+
+- **Fuel:** a tradeable, discardable, non-NPC food or booze gives "approximately equal to the number of adventures the consumable would have given". Crafted-from-NPC items such as soda bread are accepted (wiki:/Asdon_Martin; libram `AsdonMartin.ts`).
+- **Driving:** each style costs 37 fuel for 30 turns. Styles are mutually exclusive and can be extended (wiki:/Asdon_Martin; libram `drive()` charges `37 * ceil(turns/30)`).
+  - **Observantly:** +50% Meat, +50% Item, +50% Booze drops.
+  - Other styles: Waterproofly (underwater breathing), Recklessly (+25 ML), and others.
+- **Skills:**
+  - Spring-Loaded Front Bumper: 50 fuel; a 30-turn banish with a 30-turn cooldown.
+  - Missile Launcher: 100 fuel, once a day (`_missileLauncherUsed`); a free kill that collects all the monster's items.
+- **Removal:** "Fuel level is reset to zero when ascending. Fuel level is not reset when swapping workshed appliances." "Driving effects continue after swapping… but fuel based skills cannot be used until it is reinstalled." (wiki:/Asdon_Martin)
+- **Preferences:** none for fuel; scripts read it from the campground page.
+- **garbo:** drives the farm's style (Observantly at Barf Mountain) for its remaining turns plus tomorrow's. It also fires the missile at the drum-machine sandworm and the bumper at the alielf.
+
+## TakerSpace letter of Marque (December 2024)
+
+- **Daily delivery:** 3 each of spice, rum, anchor and mast, plus 1 silk and 1 gold, on the first workshed visit of the day (wiki:/TakerSpace).
+  - The supply preferences `takerSpaceSpice` … `takerSpaceGold` reset on ascension, not daily (`defaults.txt`).
+  - libram's `amount()` adds a day's batch when the TakerSpace is not installed and `_workshedItemUsed` is false, which implies installing it during a day delivers that day's batch.
+  - **Not documented:** whether stored supplies survive removal.
+- **Recipes** (spice/rum/anchor/mast/silk/gold), as in `smmIotmRouteMore.ash` and libram:
+  - anchor bomb 0/1/3/1/0/1
+  - packaged luxury garment 0/0/0/0/3/2
+  - golden pet rock 0/0/0/0/0/7
+  - jolly roger tattoo kit 0/6/1/1/0/6
+  - pirrrate's currrse 2/2/0/0/0/0
+  - tankard of spiced Goldschlepper 0/2/0/0/0/1
+  - others in the plan's table.
+- **Tradeability** (`items.txt` 11691–11707):
+  - Most products are tradeable.
+  - The governor's daughter's three items are not, but the packaged luxury garment that makes them is.
+  - The hook, tricorn hat and flag melt at rollover.
+- **Permanent:** the jolly roger tattoo (wiki:/Jolly_roger_tattoo_kit), and the profane parrot and golden pet rock familiars.
+- **garbo:** crafts only when about to swap away or with `ascend`.
+
+## Hell's Bell Choir (December 2026)
+
+Source: wiki:/Hell's_Bell_Choir_(Your_Workshed). The page is tagged "NeedsContent".
+
+- **What it does:**
+  - A minor per-combat buff.
+  - It "Replaces a monster in the places where you adventure with one of several stat-scaling demons (up to 66 per day)".
+- **Bells:** seven bells, each up or down (`/hellsbells 1101010`).
+  - **Left four bells** pick the per-combat buff, from substats, HP/MP, **10 Meat**, +1 familiar experience or passive elemental damage. They also choose which monster of each zone is replaced, by an MD5 ordering of `hellsbells:zoneID:monsterID`.
+  - **Right three bells** pick the demon.
+- **Reconfiguring:** "Bells can only be reconfigured once every 30 turns while in-run, but you can turn them off at any time. You can reconfigure the bells as often as you want in Aftercore."
+- **Demons** (`monsters.txt` 2547–2553). None carries `NOCOPY`, so all are copyable. None has a Meat drop.
+
+  | Demon | Effect or drops |
+  |---|---|
+  | knife-faced | Scaling cap 10,000 instead of 250 |
+  | vibrating | First 7 defeated per day are free fights (`NOWISH`) |
+  | collector | Gets the drop tables of every other monster in the zone, only when it replaced one |
+  | boozehound | Hades Bee's Knees, Manhabbadon, Vesperebus (each c30); at most 3 drinks a day, pickpocketed ones not counted |
+  | abdominous | steak Tartarus, Sheolive bread, Discuit (each c30); at most 3 foods a day |
+  | overdressed | Hellish Leathers outfit pieces and accessories (5–10% each) |
+  | attentive | black sunglasses case (c0: rate unknown; the wiki says "very high rejection chance") |
+
+- **The drops** (`modifiers.txt`):
+  - The foods and drinks are size 2, awesome quality, and tradeable.
+  - Hell's Bowels (from the foods): +6 familiar weight, +6 experience, +66% food drop.
+  - Hell of a Hangover (from the drinks): +66 initiative, +66 pickpocket, +66% booze drop.
+- **Permanent:**
+  - The Hellish Leathers outfit (gimp mask, harness, chaps and, in KoLmafia's outfit list, the Hellish face-knife; all tradeable) lets you get the Cenobite Tattoo from the Pretentious Artist (wiki:/Hellish_Leathers, wiki:/Cenobite_Tattoo).
+  - Black sunglasses come from the tradeable case and are notrade (−20% to "Everything Looks…" effects).
+- **Preferences:** `hellsBellChoirBells` (reset on ascension), `_hellsBellChoirDemonsDefeated`, `_vibratingDemonsDefeated` (daily).
+- **garbo:** generic entry only (no done, action or minTurns); it never prefers the Choir to the train set. libram has no Choir module.
+
+## Barf Mountain
+
+`combats.txt`: Barf Mountain holds angry tourist, garbage tourist and horrible tourist family. `monsters.txt` gives each **Meat: 250** base and `NOBANISH`. `adventures.txt` gives its environment as **indoor**, so the cabinet offers Extrovermectin there and Breathitin's free outdoor fights do not work there. The Endless Hell Labyrinth (Crimbo 2026, `adventure=602`) is **underground**.
+
+Item drops at Barf (`monsters.txt` rates, pricegun values of 100–300 Meat each): +50% item drop adds about 39 Meat of listed items per fight, averaged over the three monsters.
+
+## Prices (pricegun, 2026-12-24)
+
+Value is pricegun's time-weighted average (3-day half-life, volume damped). Volume is only a rough liquidity signal. Market dates are 2026.
+
+| Item | Value | Volume | Last |
+|---|---|---|---|
+| Breathitin | 45,837 | 1,404 | 12-24 |
+| Extrovermectin | 8,968 | 1,387 | 12-24 |
+| Fleshazole | 8,881 | 53 | 12-24 |
+| Homebodyl | 2,021 | 5 | 12-14 |
+| Doc's Special Reserve Wine | 23,367 | 235 | 12-23 |
+| bowl of prescription candy | 5,458 | 24 | 12-21 |
+| star pop / frozen tofu pop / fishcake / bone broth | 1,690 / 939 / 391 / 186 | 2 / 258 / 46 / 4 | 12-03 to 12-24 |
+| anchor bomb | 10,836 | 267 | 12-24 |
+| packaged luxury garment | 12,456 | 17 | 12-22 |
+| golden pet rock | 19,405 | 38 | 12-24 |
+| jolly roger tattoo kit | 10,339 | 4 | 12-24 |
+| sleeping profane parrot | 4,292 | 45 | 12-24 |
+| tankard of spiced Goldschlepper | 2,845 | 151 | 12-24 |
+| chili powder cutlass | 1,472 | 4 | 12-22 |
+| pirrrate's currrse | 767 | 48 | 12-23 |
+| loaf of soda bread (Asdon fuel, 5–7 adventures) | 240 | 3,327 | 12-24 |
+| pocket wish | 45,152 | 149,174 | 12-24 |
+| boxed Hell's Bell Choir | about 58.4M (sales on 12-24: 56.7M–59M) | | 12-24 |
+| groggles / harpoon / silky pirate drawers / tankard of spiced rum / cursed Aztec tamale / spices | 245 / 103 / 102 / 100 / 100 / 85 | thin to 408 | 12-22 to 12-24 |
+| one-day ticket to Dinseylandfill | 128,927 | 3,730 | 12-24 |
+| linoleum / asbestos / chrome / teflon ore | 100 / 111 / 100 / 150 | 3k–9k | 12-23 to 12-24 |
+| candies: Mr. Mediocrebar, Senior Mints, Daffy Taffy, rice candy, pile of candy, Polka Pop | 100, 100, 100, 108, 135, 1,872 | 67–4,598 | 12-13 to 12-24 |
+| diner: cottage cheese, hot buttered roll, toast | 100, 100, 192 | 1–36,657 | 12-23 to 12-24 |
+| grain silo: gin, vodka | 100, 104 | 112k, 132k | 12-24 |
+| Choir foods: steak Tartarus, Sheolive bread, Discuit | 16,418 / 19,195 / 26,372 | 66–96 | 12-22 to 12-24 |
+| Choir drinks: Hades Bee's Knees, Manhabbadon, Vesperebus | 15,196 / 26,871 / 21,844 | 61–93 | 12-22 to 12-23 |
+| Hellish gimp mask / harness / chaps / face-knife | 902 / 3,902 / 1,890 / 4,670 | 103–141 | 12-24 |
+| black sunglasses case | 38,593,235 | 21 | 12-23 |
+
+Breathitin sold 8 to 101 copies a day from 12-11 to 12-24 (740 and 201 on 12-21 and 12-22), at daily means of 43,100 to 50,400. Extrovermectin sold 23 to 400 a day at 9,680 to 9,870, apart from a dip to 6,167–7,980 on 12-17 to 12-19.
+
+The Choir's prices are falling. Latest sales: steak Tartarus 17,966, Sheolive bread 12,000, Discuit 17,000, Hades Bee's Knees 5,000, Manhabbadon 18,000, Vesperebus 8,000–10,000.
+
+Doc's Special Reserve Wine sold once at 15,000 on 12-23, after two bulk purchases at 26,900 on 12-22.
+
+Many items sit at the 100-Meat mall floor. Homebodyl, star pop, harpoon, groggles and the tattoo kit trade thinly. The Choir's drops are weeks old and probably still settling.
+
+## Repository evidence
+
+- **Workshed module:** `scripts/smmWorksheds.ash`.
+  - **Fallback:** `smmWorkshedDefaultFallback` returns the `smm.workshed.target` item when one is set, else the model train set if the Asdon is installed, else the installed item.
+  - **Values file:** `smmWorkshedTarget` uses an evidenced values file when `smm.workshed.valuesFile` is set, and none is installed.
+  - **Switching:** `smmWorkshedSwitch` collects a pending TakerSpace delivery and tops up Driving Observantly to `smm.dailyGrind.asdonTurns` (600) when leaving the Asdon, then installs. It requires unchanged turns, adventures and Meat.
+  - **Ownership check:** the values-file path counts only the train set, TakerSpace and Asdon; the allowed list also names the cabinet, pizza cube and Mayo Clinic.
+- **Shared preferences:** `data/smm-prefs.txt` has set `smm.workshed.target = model train set` since #337 (`4292cb3`, 2026-12-14): "Collect TakerSpace daily delivery, then swap workshed to model train set for Barf Meat Mine." Since then the daily `workshed` task (`scripts/smmDailyTasks.ash`, stage 3, after the morning free fights) has kept the train set installed.
+- **The workshed task:** `smmDTWorkshedDone()` is true only while the train set is installed. `scripts/smmUnrestricted.ash` calls the same switch.
+- **garbo arguments:** `smmDTGarboArgsProblem` refuses `workshed=` in `smm.daily.garboArgs` ("drains TakerSpace").
+- **TakerSpace worker:** `scripts/smmIotmRouteMore.ash` `smmIRGenerateTaker` collects the delivery and crafts only while the TakerSpace is installed, and saves supplies toward the best product per day of deliveries.
+- **Mayo Clinic:** `scripts/smmDiet.ash` and `smmDietOptimizer.ash` know the Mayo Clinic, which is not owned. No code knows the cabinet, pizza cube or Choir.
+- **Turn value:** `docs/resource-ledger.md`, "Measured turn value": 4,592 Meat per Barf turn and 237–371 Barf turns a day (2026-11-23 to 28, with the TakerSpace installed).
+- **Metrics:** `scripts/smmDailyMetrics.ash` records `barfRawMeatPerTurn`, `barfTurns`, `turnsGarbo` and `turnsTotal` per day, with no workshed column.
+## Account evidence (derived figures only)
+
+Derived from KoLmafia session logs, preferences and the 2026-12-05 state capture in the local KoLmafia folder. The raw files stay out of the repository ([game-state.md](../../game-state.md)).
+
+### Ownership
+
+- **Inventory:** Asdon Martin, diabolic pizza cube, model train set. **Hagnk's storage:** cold medicine cabinet. **TakerSpace** was installed until 2026-12-17.
+- **One unopened boxed Hell's Bell Choir** (2026-12-05; not checked since).
+- **No Mayo Clinic.**
+- **Installed since 2026-12-17:** the train set. TakerSpace deliveries stopped then. Stored supplies in the preferences: 3 spice, 4 rum, 1,824 anchors, 0 mast, 0 silk, 0 gold.
+- **Genie bottle** owned (3 wishes used a day).
+- **Pills in Hagnk's storage (2026-12-05):** 133 Breathitin, 48 Extrovermectin, 4 Homebodyl, 1 Fleshazole. No later pull or sale was found in the logs.
+- **Held on 2026-12-05:** one governor's daughter's pearl hairpin and one unopened packaged luxury garment. The Finery outfit tattoo (`govtat`) was still missing on 2026-12-23.
+
+### Train set, measured 2026-12-17 to 12-23
+
+- 1,994 train steps in 7 days, 217 to 377 a day.
+- The doubled Meat Mine paid on average 1,815 Meat over 269 passes, about **245 Meat per step**. Items were worth about 101 Meat per step at mall value and 20 at autosell.
+- These were Crimbo labyrinth days with few fights. From 2026-11-30 to 12-15, a full day had 580 to 849 fights (council recount: about 710 on average), 495 to 666 turns (about 544 from 12-03) and 444 to 551 fights in Barf Mountain, of which about 450 were with its tourists.
+- The first day started with a reinstall. The position resumed where it had been, the first step reached a station of the old layout, and garbo could change the layout at once because the last change was thousands of steps earlier. The layout therefore survives removal; whether the 40-step lock does was not tested.
+- The council counted 40 to 106 fights before the `workshed` task's place in the day.
+- Daily mean Meat per Barf fight varies with a standard deviation of about 440.
+
+### TakerSpace
+
+- 24 anchor bombs were made in about 26 days with it installed. Gold (1 a day) is the limit.
+- The jolly roger tattoo is unlocked and the profane parrot familiar is owned. The golden pet rock familiar is not (29 hatchlings are in the Display Case).
+
+### Cabinet replay
+
+The log's paid `adventure.php` fights were replayed against the pill rule.
+
+- **End of a full Barf day:** Extrovermectin on every day from 11-30 to 12-15.
+- **Underground fights on a full Barf day:** 5 to 32, scattered, mostly 5 in The Old Rubee Mine and 4 to 6 in Cobb's Knob Treasury.
+- **Five consults with the cabinet installed all day:** about 45k Meat if each waits for the best pill, 24k to 31k if taken as soon as possible.
+- **2026-12-16**, with 425 paid labyrinth fights: five Breathitins were possible (229k).
+- **Mining turns on labyrinth days** ("Mine the Vein (1 Adventure)", choice 1647, not fights): 6, 0, 1, 163, 354, 71 and 440 on 12-17 to 12-23. They come in unbroken blocks (163, 346, 71, 264 and 176 turns) after garbo's free fights. Paid fights on those days were 55 to 168. Gem piles also cost a turn without a fight; with them, labyrinth turns were 348 to 623 a day from 12-18 to 12-23, and on 12-20 the turn counter rose by exactly the 447 pile and vein turns.
+
+### Museum ranks (stored lookups, mostly late November)
+
+The case has grown since: on 2026-12-23 it held 182 Breathitin (stored leader 171), 51 anchor bombs (leader 111), 124 parrots and 73 Fleshazole.
+
+- **TakerSpace products:** parrot #2, Goldschlepper #1, groggles #1, harpoon #3, luxury garment #4, pet rock #4, pirate drawers #4, anchor bomb #5. Outside the top ten: currrse #11, spiced rum #17, tamale #17, cutlass (none held).
+- **Cabinet products:** Breathitin #2, Fleshazole #2, tofu pop #3, most others in the top ten. Outside it: Limbering Wine #11, star pop #13, Medical-Grade Wine #15.
+- **Choir products:** only two of 16 looked up. The Sheolive bread leader has 4 and the Manhabbadon leaders 1.
+- The governor's daughter's three items are untradeable but come out of the tradeable luxury garment; 31 garments are in the case.
+
+### Combat lover's locket
+
+- 1,279 monsters held, 205 missing (2026-12-23). All seven Choir demons (2547–2553) are among the missing.
+- `monsters.txt` marks only the vibrating demon `NOWISH`. The other six can be wished for. No faxbot list on disk has any of the seven.
+
+### Other measured values
+
+- No Driving Observantly effect was gained in the logs since the train set went in.
+- The metrics file has no ordinary Barf day with the train set installed, because the labyrinth started on 2026-12-16.
