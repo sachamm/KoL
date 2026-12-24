@@ -20,6 +20,10 @@ Unchecked optional tasks are not obstacles to freeing the king. All purchases, p
   - Standard run: check what is allowed first. New-You's and Candles' items are already excluded, and the Black and White Apron's are from the start of 2027.
   - Hardcore allows no pulls, so banked meal kits help only in Softcore.
   - Finish today's New-You quest first if you want its point: it is lost on ascension.
+- [ ] Before ascending, choose what the banked karma keeps: 1,959 on 5 December 2026, at 100 a skill in Softcore. A skill not made permanent is lost.
+  - Spend it on [learned skills whose book isn't reusable](missing-skills.md#after-ascension), Steely-Eyed Squint first.
+  - Then any of these that are known: OVERCLOCK(10), SLEEP(5), STATS+++, Pinch Ghost, Dinsey Operations Expert, Pyromania, Olfactory Burnout, Garbage Nova, Inappropriate Backrub, Creepy Lullaby, Maximum Chill, Mudbath and Shivering Monkey Technique. All fourteen take 1,400.
+  - Skip skills with a "(used)" copy to read again: Wassail, the shanties, the grimoires and the [21 already known](missing-skills.md#known-but-not-permanent).
 - [ ] Plan the three hero keys now. If daily sources are needed, begin on the first eligible day; do not discover the shortage at the tower.
 - [ ] Choose a likely Frat-side war route unless another faction or special reward is part of the objective.
 - [ ] Decide whether Nemesis, Lights Out, Azazel, or optional NPC rewards belong in this run. Start their background progression only if selected.

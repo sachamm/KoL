@@ -615,7 +615,7 @@ extract_pass_verdict() { # extract_pass_verdict <file> <test_name> -> sets PASS_
 VERIFY_ENTRIES=(
 	smmdaily.ash smmDailyMetrics.ash GodLobster.ash apriling.ash pr.ash
 	smmHallo.ash fr.ash gbc.ash smmRecovery.ash smmUnrestricted.ash dc.ash
-	targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash
+	targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash smmLearnSkills.ash
 )
 for entry in "${VERIFY_ENTRIES[@]}"; do
 	batch_add verify "verify_$entry" "try; verify $entry"
@@ -640,7 +640,7 @@ ASH_TESTS=(
 	smmSausageGrinderTest smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
 	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyCrimboTailTest smmDailyCrimboWatchTest smmDailyCrimboYieldTest smmDailyOrderTest
 	smmDailyCrimboPickaxeTest smmDailyCrimboTammyTest smmDailyCrimboTowerTest smmDailySafeFinishTest smmDailyStoreAfterLabTest
-	smmDailyCrimboCloseTest smmDailyEudoraTest
+	smmDailyCrimboCloseTest smmLearnSkillsTest smmDailyEudoraTest
 )
 
 TEST_SHARDS="$MAX_JOBS"
