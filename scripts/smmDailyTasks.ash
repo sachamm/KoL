@@ -16,6 +16,7 @@ import <smmDailyCrimbo.ash>
 import <smmDailyCrimboLabyrinth.ash>
 import <smmDailyCrimboPnl.ash>
 import <smmDailyCrimboPickaxe.ash>
+import <smmDailyCrimboTower.ash>
 import <smmDailyCrimboTammy.ash>
 import <smmDailyCrimboClose.ash>
 
@@ -1320,9 +1321,20 @@ string smmDTSpendReady() {
 	return smmDTSpendReadyFrom(smmDTGarboRanToday(), get_property("smm.daily.task.garbo"), get_property("smm.daily.spendBeforeGarbo"));
 }
 
+// D5 (#515): the one-time purchase waits for garbo, like close.spend: both draw on the shared allowance.
+string smmDTCrimboTowerBuyReady() {
+	string own = smmDGTBuyReady();
+	return own != "" ? own : smmDTSpendReady();
+}
+
 string smmDTSoberAfterGarboReady() {
 	if (my_inebriety() > inebriety_limit()) return "overdrunk: the nightcap is in";
 	return smmDTAfterGarboReady();
+}
+// plan v5 2.6 / D5 (#515): the guard tower step runs after garbo, like the labyrinth it follows, and never overdrunk.
+string smmDTCrimboTowerReady() {
+	string after = smmDTSoberAfterGarboReady(); // never while overdrunk
+	return after != "" ? after : smmDGTFightReady();
 }
 
 void smmDTDietTurngen() {
@@ -2368,6 +2380,10 @@ boolean smmDTRegisterAll() {
 	// 6 nightcap
 	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "smmDNBeforeOverdrunk", "smmDLBeforeOverdrunk", "turns", "legacy", "on");
 	smmDTAdd(6, "diet.turngen", "diet.ash: chocolates, sausages and other turn generation", "smmDTSoberAfterGarboReady", "", "smmDTDietTurngen", "", "", "on", "on");
+	// plan v5 2.6 / D5 (#515): after diet.turngen has made the day's late turns and before garbo.final spends them, so a
+	// tower fight finds an adventure, a lost fight or Beaten Up cannot cost the labyrinth its turns, and garbo.final and
+	// the nightcap recover on their own afterwards. Never overdrunk (the nightcap drink is in diet.finish, after it).
+	smmDTAdd(6, "crimbo.tower", "Crimbo 2026: a guard tower standing on the live map is fought once with the labyrinth's macro when the winnability rule passes, else the alert 'guard tower standing, not fought' (smm.daily.crimboTowerFight: off, report or act); a failure is soft", "smmDTCrimboTowerReady", "", "smmDGTFightRun", "", "turns", "off", "on");
 	smmDTAdd(6, "garbo.final", "fence, garbo down to the diet's stop point, unfence", "smmDTGarboFinalReady", "smmDTGarboFinalDone", "smmDTGarboFinal", "", "turns", "on", "on");
 	smmDTAdd(6, "diet.finish", "diet.ash: the rest of the diet and the nightcap drink", "smmDTSoberAfterGarboReady", "smmDTOverdrunk", "smmDTDietFinish", "", "", "on", "on");
 	smmDTAdd(6, "goodnight.adv", "good_night_adv: the overdrunk turns", "smmDTOverdrunkTurnsReady", "", "smmDNGoodNightAdv", "smmDLGoodNightAdv", "", "legacy", "on");
@@ -2388,6 +2404,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "crimbo.store", "Crimbo 2026: Display Case deposits up to the Museum target, spare copies listed within the daily sales caps", "smmDCStoreReady", "", "smmDCStore", "", "repeat nobuy", "off", "on");
 	smmDTAdd(7, "crimbo.close", "Crimbo 2026 close (plan v5 3.6, D3; smm.daily.crimboClose and crimboCloseBuy: off, report or act): from the notice or game day Jan 2, rankings refreshed, the gems and 1- and 10-gem store items topped up, everything else listed; the account's close list bought from the final day", "smmDCCReady", "", "smmDCCRun", "", "repeat", "off", "on");
 	smmDTAdd(7, "close.store", "restock the store", "", "", "smmDNStore", "smmDLStore", "repeat", "legacy", "on");
+	smmDTAdd(7, "crimbo.towerbuy", "D5: one demonhorn cap and one double-ended trumpet for inventory, once each, when none is held anywhere, at most smm.daily.crimboTowerCapCeiling / crimboTowerTrumpetCeiling and within the shared allowance (smm.daily.crimboTowerBuy: off, report or act)", "smmDTCrimboTowerBuyReady", "", "smmDGTBuyRun", "", "repeat", "off", "on");
 	smmDTAdd(7, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "smmDTSpendReady", "", "smmDNSpend", "smmDLSpend", "repeat", "legacy", "on");
 	smmDTAdd(7, "close.report", "ledgers, price check and the daily resources still unused", "", "", "smmDTReport", "", "repeat nobuy", "on", "on");
 

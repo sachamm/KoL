@@ -241,6 +241,7 @@ SmmDCCListing smmDCCListingNow(item it, string name) {
 }
 boolean smmDCCListable(item it, string name, boolean [string] handSold) {
 	if (it == $item[none] || !it.tradeable || (handSold contains name)) return false;
+	if (smmSpendHeldKeepFrom(name)) return false; // D5 (#515): held for inventory, never listed at the close
 	return !(name == "Crimbonium pickaxe" && smmPXLadderOwnsListing(smmDSetting("crimboPickaxeResale"), smmDGet(kSmmPXLotsKey)));
 }
 
