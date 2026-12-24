@@ -11,13 +11,19 @@
 //   garboResultsItems is never read: garbo counts its own way.
 // - what crimbo.shop made and crimbo.store listed today.
 // The pure parts take their inputs as arguments and are tested offline
-// (tests/ash/smmDailyCrimboPnlTest.ash). The report reads only cached prices.
+// (tests/ash/smmDailyCrimboPnlTest.ash). The report reads only cached prices,
+// apart from the approved sinks' values (see smmDCPnlReport).
 //
-// The floor is today's max(crimboStopValue, effective turn value) until the
-// turn split's O lands (lane B, #392); lane B's telemetry fields on pile and
-// vein rows add outcome classes and the garbo.final spend-down split.
+// The floor is O when the turn split is on and solved today (smmDCLFloorNow),
+// else max(crimboStopValue, effective turn value). Lane B's telemetry adds
+// (#392, #395): P(e) at the close, with the Museum need (c) and the approved
+// sinks' remaining capacity (b); the gems sold (the income report's shop
+// books); garbo.final's and diet.finish's turn split against their
+// spend-down / Barf / other garbo turns and garbo's value against n x VOA +
+// the assumed extras.
 
 import <smmDailyMetrics.ash>
+import <smmDailyIncome.ash>
 import <smmDailyCrimboLabyrinth.ash>
 
 record SmmDCPnlLab {
@@ -415,6 +421,236 @@ string [int] smmDCPnlLines(string epoch, SmmDCPnlLab lab, float [string] gemValu
 	return smmDCPnlLines(epoch, lab, gemValues, floorValue, garbo, itemValues, noSaleValues, made, listed);
 }
 
+// ---------------------------------------------------------------------------
+// Lane B's telemetry in the P&L (#393, after #392/#395): gems sold, the day's
+// gems at full P(e) with the remaining sink capacity, and the garbo.final /
+// diet.finish turn split against what the task realised.
+
+record SmmDCPnlGemSales {
+	boolean known;        // an opening shop book to count from
+	boolean complete;     // smmIncomeShopDiff found nothing missing
+	int [string] copies;  // element -> gems sold since the opening
+	int [string] meat;    // element -> Meat they sold for
+};
+
+// The day's Hell gem sales: the shop-log rows new since the opening book,
+// counted the way smmIncomeShopDiff counts proceeds (rows older than the
+// opening's newest row are left out).
+SmmDCPnlGemSales smmDCPnlGemSalesFrom(boolean known, SmmIncomeShopBook before, SmmIncomeShopBook after) {
+	SmmDCPnlGemSales sales;
+	if (!known) return sales;
+	SmmIncomeShopDelta delta = smmIncomeShopDiff(before, after);
+	sales.known = delta.available;
+	sales.complete = delta.complete;
+	if (!delta.available) return sales;
+	int boundary = before.newest == "" ? 0 : before.newest.split_string("\\|")[0].to_int();
+	foreach key, n in after.copies {
+		int fresh = max(0, n - before.copies[key]);
+		if (fresh == 0) continue;
+		string [int] f = key.split_string("\\|");
+		if (count(f) != 4 || f[0].to_int() < boundary) continue;
+		string elem = smmDCLGemNameToElement(url_decode(f[2]));
+		if (elem == "") continue;
+		sales.copies[elem] += fresh * f[1].to_int();
+		sales.meat[elem] += fresh * f[3].to_int();
+	}
+	return sales;
+}
+
+string smmDCPnlGemSalesLine(SmmDCPnlGemSales sales, float [string] gemValues) {
+	if (!sales.known) return "gems sold: unknown (no usable opening shop book)";
+	buffer out;
+	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] {
+		if (sales.copies[elem] <= 0) continue;
+		if (length(out) > 0) out.append(", ");
+		out.append(elem + " " + sales.copies[elem] + " for " + sales.meat[elem] + " Meat ("
+			+ round(sales.meat[elem].to_float() / sales.copies[elem]) + " a gem against " + round(gemValues[elem]) + " at (a))");
+	}
+	return "gems sold: " + (length(out) > 0 ? out.to_string() : "none") + (sales.complete ? "" : " (the shop log may be missing rows)");
+}
+
+// P(e) at the close: per element the ask (a), the Museum's missing copies at
+// their replacement (c) and each approved sink's capacity and value (b). The
+// day's gems are valued with smmDCSGemBatchSegFrom: the Museum's copies first,
+// then the sinks in order, the rest at the ask. The need and capacity are the
+// close's, so this is the day's gems at the P(e) the next solve starts from.
+record SmmDCPnlPe {
+	int [string] need;
+	float [string] replacement;
+	int [string, int] sinkCap;
+	float [string, int] sinkVal;
+};
+
+int smmDCPnlSinkCapacity(SmmDCPnlPe pe, string elem) {
+	int n = 0;
+	if (pe.sinkCap contains elem) foreach i, c in pe.sinkCap[elem] n += max(0, c);
+	return n;
+}
+
+float smmDCPnlFullValue(SmmDCPnlPe pe, string elem, int gems, float ask) {
+	int [int] cap = smmDCSSegCapOf(pe.sinkCap, elem);
+	float [int] val;
+	if (pe.sinkVal contains elem) foreach i, v in pe.sinkVal[elem] val[i] = v;
+	float repl = (pe.replacement contains elem) ? pe.replacement[elem] : 0.0;
+	return smmDCSGemBatchSegFrom(gems, (pe.need contains elem) ? pe.need[elem] : 0, repl, cap, val, ask);
+}
+
+string smmDCPnlPeLine(SmmDCPnlLab lab, float [string] gemValues, SmmDCPnlPe pe) {
+	buffer parts;
+	float full = 0.0;
+	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] {
+		int need = (pe.need contains elem) ? max(0, pe.need[elem]) : 0;
+		int cap = smmDCPnlSinkCapacity(pe, elem);
+		full += smmDCPnlFullValue(pe, elem, lab.gems[elem], gemValues[elem]);
+		if (need <= 0 && cap <= 0) continue;
+		if (length(parts) > 0) parts.append("; ");
+		parts.append(elem + ":");
+		if (need > 0) parts.append(" Museum needs " + need + " at " + round(max(gemValues[elem], (pe.replacement contains elem) ? pe.replacement[elem] : 0.0)) + " (c)");
+		if (cap > 0) {
+			if (need > 0) parts.append(",");
+			parts.append(" sink capacity " + cap);
+			buffer vals;
+			foreach i, c in pe.sinkCap[elem] {
+				if (c <= 0) continue;
+				if (length(vals) > 0) vals.append("/");
+				vals.append(round((pe.sinkVal contains elem) && (pe.sinkVal[elem] contains i) ? pe.sinkVal[elem, i] : 0.0).to_string());
+			}
+			if (length(vals) > 0) parts.append(" at " + vals.to_string() + " (b)");
+		}
+	}
+	return "P(e): the day's gems worth " + round(full) + " at full P(e) against " + round(lab.value) + " at (a)"
+		+ "; " + (length(parts) > 0 ? parts.to_string() : "no Museum need or sink capacity left, so P(e) is (a)");
+}
+
+// A turn split as the journal shows it: the first "turn split (<phase>)" NOTE
+// of the task (its decision; later ones are re-solves during the spend-down),
+// its "split: ..." outcome NOTE, the turns the task spent between its BEGIN and
+// END, and the labyrinth turns its spend-down took (the rise in the running
+// "labyrinth turns today" count across its own NOTEs).
+record SmmDCPnlSplit {
+	boolean solved;
+	int solves;
+	int turns;        // T
+	int k;            // to the labyrinth
+	int outside;      // O
+	int voa;
+	int ticket;
+	int extras;       // assumed
+	int objective;
+	string outcome;   // the task's last "split: ..." NOTE, without the prefix
+	int taskTurns;    // spent inside the task
+	int labTurns;     // of which the labyrinth's spend-down
+};
+
+SmmDCPnlSplit smmDCPnlSplitFrom(SmmDLine [int] journal, string epoch, string task) {
+	SmmDCPnlSplit sp;
+	int open = -1;
+	int labSeen = -1;
+	foreach seq, line in journal {
+		if (line.epoch != epoch) continue;
+		if (line.event == "NOTE") {
+			matcher lt = create_matcher("^labyrinth turns today: ([0-9]+)", line.note);
+			if (lt.find()) {
+				int now = lt.group(1).to_int();
+				if (line.task == task) sp.labTurns += max(0, now - max(0, labSeen));
+				labSeen = max(labSeen, now);
+				continue;
+			}
+		}
+		if (line.task != task) continue;
+		if (line.event == "BEGIN") { open = line.turns; continue; }
+		if (line.event == "END" || line.event == "DONE" || line.event == "FAIL" || line.event == "STOP") {
+			if (open >= 0) sp.taskTurns += max(0, line.turns - open);
+			open = -1;
+			continue;
+		}
+		if (line.event != "NOTE") continue;
+		matcher m = create_matcher("^turn split \\([^)]*\\): T=([0-9]+) k=([0-9]+) O=(-?[0-9]+) .*VOA=(-?[0-9]+) ticket=(-?[0-9]+) extras=(-?[0-9]+) obj=(-?[0-9]+)", line.note);
+		if (m.find()) {
+			sp.solves += 1;
+			if (sp.solved) continue;
+			sp.solved = true;
+			sp.turns = m.group(1).to_int();
+			sp.k = m.group(2).to_int();
+			sp.outside = m.group(3).to_int();
+			sp.voa = m.group(4).to_int();
+			sp.ticket = m.group(5).to_int();
+			sp.extras = m.group(6).to_int();
+			sp.objective = m.group(7).to_int();
+			continue;
+		}
+		if (line.note.starts_with("split: ")) sp.outcome = line.note.substring(7);
+	}
+	return sp;
+}
+
+// garbo's net for a task: raw Meat plus its items, on the gems' sale basis
+// where a sale value is given (else the market), less what it bought.
+float smmDCPnlGarboNet(SmmDCPnlGarbo g, float [string] itemValues, float [string] itemSaleValues) {
+	float items = 0.0;
+	foreach name, n in g.items {
+		if (itemSaleValues contains name) items += n * itemSaleValues[name];
+		else if (itemValues contains name) items += n * itemValues[name];
+	}
+	return g.rawMeat + items - g.spent;
+}
+
+// garbo.final's (or diet.finish's) turns: spend-down / Barf / extras, and
+// garbo's value against G(n) = n x VOA + the assumed extras - the ticket
+// (plan 5.3, v5 5.3). garbo's net already takes off what it bought, a Dinsey
+// ticket included, so the extras realised are net - n x VOA + the ticket.
+string smmDCPnlSplitLine(string task, SmmDCPnlSplit sp, boolean ranGarbo, SmmDCPnlGarbo g, float [string] itemValues, float [string] itemSaleValues) {
+	string out = task + " split: ";
+	if (sp.solved) out += "solved T " + sp.turns + ", k " + sp.k + " to the labyrinth and " + (sp.turns - sp.k) + " to garbo at O " + sp.outside
+		+ " (VOA " + sp.voa + ", extras " + sp.extras + " assumed, ticket " + (sp.ticket >= 1000000000 ? "unpriced" : sp.ticket.to_string())
+		+ (sp.solves > 1 ? "; " + (sp.solves - 1) + " re-solve" + (sp.solves == 2 ? "" : "s") : "") + ")";
+	else out += "no solve logged";
+	int garboTurns = ranGarbo ? g.turns : 0;
+	out += "; realised " + sp.taskTurns + " turns in the task: spend-down " + sp.labTurns + ", Barf " + (ranGarbo ? g.barfTurns : 0)
+		+ ", other garbo " + (ranGarbo ? g.turns - g.barfTurns : 0);
+	if (ranGarbo && sp.solved && garboTurns > 0) {
+		float net = smmDCPnlGarboNet(g, itemValues, itemSaleValues);
+		int ticket = (sp.ticket > 0 && sp.ticket < 1000000000) ? sp.ticket : 0;
+		out += "; garbo's net " + round(net) + " against " + garboTurns + " x VOA + extras" + (ticket > 0 ? " - ticket" : "") + " = "
+			+ (garboTurns * sp.voa + sp.extras - ticket) + ", so extras realised " + round(net - garboTurns * sp.voa + ticket);
+	}
+	if (sp.outcome != "") out += "; " + sp.outcome;
+	return out;
+}
+
+// Everything lane B's telemetry adds to the report; empty leaves it out.
+record SmmDCPnlExtra {
+	boolean show;
+	SmmDCPnlGemSales sales;
+	SmmDCPnlPe pe;
+	SmmDCPnlSplit [string] splits; // task -> its split
+};
+
+string [int] smmDCPnlLines(string epoch, SmmDCPnlLab lab, float [string] gemValues, float floorValue,
+		SmmDCPnlGarbo [string] garbo, float [string] itemValues, float [string] itemSaleValues, int made, int listed, SmmDCPnlExtra extra) {
+	string [int] base = smmDCPnlLines(epoch, lab, gemValues, floorValue, garbo, itemValues, itemSaleValues, made, listed);
+	if (!extra.show) return base;
+	string [int] lines;
+	// The two labyrinth lines and the rooms line keep their places (close.report's NOTE reads them).
+	int keep = smmDCPnlHasRooms(lab) ? 4 : 3;
+	foreach i, line in base {
+		if (i == count(base) - 1) break; // the store line goes last, with the gems sold
+		lines[count(lines)] = line;
+		if (i == keep - 1) lines[count(lines)] = smmDCPnlPeLine(lab, gemValues, extra.pe);
+	}
+	foreach task in $strings[garbo.final, diet.finish] {
+		if (!(extra.splits contains task)) continue;
+		SmmDCPnlSplit sp = extra.splits[task];
+		if (!sp.solved && sp.outcome == "") continue;
+		SmmDCPnlGarbo g;
+		if (garbo contains task) g = garbo[task];
+		lines[count(lines)] = smmDCPnlSplitLine(task, sp, garbo contains task, g, itemValues, itemSaleValues);
+	}
+	lines[count(lines)] = base[count(base) - 1];
+	lines[count(lines)] = smmDCPnlGemSalesLine(extra.sales, gemValues);
+	return lines;
+}
+
 // An item's value from cached prices only: the market price, never under
 // autosell; 0 when it has neither. saleBasis scales the market price.
 float smmDCPnlCachedValue(int market, int autosell, float saleBasis) {
@@ -468,7 +704,8 @@ void smmDCPnlReport(string sessionLog) {
 	SmmDCPnlGarbo [string] garbo = smmDCPnlGarboFrom(sessionLog, epoch);
 	float [string] gemValues;
 	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] gemValues[elem] = smmDCLGemValueCachedOnly(elem);
-	float floorValue = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue()).to_float();
+	// O when the turn split is on and solved today; else max(crimboStopValue, the turn value), as before
+	float floorValue = smmDCLFloorNow();
 	SmmDCPnlLab lab = smmDCPnlLabFrom(smmDCLLog, epoch, gemValues, floorValue);
 	float [string] itemValues;
 	float [string] itemSaleValues;
@@ -484,8 +721,19 @@ void smmDCPnlReport(string sessionLog) {
 		itemValues[name] = value;
 		itemSaleValues[name] = smmDCPnlCachedValue(market, autosell_price(it), kSmmDCPnlSaleBasis);
 	}
+	SmmDCPnlExtra extra;
+	extra.show = true;
+	extra.sales = smmDCPnlGemSalesFrom(smmIncomeLastBooks, smmIncomeLastBefore, smmIncomeLastAfter);
+	foreach elem in gemValues {
+		extra.pe.need[elem] = smmDCLMuseumNeedNow(elem);
+		if (extra.pe.need[elem] > 0) extra.pe.replacement[elem] = smmDCLGemReplacementNow(elem, true);
+	}
+	// The approved sinks (none until Sacha approves one) are valued as the split
+	// values them: Pricegun and the mall, memoised from the run where it made them.
+	if (smmDSetting("crimboApprovedSinks") != "") smmDCLSinkMapsNow(gemValues, extra.pe.sinkCap, extra.pe.sinkVal, false);
+	foreach task in $strings[garbo.final, diet.finish] extra.splits[task] = smmDCPnlSplitFrom(smmDJournal, epoch, task);
 	string [int] lines = smmDCPnlLines(epoch, lab, gemValues, floorValue, garbo, itemValues, itemSaleValues,
-		made, listed);
+		made, listed, extra);
 	print("smmDaily: Crimbo P&L (realised: the turns file, garbo's session-log segments, cached prices):", "blue");
 	foreach i, line in lines if (i > 0) print("&nbsp;&nbsp;" + line);
 	smmDLog("close.report", "NOTE", lines[1] + " | " + lines[2] + (smmDCPnlHasRooms(lab) ? " | " + lines[3] : ""));
