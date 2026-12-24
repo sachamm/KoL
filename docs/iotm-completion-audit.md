@@ -36,11 +36,12 @@ and invalid or empty pages.
 
 ## Summary
 
-The list has 140 items from the Time-Spinner (October 2016) onward. Tquilla owns 129 of them, does not own 9, and 2 subscriptions could not be told from files. Nothing older is owned apart from a clan VIP key. Of the 129:
+The list has 140 items from the Time-Spinner (October 2016) onward. Tquilla owns 132 of them and does not own 8. Three of the 132 are correspondent subscriptions, counted from the session logs and [not yet confirmed on the Options page](#correspondents). Nothing older is owned apart from a clan VIP key. Of the 132:
 
 - **3 were still in their packages** on 2026-11-27. Sacha opened them on 2026-11-28.
 - **1 is the locket**, whose state needs a live read. It is expected to be the largest job by far.
 - **2 rows of unfinished permanent progress** are visible in preferences and inventory: Heartstone and Leprecondo. The Lil' Doctor bag is at its cap (7 upgrades, 35 house calls). Gingerbread City's two upgrades are done (Sacha, 2026-11-28).
+- **The New-You Club's VIP levels are done** on the evidence of old session logs. See [Correspondents](#correspondents).
 - **Tattoos are read by `completion.read`** as unlocked image identifiers. The toy Cupid bow is also read there and rides on the phase's fights.
 - The rest are either complete or have no permanent progress to make.
 
@@ -113,6 +114,31 @@ The same file lists the skills ([#574](https://github.com/sachamm/KoL/issues/574
 
 The skill lines are tested offline. Their first logged-in run is part of [#567](https://github.com/sachamm/KoL/issues/567).
 
+### Correspondents
+
+The correspondent subscriptions (Eudora) are account flags, listed only under "Choose your Active Correspondent" on the game's Options page. That page has not been captured. **The evidence below shows what is owned; it is not yet confirmed on the Options page.** The correspondent task ([#578](https://github.com/sachamm/KoL/issues/578)) reads that list.
+
+| Subscription | Owned? | Evidence in the archived session logs (2016-09-01 on) |
+|---|---|---|
+| New-You Club | Yes | Form used on 2017-05-01 (`TQuilla_20170501.txt:1799`) |
+| Our Daily Candles | Yes | Order form used on 2021-08-02 (`TQuilla_20210802.txt:20731`) |
+| Black and White Apron | Yes | Enrollment form used on 2024-01-28 (`Tquilla_20240128.txt:1200`) |
+| Xi Receiver Unit, My Own Pen Pal kit, GameInformPowerDailyPro | Probably not | No log shows one being used. One used before the logs start would not appear |
+
+Only the New-You Club has permanent progress: VIP points, one for each finished quest.
+
+| IoTM | State found | Next level | Done at |
+|---|---|---|---|
+| **New-You Club** | More than 30 VIP points, all five levels. The exact total is not known until a New-You message states it. | None. The levels are at 1, 7, 14, 21 and 30 points; later ones only repeat the custom title. | 30 points: **done** |
+
+Why more than 30, although no log states the total:
+
+- **At least 21 by 2017-08-22.** Ascension 44 started that day knowing Incredible Self-Esteem (`TQuilla_20170822.txt:8806`), which comes only from the level at 21 points.
+- **At least 12 more in May 2019.** Between `TQuilla_20190512.txt:12963` and `TQuilla_20190528.txt:4818` the Affirmation Cookies in inventory went from 3 to 15, with storage and the Display Case unchanged. No purchase is logged, and both days are in ascension 114. A cookie comes from a finished quest, from the first message of an ascension, or from another player.
+- **The totals agree.** From the form's first day to 2019-02-09 at least 294 cookies arrived without a logged purchase: 220 held (`TQuilla_20190209.txt:17333`) and 75 eaten or turned into fuel, less one bought. The 86 ascensions in that time explain at most 86 of them.
+
+`completion.read` prints a New-You row: the points recorded from a message (`smm.eudora.newYouPoints`, blank until [#578](https://github.com/sachamm/KoL/issues/578) records one), the next level, and whether Incredible Self-Esteem is known. That skill can't be made permanent, so it is not in the skills report; it comes back with the first New-You message of each ascension. A recorded total under 30 would contradict the logs, and the row then says to reopen [#580](https://github.com/sachamm/KoL/issues/580).
+
 ## Blocked or needing a decision
 
 - **The Mimic DNA bank is not a personal collection.** The bank is shared by all players, and a monster becomes extractable after 100 donations game-wide, so donating eggs is a community contribution and not completion work. The locket is the only per-monster copier collection found.
@@ -166,7 +192,7 @@ Finishing these can still pay for itself within a long ascension. That is a ques
 
 ## Not owned
 
-Out of scope until bought. From the Time-Spinner onward: Beer Garden, Xi Receiver Unit, New-You Club, Horsery, lucky Tam O'Shatner, wardrobe-o-matic, Allied Radio Backpack, Eternity Codpiece, Portable Laughing Stock. Nothing older than the Time-Spinner is owned, which also rules out the Snojo, the Chateau, the Source Terminal, Witchess, the elemental airports and the other older zones the goal names. Without a charter an airport can still be opened for a day with a ticket: garbo buys Dinseylandfill tickets for Barf Mountain, and `yachtzee.access` buys Spring Break Beach tickets ([unlock availability](resource-ledger.md#unlock-availability-december-1323-2026)). Two subscriptions could not be told from files: Our Daily Candles and the Black and White Apron (946 meal kits are on hand, so the Apron is probably owned).
+Out of scope until bought. From the Time-Spinner onward: Beer Garden, Xi Receiver Unit, Horsery, lucky Tam O'Shatner, wardrobe-o-matic, Allied Radio Backpack, Eternity Codpiece, Portable Laughing Stock. Nothing older than the Time-Spinner is owned, which also rules out the Snojo, the Chateau, the Source Terminal, Witchess, the elemental airports and the other older zones the goal names. Without a charter an airport can still be opened for a day with a ticket: garbo buys Dinseylandfill tickets for Barf Mountain, and `yachtzee.access` buys Spring Break Beach tickets ([unlock availability](resource-ledger.md#unlock-availability-december-1323-2026)). The New-You Club, Our Daily Candles and the Black and White Apron were once listed here or left open; the logs show all three are owned ([Correspondents](#correspondents)).
 
 ## Not covered, and what the phase needs next
 

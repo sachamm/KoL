@@ -35,8 +35,8 @@ Ownership is an account flag, listed only on `account.php?tab=correspondence`. T
 | Correspondent | Owned? | Evidence |
 |---|---|---|
 | Black and White Apron | **Yes** | Session log: form bought from Mr. Store and used on 2024-01-28. Kit stock rose by exactly one per game day across four state captures, 2026-11-27 to 2026-12-05. |
-| Our Daily Candles | **Yes** | A runed taper candle was wielded on days from 2022-04-19 to 2024-01-24. It is an untradeable quest item that vanishes at rollover and comes only from this subscription. |
-| New-You Club | **Yes, by inference** | The New-You tattoo is on the "tattoos you have unlocked" page saved 2026-12-03. The wiki says it needs 14 VIP points, which come only from quests in New-You messages. A 2022-05-24 session log also shows 1,299 Daily Affirmations in stock, 154 to 205 of each kind: years of deliveries. The [audit](../iotm-completion-audit.md#not-owned) listed it as not owned. |
+| Our Daily Candles | **Yes** | Session log: order form used on 2021-08-02. A runed taper candle was wielded on days from 2022-04-19 to 2024-01-24. It is an untradeable quest item that vanishes at rollover and comes only from this subscription. |
+| New-You Club | **Yes** | Session log: membership form used on 2017-05-01. The New-You tattoo is on the "tattoos you have unlocked" page saved 2026-12-03. The wiki says it needs 14 VIP points, which come only from quests in New-You messages. A 2022-05-24 session log also shows 1,299 Daily Affirmations in stock, 154 to 205 of each kind: years of deliveries. The [audit](../iotm-completion-audit.md#correspondents) once listed it as not owned. |
 | My Own Pen Pal kit | Unknown | No conclusive evidence. Older than the oldest item the audit found owned. |
 | GameInformPowerDailyPro | Unknown | None found. Also older than that. |
 | Xi Receiver Unit | Probably not | KoLmafia shows no 5D printer recipe unlocked, and there is no printer or wrist-puter. The simcodes in Hagnk's prove nothing: they are tradeable, and a session log shows three wrist-puter simcodes coming from PirateRealm. |
@@ -132,6 +132,7 @@ Up to five pantry ingredients can add effects and were not priced. Kits are chea
 This table is quoted from the wiki ([source notes](correspondence-council/source-notes.md)). The first New-You message confirms it, because every message states the current total and the next threshold.
 
 - **Done means 30 points.** Later titles repeat the same reward.
+- **Update, after the council's approval: more than 30 are already earned.** Session logs from 2017 to 2019, which this plan had not read, show it ([evidence](../iotm-completion-audit.md#correspondents)). The estimates below are kept as the council saw them. The quest policy applies only if a New-You message shows fewer than 30.
 - **We have at least 14 points.** The exact number is unknown. Self-Esteem is not in the captured skills, but it arrives only with a New-You message, and none may have come this ascension.
 - **Probably all 30 are already earned.** The 1,299 affirmations held in May 2022 mean about three and a half years of messages, each with a quest. A log from 2022-05-09 shows 221 Affirmation Cookies in the Display Case. Cookies come from finished quests or from the mall, and the only buying in the April to June 2022 logs is a standing order at 10 Meat that never filled. This is good evidence, not proof: purchases before April 2022 are not in the logs.
 - **If so, the likely quest cost is zero,** and the first message should bring back Self-Esteem with no paid turns.
@@ -185,7 +186,7 @@ This table is quoted from the wiki ([source notes](correspondence-council/source
 
 **No seasonal window applies.** Prices of the affirmations and candles are the only thing expected to move.
 
-**Ascending under restrictions.** Standard excludes New-You's 2017 items and Candles' 2021 items, and will exclude the Apron's from the start of 2027. Hardcore allows no pulls, so banked kits help only in Softcore. Choose the correspondent with the rest of the run's plan; the [ascension checklist](../ascension-checklist.md) needs an entry for it.
+**Ascending under restrictions.** Standard excludes New-You's 2017 items and Candles' 2021 items, and will exclude the Apron's from the start of 2027. Hardcore allows no pulls, so banked kits help only in Softcore. Choose the correspondent with the rest of the run's plan; the [ascension checklist](../ascension-checklist.md#1-set-the-route-before-spending-turns) has an entry for it.
 
 ### Why item-farming days are not a trigger yet
 
@@ -271,7 +272,7 @@ Filed after the council approved the plan, in this order:
    - Add a setting that lists items `smmSpend` must not buy, starting with the kits.
    - Then deposit the kits with `dc addall`, which stores their ranking.
    - Then make `dc refresh` list owned items with no stored ranking, without looking them up, because each stored ranking lets `smmSpend` buy that item. Today it covers only the case and rankings already stored. That is why nearly a thousand kits went unnoticed, and other items may be hidden the same way.
-3. **New-You quests** ([#580](https://github.com/sachamm/KoL/issues/580)). Load the quest log, then read the quest from KoLmafia's preferences before the grinds start (an empty skill or monster means no quest), cast through `smmConsult.ash`, ride along in our own grinds, and add `completion.newyou` ahead of `completion.locket` with the rules in section 4, counting expected turns. Start only if the first message shows fewer than 30 points.
+3. **New-You quests** ([#580](https://github.com/sachamm/KoL/issues/580)). Load the quest log, then read the quest from KoLmafia's preferences before the grinds start (an empty skill or monster means no quest), cast through `smmConsult.ash`, ride along in our own grinds, and add `completion.newyou` ahead of `completion.locket` with the rules in section 4, counting expected turns. Start only if the first message shows fewer than 30 points. The old logs show more than 30, so it is not needed unless a message says otherwise.
 4. **Correct the records** ([#581](https://github.com/sachamm/KoL/issues/581)). The audit's ownership rows, a New-You row in the audit and in `completion.read` (points known, next level, done at 30), Incredible Self-Esteem in the skill list of [#567](https://github.com/sachamm/KoL/issues/567), a correspondent entry in the ascension checklist, and Pen Pal's 22 products in `scripts/smmIotmItems.ash`, which lists none.
 5. **Optional: test the Candles days** ([#582](https://github.com/sachamm/KoL/issues/582)). Measure what +1% items is worth in a collection block. Candles picks are reported to be predictable, so also test switching for Smoldering Clover days: 25,281 against 16,147, or about 1,800 a day (667,000 a year) on average at best. Each such day also gives up a New-You quest.
 

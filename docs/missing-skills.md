@@ -232,6 +232,14 @@ Executive Narcolepsy, Lunch Break, Offensive Joke, Managerial Manipulation, Sile
 
 Another 24 skills are permanent in softcore only. Raising them to hardcore would cost 2,400 karma.
 
+## Skills that can't be made permanent
+
+The counts above cover only skills KoLmafia marks as permable. One more skill is obtainable and serves the same goal:
+
+| Skill | Source | Cost | Effect | After ascension |
+|---|---|---|---|---|
+| Incredible Self-Esteem | The New-You Club only, from 21 VIP points. Already earned: it was known from 2017 to 2021 ([evidence](iotm-completion-audit.md#correspondents)) | None: make New-You the [active correspondent](slot-plans/correspondence.md) and it comes with the next message | 50 turns a day of a random affirmation, worth about 3,100 Meat a day | Lost, then given again with the first New-You message |
+
 ## What a logged-in check still has to confirm
 
 1. The skill list: it is 19 days old. [#574](https://github.com/sachamm/KoL/issues/574) proposes adding missing skills to `completion.read`, so this won't need a capture again.
