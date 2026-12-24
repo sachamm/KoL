@@ -97,7 +97,7 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `diet.finish` | `call diet.ash finish yes`: the rest of the diet and the nightcap drink. When finish's stop point is lower than turngen's (Sweat Out Some Booze is counted only by finish), it runs garbo down to the new one and finishes again, at most twice. | on | on |
 | | `goodnight.adv` | `good_night_adv`: the overdrunk turns | legacy | on |
 | | `halloween.leftover` | Halloween only, overdrunk, after the fax, Time-Spinner, locket and Daycare turns and before `goodnight.adv.excess`: every adventure left goes to `freecandy` blocks instead of rolling over, while a block beats the turn value | off | on |
-| | `goodnight` | `good_night`, then the rollover check again, since its free turn generation can add adventures | legacy | on |
+| | `goodnight` | `good_night`, then the rollover check again, since its free turn generation can add adventures. It takes the Kramco sausage grinder off a familiar before making sausages, and goes on without new sausages if they can't be made (#506) | legacy | on |
 | close | `close.unfence` | Takes back anything still fenced | on | on |
 | | `close.book` | Books the day's purchases | on | on |
 | | `crimbo.shop.close` | Crimbo 2026: the 1-, 10- and 100-gem rows at A Demonic Store, made from spare gems once the day's gems are in, including chicken vapor from spare rubies. Each row runs up to the Museum gap plus the day's sales cap. See **Crimbo 2026** below | off | on |

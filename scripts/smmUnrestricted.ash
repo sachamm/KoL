@@ -4548,14 +4548,18 @@ void burn_sausages(boolean doNotOvereat) {
 				set_property("autoSatisfyWithCoinmasters", "false");
 				set_property("buyScript", "");
 				set_property("autoBuyPriceLimit", "-1");
-				madeOk = cli_execute("make " + sausagesToMake + " magical sausage");
+				if (smmDailyReadyGrinder())
+					madeOk = cli_execute("make " + sausagesToMake + " magical sausage");
 			} finally {
 				foreach prop, value in savedBuy set_property(prop, value);
 				int sausageSpent = max(0, sausageMeatBefore - my_meat());
 				if (sausageSpent > 0 && smmSpendStarted())
 					set_property(kSmmSpendOperatingKey, smmSpendOperating() + sausageSpent);
 			}
-			if (!madeOk) abort("failed while MAKING sausages");
+			// Missing sausages must not cost the rest of the bedtime steps (#506),
+			// but an open choice would break them, so that still stops.
+			if (!madeOk && handling_choice()) abort("failed while MAKING sausages: a choice is still open");
+			if (!madeOk) print("burn_sausages: could not make " + sausagesToMake + " magical sausages; going on with the ones on hand", "red");
 		}
 		// Museum: only eat sausages beyond the Display Case reserve
 		sausagesToEat = min(sausagesToEat, max(0, smmMuseumOwnedCopies($item[magical sausage]) - smmMuseumReservedCopies($item[magical sausage])));

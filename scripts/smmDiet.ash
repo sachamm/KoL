@@ -3637,6 +3637,7 @@ boolean smmDietAcquire(string name, int n, float plannedOverride) {
 				int mayoCap = ceil(smmDietPlannedPrice(name));
 				if (mayoCap > 0) set_property("autoBuyPriceLimit", to_string(mayoCap));
 			}
+			if (mode == "sausage") { boolean ready = smmDailyReadyGrinder(); }
 			boolean got = retrieve_item(n, it);
 		} finally {
 			foreach prop, value in saved set_property(prop, value);
