@@ -17,7 +17,7 @@ Plan 5.2 replay harness (#390, lane C #393); copied read-only from runtime data 
 
 After the page classes the golden pins lane B's pure functions on the same day:
 
-- `shadow*`: the piles at P(e) with part (a) only, (c) a Museum need, (b) an approved sink, and both; the inputs for (b) and (c) are made up in `smmCrimboReplayTest.ash` (40 hot gems missing at 1,500; a 3,000-gem sleaze sink at 400; a stench sink with no capacity, which `shadowfull` shows falls back to (a)).
+- `shadow*`: the piles at P(e) with part (a) only, (c) a Museum need, (b) an approved sink, and both; the inputs for (b) and (c) are made up in `smmCrimboReplayTest.ash` (40 hot gems missing at 1,500 and 20 diamonds at 3,000; a 3,000-gem sleaze sink at 400; a stench sink with no capacity, which `shadowfull` shows falls back to (a)).
 - `veinvalues`: the 162 veins at 4 gems x P(e). The map sample has no vein elements, so each vein takes the element of the gem it gave in the turns rows.
 - `ranked`, `split*`: `smmDCSRankedFrom` over piles and veins at the day's 447 turns, then the split (k, O, objective, X, X5, ties, the floor and the stored state string) with and without Dinsey access, with extras 0, at 50 turns, and the plan's Definitions cases (T = 4 -> k = 4, k = 2 with access; X = 6k at budget 2).
 - `turns`, `extras`, `ticket`: `smmDCSTurnsFrom`, the garbo and labyrinth stops, `smmDCSExtrasFrom` and `smmDCSTicketFrom` over a few inputs.

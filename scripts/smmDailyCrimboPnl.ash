@@ -596,7 +596,9 @@ float smmDCPnlGarboNet(SmmDCPnlGarbo g, float [string] itemValues, float [string
 }
 
 // garbo.final's (or diet.finish's) turns: spend-down / Barf / extras, and
-// garbo's value against n x VOA + the assumed extras (plan 5.3, v5 5.3).
+// garbo's value against G(n) = n x VOA + the assumed extras - the ticket
+// (plan 5.3, v5 5.3). garbo's net already takes off what it bought, a Dinsey
+// ticket included, so the extras realised are net - n x VOA + the ticket.
 string smmDCPnlSplitLine(string task, SmmDCPnlSplit sp, boolean ranGarbo, SmmDCPnlGarbo g, float [string] itemValues, float [string] itemSaleValues) {
 	string out = task + " split: ";
 	if (sp.solved) out += "solved T " + sp.turns + ", k " + sp.k + " to the labyrinth and " + (sp.turns - sp.k) + " to garbo at O " + sp.outside
@@ -608,8 +610,9 @@ string smmDCPnlSplitLine(string task, SmmDCPnlSplit sp, boolean ranGarbo, SmmDCP
 		+ ", other garbo " + (ranGarbo ? g.turns - g.barfTurns : 0);
 	if (ranGarbo && sp.solved && garboTurns > 0) {
 		float net = smmDCPnlGarboNet(g, itemValues, itemSaleValues);
-		out += "; garbo's net " + round(net) + " against " + garboTurns + " x VOA + extras = " + (garboTurns * sp.voa + sp.extras)
-			+ ", so extras realised " + round(net - garboTurns * sp.voa);
+		int ticket = (sp.ticket > 0 && sp.ticket < 1000000000) ? sp.ticket : 0;
+		out += "; garbo's net " + round(net) + " against " + garboTurns + " x VOA + extras" + (ticket > 0 ? " - ticket" : "") + " = "
+			+ (garboTurns * sp.voa + sp.extras - ticket) + ", so extras realised " + round(net - garboTurns * sp.voa + ticket);
 	}
 	if (sp.outcome != "") out += "; " + sp.outcome;
 	return out;

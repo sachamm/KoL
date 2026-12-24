@@ -171,12 +171,13 @@ void main() {
 	// Lane B's P(e), O, X and turn split (#392, #395) on the same day.
 	// P(e) part (a) is the gem rule above. Part (c), a Museum need, and part
 	// (b), an approved sink, are made up for the replay: 40 hot gems missing
-	// from the Museum at a 1,500 replacement; a 3,000-gem sleaze sink worth 400
+	// from the Museum at a 1,500 replacement and 20 diamonds at 3,000 (the
+	// veins are diamonds); a 3,000-gem sleaze sink worth 400
 	// a gem; a stench sink with no capacity left (so stench stays at (a)).
 	int [string] noNeed;
 	float [string] noRepl;
-	int [string] museumNeed = { "hot": 40 };
-	float [string] replacement = { "hot": 1500.0 };
+	int [string] museumNeed = { "hot": 40, "physical": 20 };
+	float [string] replacement = { "hot": 1500.0, "physical": 3000.0 };
 	int [string] sinkCap = { "sleaze": 3000, "stench": 0 };
 	float [string] sinkVal = { "sleaze": 400.0, "stench": 900.0 };
 	SmmDCLPile [int] shA = smmDCLPilesAtShadowPriceFrom(piles, gemValues, noNeed, noRepl);

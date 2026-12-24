@@ -325,6 +325,12 @@ void main() {
 		"no opening book: unknown, never 0");
 	SmmIncomeShopBook unreliable = smmIncomeShopBookFrom(shopOpen, false);
 	check(!smmDCPnlGemSalesFrom(true, unreliable, bookClose).known, "an unreliable opening book counts nothing");
+	// a row older than the opening's newest that the opening did not hold is left out
+	string [int] shopOlder = { 0: shopClose[0], 1: shopClose[5], 2: "7: 12/21/26 09:00:00 Fixture bought 4 (Hell emerald) for 1600 Meat." };
+	SmmDCPnlGemSales older = smmDCPnlGemSalesFrom(true, bookOpen, smmIncomeShopBookFrom(shopOlder, true));
+	check(older.known && !older.complete && older.copies["hot"] == 1 && older.copies["stench"] == 0
+		&& smmDCPnlGemSalesLine(older, pe) == "gems sold: hot 1 for 900 Meat (900 a gem against 648 at (a)) (the shop log may be missing rows)",
+		"older rows outside the opening boundary: left out and flagged: " + smmDCPnlGemSalesLine(older, pe));
 	string [int] noSales;
 	check(smmDCPnlGemSalesLine(smmDCPnlGemSalesFrom(true, bookOpen, bookOpen), pe) == "gems sold: none"
 		&& smmDCPnlGemSalesFrom(true, smmIncomeShopBookFrom(noSales, true), smmIncomeShopBookFrom(noSales, true)).known, "a day with no sales: none");
@@ -383,6 +389,19 @@ void main() {
 	check(spLine == "garbo.final split: solved T 30, k 10 to the labyrinth and 20 to garbo at O 5200 (VOA 4500, extras 40000 assumed, ticket 0; 1 re-solve)"
 		+ "; realised 30 turns in the task: spend-down 10, Barf 18, other garbo 2; garbo's net 99100 against 20 x VOA + extras = 130000, so extras realised 9100"
 		+ "; garbo.final takes 20 turns", spLine);
+	// without Dinsey access the bought ticket is in garbo's net and in G(n)
+	// (fresh records: an ASH record assignment would alias sp and fg)
+	SmmDCPnlSplit spT = smmDCPnlSplitFrom(sj, epoch, "garbo.final");
+	spT.ticket = 120000;
+	SmmDCPnlGarbo fgT;
+	fgT.turns = 20;
+	fgT.barfTurns = 18;
+	fgT.rawMeat = 100000;
+	fgT.items["FunFunds&trade;"] = 1;
+	fgT.itemCount = 1;
+	fgT.spent = 123000;
+	string spTLine = smmDCPnlSplitLine("garbo.final", spT, true, fgT, itemValues, fgSale);
+	check(spTLine.contains_text("ticket 120000; 1 re-solve)") && spTLine.contains_text("; garbo's net -20900 against 20 x VOA + extras - ticket = 10000, so extras realised 9100;"), spTLine);
 	SmmDCPnlSplit none = smmDCPnlSplitFrom(sj, epoch, "diet.finish");
 	check(!none.solved && none.taskTurns == 0 && none.labTurns == 0 && none.outcome == "", "a task with no split NOTEs has none");
 	SmmDLine [int] allLab;

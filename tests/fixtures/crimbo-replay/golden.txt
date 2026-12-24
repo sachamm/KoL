@@ -638,17 +638,17 @@ shadowtop	bc	2	568,-621	hot	pile	62808
 shadowtop	bc	3	550,-643	hot	pile	62808
 shadowtop	bc	4	548,-628	hot	pile	62160
 shadowfull	stench	a	1649394	b	1649394	same	true
-veinvalues	fromMap	0	priced	162	of	162	a	652490	c	652490
-ranked	447	sum	11631902	first	435550	last	5828
-split	day	T	447	k	447	garbo	0	O	5828	objective	11631902	X	0	X5	0	ties	3	garboProfitable	false
+veinvalues	fromMap	0	priced	162	of	162	a	652490	c	678288
+ranked	447	sum	11657700	first	435550	last	5828
+split	day	T	447	k	447	garbo	0	O	5828	objective	11657700	X	0	X5	0	ties	3	garboProfitable	false
 splitfloor	day	5828	override6000	6000	overrides	true
-splitstate	day	20261220:1:1	labyrinth	447	447	5827	0	0	120000	40000	0	11631902	3	ok	true	k	447	O	5827
-split	dayaccess	T	447	k	446	garbo	1	O	5828	objective	11670575	X	5828	X5	4766	ties	2	garboProfitable	true
+splitstate	day	20261220:1:1	labyrinth	447	447	5827	0	0	120000	40000	0	11657700	3	ok	true	k	447	O	5827
+split	dayaccess	T	447	k	446	garbo	1	O	5828	objective	11696373	X	5828	X5	4766	ties	2	garboProfitable	true
 splitfloor	dayaccess	5828	override6000	6000	overrides	true
-splitstate	dayaccess	20261220:1:1	labyrinth	447	446	5827	5828	4766	0	40000	0	11670575	2	ok	true	k	446	O	5827
-split	dayextras0	T	447	k	447	garbo	0	O	5828	objective	11631902	X	0	X5	0	ties	3	garboProfitable	false
+splitstate	dayaccess	20261220:1:1	labyrinth	447	446	5827	5828	4766	0	40000	0	11696373	2	ok	true	k	446	O	5827
+split	dayextras0	T	447	k	447	garbo	0	O	5828	objective	11657700	X	0	X5	0	ties	3	garboProfitable	false
 splitfloor	dayextras0	5828	override6000	6000	overrides	true
-splitstate	dayextras0	20261220:1:1	labyrinth	447	447	5827	0	0	120000	0	0	11631902	3	ok	true	k	447	O	5827
+splitstate	dayextras0	20261220:1:1	labyrinth	447	447	5827	0	0	120000	0	0	11657700	3	ok	true	k	447	O	5827
 split	day50	T	50	k	49	garbo	1	O	42785	objective	2857508	X	42304	X5	42003	ties	5	garboProfitable	true
 splitfloor	day50	42785	override6000	42785	overrides	false
 splitstate	day50	20261220:1:1	labyrinth	50	49	42784	42304	42003	0	40000	0	2857508	5	ok	true	k	49	O	42784
