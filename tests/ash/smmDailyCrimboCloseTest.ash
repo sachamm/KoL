@@ -1,0 +1,249 @@
+// The Crimbo 2026 close (plan v5 3.6 with D3 "buy it", issue #527): the
+// notice and its fallback dates, the top-up targets, the Dec 30 cutoff, the
+// D3 rows (report only until act and a ceiling), "nothing unconverted after
+// Jan 3", and the hooks the store, shop, reserves and pickaxe ladder read.
+// Logged out: nothing here sends a game request (the notice pages are
+// stand-ins, mall prices come from KoLmafia's cache).
+import <smmDailyTasks.ash>
+int checks;
+int failures;
+void check(boolean ok, string why) { checks++; if (!ok) { failures++; print("FAIL: " + why); } }
+
+boolean hasLine(string task, string text) {
+	foreach i, line in smmDJournal
+		if (line.task == task && line.note.contains_text(text)) return true;
+	return false;
+}
+
+// A new game day in the test: the journal is per day, so it starts empty.
+void newDay(string epoch) {
+	smmDTestEpoch = epoch;
+	smmDJournalLoaded = false;
+	smmDJournalEpoch = "";
+	clear(smmDJournal);
+	map_to_file(smmDJournal, smmDJournalOverride);
+	map_to_file(smmDJournal, smmDJournalArchiveFile(epoch));
+}
+
+void main() {
+	// --- the notice ---------------------------------------------------------
+	check(smmDCCNoticeFrom("<html><body><b>Announcements</b><p>Crimbo Island will fade into the mists at rollover on January 5th. Get your gems while you can!</p></body></html>")
+		.ends_with("Crimbo Island will fade into the mists at rollover on January 5th."), "the announcement sentence");
+	check(smmDCCNoticeFrom("The island is fading away into the mist!") != "", "fading away into the mist");
+	check(smmDCCNoticeFrom("<td>Hell's gates shut after the closing rollover.</td>").contains_text("closing rollover"), "a closing rollover");
+	check(smmDCCNoticeFrom("The Crimbo island will vanish at the next rollover.") != "", "the island will vanish at a rollover");
+	check(smmDCCNoticeFrom("You have 40 adventures left since the last rollover. The mists of the Misty Isle are thick.") == "", "ordinary text is no notice");
+	check(smmDCCNoticeFrom("<script>var t = 'will fade into the mists';</script><p>Welcome back.</p>") == "", "a script's text is not read");
+	check(smmDCCNoticeFrom("") == "", "an empty page is no notice");
+	check(smmDCCNoticeDateFrom("20261231", "20270101|x") == "20261231", "a date set by hand wins");
+	check(smmDCCNoticeDateFrom("", "20270101|fade into the mists") == "20270101", "else the notice kept");
+	check(smmDCCNoticeDateFrom("soon", "") == "" && smmDCCNoticeDateFrom("", "bad|x") == "", "no date, no notice");
+	check(smmDCCNoticeTextFrom("20270101|fade into the mists") == "fade into the mists" && smmDCCNoticeTextFrom("") == "", "the text kept");
+	check(smmDCCNoticeRecordFrom("20270101", "a|b\nc") == "20270101|a b c", "a record keeps one field of text");
+
+	// --- the phase and its fallback dates ----------------------------------------
+	SmmDCCPhase p = smmDCCPhaseFrom("20270101", "");
+	check(!p.notice && p.start == "20270102" && p.finalDay == "20270103" && !p.closeOn && !p.finalOn && !p.afterFinal, "Jan 1, no notice: before the close");
+	p = smmDCCPhaseFrom("20270102", "");
+	check(p.closeOn && !p.finalOn && !p.afterFinal, "Jan 2, no notice: the close is on (the fallback)");
+	p = smmDCCPhaseFrom("20270103", "");
+	check(p.closeOn && p.finalOn && !p.afterFinal, "Jan 3, no notice: the final day");
+	p = smmDCCPhaseFrom("20270104", "");
+	check(p.closeOn && p.finalOn && p.afterFinal, "Jan 4: after the final day, nothing unconverted is held");
+	p = smmDCCPhaseFrom("20261231", "20261231");
+	check(p.notice && p.start == "20261231" && p.finalDay == "20261231" && p.closeOn && p.finalOn && !p.afterFinal, "a notice on Dec 31 starts the close and the final day at once");
+	p = smmDCCPhaseFrom("20261230", "20261231");
+	check(!p.closeOn, "the day before a notice the close is not on");
+	p = smmDCCPhaseFrom("20270102", "20270105");
+	check(p.start == "20270102" && p.finalDay == "20270103" && p.closeOn && !p.finalOn, "a notice after the fallback days does not delay them");
+	check(!smmDCCPhaseFrom("", "").closeOn, "no date, nothing on");
+	string phaseLine = smmDCCPhaseLineFrom(smmDCCPhaseFrom("20261228", ""), "20261228", "");
+	check(phaseLine.contains_text("fallback is in force") && phaseLine.contains_text("20270102") && phaseLine.contains_text("20270103")
+		&& phaseLine.contains_text("5 game day(s) before the close"), "the daily line names the fallback in force: " + phaseLine);
+	phaseLine = smmDCCPhaseLineFrom(smmDCCPhaseFrom("20270104", "20270101"), "20270104", "fade into the mists");
+	check(phaseLine.contains_text("closing notice of 20270101") && phaseLine.contains_text("fade into the mists") && phaseLine.contains_text("after the final day"),
+		"the daily line names the notice: " + phaseLine);
+
+	// --- the Dec 30 cutoff -------------------------------------------------
+	foreach name in $strings[deviled ham, bloodsicle, bottle of Lacryma Diaboli] {
+		check(!smmDCCDecemberSaleBlockedFrom(name, "20261230"), name + " is made for sale on game day Dec 30");
+		check(smmDCCDecemberSaleBlockedFrom(name, "20261231") && smmDCCDecemberSaleBlockedFrom(name, "20270102"), name + " is not made for sale after Dec 30");
+	}
+	check(!smmDCCDecemberSaleBlockedFrom("chicken vapor", "20270102") && !smmDCCDecemberSaleBlockedFrom("torment jacks", "20270102"), "other rows have no cutoff");
+	check(!smmDCCDecemberSaleBlockedFrom("bloodsicle", ""), "no date blocks nothing");
+
+	// --- the top-up targets ------------------------------------------------
+	check(smmDCCTopUpTargetFrom(0) == 11, "nobody displays it: 11");
+	check(smmDCCTopUpTargetFrom(100) == 111 && smmDCCTopUpTargetFrom(110) == 121, "+11 while it is the larger");
+	check(smmDCCTopUpTargetFrom(111) == 123 && smmDCCTopUpTargetFrom(2000) == 2200 && smmDCCTopUpTargetFrom(4321) == 4754, "10% over the strongest once it is larger (rounded up)");
+	check(smmDCCTopUpTargetFrom(-5) == 11, "a negative count reads as none");
+	int [int, string] ranks;
+	ranks[1, "Tquilla"] = 5000;
+	ranks[2, "Someone"] = 3000;
+	ranks[3, "Another"] = 120;
+	check(smmDCCStrongestOtherFrom(ranks, "tquilla") == 3000, "the strongest other collector, not the account itself");
+	int [int, string] none;
+	check(smmDCCStrongestOtherFrom(none, "Tquilla") == -1, "no list: no strongest");
+	SmmDCCTopUp u = smmDCCTopUpFrom(3300, 3000, 120, 50, 400, true);
+	check(u.deposit == 120 && u.make == 50 && u.buy == 130 && u.shortBy == 0, "inventory first, then made, then bought");
+	u = smmDCCTopUpFrom(3300, 3000, 120, 500, 100, false);
+	check(u.buy == 100 && u.make == 80 && u.shortBy == 0, "bought first when making is dearer");
+	u = smmDCCTopUpFrom(3300, 3000, 120, 0, 50, true);
+	check(u.make == 0 && u.buy == 50 && u.shortBy == 130, "what neither covers is short");
+	u = smmDCCTopUpFrom(100, 150, 40, 10, 10, true);
+	check(u.deposit == 0 && u.make == 0 && u.buy == 0 && u.shortBy == 0, "a case at or over the target takes nothing");
+	check(smmDCCBuyableFrom(10000000, 1500) == 6666 && smmDCCBuyableFrom(0, 1500) == 0 && smmDCCBuyableFrom(5000, 0) == 0, "copies within the day's ceiling");
+	string tl = smmDCCTopUpLineFrom("Hell ruby", 3000, smmDCCTopUpFrom(3300, 3000, 120, 0, 50, true), false);
+	check(tl.contains_text("target 3300") && tl.contains_text("would deposit 120") && tl.contains_text("short 130"), "the report line: " + tl);
+
+	// --- nothing unconverted after Jan 3 -----------------------------------
+	int [string] held;
+	check(smmDCCUnconvertedFrom(held) == "", "nothing held: no alert");
+	held["Hell ruby"] = 40;
+	held["torment jacks"] = 0;
+	check(smmDCCUnconvertedFrom(held) == "Hell ruby 40", "the copies still held are named");
+
+	// --- D3: the close list, report only until act and a ceiling ----------
+	check(smmDCCModeFrom("") == "report" && smmDCCModeFrom("ACT") == "act" && smmDCCModeFrom("off") == "off" && smmDCCModeFrom("yes") == "report", "modes: unknown only reports");
+	SmmDCCPhase before = smmDCCPhaseFrom("20270102", "");
+	SmmDCCPhase finalDay = smmDCCPhaseFrom("20270103", "");
+	SmmDCCBuyRow r = smmDCCBuyRowFrom("lard-bound sinner", "crimboCloseSinnerMax", 0, 6000000, 7000000, "act", finalDay);
+	check(r.buy == 0 && r.verdict == "have it", "owned: nothing to buy");
+	r = smmDCCBuyRowFrom("lard-bound sinner", "crimboCloseSinnerMax", 1, 6000000, 7000000, "act", before);
+	check(r.buy == 0 && r.verdict.contains_text("not before the final day (20270103)"), "before the final day nothing is bought: " + r.verdict);
+	r = smmDCCBuyRowFrom("lard-bound sinner", "crimboCloseSinnerMax", 1, 0, 7000000, "act", finalDay);
+	check(r.buy == 0 && r.verdict == "no mall price", "no price: nothing");
+	r = smmDCCBuyRowFrom("lard-bound sinner", "crimboCloseSinnerMax", 1, 6000000, 0, "act", finalDay);
+	check(r.buy == 0 && r.verdict.contains_text("smm.daily.crimboCloseSinnerMax is 0"), "no ceiling (the default): report only");
+	r = smmDCCBuyRowFrom("lard-bound sinner", "crimboCloseSinnerMax", 1, 8000000, 7000000, "act", finalDay);
+	check(r.buy == 0 && r.verdict.contains_text("over the ceiling") && r.verdict.contains_text("after the event"), "over the ceiling: waits for the mall after the event");
+	r = smmDCCBuyRowFrom("lard-bound sinner", "crimboCloseSinnerMax", 1, 6000000, 7000000, "report", finalDay);
+	check(r.buy == 1 && r.verdict == "would buy (report only)", "report mode says what it would buy");
+	r = smmDCCBuyRowFrom("chicken vapor", "crimboCloseVaporMax", 300, 9000, 10000, "act", finalDay);
+	check(r.buy == 300 && r.verdict == "buy", "act at or under the ceiling buys the rows wanted");
+	check(smmDCCBuyLineFrom(r).contains_text("D3 chicken vapor: want 300, mall 9000, ceiling 10000: buy"), "the D3 line: " + smmDCCBuyLineFrom(r));
+	check(smmDCCBuyQuantityFrom(300, 10000, 5000000, 2000000) == 300 && smmDCCBuyQuantityFrom(300, 10000, 2500000, 2000000) == 50
+		&& smmDCCBuyQuantityFrom(1, 7000000, 8000000, 2000000) == 0 && smmDCCBuyQuantityFrom(1, 0, 9000000, 0) == 0,
+		"act buys only what the Meat above the reserve pays at the ceiling");
+	check(smmDCCNoticeFrom("<p>The Halloween fog will fade into the mists tonight.</p>", true) == ""
+		&& smmDCCNoticeFrom("<p>Crimbo Island will fade into the mists at rollover.</p>", true) != ""
+		&& smmDCCNoticeFrom("<p>The Big Mountains fade into the mists at rollover.</p>", true) != ""
+		&& smmDCCNoticeFrom("<p>It will fade into the mists at rollover.</p>", false) != "",
+		"a notice on main.php must name Crimbo or the island; the island's own page need not");
+	check(smmDCCloseKeepFrom("chicken vapor", true, "report", 365) == 365 && smmDCCloseKeepFrom("chicken vapor", true, "off", 365) == 0
+		&& smmDCCloseKeepFrom("chicken vapor", false, "act", 365) == 0 && smmDCCloseKeepFrom("Hell ruby", true, "act", 365) == 0,
+		"the vapor stock is kept from the final day while the close list is not off");
+
+	// --- the run's readers, with test properties ---------------------------
+	smmDTestMode = true;
+	clear(smmDTestProps);
+	string savedEpoch = smmDTestEpoch;
+	string savedJournal = smmDJournalOverride;
+	try {
+		smmDJournalOverride = "smm-daily-crimbo-close-test.txt";
+		newDay("20261230:231:1");
+
+		check(smmDCCTodayNow() == "20261230" && !smmDCCPhaseNow().closeOn, "today is read from the day's epoch");
+		check(!smmDCDecemberSaleBlockedNow("bloodsicle"), "Dec 30: bloodsicle is still made for sale");
+		smmDTestProps["smm.daily.crimboGemReserve"] = "50";
+		check(smmDCGemReserve() == 50 && !smmDCReservesReleased(), "before the final day the gem reserve holds");
+		check(smmDCCloseKeepNow("chicken vapor") == 0, "before the final day no vapor is kept from the store");
+
+		newDay("20270103:231:1");
+		check(smmDCDecemberSaleBlockedNow("bloodsicle") && smmDCReservesReleased() && smmDCGemReserve() == 0,
+			"the final day: no December-only rows for sale, reserves released (D3 is bought, nothing is held for it)");
+		check(smmDCCloseKeepNow("chicken vapor") == 365, "the final day: crimbo.store keeps the D3 vapor stock (default 365)");
+		smmDTestProps["smm.daily.crimboCloseBuy"] = "off";
+		check(smmDCCloseKeepNow("chicken vapor") == 0, "the close list off keeps no vapor");
+		remove smmDTestProps["smm.daily.crimboCloseBuy"];
+
+		// crimbo.notice: no notice, then the island's page carries one
+		newDay("20261231:231:1");
+		clear(smmDCCTestPages);
+		smmDCCTestPages["main.php"] = "<html><body>Welcome to the Kingdom.</body></html>";
+		check(smmDCCNoticeReady() == "", "crimbo.notice is ready during the event: " + smmDCCNoticeReady());
+		smmDCCNotice();
+		check(smmDGet(kSmmDCCNoticeKey) == "" && smmDCCNoticeDone() && hasLine("crimbo.notice", "fallback is in force"), "no notice: the fallback is printed");
+		check(!smmDCPClosingNoticeNow(), "and the pickaxe ladder sees no notice");
+		newDay("20270101:231:1");
+		smmDCCTestPages["place.php?whichplace=crimbo26"] = "<div>The Crimbo Island begins to fade into the mists. It will be gone after rollover.</div>";
+		check(!smmDCCNoticeDone(), "a new day: the check runs again");
+		smmDCCNotice();
+		check(smmDGet(kSmmDCCNoticeKey).starts_with("20270101|") && smmDGet(kSmmDCCNoticeKey).contains_text("fade into the mists"), "the first notice seen is kept: " + smmDGet(kSmmDCCNoticeKey));
+		check(smmDCCPhaseNow().notice && smmDCCPhaseNow().closeOn && smmDCCPhaseNow().finalOn, "the notice starts the close and the final day");
+		check(smmDCPClosingNoticeNow(), "the pickaxe ladder now sees the notice");
+		check(hasLine("crimbo.notice", "crimboEventEnd is still its estimate"), "a reminder to set crimboEventEnd");
+		smmDCCTestPages["place.php?whichplace=crimbo26"] = "<div>The island will fade into the mists. (a second page)</div>";
+		newDay("20270102:231:1");
+		smmDCCNotice();
+		check(smmDGet(kSmmDCCNoticeKey).starts_with("20270101|"), "a later page does not move the notice's day");
+		// a date set by hand wins, and the pickaxe setting counts as a notice
+		clear(smmDTestProps);
+		smmDTestProps["smm.daily.crimboClosingNotice"] = "20261229";
+		newDay("20261229:231:1");
+		check(smmDCCPhaseNow().notice && smmDCCPhaseNow().start == "20261229", "a notice date set by hand");
+		clear(smmDTestProps);
+		smmDTestProps["smm.daily.crimboPickaxeClosingNotice"] = "true";
+		smmDCCNotice();
+		check(smmDGet(kSmmDCCNoticeKey).starts_with("20261229|smm.daily.crimboPickaxeClosingNotice"), "the pickaxe ladder's notice setting is recorded as the notice");
+		smmDTestProps[kSmmDCStoreClosedKey] = "20270108";
+		check(smmDCCNoticeReady().contains_text("Crimbo is over"), "once the store has closed the check stops");
+
+		// crimbo.close: registered after crimbo.store; off when both modes are off
+		clear(smmDTestProps);
+		check((smmDTaskIndex contains "crimbo.notice") && (smmDTaskIndex contains "crimbo.close"), "both tasks are registered");
+		check(smmDTaskIndex["crimbo.close"] > smmDTaskIndex["crimbo.store"] && smmDTaskIndex["crimbo.close"] < smmDTaskIndex["close.store"]
+			&& smmDTaskIndex["crimbo.notice"] > smmDTaskIndex["ask.crimbo"] && smmDTasks[smmDTaskIndex["crimbo.notice"]].phase == 0, "the order: after ask.crimbo and after crimbo.store");
+		check(!smmDTasks[smmDTaskIndex["crimbo.close"]].nobuy && smmDTasks[smmDTaskIndex["crimbo.notice"]].nobuy, "the notice never buys; the close may");
+		check(smmDCCReady() == "", "report by default: ready: " + smmDCCReady());
+		smmDTestProps["smm.daily.crimboClose"] = "off";
+		smmDTestProps["smm.daily.crimboCloseBuy"] = "off";
+		check(smmDCCReady().contains_text("are off"), "both off: not ready");
+		clear(smmDTestProps);
+
+		// D3 rows from the live readers (cached prices, no request): logged out nothing is owned
+		newDay("20270103:231:1");
+		SmmDCCBuyRow [int] rows = smmDCCBuyRowsNow(smmDCCPhaseNow(), "report", true);
+		boolean sinners = false; boolean tattoo = false; boolean grimoire = false; boolean vapor = false;
+		foreach i, row in rows {
+			if (row.name == "lard-bound sinner" && row.want == 1 && row.ceilingSetting == "crimboCloseSinnerMax") sinners = true;
+			if (row.name == "Hellish tattoo" && row.want == 1 && row.ceilingSetting == "crimboCloseTattooMax") tattoo = true;
+			if (row.name == "Grimoire of Sloth" && row.want == 1) grimoire = true;
+			if (row.name == "chicken vapor" && row.want == 365) vapor = true;
+			if (row.buy > 0) check(false, "no ceiling is set, so no row may buy: " + row.name);
+		}
+		check(count(rows) == 14 && sinners && tattoo && grimoire && vapor, "the close list: five sinners, the tattoo, seven grimoires and the vapor stock (" + count(rows) + " rows)");
+		// the D3 run in report mode: rows logged once a day, nothing bought
+		smmDTestProps["smm.daily.crimboCloseVaporMax"] = "1000000";
+		smmDCCBuyList("crimbo.close", smmDCCPhaseNow());
+		check(hasLine("crimbo.close", "D3 close list (report): would spend") && !hasLine("crimbo.close", "bought "), "report mode buys nothing");
+		check(hasLine("crimbo.close", "D3 Hellish tattoo") && hasLine("crimbo.close", "cannot see a tattoo already unlocked"), "the tattoo row warns it cannot see an unlocked tattoo");
+		int linesBefore = count(smmDJournal);
+		smmDCCBuyList("crimbo.close", smmDCCPhaseNow());
+		check(count(smmDJournal) == linesBefore, "a rerun the same day logs and buys nothing more");
+		check(smmDCCUnconvertedNow() == "", "logged out nothing is held, so nothing is unconverted");
+
+		// smmdaily decisions: stored state only, no property written
+		string [string] snapshot;
+		foreach k, v in smmDTestProps snapshot[k] = v;
+		boolean prevMuseum = smmMuseumSetCacheOnly(true);
+		string [int] lines = smmDCCDecisionLines();
+		smmMuseumSetCacheOnly(prevMuseum);
+		boolean same = count(snapshot) == count(smmDTestProps);
+		foreach k, v in smmDTestProps if (snapshot[k] != v) same = false;
+		check(same, "the decisions lines write no property");
+		check(count(lines) >= 4 && lines[0].contains_text("the final day") && lines[1].contains_text("crimboClose = report") && lines[3].contains_text("top-up, case/target"),
+			"the decisions lines: phase, modes, last run, top-up targets: " + (count(lines) > 1 ? lines[1] : ""));
+	} finally {
+		smmDJournalOverride = savedJournal;
+		smmDJournalLoaded = false;
+		smmDJournalEpoch = "";
+		clear(smmDJournal);
+		clear(smmDCCTestPages);
+		smmDTestEpoch = savedEpoch;
+		clear(smmDTestProps);
+		smmDTestMode = false;
+	}
+	if (failures == 0) print("PASS smmDailyCrimboCloseTest: " + checks + " checks");
+	else print("FAILED smmDailyCrimboCloseTest: " + failures + " of " + checks);
+}

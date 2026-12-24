@@ -484,7 +484,7 @@ void main() {
 	check(smmDTaskIndex["crimbo.freekills"] == smmDTaskIndex["diet.pregarbo"] + 1 && smmDTaskIndex["garbo"] == smmDTaskIndex["crimbo.freekills"] + 1, "crimbo.freekills after diet.pregarbo, before garbo");
 	check(smmDTaskIndex["crimbo.labyrinth"] == smmDTaskIndex["garbo"] + 1 && smmDTaskIndex["halloween"] == smmDTaskIndex["crimbo.labyrinth"] + 1, "crimbo.labyrinth right after garbo, before halloween");
 	check(smmDSpendsTurns(smmDTasks[smmDTaskIndex["crimbo.labyrinth"]]), "and it spends turns");
-	check(smmDTaskIndex["crimbo.store"] == smmDTaskIndex["crimbo.shop.close"] + 1 && smmDTaskIndex["close.store"] == smmDTaskIndex["crimbo.store"] + 1, "crimbo.shop.close -> crimbo.store -> close.store");
+	check(smmDTaskIndex["crimbo.store"] == smmDTaskIndex["crimbo.shop.close"] + 1 && smmDTaskIndex["crimbo.close"] == smmDTaskIndex["crimbo.store"] + 1 && smmDTaskIndex["close.store"] == smmDTaskIndex["crimbo.close"] + 1, "crimbo.shop.close -> crimbo.store -> crimbo.close (#527) -> close.store");
 	foreach i, id in split_string("ask.crimbo,crimbo.grimoires,crimbo.vapor,crimbo.shop.early,crimbo.freekills,crimbo.labyrinth,crimbo.shop.close,crimbo.store", ",") {
 		SmmDTask t = smmDTasks[smmDTaskIndex[id]];
 		check(t.mode_plan == "on" && t.mode_legacy == "off", id + ": on in the plan profile only");
