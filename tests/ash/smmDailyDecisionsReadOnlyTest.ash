@@ -1,7 +1,7 @@
 // 'smmdaily decisions' is read-only (#401 P3, #408 P2). Every preference is
 // snapshotted before and after the real command (plus an unseen-item Museum
-// cache-only check covering the store and vapor paths that r29462's missing
-// Crimbo items do not reach); tests/smmdaily-tests.sh runs this alone in its
+// cache-only check covering the store and vapor paths, which a pre-Crimbo
+// KoLmafia's missing items do not reach); tests/smmdaily-tests.sh runs this alone in its
 // own KoLmafia and lists every file written after the marker this writes
 // (data/zz_decisions_ro_marker.txt). Logged out: no game action.
 
@@ -22,7 +22,7 @@ void main() {
 	wait(1); // a later write has a later modification time than the marker
 	boolean ran = cli_execute("smmdaily decisions");
 	// Also exercise the Museum cache-only guard on real displayable items known
-	// to r29462 that have no stored Museum ranking: neither the store path nor
+	// to r29462 and later that have no stored Museum ranking: neither the store path nor
 	// the vapor-cost path may trigger smmMuseumLookup or mutate prefs/cache.
 	boolean museumOk = true;
 	string prevTier = smmPricegunSetContext("cacheonly");

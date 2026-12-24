@@ -365,7 +365,7 @@ boolean smmDTCrimboOrderDayFrom(boolean crimboFirst, boolean labPending, boolean
 	return crimboFirst && labPending && labKnown && trial == "true" && stopWhy == "";
 }
 
-// Tests only: the CI jar (r29462) has no Endless Hell Labyrinth.
+// Tests only: stands in for a KoLmafia without the Endless Hell Labyrinth (CI's jar before r29555).
 boolean smmDTTestLabyrinthKnown = false;
 boolean smmDTCrimboOrderDay() {
 	boolean known = smmDCLLocation() != $location[none] || (smmDTestMode && smmDTTestLabyrinthKnown);
@@ -424,7 +424,7 @@ int smmDCDietBudgetCapNow() {
 	return smmDCDietBudgetCapNow(smmDTYachtzeeReservedCost());
 }
 
-// Tests only: allow offline grid-fallback execution when r29462 lacks the labyrinth.
+// Tests only: allow offline grid-fallback execution on a KoLmafia that lacks the labyrinth.
 boolean smmDTTestActiveDietDay = false;
 string smmDTTestDietValArgs = "";
 

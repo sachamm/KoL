@@ -11,7 +11,7 @@
 #   SMM_KOLUTILS       an existing KoLUtils checkout to use instead of cloning
 #   SMM_TEST_JOBS      max parallel KoLmafia workers (default: auto, capped at 8)
 #
-# Needs java 21+, git, curl and unzip.
+# Needs java 25+ (KoLmafia r29555 refuses to start on older), git, curl and unzip.
 
 set -uo pipefail
 
@@ -20,7 +20,7 @@ RUNTIME="${SMM_TEST_RUNTIME:-$REPO/tests/.runtime}"
 mkdir -p "$RUNTIME" || { echo "Could not create runtime directory '$RUNTIME'."; exit 2; }
 RUNTIME="$(cd "$RUNTIME" && pwd)" || { echo "Could not resolve runtime directory '$RUNTIME'."; exit 2; }
 [ -n "$RUNTIME" ] || { echo "Could not resolve runtime directory."; exit 2; }
-REVISION=29462
+REVISION=29555
 JAR="$RUNTIME/KoLmafia-$REVISION.jar"
 failures=0
 
@@ -696,7 +696,7 @@ else pass "run scripts use encounter-specific HP targets"; fi
 # by hand (user_props) and older script-owned names (script_props).
 user_props="dressupGlobalTweakString freecandy_treatOutfit"
 script_props="gingerPhotoTaken gotSugarRaygun _fantasyRealmDone _floundryFishingSpots" # gbc.ash, fr.ash and smmUtils.ash keep these
-newer_props="_chickenVaporUsed" # KoLmafia's, newer than the pinned jar (Crimbo 2026, PR #4039)
+newer_props="" # KoLmafia's, newer than the pinned jar (none: r29555 has _chickenVaporUsed)
 prop_sources=("$REPO"/scripts/*.ash "$REPO"/scripts/*.js "$KOLUTILS"/scripts/*.ash)
 prop_names() { # prop_names <regex>: the quoted name in each match
 	grep -hv '^[[:space:]]*//' "${prop_sources[@]}" | grep -oE "$1" | sed -E 's/^[^"]*"([^"]+)".*$/\1/' | sort -u
@@ -974,7 +974,8 @@ else fail "smmdaily decisions is not read-only (files written: ${ro_written:-non
 
 # --- the Crimbo 2026 session-log extractor (tools/crimbo26_extract.py) ------
 
-if command -v python3 >/dev/null; then
+# A python3 that is on PATH but does not run (Windows' Store alias) is no python3.
+if python3 -I -c '' >/dev/null 2>&1; then
 	out="$(python3 -I "$REPO/tools/crimbo26_extract.py" "$REPO/tests/fixtures/crimbo26-session-sample.txt" --summary --rooms "$REPO/data/smm-crimbo26-rooms.txt" 2>&1)"
 	rows="$(python3 -I "$REPO/tools/crimbo26_extract.py" "$REPO/tests/fixtures/crimbo26-session-sample.txt" 2>&1)"
 	if grep -qx $'Edifice\t3\t1\t0.200' <<<"$out" && grep -qx $'fights\t3\tveins\t1\tpickaxes\t1' <<<"$out" \
@@ -982,7 +983,7 @@ if command -v python3 >/dev/null; then
 		&& grep -q $'\tmound\t269,-332\t' <<<"$rows" && ! grep -q 'Barf Mountain\|lucky gold ring\|777' <<<"$rows"; then
 		pass "crimbo26_extract.py reads labyrinth fights, veins and pickaxes from a session log"
 	else fail "crimbo26_extract.py: $out"; fi
-else echo "skip: no python3 for crimbo26_extract.py"; fi
+else echo "skip: no working python3 here, so tools/crimbo26_extract.py was not tested (CI runs it)"; fi
 
 # --- the Crimbo 2026 replay harness (#393, council plan 5.2) ------------------
 # smmCrimboReplayTest prints every labyrinth decision for the 20 Dec fixtures as

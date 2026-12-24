@@ -242,14 +242,15 @@ void main() {
 		&& smmDCGrimoireMaxDeposit("Grimoire of Wrath", true, 2) == 2
 		&& smmDCGrimoireMaxDeposit("old infernal key", false, 2) == 2, "unread grimoire deposit capped at owned-1 even with multiple copies");
 
-	// exact names only: the pinned pre-Crimbo KoLmafia knows none of these, and
-	// a fuzzy match must not stand in for them
-	check(smmDCItem("chicken vapor") == $item[none] && smmDCItem("Hell ruby") == $item[none], "Crimbo 2026 items are unknown to the pinned KoLmafia");
+	// exact names only: the pinned KoLmafia (r29555) knows all of these, and
+	// a fuzzy match ("Hell rub" finds Hell ruby) must not stand in for them
+	check(smmDCItem("chicken vapor").name == "chicken vapor" && smmDCItem("Hell ruby").name == "Hell ruby"
+		&& smmDCItem("chicken vap") == $item[none] && smmDCItem("Hell rub") == $item[none], "Crimbo 2026 items resolve on the pinned KoLmafia, by exact name only");
 	foreach name, skillName in books
-		check(smmDCItem(name) == $item[none] && smmDCSkill(skillName) == $skill[none], name + " and " + skillName + " match nothing older");
+		check(smmDCItem(name).name == name && smmDCSkill(skillName).name == skillName, name + " and " + skillName + " resolve to themselves");
 	check(smmDCItem("seal-clubbing club") == $item[seal-clubbing club], "a known name still resolves");
 	check(smmDCItem("seal-clubbing") == $item[none], "a partial name does not");
-	check(smmDCVaporReady() != "" && smmDCGrimoiresReady() != "", "offline both tasks say why they wait");
+	check(smmDCVaporReady() == "" && smmDCGrimoiresReady() != "", "offline the known vapor is ready and the grimoires, none held, say why they wait");
 
 	// the tasks: grimoires before diet (phase 1), vapor + shop.early in phase 2, freekills in phase 5
 	SmmDTask vapor = smmDTasks[smmDTaskIndex["crimbo.vapor"]];
@@ -396,7 +397,7 @@ void main() {
 	check(got["Crimbonium pickaxe"] == 1 && got["Hell diamond"] == 3 && got["inflammable leaf"] == 2, "acquired items: " + smmDCLAcquiredText(got));
 	got = smmDCLAcquired("You acquire an effect: <b>Hot Hands</b> (5)<br>You acquire an intrinsic: <b>Thing</b><br>You acquire <b>3 seal teeth</b><br>You acquire <b>4 Hell gizmos</b></td>");
 	check(count(got) == 2 && got["seal tooth"] == 3 && got["Hell gizmos"] == 4, "effects are not items; KoL's plurals count: " + smmDCLAcquiredText(got));
-	check(smmDCLLocation() == $location[none], "the pinned KoLmafia has no labyrinth location");
+	check(smmDCLLocation().to_string() == "Endless Hell Labyrinth", "the pinned KoLmafia knows the labyrinth location");
 	check(smmDCLReady() != "" && smmDCGarboLeave() == 0, "offline: no labyrinth turns, garbo leaves nothing extra");
 	check(smmDGet(kSmmDCLLeaveKey) == "" && !smmDCLDone(), "no coordinates: no reservation saved and the labyrinth stays pending for a rerun");
 	smmDTestMode = true;
@@ -504,7 +505,11 @@ void main() {
 	smmDSet(kSmmDCLLeaveKey, "3");
 	check(smmDCLLeaveNow() == smmDCLCapNow(), "crimboFirst: the labyrinth is not capped to garbo's pre-run snapshot");
 	smmDSet(kSmmDCLLeaveKey, "");
-	check(smmDCAskReady() != "", "offline: nothing to ask");
+	check(smmDCAskReady() == "" && smmDCAskTrial() && !smmDCAskGrimoire() && !smmDCAskBuyGluttony(), "offline, the labyrinth known: only its turns are left to ask about");
+	smmDTestMode = true; // logged out, only test properties can be set
+	clear(smmDTestProps);
+	smmDSet(kSmmDCTrialKey, "false");
+	check(!smmDCAskTrial() && smmDCAskReady() != "", "offline, that answered: nothing to ask");
 	// completion.fax honors crimbo.freekills task mode and map status, and high crimboStopValue does not inflate smmDCEffectiveTurnValue
 	smmDTestMode = true;
 	clear(smmDTestProps);

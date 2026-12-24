@@ -173,10 +173,10 @@ boolean smmDCGrimoireDepositKeep(string name, boolean haveSkill, int owned) {
 // The game reads
 
 // Exact names only: to_item/to_skill/to_effect/to_monster match fuzzily, and
-// Crimbo 2026 entities are newer than the pinned KoLmafia r29462 used by CI.
+// Crimbo 2026 entities are newer than KoLmafias before r29555 (CI's pin).
 //
 // Test-only stand-ins (#393, council plan 5.1 fallback): lower-case Crimbo
-// name -> an item r29462 knows, so the offline tests reach the store, shop
+// name -> an older item or $item[none], so the offline tests reach the store, shop
 // and vapor paths. Read only while smmDTestMode is on; a live run never
 // consults it, and an empty map changes nothing.
 item [string] smmDCItemTestOverride;
