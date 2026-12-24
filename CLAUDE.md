@@ -21,6 +21,7 @@ Further documents in `docs/`:
 - [target-register.md](docs/target-register.md): unbuyable Display Case items and where they come from.
 - [resource-ledger.md](docs/resource-ledger.md): Tquilla's net-positive resources with a best use for each, plus bottlenecks and surpluses.
 - [slot-plans/correspondence.md](docs/slot-plans/correspondence.md): which correspondent (Eudora) to keep active, what each is worth, and when to switch.
+- [slot-plans/workshed.md](docs/slot-plans/workshed.md): which workshed to keep installed, when to visit another, and what each is worth.
 - [iotm-route.md](docs/iotm-route.md): the daily IoTM route.
 - [resource-planner.md](docs/resource-planner.md): the shared resource planner.
 - [shared-settings.md](docs/shared-settings.md): preferences, combat script and moods shared between machines.
