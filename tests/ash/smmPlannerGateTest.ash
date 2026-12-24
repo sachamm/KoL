@@ -135,10 +135,13 @@ void testGates() {
 
 	hold("organ.spleen,quest,3");
 	gatePrefs["_freePillKeeperUsed"] = "";
-	check(!gt_smmGateCommand("chew stench jelly"), "a held spleen refuses a sneak jelly");
+	check(!gt_smmGateCommand("chew stench jelly") && !gt_smmGateCommand("chew 1 stench jelly"), "a held spleen refuses a sneak jelly, with or without a count");
+	check(gt_smmGateCommand("pillkeeper noncombat"), "the day's free pill costs no spleen");
+	gatePrefs["_freePillKeeperUsed"] = "true";
+	check(!gt_smmGateCommand("pillkeeper noncombat"), "a held spleen refuses a paid pill");
 	check(gt_smmGateCommand("aprilband play tuba") && gt_smmGateCommand("cast Cincho: Fiesta Exit") && gt_smmGateCommand(""), "commands that use no spleen pass");
 	hold("cinch.points,quest,60");
-	check(!gt_smmGateCommand("cast Cincho: Fiesta Exit") && gt_smmGateCommand("chew stench jelly"), "held Cinch refuses Fiesta Exit only");
+	check(!gt_smmGateCommand("cast Cincho: Fiesta Exit") && !gt_smmGateCommand("cast 1 Cincho: Fiesta Exit") && gt_smmGateCommand("chew stench jelly"), "held Cinch refuses Fiesta Exit only");
 	hold("");
 	check(gt_smmGateCommand("cast Cincho: Fiesta Exit") && gt_smmGateCommand("chew stench jelly") && gt_smmGateCommand("pillkeeper noncombat"), "no hold: every sneak command passes");
 }
@@ -186,6 +189,13 @@ void testSites() {
 	// raw macros: the text sent without a hold is the text the site wrote
 	checkSite("seal", "mp.current", "combat skill Lunging Thrust-Smack;\n", 1);
 	check(actions("seal", "mp.current,quest,5000") == "", "a refused seal fight is not started");
+	gatePrice = 0;
+	check(actions("seal", "").contains_text("combat"), "a figurine no shop sells is used when one is spare");
+	gateSpare = false;
+	check(actions("seal", "") == "", "a reserved figurine no shop sells starts no fight");
+	gatePrice = 100;
+	check(actions("seal", "").contains_text("combat"), "a shop figurine is not held back");
+	gateSpare = true;
 	checkSite("kills", "shattering.kills", "combat pickpocket; pickpocket; skill Shattering Punch\n", 1);
 	check(!actions("kills", "shattering.kills,quest,1").contains_text("visit"), "a refused free kill leaves the drum machine unused");
 	checkSite("turn", "shattering.kills", "combat skill Shattering Punch;\n", 1);

@@ -63,7 +63,10 @@ boolean gateHp(string elem, int maxHp, int curHp, int hotMax, int hotStart, int 
 string gateLoop(monster foe) { return "ordinary fight"; }
 PriorityRecord gateSneakChoice(int maxCost) { return gateSneak; }
 PrioritySkillRecord gateKill() { PrioritySkillRecord r; r.theSkill = $skill[Shattering Punch]; r.usesAvailable = 3; return r; }
-int gatePrice(item it) { return 100; }
+int gatePrice = 100;
+int gatePrice(item it) { return gatePrice; }
+boolean gateSpare = true; // a copy outside the Museum reserve
+boolean gateReady(int quantity, item it, boolean spent) { return gateSpare; }
 float gateAverage(item it) { return 100.0; }
 void gateStop(string why, boolean problem) { gateNote("stop " + why); }
 SmmNRBatch gatePlan(int wanted, int budget, int base, int resale, boolean fiveFinger, boolean canJelly, int cash, int value) {

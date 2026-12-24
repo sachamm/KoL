@@ -282,7 +282,7 @@ return 1;'
       npc_price=gatePrice mall_price=gatePrice smmSpendAveragePrice=gateAverage smmNRPlan=gatePlan \
       equip=gateEquip smmItemArrived=gateArrived canSneak=gateTrue chooseSneakSkill=gateSneakChoice \
       smmConsultMuseumAllows=gateTrue setupAborts=gateLoop chooseInstaKillSkill=gateKill instaKillsAvailable=gateRests \
-      smmFightItemSpendReady=gateTrue preAdventureChecks=gateNothing logEquipment=gateNothing max_mcd=gateNothing \
+      smmFightItemSpendReady=gateTrue smmConsumptionReady=gateReady preAdventureChecks=gateNothing logEquipment=gateNothing max_mcd=gateNothing \
       setCurrentMood=gateNothing isAsdonWorkshed=gateFalse smmDCLDress=gateTrue smmDCLHpSafe=gateHp smmDCLStop=gateStop \
       smmDCLFkStop=gateStop smmRestoreOwnedMP=gateNothing smmSpendRestoreOwnedHP=gateTrue smmDCapacityLocked=gateFalse \
       smmDCLRoomGemValueNow=gateGem smmMuseumSpareCopies=gateOne smmMuseumOwnedValue=gateWorth smmSpendNPCSpleenValue=gateZero \

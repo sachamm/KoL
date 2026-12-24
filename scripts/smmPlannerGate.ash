@@ -39,17 +39,18 @@ int smmGateBuffTurns(string pool, int turns, int active, int perUse) {
 // Whether a one-off gCLI command respects the holds on what it spends. Knows
 // the commands chooseSneakSkill returns; anything else has no mapped pool.
 boolean smmGateCommand(string command) {
-	matcher m = create_matcher("(?i)^\\s*(cast|chew|pillkeeper)\\s+(.+?)\\s*$", command);
+	matcher m = create_matcher("(?i)^\\s*(cast|chew|pillkeeper)\\s+(?:([0-9]+)\\s+)?(.+?)\\s*$", command);
 	if (!m.find()) return true;
-	string what = m.group(2);
+	int times = m.group(2) == "" ? 1 : m.group(2).to_int();
+	string what = m.group(3);
 	switch (m.group(1).to_lower_case()) {
 		case "cast": {
 			skill sk = what.to_skill();
-			return sk == $skill[none] || smmRPAllowedSkillUses(sk, 1) > 0;
+			return sk == $skill[none] || smmRPAllowedSkillUses(sk, times) >= times;
 		}
 		case "chew": {
 			item it = what.to_item();
-			return it == $item[none] || smmRPMayConsume(1, it);
+			return it == $item[none] || smmRPMayConsume(times, it);
 		}
 	}
 	// The Eight Days a Week Pill Keeper: the day's first pill is free, others cost 3 spleen
