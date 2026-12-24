@@ -250,14 +250,15 @@ The price ceiling is the goals' own: the recent average plus 10%. A gap whose qu
 **Buying more copies is the spending step's work, not the slot's.** It already buys toward first place plus 11 for every item with a stored rank, at no more than the average price, and skips thinly sold items. The [Display Case snapshot](workshed-council/display-case-snapshot.md) applies the rule to every other workshed product, as input for follow-up 1. This plan adds only the limits that the slot's own goods need:
 
 - *Put these on the do-not-buy list of [#579](https://github.com/sachamm/KoL/issues/579):* Extrovermectin, Homebodyl, Fleshazole, Medical-Grade and Special Reserve Wine, prescription candy, anti-freeze, anti-burn, anti-odor and anti-pain creams, Polka Pop, velcro ore, cardboard ore, vodka, tequila, whiskey, luxury garments, and all 16 Choir products. For these, first place fails the rule or is too early. Leaving their ranks unstored is not enough, because the daily close, the route and `dc refresh` look up ranks by themselves. Never look up the boxed Choir through the scripts.
-- *What waits for that list:* placing velcro ore, cardboard ore, the two anti-freeze creams and Choir goods, and every sale except Breathitin and Polka Pop. The base booze waits too, apart from the rum burned as fuel: the step has bought whole gaps of over a million Meat, and would then put the held vodka or tequila in the case, where no script takes anything out. Those two are the large sums and their prices may fall, so they start at once. The step might buy some Polka Pop in the meantime, and that risk is accepted.
+- *What waits for that list:* placing velcro ore, cardboard ore, the two anti-freeze creams and Choir goods, and every sale except Breathitin and Polka Pop. The step has bought whole gaps of over a million Meat, and would then put held vodka or tequila in the case, where no script takes anything out.
+- *What does not wait:* selling Breathitin and Polka Pop, which are the large sums and may fall in price; placing the gin and boxed wine; and burning rum. The step might buy some Polka Pop in the meantime, and that risk is accepted.
 - *One of each of the 16 Choir products* makes the top ten (Museum pages read on 12-24): about 116,000 at the latest sales or 170,000 at the averages. Wait to see what the wishes in section 6.3 drop, then buy the rest by hand. First places wait until the leaders' counts and the prices settle.
 
 **Script settings**
 
 - *Placing:* the route holds back one or more copies of each item. Set `smm.IR.keepItem.<id>` to 0, or place by hand.
 - *Selling Breathitin:* leave `keepItem` unset. Pull it in batches of the size wanted on sale; the spending step then lists it by itself.
-- *Selling anything short of #1:* the route puts it in the case once its rank is known, and the spending step never lists it. Once the #579 list works, set `keepItem` above the number held before pulling it, and list it by hand until follow-up 5 adds a lister. Goods left in Hagnk's are not touched. Do not autosell any ore or Polka Pop.
+- *Selling anything short of #1:* the route puts it in the case once its rank is known, and the spending step never lists it. Set `keepItem` above the number held, before pulling it from Hagnk's, and list it by hand until follow-up 5 adds a lister. Do this for Polka Pop now, and for the rest once the #579 list works. Goods left in Hagnk's are not touched. Do not autosell any ore or Polka Pop.
 
 **Untradeable**
 
