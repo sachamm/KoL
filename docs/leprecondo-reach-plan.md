@@ -35,7 +35,7 @@ Rules that apply to every step: the first piece found on a day takes 6 encounter
 
 **What it needs.** The Purple Light District is one of Hobopolis's side areas. It opens only after the clan's Hobopolis instance has its sewer cleared and enough hobos killed in Town Square. Every kill there uses up the clan's shared Hobopolis progress, and its noncombats spend clan resources. So this is clan play, not a solo grind.
 
-**Built.** `completion.leprecondo` may enter The Purple Light District for the wet bar only; Hobopolis and the Clan Basement stay on `smm.daily.completionSkipZones` for every other sweep.
+**Built.** `completion.leprecondo` may enter The Purple Light District for the wet bar only; Hobopolis and the Clan Basement stay on `smm.daily.completionSkipZones` for every other sweep, except that since 2026-12-24 the locket sweep may enter A Maze of Sewer Tunnels ([#166](https://github.com/sachamm/KoL/issues/166)).
 
 1. **No clan ask.** Sacha, 2026-12-10: adventuring in Hobopolis is normal member play and needs no clan-chat ask (unlike changing the fax).
 2. **Choices.** For the visit only, the worker sets these choices (by KoLmafia number) and puts the old values back after: 219 The Furtivity of My City, option 1 (fight a sleaze hobo); 223 Getting Clubbed, option 1 (try to get inside); 224 Exclusive!, option 1 (fight a sleaze hobo); 205 Van, Damn, option 2 (walk away from Chester, no turn used). It never picks the options that spend clan Meat, move trash or change the club's popularity.

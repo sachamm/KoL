@@ -11,9 +11,11 @@ import <smmTrophies.ash>
 // completion.locket      spends what is left of the day's completion turns in
 //                        the zone with the most monsters the combat lover's
 //                        locket still lacks.
-// completion.fax         (phase 5, just before garbo) faxes in a monster the
-//                        locket lacks that no zone it may enter has, after
-//                        asking clan chat, and fights it at once: one turn.
+// completion.fax         (phase 5, just before garbo) the last resort: faxes
+//                        in a monster the locket lacks that the sweep and the
+//                        other completion steps cannot reach at a fair cost,
+//                        hardest first, after asking clan chat, and fights it
+//                        at once: one turn.
 //
 // All four wear the locket and the Heartstone, so every fight of the phase
 // can add a locket monster and a Heartstone letter. They share one daily cap,
@@ -25,6 +27,7 @@ import <smmTrophies.ash>
 import <smmDailyCore.ash>
 import <smmHeartstone.ash>
 import <smmTattoos.ash>
+import <smmSweepZones.ash>
 
 boolean smmCSettings =
 	smmDDeclare("completionTurns", "100", "most paid turns a day the completionism phase spends in all: Leprecondo furniture first, then Heartstone letters, and the rest on the combat lover's locket; 0 turns the phase's fights off")
@@ -32,13 +35,13 @@ boolean smmCSettings =
 	&& smmDDeclare("completionHeartstoneTurns", "8", "most of those turns a day that go to Heartstone letters; 0 turns it off (letters are still taken on the phase's other fights)")
 	&& smmDDeclare("completionCupidBow", "true", "true takes a familiar whose own equipment is not owned along on the phase's fights with the toy Cupid bow on: five fights with one familiar give its equipment, once a day each")
 	&& smmDDeclare("completionLocketDaily", "2", "most new combat lover's locket monsters a day the completion phase goes after (the locket sweep stops there and completion.fax waits); 0 stops both")
-	&& smmDDeclare("completionLocketFax", "true", "true lets completion.fax offer to change the clan fax to a monster the locket lacks and no reachable zone has. Clan rule: it asks in a dialog (cancel after 1 minute), then in clan chat, and changes the fax only if nobody objects within 1 minute")
-	&& smmDDeclare("completionNoncombatZones", "false", "true lets the locket sweep use zones that also hold noncombat adventures. An unanswered choice stops the day, so the default keeps to all-combat zones")
-	&& smmDDeclare("completionSafeMixedZones", "", "explicit whitelist of mixed combat/noncombat zones with verified non-mutating choice defaults, separated by | (allowed even when completionNoncombatZones is false)")
+	&& smmDDeclare("completionLocketFax", "true", "true lets completion.fax offer to change the clan fax to a monster the locket lacks that the sweep and the other completion steps cannot reach at a fair cost, hardest first. Clan rule: it asks in a dialog (cancel after 1 minute), then in clan chat, and changes the fax only if nobody objects within 1 minute")
+	&& smmDDeclare("completionNoncombatZones", "false", "true lets the locket sweep use every zone that also holds noncombat adventures. The default keeps to all-combat zones and the checked list in scripts/smmSweepZones.ash; the sweep leaves a choice without an answer and skips that zone from then on")
+	&& smmDDeclare("completionSafeMixedZones", "", "more mixed combat/noncombat zones the sweep may enter, besides the checked list in scripts/smmSweepZones.ash, separated by | (allowed even when completionNoncombatZones is false)")
 	&& smmDDeclare("completionDailyBudget", "180000", "daily forgone-Meat budget for Tier 2-3 paid completion turns (overridden by smm.completion.dailyBudget when set; Tier 1 positive-ROI Heartstone unlocks are exempt)")
 	&& smmDDeclare("completionUnlockValue", "0", "permanent IoTM unlock value in Meat for Tier 2 admission (overridden by smm.completion.unlockValue when set; 0 derives clamp(0.5 * c*, 50000, 500000))")
 	&& smmDDeclare("completionLocketValue", "10000", "per-monster Combat Lover's Locket value in Meat for Tier 3 admission (overridden by smm.completion.locketValue when set; decoupled from raw c*)")
-	&& smmDDeclare("completionSkipZones", "Spacegate|FantasyRealm|PirateRealm|Gingerbread City|Shadow Rift|The Drip|Neverending Party|CyberRealm|Speakeasy|Clan Basement|Dreadsylvania|Hobopolis|The Slime Tube|Orchard|Events|Crimbo|Twitch|Removed|Volcano|Nemesis Cave", "zone groups the locket sweep never enters, separated by |: daily-limited zones that belong to other tasks, clan dungeons, the filthworm orchard (its chambers use up glands), event zones, and the Nemesis quest zones (the Nemesis' Lair sends KoLmafia to a page it cannot adventure on, 2026-12-01)");
+	&& smmDDeclare("completionSkipZones", "Spacegate|FantasyRealm|PirateRealm|Gingerbread City|Shadow Rift|The Drip|Neverending Party|CyberRealm|Speakeasy|Clan Basement|Dreadsylvania|Hobopolis|The Slime Tube|Orchard|Events|Crimbo|Twitch|Removed|Volcano|Nemesis Cave", "zone groups the locket sweep never enters, separated by | (a zone on the checked list in scripts/smmSweepZones.ash stays out only when named itself): daily-limited zones that belong to other tasks, clan dungeons, the filthworm orchard (its chambers use up glands), event zones, and the Nemesis quest zones (the Nemesis' Lair sends KoLmafia to a page it cannot adventure on, 2026-12-01)");
 
 // ---------------------------------------------------------------------------
 // Pure parts, tested offline in tests/ash/smmCompletionTest.ash
@@ -62,14 +65,28 @@ float smmCZoneScore(float [monster] rates, boolean [monster] missing) {
 	return score;
 }
 
-// Monsters the locket lacks that no zone the sweep may enter has, lowest id
-// first: the clan fax is the fallback for these.
-monster [int] smmCFaxCandidates(boolean [monster] missing, boolean [monster] reachable) {
+// Monsters the locket lacks that no completion step reaches at a fair cost:
+// the clan fax is the last resort for these. Hardest to get first (see
+// smmCZoneHardness), then the lowest id.
+monster [int] smmCFaxCandidates(boolean [monster] missing, boolean [monster] reachable, int [monster] hardness) {
 	monster [int] out;
 	foreach foe in missing
 		if (foe != $monster[none] && !(reachable contains foe)) out[count(out)] = foe;
-	sort out by value.to_int();
+	sort out by value.to_int() - hardness[value] * 10000000;
 	return out;
+}
+
+monster [int] smmCFaxCandidates(boolean [monster] missing, boolean [monster] reachable) {
+	int [monster] same;
+	return smmCFaxCandidates(missing, reachable, same);
+}
+
+// The candidate allowed at the start of the run, while it still is one, so a
+// change in the order during the day does not void the answer.
+monster smmCFaxAllowedOf(monster [int] candidates, string allowed) {
+	foreach i, foe in candidates
+		if (foe.to_string().to_lower_case() == allowed.to_lower_case()) return foe;
+	return $monster[none];
 }
 
 // One chat message from newchatmessages.php?j=1 (KoL's JSON chat feed).
@@ -642,12 +659,97 @@ boolean smmCItemCounts(item it) {
 	return it != $item[none] && !it.quest;
 }
 
-string smmCZoneSkip(location place) {
+// sweep = the locket sweep asks: it alone sets the checked zones' answers and
+// has the way out of an unanswered choice, so it alone may enter them.
+string smmCZoneSkip(location place, boolean sweep) {
 	string access = smmCAccessEffect(place.zone);
 	if (access != "" && have_effect(to_effect(access)) <= 0) return "it would use up an access item (" + access + " is not active)";
-	return smmCSkipReason(place.to_string(), place.zone, place.parent, place.environment, place.combat_percent,
+	string name = place.to_string();
+	string skipList = smmDSetting("completionSkipZones");
+	string safe = smmDSetting("completionSafeMixedZones");
+	if (sweep) {
+		if (place.zone == "Pirate" && item_amount($item[pirate fledges]) + equipped_amount($item[pirate fledges]) < 1) return "no pirate fledges to wear there";
+		if (smmCHasEntry(smmDGet(kSmmCChoiceZonesKey), name)) return "a choice there had no answer (" + kSmmCChoiceZonesKey + ")";
+		if (smmCCheckedZone(name)) {
+			if (have_effect($effect[Lucky!]) > 0) return "Lucky! is active and would be spent there";
+			skipList = smmCCheckedSkipList(name, skipList);
+			safe = smmCWithEntry(safe, name);
+		}
+	}
+	return smmCSkipReason(name, place.zone, place.parent, place.environment, place.combat_percent,
 		have_effect($effect[Fishy]) > 0, smmDSettingBool("completionNoncombatZones"),
-		smmDSetting("completionSkipZones"), smmDGet(kSmmCBadZonesKey), smmDSetting("completionSafeMixedZones"));
+		skipList, smmDGet(kSmmCBadZonesKey), safe);
+}
+
+string smmCZoneSkip(location place) { return smmCZoneSkip(place, false); }
+
+// Whether the Peridot of Peril can pick a monster in a zone at all.
+boolean smmCPeridotZone(location place) {
+	item peridot = $item[Peridot of Peril];
+	if (item_amount(peridot) + equipped_amount(peridot) < 1 || !can_equip(peridot)) return false;
+	return place.wanderers && place.combat_percent > 0 && place.environment != "underwater"
+		&& !place.zone.starts_with("Crimbo") && !place.parent.starts_with("Crimbo");
+}
+
+// An accessory slot that holds nothing the sweep needs; none when all do.
+slot smmCSpareAccessory() {
+	foreach acc in $slots[acc2, acc1, acc3]
+		if (!($items[combat lover's locket, Heartstone, Peridot of Peril, pirate fledges] contains equipped_item(acc))) return acc;
+	return $slot[none];
+}
+
+// Wears an accessory in a spare slot.
+boolean smmCWearSpare(item it) {
+	if (have_equipped(it)) return true;
+	slot where = smmCSpareAccessory();
+	return where != $slot[none] && equip(where, it);
+}
+
+// And whether it still can today, with nothing else about to take the turn.
+// The F'c'le also needs the pirate fledges: with the Heartstone on, that is
+// one accessory too many.
+boolean smmCPeridotReady(location place) {
+	return smmCPeridotZone(place) && have_effect($effect[Lucky!]) <= 0 && get_property("noncombatForcers") == ""
+		&& get_property("_seadentWaveZone") != place.to_string()
+		&& !(place.zone == "Pirate" && have_equipped($item[Heartstone]))
+		&& !smmCPeridotUsed(place.to_int(), get_property("_perilLocations"))
+		&& !smmCHasEntry(smmDGet(kSmmCPeridotTriedKey), place.to_string());
+}
+
+// The zone's encounter rates for this character.
+float [monster] smmCSweepRates(location place) {
+	return smmCOfferedRates(appearance_rates(place), place.to_int(), smmDGet(kSmmCNotOfferedKey));
+}
+
+// New locket monsters one turn in the zone gives on average. With the Peridot
+// that is one, on the share of turns that are fights.
+float smmCSweepScore(float [monster] rates, boolean [monster] missing, boolean peridot, float combatPercent) {
+	float score = smmCZoneScore(rates, missing);
+	if (peridot && smmCPeridotPick(rates, missing) != $monster[none]) score = max(score, min(100.0, combatPercent) / 100.0);
+	return score;
+}
+
+// KoLmafia learns whether the Time-Twitching Tower is open from the main map.
+void smmCSeeTower() {
+	if (my_id().to_int() > 0 && current_round() == 0 && !handling_choice()) visit_url("main.php");
+}
+
+// The choice hook, on only while the locket sweep adventures. A crash can
+// leave it behind, so an interrupted task and the next sweep turn it off too.
+void smmCHookOff() {
+	if (smmDGet("choiceAdventureScript") == kSmmCHookScript) smmDSet("choiceAdventureScript", smmDGet(kSmmCScriptWasKey));
+	smmDSet(kSmmCScriptWasKey, "");
+	smmDSet(kSmmCSweepZoneKey, "");
+	smmDSet(kSmmCPeridotWantKey, "");
+}
+
+void smmCHookOn(location place, monster want) {
+	if (smmDGet("choiceAdventureScript") != kSmmCHookScript) {
+		smmDSet(kSmmCScriptWasKey, smmDGet("choiceAdventureScript"));
+		smmDSet("choiceAdventureScript", kSmmCHookScript);
+	}
+	smmDSet(kSmmCSweepZoneKey, place.to_string());
+	smmDSet(kSmmCPeridotWantKey, want == $monster[none] ? "" : want.to_int().to_string());
 }
 
 // The reachable zone where one adventure is most likely to meet a monster the
@@ -656,8 +758,8 @@ location smmCBestZone(boolean [monster] missing) {
 	location best = $location[none];
 	float bestScore = 0.0;
 	foreach place in $locations[] {
-		if (place == $location[none] || smmCZoneSkip(place) != "" || !can_adventure(place)) continue;
-		float score = smmCZoneScore(appearance_rates(place), missing);
+		if (place == $location[none] || smmCZoneSkip(place, true) != "" || !can_adventure(place)) continue;
+		float score = smmCSweepScore(smmCSweepRates(place), missing, smmCPeridotReady(place), place.combat_percent);
 		if (score > bestScore) {
 			bestScore = score;
 			best = place;
@@ -672,9 +774,9 @@ location smmCBestLocketZone(boolean [monster] missing, string wanted, float hear
 	location best = $location[none];
 	float bestEv = 0.0;
 	foreach place in $locations[] {
-		if (place == $location[none] || smmCZoneSkip(place) != "" || !can_adventure(place)) continue;
-		float [monster] rates = appearance_rates(place);
-		float lScore = smmCZoneScore(rates, missing);
+		if (place == $location[none] || smmCZoneSkip(place, true) != "" || !can_adventure(place)) continue;
+		float [monster] rates = smmCSweepRates(place);
+		float lScore = smmCSweepScore(rates, missing, smmCPeridotReady(place), place.combat_percent);
 		if (lScore <= 0.0) continue;
 		float hScore = wanted != "" ? smmCHeartScore(rates, wanted) : 0.0;
 		int bowBonus = smmCCupidBowAllowed("completion", place.environment == "underwater", riderUnderwater) ? cupidBonus : 0;
@@ -923,6 +1025,20 @@ buffer smmCLocketReport(boolean [monster] have, boolean [monster] missing) {
 	foreach foe in missing
 		report.append("missing\t" + foe.id + "\t" + foe + "\t" + ((zones contains foe) ? zones[foe] : "") + "\n");
 	return report;
+}
+
+// One line for each checked zone that still has a missing monster.
+void smmCReadCheckedZones(boolean [monster] missing) {
+	foreach name in kSmmCCheckedZones {
+		location place = name.to_location();
+		if (place == $location[none]) continue;
+		int wanted = 0;
+		foreach foe, rate in smmCSweepRates(place) if (rate > 0.0 && (missing contains foe)) wanted += 1;
+		if (wanted == 0) continue;
+		string why = smmCZoneSkip(place, true);
+		if (why == "" && !can_adventure(place)) why = "the zone is not open";
+		smmCRow("checked zone " + name, wanted + " missing monster" + (wanted == 1 ? "" : "s"), why == "" ? "open to the sweep" : why);
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -1312,9 +1428,11 @@ void smmDCompletionRead() {
 		else {
 			missing = smmCMissing(have);
 			report.append(smmCLocketReport(have, missing));
+			smmCSeeTower();
 			location next = smmCBestZone(missing);
 			smmCRow("combat lover's locket", count(have) + " held, " + count(missing) + " copyable monsters missing (data/" + smmCLiveFile() + ")",
 				next == $location[none] ? "no reachable zone under the current settings" : "completion.locket sweeps " + next + " next");
+			smmCReadCheckedZones(missing);
 		}
 	}
 	report.append(smmCReadSkills());
@@ -1432,6 +1550,7 @@ int smmCReconcileInterrupted(string task, int beginTurns, int nowTurns) {
 }
 
 void smmCOnInterrupted(string task, int beginTurns, int nowTurns) {
+	if (smmDGet(kSmmCSweepZoneKey) != "" || smmDGet("choiceAdventureScript") == kSmmCHookScript) smmCHookOff();
 	int added = smmCReconcileInterrupted(task, beginTurns, nowTurns);
 	if (added > 0) {
 		string msg = "smmDaily: reconciled " + added + " uncharged completion turns from interrupted " + task + " (" + smmDGet(kSmmCTurnsKey).to_int() + " of " + smmDSettingInt("completionTurns") + " today).";
@@ -1560,6 +1679,8 @@ void smmCSweep(string mode) {
 	// If an earlier standalone run crashed mid-sweep without smmDCloseInterrupted,
 	// reconcile its uncharged turns against its own recorded mode before checking budget.
 	if (smmDGet(kSmmCActiveKey) != "") smmCReconcileInterrupted("", total_turns_played(), total_turns_played());
+	if (smmDGet("choiceAdventureScript") == kSmmCHookScript) smmCHookOff(); // left by a crash
+	if (mode == "locket") smmCSeeTower();
 	string sweepEpoch = smmDEpoch();
 	item [slot] worn;
 	foreach acc in $slots[acc1, acc2, acc3] worn[acc] = equipped_item(acc);
@@ -1584,7 +1705,7 @@ void smmCSweep(string mode) {
 	boolean stepChargeBudget = false;
 	int stepTurnValue = 0;
 	item [slot] dressed; // slots smmCDressUnderwater changed, with what they held
-	string [int] choicesWere; // choiceAdventure preferences set for the Purple Light District
+	string [int] choicesWere; // choiceAdventure preferences set for the Purple Light District or a checked zone
 	string stealWas = smmDGet(kSmmHStealKey);
 	smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, 0, stepStartBudget, false, 0));
 	if (smmHStealEnabled(stealWas)) smmDSet(kSmmHStealKey, "true");
@@ -1647,7 +1768,7 @@ void smmCSweep(string mode) {
 				}
 			}
 			if (place == $location[none]) {
-				print("smmDaily: " + smmCSweepName(mode) + " has no reachable zone for its next target. smm.daily.completionNoncombatZones = true or smm.daily.completionSafeMixedZones widens the search.", "gray");
+				print("smmDaily: " + smmCSweepName(mode) + " has no reachable zone for its next target (completion.read lists the checked zones and why each is closed).", "gray");
 				break;
 			}
 			string bowBefore = get_property("_cupidBowFamiliars");
@@ -1660,6 +1781,7 @@ void smmCSweep(string mode) {
 			}
 			int turnCost = turnValue * expectedTurns;
 			boolean chargeBudget = true;
+			monster pick = $monster[none]; // what the Peridot of Peril should pick there
 			if (mode == "heartstone") {
 				float hScore = smmCHeartScore(appearance_rates(place), wanted);
 				if (heartTier1) {
@@ -1679,8 +1801,10 @@ void smmCSweep(string mode) {
 					break;
 				}
 			} else {
-				float [monster] rates = appearance_rates(place);
-				float lScore = smmCZoneScore(rates, missing);
+				float [monster] rates = smmCSweepRates(place);
+				boolean peridot = smmCPeridotReady(place);
+				float lScore = smmCSweepScore(rates, missing, peridot, place.combat_percent);
+				if (peridot) pick = smmCPeridotPick(rates, missing);
 				float hScore = rideWanted != "" ? smmCHeartScore(rates, rideWanted) : 0.0;
 				boolean bowOk = rider != $familiar[none] && smmCCupidBowAllowed("completion", underwater, rider.underwater);
 				int cupidBonus = bowOk ? kSmmCCupidBowBonus : 0;
@@ -1699,6 +1823,26 @@ void smmCSweep(string mode) {
 					if (!(choicesWere contains choice)) choicesWere[choice] = get_property("choiceAdventure" + choice);
 					set_property("choiceAdventure" + choice, option.to_string());
 				}
+			string notOffered = smmDGet(kSmmCNotOfferedKey);
+			if (mode == "locket") {
+				// Tried once a zone each day, whatever comes of it.
+				if (pick != $monster[none]) smmDSet(kSmmCPeridotTriedKey, smmCWithEntry(smmDGet(kSmmCPeridotTriedKey), place.to_string()));
+				// KoLmafia would put the fledges on accessory 1, whatever is there.
+				if ((pick != $monster[none] && !smmCWearSpare($item[Peridot of Peril])) || (place.zone == "Pirate" && !smmCWearSpare($item[pirate fledges]))) {
+					print("smmDaily: completion.locket could not dress for " + place + "; it chooses again.", "orange");
+					if (pick == $monster[none]) smmDSet(kSmmCBadZonesKey, smmCWithEntry(smmDGet(kSmmCBadZonesKey), place.to_string()));
+					continue;
+				}
+				int [int] answers = smmCCheckedAnswers(place.to_string());
+				foreach choice, option in answers {
+					if (!(choicesWere contains choice)) choicesWere[choice] = get_property("choiceAdventure" + choice);
+					set_property("choiceAdventure" + choice, option.to_string());
+				}
+				if (!(choicesWere contains 1557)) choicesWere[1557] = get_property("choiceAdventure1557");
+				set_property("choiceAdventure1557", pick == $monster[none] ? "2" : "1&bandersnatch=" + pick.to_int());
+				smmCHookOn(place, pick);
+				print("smmDaily: completion.locket goes to " + place + (pick == $monster[none] ? "" : " for " + pick + " (Peridot of Peril)") + ".", "gray");
+			}
 			// The bow rides on a familiar; underwater only water-breathing familiars may ride.
 			if (rider != $familiar[none] && smmCCupidBowAllowed("completion", underwater, rider.underwater) && smmCBowRide()) rode = true;
 			int before = total_turns_played();
@@ -1713,7 +1857,9 @@ void smmCSweep(string mode) {
 			smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, stepMaxTurns, stepStartBudget, stepChargeBudget, stepTurnValue));
 			boolean went = adv1(place, -1, "");
 			int spent = max(0, total_turns_played() - before);
-			if (went && spent == 0) {
+			// The Peridot did not offer the pick and walked off: no fight, no turn.
+			boolean peace = smmDGet(kSmmCNotOfferedKey) != notOffered;
+			if (went && spent == 0 && !peace) {
 				freeFights += 1;
 				smmDSet(kSmmCFreeFightsKey, (smmDGet(kSmmCFreeFightsKey).to_int() + 1).to_string());
 			}
@@ -1766,7 +1912,7 @@ void smmCSweep(string mode) {
 				}
 				if (handling_choice()) break;
 			}
-			if (!went && spent == 0) {
+			if (!went && spent == 0 && !peace) {
 				refused += 1;
 				smmDSet(kSmmCBadZonesKey, smmDGet(kSmmCBadZonesKey) + (smmDGet(kSmmCBadZonesKey) == "" ? "" : "|") + place);
 			}
@@ -1780,6 +1926,7 @@ void smmCSweep(string mode) {
 			stepStartBudget, stepChargeBudget, stepTurnValue, total_turns_played());
 		turns += settledAdd;
 		smmDSet(kSmmHStealKey, stealWas);
+		if (mode == "locket") smmCHookOff();
 		foreach choice, was in choicesWere set_property("choiceAdventure" + choice, was);
 		if (rode && current_round() == 0 && !handling_choice()) {
 			// The bow goes back to the familiar it came from, and the first
@@ -1825,7 +1972,7 @@ void smmDCompletionHeartstone() { smmCSweep("heartstone"); }
 void smmDCompletionLeprecondo() { smmCSweep("leprecondo"); }
 
 // ---------------------------------------------------------------------------
-// completion.fax: the fallback for a monster the sweep cannot reach. The clan
+// completion.fax: the last resort, for a monster no other step reaches. The clan
 // fax machine is shared, and the clan's rule is to ask in clan chat before
 // changing it. So a dialog first asks whether to ask (no answer in a minute is
 // "no", which is every unattended run), then the question goes to clan chat,
@@ -1907,17 +2054,29 @@ string smmCCrimboAllowedElements() {
 	return allowedElems;
 }
 
-// Monsters any zone the sweep may enter could show. Live Crimbo 2026 monsters
+// Missing monsters the other completion steps get at a fair cost: the sweep in
+// a zone where a turn passes its own value test (alone, or by a Peridot pick on
+// one of the coming days), and the Leprecondo search, which wears the locket
+// for up to 6 turns in its zone. A monster in a zone the sweep would never pay
+// for is not reached. Live Crimbo 2026 monsters
 // whose letters appear in executable sweep rooms are also marked reachable so
 // completion.fax never wastes a clan fax on a monster crimbo.freekills can
 // sweep, while leaving excluded-element/POI-only letters faxable (#370).
-boolean [monster] smmCReachable() {
+boolean [monster] smmCReachable(boolean [monster] missing) {
 	boolean [monster] seen;
+	int bonus = smmCBowNext() != $familiar[none] ? kSmmCCupidBowBonus : 0;
 	foreach place in $locations[] {
-		if (place == $location[none] || smmCZoneSkip(place) != "" || !can_adventure(place)) continue;
-		foreach foe, rate in appearance_rates(place)
+		if (place == $location[none] || smmCZoneSkip(place, true) != "" || !can_adventure(place)) continue;
+		float [monster] rates = smmCSweepRates(place);
+		float score = smmCSweepScore(rates, missing, smmCPeridotZone(place), place.combat_percent);
+		if (score <= 0.0 || !smmCLocketAdmit(score, smmCLocketValueNow(), 0.0, 0.0, bonus, smmCTurnValueNow(), smmCDailyBudgetNow())) continue;
+		foreach foe, rate in rates
 			if (rate > 0.0) seen[foe] = true;
 	}
+	int piece = smmCHasLeprecondo() ? smmCFurnitureNext() : 0;
+	if (piece != 0)
+		foreach foe, rate in appearance_rates(to_location(kSmmCFurnitureZone[piece]))
+			if (rate * kSmmCFurnitureEncounters >= 100.0) seen[foe] = true;
 	location crimboLab = "Endless Hell Labyrinth".to_location();
 	if (smmCCrimboSweepActive() && my_id().to_int() > 0 && crimboLab != $location[none] && crimboLab.to_string() == "Endless Hell Labyrinth") {
 		SmmCCrimboMapRow [string] mapRows;
@@ -1931,8 +2090,30 @@ boolean [monster] smmCReachable() {
 	return seen;
 }
 
-monster smmCFaxTarget(boolean [monster] missing) {
-	foreach i, foe in smmCFaxCandidates(missing, smmCReachable())
+// How hard each missing monster is to get without the fax: its easiest zone.
+int [monster] smmCHardness(boolean [monster] missing) {
+	int [monster] hardness;
+	foreach foe in missing hardness[foe] = 3; // KoLmafia lists no zone for it
+	int [monster] zoned;
+	foreach place in $locations[] {
+		if (place == $location[none]) continue;
+		int hard = 0;
+		foreach i, foe in get_monsters(place) {
+			if (!(missing contains foe)) continue;
+			if (hard == 0) hard = smmCZoneHardness(place.to_string(), place.zone, place.parent, can_adventure(place));
+			zoned[foe] = (zoned contains foe) ? min(zoned[foe], hard) : hard;
+		}
+	}
+	foreach foe, hard in zoned hardness[foe] = hard;
+	return hardness;
+}
+
+// allowed = the monster ask.fax was answered yes for, "" when nothing was.
+monster smmCFaxTarget(boolean [monster] missing, string allowed) {
+	monster [int] candidates = smmCFaxCandidates(missing, smmCReachable(missing), smmCHardness(missing));
+	monster kept = smmCFaxAllowedOf(candidates, allowed);
+	if (kept != $monster[none] && can_faxbot(kept)) return kept;
+	foreach i, foe in candidates
 		if (can_faxbot(foe)) return foe;
 	return $monster[none];
 }
@@ -2004,7 +2185,10 @@ string smmCFaxRefusal(string allowed, monster target) {
 
 // The dialog. No answer within a minute is "no".
 void smmCFaxAsk(monster target) {
-	string prompt = "smmdaily: the combat lover's locket lacks " + target + ", and no zone the sweep can reach has it. "
+	boolean [monster] one;
+	one[target] = true;
+	string prompt = "smmdaily: the combat lover's locket lacks " + target + ". The fax is the last resort for it: the locket sweep and the other completion steps cannot get it at a fair cost ("
+		+ smmCHardnessText(smmCHardness(one)[target]) + "). "
 		+ "Clan rule: a fax change is asked in clan chat first. May I ask in clan chat and, if nobody objects within a minute, change the clan fax to "
 		+ target + "? (No answer within a minute cancels.)";
 	boolean yes = user_confirm(prompt, 60000, false);
@@ -2019,7 +2203,8 @@ monster smmCFaxTargetNow(boolean report) {
 	boolean [monster] missing = smmCMissing(have);
 	monster held = item_amount($item[photocopied monster]) > 0 ? get_property("photocopyMonster").to_monster() : $monster[none];
 	if (held != $monster[none] && (missing contains held)) return $monster[none];
-	return smmCFaxTarget(missing);
+	smmCSeeTower();
+	return smmCFaxTarget(missing, "");
 }
 
 string smmDAskFaxReady() {
@@ -2033,7 +2218,7 @@ void smmDAskFax() {
 	if (is_headless()) return;
 	monster target = smmCFaxTargetNow(true);
 	if (target == $monster[none]) {
-		print("smmDaily: ask.fax: no fax target now (a held photocopy or no faxable monster the locket lacks); nothing to ask.", "gray");
+		print("smmDaily: ask.fax: no fax target now (a wanted photocopy is held, or no faxbot has a missing monster that only the fax can get); nothing to ask.", "gray");
 		smmDSet(kSmmCFaxAllowedKey, "none");
 		return;
 	}
@@ -2092,9 +2277,10 @@ void smmDCompletionFax() {
 		smmCFaxFight(held, count(have));
 		return;
 	}
-	monster target = smmCFaxTarget(missing);
+	smmCSeeTower();
+	monster target = smmCFaxTarget(missing, smmDGet(kSmmCFaxAllowedKey));
 	if (target == $monster[none]) {
-		print("smmDaily: completion.fax: no faxbot has a monster the locket lacks that the sweep cannot reach.", "gray");
+		print("smmDaily: completion.fax: no faxbot has a missing monster that only the fax can get; the clan fax stays as it is.", "gray");
 		smmDSet(kSmmCFaxKey, "none");
 		return;
 	}

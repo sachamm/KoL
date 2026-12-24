@@ -604,6 +604,123 @@ void main() {
 	check(smmCSkipReason("Noob Cave", "Mountain", "Mountain", "indoor", 85.0, false, false, skip, "Noob Cave", "Noob Cave") != "",
 		"badList zones stay blocked even if on safeMixedZones");
 
+	// The checked zones (#166): the shipped list, their answers and the skip list
+	string prevSkip = smmDGet("smm.daily.completionSkipZones");
+	foreach name in kSmmCCheckedZones
+		check(name.to_location() != $location[none] && name.to_location().to_string() == name, "the checked zone " + name + " is one KoLmafia knows by that name");
+	location sewers = $location[A Maze of Sewer Tunnels];
+	check(sewers.combat_percent < 100.0 && smmCListed(skip, sewers.zone), "the sewers hold noncombats and their group is on the skip list");
+	check(smmCZoneSkip(sewers, true) == "" && smmCZoneSkip(sewers) != "", "the locket sweep may enter a checked zone; the other sweeps may not");
+	check(smmCZoneSkip($location[Burnbarrel Blvd.], true) != "" && smmCZoneSkip($location[The Slime Tube], true) != "" && smmCZoneSkip($location[The Roman Forum], true) != "", "zones of the same groups that are not on the list stay out");
+	check(smmCZoneSkip($location[The Primordial Stew], true) == "" && smmCZoneSkip($location[Spring Bros. Solenoids], true) == "", "the checked tower zones pass although Twitch is on the skip list");
+	check(smmCZoneSkip($location[The F'c'le], true).contains_text("pirate fledges"), "the F'c'le needs the pirate fledges");
+	smmDSet("smm.daily.completionSkipZones", "Hobopolis|A Maze of Sewer Tunnels");
+	check(smmCZoneSkip(sewers, true) != "", "a checked zone named itself on the skip list stays out");
+	smmDSet("smm.daily.completionSkipZones", prevSkip);
+	smmDSet(kSmmCBadZonesKey, "A Maze of Sewer Tunnels");
+	check(smmCZoneSkip(sewers, true).contains_text("would not start"), "a checked zone that would not start today is left alone");
+	smmDSet(kSmmCBadZonesKey, "");
+	smmDSet(kSmmCChoiceZonesKey, "Noob Cave|A Maze of Sewer Tunnels");
+	check(smmCZoneSkip(sewers, true).contains_text("no answer") && smmCZoneSkip($location[Noob Cave], true).contains_text("no answer"), "a zone left after an unanswered choice is skipped, checked or not");
+	smmDSet(kSmmCChoiceZonesKey, "");
+	int [int] sewerAnswers = smmCCheckedAnswers("A Maze of Sewer Tunnels");
+	check(count(sewerAnswers) == 3 && sewerAnswers[197] == 2 && sewerAnswers[198] == 2 && sewerAnswers[199] == 2, "the sewers' three choices are all answered with a fight");
+	check(smmCCheckedAnswers("The F'c'le")[191] == 1 && count(smmCCheckedAnswers("Spring Bros. Solenoids")) == 0 && count(smmCCheckedAnswers("Noob Cave")) == 0, "answers come only from the list");
+
+	// Leaving a choice nothing answers
+	string [int] stay;
+	check(smmCSafeExit(stay) == 0, "no options: nothing to take");
+	stay[1] = "Clean the machine"; stay[2] = "Sabotage the machine"; stay[3] = "Leave the machine alone";
+	check(smmCSafeExit(stay) == 3, "the option that leaves is taken");
+	string [int] exitFirst; exitFirst[1] = "Walk away"; exitFirst[2] = "Open the door";
+	check(smmCSafeExit(exitFirst) == 1, "wherever it stands in the list");
+	string [int] cage; cage[1] = "Gnaw through the bars"; cage[2] = "Wait for someone to rescue you";
+	check(smmCSafeExit(cage) == 2, "waiting beats gnawing through the bars for 10 adventures");
+	string [int] toll; toll[1] = "Pay 500 Meat and leave"; toll[2] = "Look around";
+	check(smmCSafeExit(toll) == 2, "leaving at a price is not a safe exit");
+	string [int] forced; forced[1] = "Fight!";
+	check(smmCSafeExit(forced) == 1, "a single option is taken: there is no other way out");
+	string [int] costly; costly[1] = "Fight the boss"; costly[2] = "Give them your hat";
+	check(smmCSafeExit(costly) == 0, "when every option costs something the run stops, as before");
+	check(smmCChoiceAnswered("3", stay) && smmCChoiceAnswered("1&bandersnatch=627", stay), "a set option the page offers is an answer");
+	check(!smmCChoiceAnswered("", stay) && !smmCChoiceAnswered("0", stay) && !smmCChoiceAnswered("6", stay), "blank, manual control and an option not offered are not");
+
+	// The hook's decision: nothing outside the sweep, a safe way out inside it
+	SmmCChoicePlan plan = smmCPlanChoice(9999, "", "", 0, "", stay);
+	check(plan.option == 0 && plan.choiceZone == "" && plan.line == "", "outside the sweep the hook leaves every choice alone");
+	plan = smmCPlanChoice(1562, "", "Noob Cave", 0, "", stay);
+	check(plan.option == 0 && plan.choiceZone == "", "the Mobius ring's choice is not the hook's");
+	plan = smmCPlanChoice(9999, "", "Noob Cave", 0, "2", stay);
+	check(plan.option == 0 && plan.choiceZone == "", "a choice KoLmafia can answer is left to it");
+	plan = smmCPlanChoice(9999, "", "Noob Cave", 0, "", stay);
+	check(plan.option == 3 && plan.choiceZone == "Noob Cave" && plan.line.contains_text("choice 9999 in Noob Cave has no answer; taking option 3"), "a choice nothing answers is left, and its zone skipped from then on");
+	plan = smmCPlanChoice(9999, "", "Spring Bros. Solenoids", 0, "", stay);
+	check(plan.option == 3 && plan.choiceZone == "", "a checked zone known to let you leave is not skipped for it");
+	plan = smmCPlanChoice(9999, "", "Spring Bros. Solenoids", 0, "", costly);
+	check(plan.option == 0 && plan.choiceZone == "Spring Bros. Solenoids" && plan.line.contains_text("the run stops here"), "no safe way out: the run stops once, and never again for that zone");
+	plan = smmCPlanChoice(211, "", "A Maze of Sewer Tunnels", 0, "0", cage);
+	check(plan.option == 2 && plan.choiceZone == "A Maze of Sewer Tunnels", "caught in the sewers: wait, and stay out from then on");
+	string peridotPage = "<form><input type=hidden name=whichchoice value=1557><input type=hidden name=bandersnatch value=626><input type=submit value='clingy pirate'></form><input name='bandersnatch' type='hidden' value='6270'>";
+	plan = smmCPlanChoice(1557, peridotPage, "The F'c'le", 626, "1&bandersnatch=626", stay);
+	check(plan.option == 0 && plan.notOffered == "", "a monster the Peridot offers is left to choiceAdventure1557");
+	plan = smmCPlanChoice(1557, peridotPage, "The F'c'le", 627, "1&bandersnatch=627", stay);
+	check(plan.option == 2 && plan.notOffered == "158#627" && plan.choiceZone == "", "one it does not offer: peace, no turn, remembered for that zone");
+	check(smmCWithEntry("158#627", "158#627") == "158#627" && smmCWithEntry("158#627", "166#679") == "158#627|166#679" && smmCWithEntry("", "a") == "a", "the kept lists hold each entry once");
+
+	// The hook goes on for a zone and always gives the old script back
+	smmDSet("choiceAdventureScript", "other.ash");
+	smmCHookOn(sewers, $monster[sewer gator]);
+	check(smmDGet(kSmmCPeridotWantKey) == $monster[sewer gator].to_int().to_string(), "the hook knows the Peridot's monster");
+	smmCHookOn(sewers, $monster[none]);
+	check(smmDGet("choiceAdventureScript") == kSmmCHookScript && smmDGet(kSmmCSweepZoneKey) == "A Maze of Sewer Tunnels" && smmDGet(kSmmCPeridotWantKey) == "", "the hook goes on for the zone");
+	smmCHookOff();
+	check(smmDGet("choiceAdventureScript") == "other.ash" && smmDGet(kSmmCSweepZoneKey) == "", "and the script set before comes back");
+	smmCHookOff();
+	check(smmDGet("choiceAdventureScript") == "other.ash", "turning it off twice changes nothing");
+	smmCHookOn(sewers, $monster[none]);
+	smmCOnInterrupted("completion.locket", 0, 0);
+	check(smmDGet("choiceAdventureScript") == "other.ash", "an interrupted sweep's hook is turned off by the next run");
+	smmDSet("choiceAdventureScript", "");
+
+	// Zone choice: missing monsters per turn, the Peridot's pick and its limits
+	float [monster] sewerRates = { $monster[C. H. U. M.]: 31.7, $monster[giant zombie goldfish]: 31.7, $monster[sewer gator]: 31.7, $monster[none]: 5.0 };
+	boolean [monster] sweepLacks;
+	sweepLacks[$monster[giant zombie goldfish]] = true;
+	sweepLacks[$monster[sewer gator]] = true;
+	check(smmCLocketAdmit(smmCSweepScore(sewerRates, sweepLacks, false, 95.0), 10000, 0.0, 0.0, 0, 4500, 180000), "two of three sewer monsters missing: a turn pays without the Peridot");
+	check(smmCPeridotPick(sewerRates, sweepLacks) == $monster[sewer gator], "equal rates: the Peridot picks the lowest id");
+	sewerRates[$monster[giant zombie goldfish]] = 10.0;
+	check(smmCPeridotPick(sewerRates, sweepLacks) == $monster[giant zombie goldfish], "otherwise the one an ordinary turn meets least");
+	remove sweepLacks[$monster[sewer gator]];
+	check(!smmCLocketAdmit(smmCSweepScore(sewerRates, sweepLacks, false, 95.0), 10000, 0.0, 0.0, 1000, 4500, 180000), "one of three missing does not pay an ordinary turn");
+	check(smmCSweepScore(sewerRates, sweepLacks, true, 95.0) == 0.95 && smmCLocketAdmit(0.95, 10000, 0.0, 0.0, 0, 4500, 180000), "with the Peridot it does");
+	float [monster] cut = smmCOfferedRates(sewerRates, 166, "158#627|166#" + $monster[giant zombie goldfish].to_int());
+	check(!(cut contains $monster[giant zombie goldfish]) && (cut contains $monster[sewer gator]) && smmCSweepScore(cut, sweepLacks, true, 95.0) == 0.0, "a monster the Peridot did not offer no longer draws the sweep to the zone");
+	check(count(smmCOfferedRates(sewerRates, 16, "166#681")) == count(sewerRates), "another zone's entry does not count");
+	boolean [monster] noFoes;
+	check(smmCPeridotPick(sewerRates, noFoes) == $monster[none] && smmCSweepScore(sewerRates, noFoes, true, 95.0) == 0.0, "nothing missing: no pick and no score");
+	check(smmCPeridotUsed(166, "158,166") && !smmCPeridotUsed(16, "158,166") && !smmCPeridotUsed(166, ""), "the Peridot works once a zone each day");
+	check(!smmCPeridotZone(sewers) && !smmCPeridotReady(sewers), "without a Peridot there is no pick");
+
+	// The fax as the last resort: hardest first, the allowed target kept, none
+	check(smmCZoneHardness("The Cannon Museum", "PastEvents", "Removed", false) == 3 && smmCZoneHardness("The Mall of Loathing, 28 Days Later", "WhiteWed", "PastEvents", false) == 3 && smmCZoneHardness("Easter Island", "Holiday Islands", "Crimbo24", false) == 3, "zones that are gone are hardest");
+	check(smmCZoneHardness("Investigating a Plaintive Telegram", "LT&T", "Town", false) == 2, "a closed zone comes next");
+	check(smmCZoneHardness("The Primordial Stew", "Twitch", "Town", false) == 1 && smmCZoneHardness("Ye Olde Medievale Villagee", "Rumpelstiltskin's Home For Children", "Grimstone", false) == 1 && smmCZoneHardness("Noob Cave", "Mountain", "Mountain", true) == 1, "a checked, cheap to open or open zone is easiest");
+	boolean [monster] wantFax;
+	foreach foe in $monsters[sewer gator, zombie apathetic lizardman, buzzard, scary pirate] wantFax[foe] = true;
+	int [monster] hard = { $monster[sewer gator]: 1, $monster[zombie apathetic lizardman]: 3, $monster[buzzard]: 2, $monster[scary pirate]: 3 };
+	monster [int] ranked = smmCFaxCandidates(wantFax, noFoes, hard);
+	check(count(ranked) == 4 && ranked[0] == $monster[zombie apathetic lizardman] && ranked[1] == $monster[scary pirate] && ranked[2] == $monster[buzzard] && ranked[3] == $monster[sewer gator], "the fax goes for the hardest first, then the lowest id");
+	boolean [monster] sweepHas;
+	foreach foe in wantFax sweepHas[foe] = true;
+	check(count(smmCFaxCandidates(wantFax, sweepHas, hard)) == 0, "when the sweep reaches every missing monster there is no fax target");
+	check(smmCFaxAllowedOf(ranked, "Buzzard") == $monster[buzzard], "the monster allowed at the start stays the target while it is a candidate");
+	check(smmCFaxAllowedOf(ranked, "fluffy bunny") == $monster[none] && smmCFaxAllowedOf(ranked, "no") == $monster[none] && smmCFaxAllowedOf(ranked, "") == $monster[none], "and nothing else is");
+	int [monster] real = smmCHardness(wantFax);
+	check(real[$monster[zombie apathetic lizardman]] == 3 && real[$monster[buzzard]] == 2 && real[$monster[sewer gator]] == 1, "hardness read from KoLmafia's own zone list");
+	boolean [monster] nothingMissing;
+	check(smmCFaxTarget(nothingMissing, "") == $monster[none], "nothing missing: no fax target");
+
 	// Tier-0 Cupid Bow exclusions & underwater Leprecondo readiness
 	foreach kind in $strings[fax, locket, spinner, sword, goodnight.adv.fax, goodnight.adv.locket, goodnight.adv.spinner, sword.seed] {
 		check(!smmCCupidBowAllowed(kind, false, false) && !smmCCupidBowAllowed(kind, true, true),
