@@ -2212,6 +2212,101 @@ void testCouncilFixes() {
 	clear(dietConsumables);
 }
 
+// --- plan v5 2.7 with D8 (#516) ---------------------------------------------
+
+void d8Market(float melangePrice) {
+	clear(dietConsumables);
+	smmDietAdd(toy("food1", 6, "food", 1, 0, 0, 1000));
+	smmDietAdd(toy("drink1", 6, "booze", 0, 1, 0, 1000));
+	DietItem m = toy("spice melange", 0, "extender", -3, -3, 0, melangePrice);
+	m.limit = 1;
+	smmDietAdd(m);
+}
+int spareOneMelange(string name) { return name == "spice melange" ? 1 : 0; }
+// Melange units a toy day plans at 7,000 Meat an adventure with tailx=x (-1: none).
+int melangeUnits(float melangePrice, float x, string spareFn) {
+	d8Market(melangePrice);
+	smmDietTailX = x;
+	smmDietMelangeSpareFn = spareFn;
+	smmDietMelangeNoted = "";
+	DietSettings s = toySettings(7000);
+	int n = -1;
+	try { n = smmDietPlanUnits(smmDietPlanDay(s, false))["spice melange"]; }
+	finally { smmDietTailX = -1.0; smmDietMelangeSpareFn = ""; }
+	check(!(s.excluded contains "spice melange"), "the melange rule leaves no exclusion behind");
+	return n;
+}
+
+// Preflight of a finish, gain g, with a stop point of 10, phases 3-4 worth 30
+// adventures and 5 overdrunk turns (a plain finish's figures).
+string preflight(boolean lastCall, int held, int gain) {
+	int planned = smmDietFinishSpendDown(held, 10, true, 0.0, -1).retained;
+	return smmDietFinishPreflightFrom(lastCall, held, 10, planned, 30.0, 0.0, lastCall ? 0 : 5, false, gain);
+}
+
+void testLastCallAndD8() {
+	// last call (2.7's tests), gain 164: held + gain <= 198 drinks the nightcap
+	check(preflight(true, 20, 164) == "ok", "last call, gain 164, 20 held: nightcap");
+	check(preflight(true, 44, 164) == "need_spend_down", "last call, gain 164, 44 held: no nightcap");
+	check(preflight(true, 34, 164) == "ok", "last call, gain 164, 34 held (198): nightcap");
+	check(preflight(true, 35, 164) == "need_spend_down", "last call, gain 164, 35 held (199): no nightcap");
+	check(preflight(false, 20, 164) == "need_spend_down", "20 held with time left before last call: need_spend_down as today");
+	check(preflight(true, 10, 164) == "ok", "spend-down unavailable with time left, 10 held: the nightcap with them unspent");
+	check(preflight(false, 10, 164) == "ok", "25 held after garbo down to the stop point: the nightcap as today");
+	// the projected gain, not a fixed 164 (148-166 seen Dec 18-22)
+	check(preflight(true, 50, 148) == "ok" && preflight(true, 51, 148) == "need_spend_down", "gain 148: 50 held drinks, 51 does not");
+	check(preflight(true, 32, 166) == "ok" && preflight(true, 33, 166) == "need_spend_down", "gain 166: 32 held drinks, 33 does not");
+	check(smmDietLastCallOk(-5, 300) == false && smmDietLastCallOk(0, 198) && !smmDietLastCallOk(0, 199), "the test is held + gain <= 198");
+	// a plain finish is unchanged
+	check(preflight(false, 44, 164) == "need_spend_down" && preflight(false, 5, 164) == "ok", "a plain finish keeps its stop point");
+	check(smmDietFinishPreflightFrom(false, 10, 10, 10, 40.0, 0.0, 0, false, 164) == "failed:rollover_loss", "a plain finish still refuses a rollover loss");
+	check(smmDietFinishPreflightFrom(true, 10, 10, 10, 40.0, 0.0, 0, false, 164) == "ok", "last call accepts the nightcap's own overflow when two of its adventures survive");
+	// the word: only with finish, and it plans with no overdrunk turns and no sink
+	string [string] lc = smmDietParseArgs("finish lastcall overdrunk=0 yes");
+	check(smmDietLastCall(lc) && lc["finish"] == "true" && lc["yes"] == "true", "finish lastcall parses as finish with the last-call word");
+	smmDietLastCallOpts(lc);
+	check(lc["overdrunk"] == "0" && lc["sinkvalue"] == "0", "last call plans with overdrunk=0 and no sink");
+	string [string] plain = smmDietParseArgs("finish pgtier=finish yes");
+	smmDietLastCallOpts(plain);
+	check(!smmDietLastCall(plain) && !(plain contains "overdrunk") && !(plain contains "sinkvalue"), "a plain diet.ash finish is unchanged");
+	check(!smmDietLastCall(smmDietParseArgs("execute lastcall")), "lastcall means nothing without finish");
+	check(smmDietGridRolloverLoss(true, true, 7) == 0 && smmDietGridRolloverLoss(true, false, 7) == 7 && smmDietGridRolloverLoss(false, false, 7) == 0,
+		"the finish grid ignores the rollover loss only after last call");
+	SmmDietSpendDown lcSd = smmDietFinishSpendDownFor(true, 40, 10, true, 0.0, -1);
+	SmmDietSpendDown plSd = smmDietFinishSpendDownFor(false, 40, 10, true, 0.0, -1);
+	check(lcSd.retained == 40 && lcSd.labTurns == 0 && plSd.retained == 10 && plSd.labTurns == 30, "after last call nothing is spent down");
+
+	// D8 stock rows: one copy a day from stock, used before casing
+	check(smmDietD8Copies($item[distention pill], 7) == 1 && smmDietD8Copies($item[synthetic dog hair pill], 3) == 1,
+		"D8: one distention pill and one synthetic dog hair pill from stock");
+	check(smmDietD8Copies($item[spice melange], 1) == 1 && smmDietD8Copies($item[cuppa Sobrie tea], 2) == 1, "D8: an owned spice melange and cuppa Sobrie tea");
+	check(smmDietD8Copies($item[distention pill], 0) == 0 && smmDietD8Copies($item[seal tooth], 5) == 0, "D8: none owned, none used; other items keep the Museum rule");
+	boolean [string] ext;
+	foreach i, x in smmDietExtenders() ext[x.name] = x.left == 1;
+	check(ext["distention pill"] && ext["synthetic dog hair pill"] && ext["spice melange"] && ext["cuppa Sobrie tea"], "each D8 item is an extender used at most once a day");
+
+	// milk of magnesium: up to 2,000 Meat whatever the average says
+	item milk = $item[milk of magnesium];
+	check(smmDietAverageRule(milk, 2000, 500, 0) == "buy" && smmDietAverageRule(milk, 1900, 0, 0) == "buy", "milk of magnesium: bought at up to 2,000, even over the average or with none known");
+	check(smmDietAverageRule(milk, 2001, 5000, 0) == "drop" && smmDietAverageRule(milk, 2001, 5000, 2) == "owned", "milk of magnesium over 2,000: not bought, whatever the average");
+	check(smmDietAverageRule($item[seal tooth], 1900, 500, 0) == "drop" && smmDietAverageRule($item[seal tooth], 1900, 0, 0) == "drop", "other items keep the average plus 10%");
+	float none = kSmmDietHuge;
+	check(smmDietBuyCap(milk, 900, 0, none, 0) == 2000 && smmDietBuyCap(milk, 900, 0, 3000, 2) == 1500 && smmDietBuyCap(milk, 900, 0, 0, 1) == 0,
+		"milk of magnesium's buy ceiling is 2,000 within the budget");
+	check(smmDietBuyCap($item[seal tooth], 200000, 216771.5, none, 0) == smmDietBuyCap(200000, 216771.5, none, 0), "other items keep their buy ceiling");
+	check(smmDietItemPriceCap(milk, 100) == 2000 && smmDietItemPriceCap($item[seal tooth], 1000) == 1100, "the price cap by item");
+
+	// spice melange: bought only when X > 5,900 and (price + fill) / adventures < 0.85 X
+	check(smmDietMelangeBuyOk(100000, 20, 6000) && !smmDietMelangeBuyOk(103000, 20, 6000), "under 0.85 x X buys, over it does not");
+	check(!smmDietMelangeBuyOk(1000, 20, 5900) && smmDietMelangeBuyOk(1000, 20, 5901), "X must be above 5,900");
+	check(!smmDietMelangeBuyOk(1000, 0, 7000) && !smmDietMelangeBuyOk(1000, -3, 7000), "no extra adventures, no melange");
+	check(melangeUnits(200000, -1.0, "spareNone") == 1, "without tailx the diet's own value decides, as before");
+	check(melangeUnits(200000, 7500, "spareNone") == 1, "a costly melange under 0.85 x X is bought");
+	check(melangeUnits(200000, 6000, "spareNone") == 0, "the same melange over 0.85 x X is not");
+	check(melangeUnits(150000, 5901, "spareNone") == 1 && melangeUnits(150000, 5900, "spareNone") == 0, "a cheap melange still waits for X above 5,900");
+	check(melangeUnits(200000, 0, "spareOneMelange") == 1, "an owned melange is used whatever X (D8)");
+}
+
 void main() {
  check(smmYetiAffordable(800,400,"adventures") && !smmYetiAffordable(799,400,"adventures"),"Yeti retains the full twenty-pound base XP reserve");
  check(smmYetiAffordable(625,400,"effect") && !smmYetiAffordable(700,500,"effect"),"larger explicit Yeti XP reserves constrain each menu action");
@@ -2244,6 +2339,7 @@ void main() {
 	testSynthesisGreedAndTurngen();
 	testNightcapPreflightAndMuseumCredits();
 	testCouncilFixes();
+	testLastCallAndD8();
 	check(smmDietSkippable("cannot get Sacramento wine", false), "2026-12-06: an unbuyable fill drink is skipped, not a stop before the nightcap");
 	check(!smmDietSkippable("cannot get mulled berry wine", true), "the nightcap itself still stops the run");
 	check(!smmDietSkippable("organ capacity reserved for another task: x", false), "other errors still stop the run");
