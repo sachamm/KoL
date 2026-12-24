@@ -42,7 +42,7 @@ The session logs from November 16 to December 23, 2026 hold 335 choices, all mad
 - "Go back and set an alarm" gave one clock every time. A clock averages about 5,200 Meat on Pricegun and lists at 5,000 in the mall.
 - "Go back and take a 20-year-long nap" gave 30 turns of Older than You Look, which has no Meat value here. It opens the alarm for a later choice.
 
-Garbo counts an option as its own reward plus half of the option it opens, and `smmMobiusMeasured()` does the same with the recorded uses. The next best product with a price, Susie's cupcake, sells for about 2,600, so the order does not depend on a close call. The step in Paradoxicity is not in the session log, so these rows leave it unchecked; the item or effect is still checked after each choice. A row in `smm.IR.mobiusValuesFile` for the same label takes precedence.
+Garbo counts an option as its own reward plus half of the option it opens, and `smmMobiusMeasured()` does the same with the recorded uses. The next best product with a price, Susie's cupcake, sells for about 2,600, so the order does not depend on a close call. The step in Paradoxicity is not in the session log, so these rows leave it unchecked (a row in the values file has to state it); the item, effect and Meat are still checked after each choice. An option whose reward or Meat varied between uses gives no row. A row in `smm.IR.mobiusValuesFile` for the same label takes precedence.
 
 The handler has never run in the game: garbo wears the ring, smmdaily's own fights normally do not.
 

@@ -21,6 +21,7 @@ void measureStatus() {
 	int now = now_to_int() / 1000;
 	SmmMeasureUse [string] rows = smmMeasureLoad();
 	print("Measured uses in data/" + smmMeasureFile() + ": " + count(rows) + ". Rows count for 30 days.", "blue");
+	if (smmMeasureDamaged() != "") print("measure: " + smmMeasureDamaged() + " cannot be read. Move it away, then `measure scan` rebuilds what the logs hold.", "orange");
 	string [string] names = {"mobius": "M&ouml;bius", "mayam": "Mayam"};
 	foreach kind, name in names {
 		boolean [string] options;
