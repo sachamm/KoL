@@ -16,6 +16,7 @@ import <smmDailyCrimbo.ash>
 import <smmDailyCrimboLabyrinth.ash>
 import <smmDailyCrimboPnl.ash>
 import <smmDailyCrimboPickaxe.ash>
+import <smmDailyCrimboTammy.ash>
 import <smmDailyCrimboClose.ash>
 
 boolean smmDTPricegunSettings =
@@ -2059,6 +2060,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(2, "deeds", "daily deeds that cost no adventures", "", "smmDTDeedsDone", "smmDTDeeds", "smmDLDeeds", "", "legacy", "on");
 	smmDTAdd(2, "crimbo.vapor", "one chicken vapor a day (+5 adventures) from a spare copy, 10 spare Hell rubies at A Demonic Store or the mall, when it costs less than 5 effective turns", "smmDCVaporReady", "smmDCVaporDone", "smmDTDCVapor", "", "", "off", "on");
 	smmDTAdd(2, "crimbo.shop.early", "Crimbo 2026: early utility gear from owned spare gems only (familiar shackle once verified safe)", "smmDCShopReady", "smmDCShopEarlyDone", "smmDCShopEarly", "", "nobuy", "off", "on");
+	smmDTAdd(2, "crimbo.tammy", "Crimbo 2026 (plan v5 3.4): visit Tammy on Crimbo Island once a day (free: no turns, no Meat, no fight); never Abuela's chrysalis; a lost shard, a fight or a choice stops later visits", "smmDCTReady", "smmDCTDone", "smmDCTRun", "", "nobuy", "off", "on");
 	// 3 grinds. need=N (or need=<function>) is how many adventures the grind
 	// takes to finish, from dailyGrind's own notes and the turns each took on
 	// 2026-11-23. A grind is

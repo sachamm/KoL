@@ -205,6 +205,11 @@ void smmDDecPickaxe() {
 	foreach i, line in smmDCPDecisionLines() smmDDecLine(line);
 }
 
+void smmDDecTammy() {
+	smmDDecHead("Tammy (crimbo.tammy, plan v5 3.4): stored state only");
+	foreach i, line in smmDCTDecisionLines() smmDDecLine(line);
+}
+
 void smmDDecClose() {
 	smmDDecHead("Crimbo close (crimbo.notice, crimbo.close, plan v5 3.6 with D3): stored state only");
 	foreach i, line in smmDCCDecisionLines() smmDDecLine(line);
@@ -256,6 +261,7 @@ void smmDDecisionsBody() {
 	smmDDecSpendDown();
 	smmDDecStore();
 	smmDDecPickaxe();
+	smmDDecTammy();
 	smmDDecClose();
 	smmDDecGarbo();
 	smmDDecSwitches();
