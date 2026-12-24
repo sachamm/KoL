@@ -293,7 +293,7 @@ The case has grown since: on 2026-12-23 it held 182 Breathitin (stored leader 17
 - KoLmafia records the Pretentious Artist quest (`questM02Artist`) as unstarted since the last ascension.
 - No Driving Observantly effect was gained in the logs since the train set went in.
 - The metrics file has no ordinary Barf day with the train set installed, because the labyrinth started on 2026-12-16.
-- **Verdict table in section 6.2 (author, 2026-12-24):** case file of 12-23, stored ranks (mostly 11-23 to 11-28, ores 12-21 and 12-23) and pricegun on 12-24.
+- **[Display Case snapshot](display-case-snapshot.md) (author, 2026-12-24):** case file of 12-23, stored ranks (mostly 11-23 to 11-28, ores 12-21 and 12-23) and pricegun on 12-24.
 
   | Item | Case | Tenth other / leader | Average |
   |---|---|---|---|
@@ -307,3 +307,5 @@ The case has grown since: on 2026-12-23 it held 182 Breathitin (stored leader 17
   | anti-pain / anti-odor / anti-burn cream | 148 / 74 / 30 | leaders 642 / 1,169 / 72 | 3,915 / 6,632 / 27,091 |
 
   The three single-stat wines (Fortifying, Smartifying, Limbering) cost 2.5 to 9.7 million to #1. Base booze, rolls and toast are beyond the line at both milestones or already in the top ten.
+- **Outside the case on 2026-12-05 (council round 9):** 343 linoleum, 309 asbestos, 285 chrome and 89 teflon ore in Hagnk's; 847 piles of candy.
+- **Pretentious Artist's paint:** "after speaking to the Pretentious Artist, as a one-time adventure" (wiki, from a search excerpt, council round 9).

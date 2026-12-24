@@ -10,6 +10,7 @@
 | 6 | 9.7 | 9.7 | 9.4 | 9.0 | 9.6 | **9.48** |
 | 7 | 9.7 | 9.7 | 9.5 | 9.2 | 9.6 | **9.54** |
 | 8 | 9.5 | 9.8 | 9.7 | 9.3 | 9.6 | **9.58** |
+| 9 | 9.6 | 9.8 | 9.6 | 9.3 | 9.7 | **9.60** |
 
 ## Round 1
 
@@ -159,3 +160,18 @@ Section 6.2 was also reordered: the rule first, then the goods held, then the sc
 | 8 | Milestone value misdescribed; single Choir foods have no owner (Museum) | Done (6.2) |
 
 By the new rule the anchor bombs (started) and anti-freeze creams have a verdict, so neither is left to Sacha any more.
+
+## Round 9
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | Some purchases pass the 700,000 line but break the price ceiling; the parrot was mispriced (efficiency, KoLmafia, Museum) | The ceiling is stated beside the rule; rows marked as waiting; parrot 511,000 (6.2, snapshot) |
+| 2 | The line does not bind the spending step, and storing ranks would start purchases that the rule rejects (KoLmafia, Museum) | Said so; new ranks are not stored; sold goods go on the #579 list first (6.2, follow-up 1) |
+| 3 | Ore copies in Hagnk's were left out (Museum) | Costs corrected; placed first (snapshot) |
+| 4 | Wine and styrofoam details, candies, Choir equipment timing (efficiency, Museum) | Done (6.2, snapshot) |
+| 5 | The cold hit must be the day's last damage; step 4 gave two orders (KoL) | Reordered; made the last fight in follow-up 5 (5, 10) |
+| 6 | The scripts could put every pet rock in the case (IoTM) | `smm.IR.keepItem.11703` = 1 until one is hatched (6.1, follow-up 6) |
+| 7 | Talk to the Artist first; how to get the demon's fax; one purchase rule for the Cenobite set (IoTM) | Done (6.1, 6.3) |
+| 8 | A Choir food held at diet time gets its rank stored (KoLmafia) | Place each copy at once (6.2) |
+
+The full list of purchases drew most of the findings of rounds 7 to 9, and belongs to the spending step rather than to the workshed slot. The author corrected it and moved it to the [Display Case snapshot](display-case-snapshot.md). The plan keeps the rule, the verdicts for goods held and made by the slot, and the limits those need.
