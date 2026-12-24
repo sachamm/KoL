@@ -2,10 +2,10 @@
 // the delivery from inventory counts, the override's one delivery, the late
 // switch and the monthly check, against a stand-in for the game.
 //
-// The page fixtures are made up from what KoLmafia, autoscend and greenbox
-// match (a select called whichpenpal, options 1 to 6, one selected). The
-// message text is the KoL wiki's template. Neither has been saved from this
-// account yet, so these tests prove the rules, not the page formats.
+// The fixtures are written by hand around the structure of the pages saved on
+// 2026-12-24: the options form, and the message list of api.php?what=kmail. All
+// names, numbers and texts of players in them are made up. The New-You text is
+// the KoL wiki's template: no New-You message has been seen yet.
 import <smmDailyTasks.ash>
 
 int checks;
@@ -16,12 +16,29 @@ string option(int id, string label, boolean selected) {
 	return "<option " + (selected ? "selected='selected' " : "") + "value=\"" + id + "\">" + label + "</option>";
 }
 string page(int active) {
-	return "<html><b>Eudora</b> Choose your Active Correspondent <select name=\"whichpenpal\">" + option(4, "New-You Club", active == 4)
-		+ option(5, "Our Daily Candles", active == 5) + option(6, "Black &amp; White Apron", active == 6) + "</select></html>";
+	return "<div class=\"opt select\" id=\"opt_whichpenpal\"><input type=\"hidden\" name=\"actions[]\" value=\"whichpenpal\" /><label for=\"whichpenpal\">Choose your Active Correspondent</label>"
+		+ "<select name=\"whichpenpal\"><option " + (active == 0 ? "selected='selected' " : "") + "value=\"0\">-- Select Correspondent --</option>" + option(4, "New-You Club", active == 4)
+		+ option(5, "Our Daily Candles", active == 5) + option(6, "Black &amp; White Apron", active == 6) + "</select></div>";
 }
 string vipText(int points, int next) {
 	return "You should focus on being <b>energetic</b> today. You currently have " + points + " VIP membership points.<br>You&#39;ll reach the next VIP level at " + next + " points!";
 }
+
+// One row of the message list, with its values escaped as the game does.
+string row(string fromid, string sender, int sent, string text) {
+	string escaped = text.replace_string("\\", "\\\\").replace_string("\"", "\\\"").replace_string("/", "\\/");
+	return "{\"id\":\"1001\",\"type\":\"normal\",\"fromid\":\"" + fromid + "\",\"azunixtime\":\"" + sent + "\",\"message\":\"" + escaped
+		+ "\",\"fromname\":\"" + sender + "\",\"localtime\":\"01\\/02\\/26 03:04:05 PM\"}";
+}
+string attachment(int id, string name) {
+	return "<center><table class=\"item\" style=\"float: none\" rel=\"id=" + id + "&s=0&q=0&d=0&g=0&t=1&n=1&m=0&p=0&u=u\"><tr><td><img src=\"https://example.invalid/box.gif\" alt=\"" + name + "\" title=\"" + name
+		+ "\" class=hand onClick='descitem(1)' ></td><td valign=center class=effect>You acquire an item: <b>" + name + "</b></td></tr></table></center>";
+}
+int noon(string today) { return date_to_timestamp("yyyyMMddZ", today + "-0700") / 1000 + 43200; } // noon in Arizona
+string kitName = "Black and White Apron Meal Kit";
+string apronSender = "Black &amp; White Apron";
+string apronRow(string today) { return row("-1", apronSender, noon(today), "Made-up words about a meal." + attachment($item[Black and White Apron Meal Kit].to_int(), kitName)); }
+string newYouRow(string text) { return row("-1", "New-You Club", noon("20261225"), text); }
 
 string fxToday;
 int fxActive;
@@ -29,7 +46,7 @@ string fxPage;        // "" = the ordinary page for fxActive
 boolean fxNoPage;
 boolean fxRefuse;     // the game does not take a switch
 boolean fxNoQuests;
-string fxInbox;
+string fxMail;
 string [int] fxSwitches;
 string [int] fxCalls;
 string fxIo(string op, string arg) {
@@ -38,8 +55,7 @@ string fxIo(string op, string arg) {
 		case "today": return fxToday;
 		case "options": return fxNoPage ? "" : fxPage != "" ? fxPage : page(fxActive);
 		case "active": return fxActive == 0 ? "None" : kSmmDEMafiaNames[fxActive];
-		case "inbox": return fxInbox;
-		case "kmail": return "[]";
+		case "kmail": return fxMail;
 		case "quests": return (!fxNoQuests).to_string();
 		case "switch":
 			fxSwitches[count(fxSwitches)] = arg;
@@ -76,7 +92,7 @@ void fresh(string mode, int active) {
 	map_to_file(noCounts, smmDEFile("counts"));
 	smmDTestProps["smm.daily.eudora"] = mode;
 	fxActive = active;
-	fxInbox = "Messages: Inbox";
+	fxMail = "[]";
 	day("20261225");
 }
 
@@ -160,6 +176,75 @@ void testVip() {
 	check(smmDERedact("pwd=0123456789abcdef0123456789abcdef&x", "") == "pwd=REDACTED&x", "password hashes never reach a saved page");
 }
 
+void testMailbox() {
+	string player = row("4242", "Example Player", noon("20261225"), "He said \"},{\"fromid\":\"-1\" / \\ " + attachment($item[Black and White Apron Meal Kit].to_int(), kitName));
+	string board = row("-1", "Example Board", noon("20261225"), "Dear Player,<br>a prize" + attachment(kit.to_int(), kitName) + attachment(kit.to_int(), kitName));
+	SmmDEMailbox box = smmDEMailboxFrom("[" + apronRow("20261225") + "," + player + "," + board + "," + apronRow("20261224") + "]");
+	check(box.problem == "" && count(box.mails) == 3, "the game's messages, not a player's: " + box.problem + " " + count(box.mails));
+	check(box.mails[0].sender == apronSender && box.mails[0].text.contains_text("<b>" + kitName + "</b>") && box.mails[0].sent == noon("20261225"), "values are unescaped");
+	SmmDEDelivery d = smmDEDeliveryFrom(box.mails, "20261225");
+	check(d.by == 6 && d.items == kit.to_int() + ":1" && d.problem == "", "one kit from the Apron today: " + d.problem);
+	check(smmDEDeliveryFrom(box.mails, "20261226").by == 0, "yesterday's message is not today's delivery");
+	check(smmDEMailboxFrom("[]").problem == "" && smmDEMailboxFrom("").problem != "", "an empty list is fine, an empty page is not");
+	string whole = "[" + apronRow("20261225") + "]";
+	foreach text in $strings[<html>login</html>, null, {}] check(smmDEMailboxFrom(text).problem != "", "refused: " + text);
+	check(smmDEMailboxFrom(whole.substring(0, length(whole) - 40)).problem != "" && smmDEMailboxFrom(whole.substring(0, length(whole) - 1)).problem != "", "a list that is cut off is refused");
+	check(smmDEMailboxFrom("[{\"id\":\"1\",\"fromid\":\"-1\"}]").problem == "a message without type", "a missing field is refused");
+	box = smmDEMailboxFrom("[" + row("4242", apronSender, noon("20261225"), attachment(kit.to_int(), kitName)) + "]");
+	check(box.problem == "" && count(box.mails) == 0, "a player with the Apron's name is still a player");
+	string long = "";
+	for i from 1 to 3000 long += "a\"/";
+	check(count(smmDEMailboxFrom("[" + row("-1", "Example Board", 1, long) + "," + apronRow("20261225") + "]").mails) == 2, "long messages");
+
+	// the game day runs from 20:30 to 20:30 in Arizona
+	int start = noon("20261225") - 43200 - 12600;
+	check(smmDESentOn(start, "20261225") && !smmDESentOn(start - 1, "20261225") && smmDESentOn(start - 1, "20261224"), "a game day starts at rollover");
+	check(smmDESentOn(start + 86399, "20261225") && !smmDESentOn(start + 86400, "20261225") && !smmDESentOn(start, "x"), "and ends at the next");
+
+	string [string] bad = {
+		"two messages today": apronRow("20261225") + "," + apronRow("20261225"),
+		"no attachment": row("-1", apronSender, noon("20261225"), "words"),
+		"two attachments": row("-1", apronSender, noon("20261225"), attachment(kit.to_int(), kitName) + attachment(kit.to_int(), kitName)),
+		"another item": row("-1", apronSender, noon("20261225"), attachment(collecting.to_int(), collecting.name)),
+		"name and number disagree": row("-1", apronSender, noon("20261225"), attachment(kit.to_int(), "seal tooth")),
+		"several copies": row("-1", apronSender, noon("20261225"), attachment(kit.to_int(), kitName).replace_string("&n=1&", "&n=11&"))
+	};
+	foreach what, rows in bad {
+		d = smmDEDeliveryFrom(smmDEMailboxFrom("[" + rows + "]").mails, "20261225");
+		check(d.by == 0 && d.items == "" && d.problem != "", "refused: " + what);
+	}
+	d = smmDEDeliveryFrom(smmDEMailboxFrom("[" + newYouRow("words" + attachment(collecting.to_int(), collecting.name)) + "]").mails, "20261225");
+	check(d.by == 0 && d.problem == "", "a sender whose messages have not been read yet gives no item");
+}
+
+void testMessageDelivery() {
+	fresh("report", 6);
+	fxMail = "[" + apronRow("20261225") + "]";
+	smmDERun();
+	SmmDEDay d = smmDELoadDays()["20261225"];
+	check(d.by == 6 && d.items == kit.to_int() + ":1" && d.how == "message" && d.days == 1, "the first day needs no earlier counts: " + d.how);
+	smmDESaveCounts();
+	day("20261228");
+	smmDETestCounts[kit.to_int()] = 50; // bought
+	fxMail = "[" + apronRow("20261228") + "," + apronRow("20261225") + "]";
+	smmDERun();
+	d = smmDELoadDays()["20261228"];
+	check(d.items == kit.to_int() + ":1" && d.how == "message" && d.days == 1, "the message beats the inventory, and covers its own day");
+	smmDESaveCounts();
+	day("20261229");
+	smmDETestCounts[kit.to_int()] = 51;
+	fxMail = "<html>";
+	smmDERun();
+	d = smmDELoadDays()["20261229"];
+	check(d.by == 6 && d.how == "inventory change; the message list has an unknown structure", "a refused list falls back to the inventory: " + d.how);
+	check(smmDETestSaved contains "smm-eudora-message-apron-20261229-api.txt", "and is kept, although a first one was");
+	day("20261230");
+	fxActive = 4; // switched by hand after the delivery
+	fxMail = "[" + apronRow("20261230") + "]";
+	smmDERun();
+	check(smmDELoadDays()["20261230"].by == 6, "the sender decides, not the setting");
+}
+
 void testReport() {
 	fresh("report", 6);
 	smmDTestProps["smm.daily.eudoraOverride"] = "candle";
@@ -169,15 +254,21 @@ void testReport() {
 	check(said("4 New-You Club ('New-You Club')"), "and lists the page for the comparison");
 	check(smmDTestProps["smm.daily.eudoraOverride"] == "candle" && smmDGet(kSmmDEOverrideStateKey) == "", "an override waits for act");
 	check(smmDELateReady() != "", "report never has a late switch");
-	check(count(smmDETestSaved) == 3 && smmDGet(kSmmDEOptionsKey) == "20261225", "the options page and the inbox are kept once");
-	check(smmDGet("smm.daily.eudoraRawTries.6") == "1" && smmDGet("smm.daily.eudoraRaw.6") == "", "an inbox that does not name the Apron leaves the first message wanted");
+	check(count(smmDETestSaved) == 2 && smmDGet(kSmmDEOptionsKey) == "20261225", "the options page and the message list are kept once");
+	check(smmDGet("smm.daily.eudoraRawTries.6") == "1" && smmDGet("smm.daily.eudoraRaw.6") == "", "a list that does not name the Apron leaves the first message wanted");
 	day("20261226");
-	fxInbox = "From The Black and White Apron";
+	fxMail = "[" + row("4242", "Example Player", noon("20261226"), "I like the White Apron") + "]";
 	smmDERun();
-	check(smmDGet("smm.daily.eudoraRaw.6") == "20261226" && (smmDETestSaved contains "smm-eudora-message-apron-20261226-inbox.txt"), "the first message is kept");
+	check(smmDGet("smm.daily.eudoraRaw.6") == "", "nor does a player who names it");
 	day("20261227");
+	fxMail = "[" + apronRow("20261227") + "]";
 	smmDERun();
-	check(!called("inbox"), "after that the inbox is left alone");
+	check(smmDGet("smm.daily.eudoraRaw.6") == "20261227" && (smmDETestSaved contains "smm-eudora-message-apron-20261227-api.txt"), "the first message is kept");
+	int kept = count(smmDETestSaved);
+	day("20261228");
+	fxMail = "[" + apronRow("20261228") + "]";
+	smmDERun();
+	check(count(smmDETestSaved) == kept, "after that no list is kept");
 	fresh("off", 6);
 	check(smmDEReady() != "" && smmDELateReady() != "", "off: neither task is ready");
 	smmDESaveCounts();
@@ -219,15 +310,15 @@ void testAct() {
 	smmDESaveCounts();
 	day("20261226");
 	smmDETestCounts[collecting.to_int()] = 1;
-	fxInbox = "New-You Club " + vipText(31, 60);
+	fxMail = "[" + newYouRow(vipText(31, 60)) + "," + row("4242", "Example Player", noon("20261226"), vipText(99, 120)) + "]";
 	quest(0, 5);
 	smmDERun();
 	check(said("confirmed: New-You Club, set on 20261225"), "the next run confirms it: " + allSaid());
-	check(smmDGet(kSmmDEPointsKey) == "31", "the VIP total is stored for completion.read");
+	check(smmDGet(kSmmDEPointsKey) == "31", "the VIP total is stored for completion.read, and a player quoting one is not");
 	check(smmDELoadDays()["20261226"].by == 4 && smmDELoadDays()["20261226"].quest == "Saucestorm against fluffy bunny, 0 of 5", "delivery and quest are on record");
 	check(count(fxSwitches) == 0, "New-You stays");
 	day("20261227");
-	fxInbox = vipText(14, 21);
+	fxMail = "[" + newYouRow(vipText(14, 21)) + "]";
 	smmDERun();
 	check(smmDGet(kSmmDEPointsKey) == "31", "an older total never lowers it");
 	fxActive = 5; // by hand after the run
@@ -358,6 +449,8 @@ void main() {
 	testDefault();
 	testGain();
 	testVip();
+	testMailbox();
+	testMessageDelivery();
 	testReport();
 	testDelivery();
 	testAct();

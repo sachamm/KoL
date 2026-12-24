@@ -658,7 +658,7 @@ for t in "${ASH_TESTS[@]}"; do
 	idx=$((idx + 1))
 done
 
-TZ_TESTS=(smmDailyCoreTest smmPricegunTest)
+TZ_TESTS=(smmDailyCoreTest smmPricegunTest smmDailyEudoraTest)
 for t in "${TZ_TESTS[@]}"; do
 	batch_add tz "tz_$t" 'ash print("SMM_TZ " + now_to_string("Z"))' "try; $t"
 done

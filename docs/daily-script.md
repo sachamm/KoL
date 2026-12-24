@@ -221,27 +221,33 @@ Issue #578, from the [correspondence slot plan](slot-plans/correspondence.md) (s
 **What `eudora` does**, first in phase 1, once a day:
 
 1. It reads the owned list and the setting from `account.php?tab=correspondence`. The page must hold one list called `whichpenpal` with options 1 to 6, exactly one of them current, and agree with KoLmafia's `eudora()`. Otherwise nothing is switched and the page is kept for reading.
-2. It records the day's delivery from the change in item counts since the last run of an earlier day. More copies than one delivery a day is recorded as unknown, because something else added them.
+2. It records the day's delivery from the correspondent's message of that day (below). Without a message it can read, it uses the change in item counts since the last run of an earlier day. More copies than one delivery a day is then recorded as unknown, because something else added them.
 3. With New-You active it reads the day's quest from KoLmafia's quest log preferences.
 4. It confirms the last switch, then picks the default by section 5: New-You, then Pen Pal, Candles, GameInform, the Apron. Xi comes first for up to 25 recorded deliveries while a printer recipe is missing; its printer and recipe steps stay by hand.
 5. In `act` it switches, and KoLmafia reads the setting back from the game. In `report` it prints the switch it would make.
 
 **`eudora.late`** runs after the completion phase, also on a day that moves that phase behind the labyrinth. It makes a switch away from New-You that waited for an open quest, and tries once more what `eudora` could not do. A second failure prints `SMM_DAILY_ALERT eudora`. No failure here stops the run or leaves the day incomplete.
 
-**The override** (`smm.daily.eudoraOverride`, act only) buys one delivery: a run sets the correspondent, the rollover brings its delivery, and the next day's run clears the setting and goes back to the default. It clears even if the item was not seen in the inventory, so it can never stay on by accident. If a run saw the override but never made the switch, the next day's run reports it as missed and clears it. A switch typed by hand after the night's run also lasts one delivery. Use one or the other.
+**The override** (`smm.daily.eudoraOverride`, act only) buys one delivery: a run sets the correspondent, the rollover brings its delivery, and the next day's run clears the setting and goes back to the default. It clears even if the delivery was not seen, so it can never stay on by accident. If a run saw the override but never made the switch, the next day's run reports it as missed and clears it. A switch typed by hand after the night's run also lasts one delivery. Use one or the other.
 
 **Once a month** it prints each owned correspondent's value at that day's Pricegun averages, the real mean of the last 30 days, and whether another one passes the plan's 20% line. It never acts on that.
 
-**Not built yet: the message parser.** No correspondence message has been saved from this account, and deliveries do not appear in session logs. So the first inbox page that names each correspondent is kept (the page and `api.php?what=kmail`), and the item comes from the inventory alone. An inbox that does not name the correspondent is kept too, for up to 7 days. The one thing read from a message is the VIP total, only when it uses the wiki's exact sentence; it goes to `smm.eudora.newYouPoints` and never falls. Reading the item from the message's attachment waits for a real message.
+**The messages** come from `api.php?what=kmail`, once a day; the game's Inbox page leaves correspondence out. Only messages the game itself sent (sender id -1) are used, so another player cannot fake a delivery or a VIP total. A list with an unknown structure is refused whole.
+
+- **Black and White Apron:** the day's message must attach exactly one item, and its number and name must be the meal kit's. Written from 19 real messages (2026-12-24).
+- **New-You Club and the others:** no message has been seen yet, so their item comes from the inventory. The first message list that names each one is kept. To read its item, check that message, then add its sender to `kSmmDESenders`.
+- **The New-You VIP total** is read only when a message uses the wiki's exact sentence. It goes to `smm.eudora.newYouPoints` and never falls.
+
+A message list that was not understood, or that does not name the active correspondent, is also kept, up to 7 times for each correspondent.
 
 Files, all in KoLmafia's `data/` and never in this repository:
 
 | File | Contents |
 |---|---|
-| `smm-eudora-days-<playerid>.txt` | One line a game day: active, delivered by, items, how known, days covered, VIP total, quest |
+| `smm-eudora-days-<playerid>.txt` | One line a game day: active, delivered by, items, how known (`message` or the inventory), days covered, VIP total, quest |
 | `smm-eudora-counts-<playerid>.txt` | Item counts at the end of the last run, only saved once that day's delivery is on record |
 | `smm-eudora-options-<date>.txt` | The first options page, and any that was not understood |
-| `smm-eudora-message-<name>-<date>-inbox.txt`, `-api.txt` | The raw inbox. It can hold other players' messages: do not post or commit it |
+| `smm-eudora-message-<name>-<date>-api.txt` | The raw message list. It can hold other players' messages: do not post or commit it |
 
 Password hashes are removed from every saved page.
 
@@ -508,7 +514,7 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 
 - on Halloween a block is valued with garbo's model, trick-or-treating runs only when a block beats five turns, garbo leaves all but its own 75 turns, spend-downs reach the stop point, the diet gets the block value, leftover adventures buy whole blocks, and the two tasks sit right after garbo and right before `goodnight.adv.excess` (`tests/ash/smmDailyHalloweenTest.ash`).
 - chicken vapor is taken the cheapest way that costs less than its 5 adventures, a sin grimoire is read only from spare copies for a skill not yet known, and both Crimbo tasks are free actions right after `deeds`; the grimoire needs a yes from `ask.crimbo`; the market rule, sales caps and listing price; room coordinates, place words, T/Q/U counts, the room model, garbo's leave and the day's budget, the macro guard, and the task order (`tests/ash/smmDailyCrimboTest.ash`). `tools/crimbo26_extract.py` is checked against `tests/fixtures/crimbo26-session-sample.txt`.
-- the correspondent slot sends no switch in report, refuses an options page it does not recognise or that disagrees with KoLmafia, measures a delivery only against an earlier day's counts, holds a switch away from New-You while its quest is open, and drops a missed override instead of applying it late (`tests/ash/smmDailyEudoraTest.ash`). Its page fixtures are made up: no real page has been saved yet.
+- the correspondent slot sends no switch in report, refuses an options page it does not recognise or that disagrees with KoLmafia, reads a delivery only from the day's own message with one matching item and never from a player's, otherwise measures it only against an earlier day's counts, holds a switch away from New-You while its quest is open, and drops a missed override instead of applying it late (`tests/ash/smmDailyEudoraTest.ash`). Its fixtures are written by hand around the structure of the pages saved on 2026-12-24; the New-You text is still the wiki's.
 - the Tammy visit sends one request, Tammy's URL, and never one that names the chrysalis. A lost shard, the chrysalis text, a fight or a choice stops later visits. The task runs in phase 2 with no turns and no buying. Crimbo 2026 tiny plastics are kept out of the portfolio's surplus listing and out of `crimbo.store`'s list (`tests/ash/smmDailyCrimboTammyTest.ash`). No script line outside a comment names the chrysalis action.
 - a labyrinth day's end is safe: last call, garbo's soft rollover stop, the outfit, gem shop and store after last call or a failed `garbo.final`, the labyrinth after a critical exhaustion and the ticket guard (`tests/ash/smmDailySafeFinishTest.ash`, plan v5 1.12).
 - on a labyrinth day the conversion and the store also run right after the labyrinth, once. A second store run the same day lists and converts nothing beyond the day's caps and keeps the same-day gem sales as accrued (`tests/ash/smmDailyStoreAfterLabTest.ash`, plan v5 1.12 d).

@@ -36,7 +36,7 @@ and invalid or empty pages.
 
 ## Summary
 
-The list has 140 items from the Time-Spinner (October 2016) onward. Tquilla owns 132 of them and does not own 8. Three of the 132 are correspondent subscriptions, counted from the session logs and [not yet confirmed on the Options page](#correspondents). Nothing older is owned apart from a clan VIP key. Of the 132:
+The list has 140 items from the Time-Spinner (October 2016) onward. Tquilla owns 132 of them and does not own 8. Three of the 132 are correspondent subscriptions, [confirmed on the Options page](#correspondents) on 2026-12-24. Nothing older is owned apart from a clan VIP key. Of the 132:
 
 - **3 were still in their packages** on 2026-11-27. Sacha opened them on 2026-11-28.
 - **1 is the locket**, whose state needs a live read. It is expected to be the largest job by far.
@@ -116,14 +116,14 @@ The skill lines are tested offline. Their first logged-in run is part of [#567](
 
 ### Correspondents
 
-The correspondent subscriptions (Eudora) are account flags, listed only under "Choose your Active Correspondent" on the game's Options page. That page has not been captured. **The evidence below shows what is owned; it is not yet confirmed on the Options page.** The correspondent task ([#578](https://github.com/sachamm/KoL/issues/578)) reads that list.
+The correspondent subscriptions (Eudora) are account flags, listed only under "Choose your Active Correspondent" on the game's Options page. **The correspondent task ([#578](https://github.com/sachamm/KoL/issues/578)) read that list on 2026-12-24: it holds New-You Club, Our Daily Candles and Black and White Apron, and nothing else** (`Tquilla_20261224.txt:4923`).
 
-| Subscription | Owned? | Evidence in the archived session logs (2016-09-01 on) |
+| Subscription | Owned? | Further evidence in the archived session logs (2016-09-01 on) |
 |---|---|---|
 | New-You Club | Yes | Form used on 2017-05-01 (`TQuilla_20170501.txt:1799`) |
 | Our Daily Candles | Yes | Order form used on 2021-08-02 (`TQuilla_20210802.txt:20731`) |
 | Black and White Apron | Yes | Enrollment form used on 2024-01-28 (`Tquilla_20240128.txt:1200`) |
-| Xi Receiver Unit, My Own Pen Pal kit, GameInformPowerDailyPro | Probably not | No log shows one being used. One used before the logs start would not appear |
+| Xi Receiver Unit, My Own Pen Pal kit, GameInformPowerDailyPro | No | Not on the Options page, and no log shows one being used |
 
 Only the New-You Club has permanent progress: VIP points, one for each finished quest.
 
