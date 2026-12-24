@@ -229,6 +229,201 @@ function Send-KolDailyAlert {
  return ,$sent
 }
 
+# Non-error alert lines (#534, Sacha 2026-12-23). A run that did not end in
+# error still alerts when it printed one of these Crimbo lines (plan v5 1.13,
+# 1.14, 2.6). Only lines printed live in this run count, never the journal
+# tail, which can repeat an earlier run's lines. Returns each distinct line
+# once, in order, with the kind it belongs to.
+function Get-KolDailyRunAlertLines {
+ param([AllowEmptyCollection()][string[]] $Texts)
+ $found = @(); $seen = @{}
+ foreach ($text in @($Texts)) {
+  foreach ($raw in ([string]$text -split '\r?\n')) {
+   $line = ($raw -replace '^[\t >]*', '').Trim()
+   $kind = ''
+   if ($line -cmatch '^SMM_DAILY_ALERT crimbo\.tower: ' -or $line -cmatch '^smmDaily: guard tower standing: ') { $kind = 'guard tower' }
+   elseif ($line -cmatch '^smmDaily: guard towers \[[a-z]+\]: (.+)$') {
+    # The tower step's run line: every run prints one, so "none standing" and
+    # "no live map today" are not news.
+    if ($Matches[1] -cnotmatch '^(none standing|no live map today\b)') { $kind = 'guard tower' }
+   }
+   elseif ($line -cmatch '^smmDaily: zero-turn ceiling: ') { $kind = 'zero-turn ceiling' }
+   elseif ($line -cmatch '^(smmDaily|smmCrimboMap): feed watch: ') { $kind = 'feed watch' }
+   if (-not $kind -or $seen.ContainsKey($line)) { continue }
+   $seen[$line] = $true
+   $found += [pscustomobject]@{ Kind = $kind; Line = $line }
+  }
+ }
+ return ,$found
+}
+
+# The kinds present, in a fixed order: the only words of these lines the push
+# carries.
+function Get-KolDailyRunAlertKinds {
+ param([AllowEmptyCollection()][object[]] $Lines)
+ $present = @($Lines | ForEach-Object { $_.Kind })
+ return ,@('guard tower', 'zero-turn ceiling', 'feed watch' | Where-Object { $present -contains $_ })
+}
+
+# The local text (alert file and toast): the first lines, shortened, and the log.
+function New-KolDailyRunAlertMessage {
+ param([string] $Result, [AllowEmptyCollection()][object[]] $Lines, [string] $LogFile)
+ $all = @($Lines)
+ $first = @($all | Select-Object -First 5 | ForEach-Object { $l = [string]$_.Line; if ($l.Length -gt 200) { $l.Substring(0, 200) + '...' } else { $l } })
+ $body = "KoL daily: $Result, with $($all.Count) alert line(s)."
+ if ($first.Count) { $body += ' ' + ($first -join ' | ') }
+ if ($all.Count -gt $first.Count) { $body += " | and $($all.Count - $first.Count) more" }
+ if ($LogFile) { $body += " Log: $LogFile" }
+ return $body
+}
+
+# What leaves the PC: the result, the kinds and how many lines, and the log's
+# name. The lines quote KoLmafia output (positions, monsters), so they stay here.
+function New-KolDailyRunAlertPushMessage {
+ param([string] $Result, [AllowEmptyCollection()][object[]] $Lines, [string] $LogFile)
+ $all = @($Lines)
+ $body = "KoL daily: $Result, with $($all.Count) alert line(s): $((Get-KolDailyRunAlertKinds $all) -join ', ')."
+ if ($LogFile) { $body += ' Log: ' + [IO.Path]::GetFileName($LogFile) }
+ return $body
+}
+
+# Upstream commits (#534, plan v5 1.14 "Runner, nit"): before the run, one
+# unauthenticated GitHub request a repository lists the commits made to its
+# default branch since the last run. The last commit seen is kept in the
+# runner's state file. A timeout, a rate limit or an unreadable answer is
+# skipped without a word and leaves that repository's state as it was; the
+# check never blocks or fails the run.
+function Get-KolDailyUpstreamRepos { return ,@('loathers/crimbo', 'libraryaddict/crimbo26') }
+function Get-KolDailyUpstreamPageSize { 30 }
+function Get-KolDailyUpstreamUri {
+ param([ValidatePattern('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')][string] $Repo)
+ "https://api.github.com/repos/$Repo/commits?per_page=$(Get-KolDailyUpstreamPageSize)"
+}
+
+# One commit's subject: the message's first line, without control characters,
+# at most 100 characters.
+function Get-KolDailyCommitSubject {
+ param([AllowEmptyString()][string] $Message)
+ $first = (([string]$Message -split '\r?\n') | Select-Object -First 1)
+ $clean = ([string]$first -replace '[\x00-\x1f\x7f]', ' ').Trim()
+ if ($clean.Length -gt 100) { $clean = $clean.Substring(0, 100) + '...' }
+ return $clean
+}
+
+# One repository's news from one commits answer (newest first) and the last
+# commit seen. $null when the answer holds no readable commit.
+# Baseline: no commit was seen before, so the tip is recorded and nothing listed.
+# More: the last commit seen is not in the page (more new commits than the page
+# holds, or upstream history was rewritten), so the whole page is listed.
+function Get-KolDailyUpstreamNews {
+ param([string] $Repo, $Response, [AllowEmptyString()][string] $LastSha)
+ $commits = @()
+ foreach ($c in @($Response)) {
+  if ($null -eq $c -or $c -is [string]) { continue }
+  $sha = [string]$c.sha
+  if ($sha -cnotmatch '^[0-9a-f]{40}$') { continue }
+  $message = if ($c.commit) { [string]$c.commit.message } else { '' }
+  $commits += [pscustomobject]@{ Sha = $sha; Subject = (Get-KolDailyCommitSubject $message) }
+ }
+ if (-not $commits.Count) { return $null }
+ $news = [pscustomobject]@{ Repo = $Repo; Tip = $commits[0].Sha; Commits = @(); More = $false; Baseline = $false }
+ if ($LastSha -cnotmatch '^[0-9a-f]{40}$') { $news.Baseline = $true; return $news }
+ $at = -1
+ for ($i = 0; $i -lt $commits.Count; $i++) { if ($commits[$i].Sha -ceq $LastSha) { $at = $i; break } }
+ if ($at -eq 0) { return $news }
+ if ($at -gt 0) { $news.Commits = @($commits[0..($at - 1)]) }
+ else { $news.Commits = $commits; $news.More = $true }
+ return $news
+}
+
+# The last commit seen for each repository, from the state file. A missing or
+# unreadable file reads as nothing seen.
+function Read-KolDailyUpstreamState {
+ param([string] $Path)
+ $seen = @{}
+ try {
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $seen }
+  $state = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+  foreach ($p in @($state.repos.PSObject.Properties)) {
+   $sha = [string]$p.Value.sha
+   if ($sha -cmatch '^[0-9a-f]{40}$') { $seen[$p.Name] = $sha }
+  }
+ } catch { }
+ return $seen
+}
+
+# Asks each repository once and writes the commits seen back. Returns each
+# repository's outcome (new n, none, baseline, unreachable, unreadable) and the
+# news worth an alert. Nothing here throws.
+function Invoke-KolDailyUpstreamCheck {
+ param([string] $StatePath, [string[]] $Repos = (Get-KolDailyUpstreamRepos),
+  [scriptblock] $Request = {
+   param([string] $Uri)
+   Invoke-RestMethod -Uri $Uri -TimeoutSec 15 -Headers @{ 'User-Agent' = 'kol-daily-runner'; 'Accept' = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
+  },
+  [scriptblock] $Save = { param([string] $Path, $Value) Write-KolDailyJson $Path $Value })
+ $outcomes = [ordered]@{}; $news = @()
+ $seen = Read-KolDailyUpstreamState $StatePath
+ $changed = $false
+ foreach ($repo in @($Repos)) {
+  try {
+   $response = $null
+   try { $response = & $Request (Get-KolDailyUpstreamUri $repo) } catch { $outcomes[$repo] = 'unreachable'; continue }
+   $n = Get-KolDailyUpstreamNews $repo $response $(if ($seen.ContainsKey($repo)) { $seen[$repo] } else { '' })
+   if ($null -eq $n) { $outcomes[$repo] = 'unreadable'; continue }
+   if (-not $seen.ContainsKey($repo) -or $seen[$repo] -cne $n.Tip) { $seen[$repo] = $n.Tip; $changed = $true }
+   if ($n.Baseline) { $outcomes[$repo] = 'baseline' }
+   elseif ($n.Commits.Count) { $outcomes[$repo] = "new $($n.Commits.Count)$(if ($n.More) { '+' })"; $news += $n }
+   else { $outcomes[$repo] = 'none' }
+  } catch { $outcomes[$repo] = 'unreadable' }
+ }
+ $saved = $null
+ if ($changed) {
+  $stateRepos = [ordered]@{}
+  foreach ($k in @($seen.Keys | Sort-Object)) { $stateRepos[$k] = [ordered]@{ sha = $seen[$k] } }
+  try { & $Save $StatePath ([ordered]@{ schemaVersion = 1; updatedUtc = [datetime]::UtcNow.ToString('o'); repos = $stateRepos }); $saved = $true }
+  catch { $saved = $false }
+ }
+ [pscustomobject]@{ Outcomes = $outcomes; News = $news; Saved = $saved }
+}
+
+# The pre-run alert's text: the new commits of each repository, at most ten a
+# repository. Commit subjects are public upstream text, not KoLmafia output or
+# account data, so the push carries this text too (at most 1,000 characters).
+function New-KolDailyUpstreamAlertMessage {
+ param([AllowEmptyCollection()][object[]] $News, [int] $MaxLength = 0)
+ $parts = @()
+ foreach ($n in @($News)) {
+  $all = @($n.Commits)
+  $count = if ($n.More) { "$($all.Count)+ new; the last commit seen is not among the newest $($all.Count)" } else { "$($all.Count) new" }
+  $listed = @($all | Select-Object -First 10 | ForEach-Object { $_.Sha.Substring(0, 7) + ' ' + $_.Subject })
+  $more = if ($all.Count -gt $listed.Count) { "; and $($all.Count - $listed.Count) more" } else { '' }
+  $parts += "$($n.Repo) ($count): $($listed -join '; ')$more"
+ }
+ $body = 'KoL daily: upstream commits since the last run. ' + ($parts -join ' | ')
+ if ($MaxLength -gt 3 -and $body.Length -gt $MaxLength) { $body = $body.Substring(0, $MaxLength - 3) + '...' }
+ return $body
+}
+
+# The runner's pre-run step: the check, then an alert only when a repository
+# has new commits. Returns the record kept in the status (each repository's
+# outcome, whether the state was saved, the alert's channels). Never throws.
+function Invoke-KolDailyUpstreamAlert {
+ param([string] $StatePath, [string] $LogDir,
+  [scriptblock] $Check = { param([string] $Path) Invoke-KolDailyUpstreamCheck $Path },
+  [scriptblock] $Send = { param([string] $Title, [string] $Message, [string] $Dir, [string] $Push) Send-KolDailyAlert $Title $Message $Dir -PushMessage $Push })
+ $record = [ordered]@{ checkedUtc = [datetime]::UtcNow.ToString('o'); repos = [ordered]@{}; saved = $null; alert = $null; message = '' }
+ try {
+  $up = & $Check $StatePath
+  $record.repos = $up.Outcomes; $record.saved = $up.Saved
+  if (@($up.News).Count) {
+   $record.message = New-KolDailyUpstreamAlertMessage $up.News
+   $record.alert = & $Send 'KoL daily: upstream commits' $record.message $LogDir (New-KolDailyUpstreamAlertMessage $up.News 1000)
+  }
+ } catch { $record.alert = @("failed: $_") }
+ return $record
+}
+
 # Watchdog (plan 1.6), run at rollover-4h by its own scheduled task (Sacha
 # creates it; see docs/daily-script.md): has a run since the last rollover
 # reported SMM_DAILY_RESULT COMPLETE? Statuses are the dated

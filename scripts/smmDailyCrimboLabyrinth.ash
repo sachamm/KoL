@@ -761,8 +761,11 @@ boolean smmDCLNoteVisitTurns(boolean spentTurn) {
 	smmDCLZeroConsec += 1; smmDCLZeroRun += 1;
 	if (!smmDCLZeroCapTripFrom(cap, smmDCLZeroConsec, smmDCLZeroRun)) return false;
 	if (smmDGet(kSmmDCLStopKey) != "") return true; // already stopped today: no second stop or log line
-	smmDCLStop("zero-turn ceiling: " + smmDCLZeroConsec + " zero-turn pile and vein visits in a row, " + smmDCLZeroRun
-		+ " this run (crimboZeroTurnCap " + cap + "); the map feed may have changed, the turns left go to garbo.final", true);
+	string why = "zero-turn ceiling: " + smmDCLZeroConsec + " zero-turn pile and vein visits in a row, " + smmDCLZeroRun
+		+ " this run (crimboZeroTurnCap " + cap + "); the map feed may have changed, the turns left go to garbo.final";
+	smmDCLStop(why, true);
+	// #534: the runner's alert reads this line from the run's output (tools/KolDailyRecovery.ps1)
+	if (!smmDTestMode) print("smmDaily: " + why, "red");
 	return true;
 }
 
