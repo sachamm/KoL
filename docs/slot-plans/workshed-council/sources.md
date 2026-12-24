@@ -278,6 +278,9 @@ The case has grown since: on 2026-12-23 it held 182 Breathitin (stored leader 17
 - **Cabinet products:** Breathitin #2, Fleshazole #2, tofu pop #3, most others in the top ten. Outside it: Limbering Wine #11, star pop #13, Medical-Grade Wine #15.
 - **Choir products:** in early December the Sheolive bread leader had 4 and the Manhabbadon leaders 1. On 2026-12-24 the public Museum pages (read by the round 6 Museum reviewer) showed 13 and 12, and one copy of any of the 16 products still makes the top ten.
 - **Public Museum pages, 2026-12-24** (same reviewer): the pizza cube (44 holders), cabinet (31), Asdon (31) and TakerSpace (13) have one copy each at every holder. Finery leaders hold 47 collars, 43 petticoats and 51 hairpins. Two anti-freeze creams tie for #8. One boxed Choir is about #53, and nobody shows an opened one. Leaders are unchanged for Breathitin (171), anchor bomb (111), star pop (318), tofu pop (541), anti-goosebump cream (26) and anti-creep cream (19).
+- **Train goods outside the case (2026-12-05 capture, council round 7):** 942 vinyl ore, 905 velcro ore, 1,086 styrofoam ore, 1,067 cardboard ore, 791 Polka Pop. None has a stored rank; the ranks in the plan come from the public pages. Quotes on 12-24: anchor bomb 11,880, tofu pop 1,219, anti-creep cream 16,861, anti-goosebump cream 36,313.
+- **Creams and damage types:** `modifiers.txt` gives each cream one effect ("Anti-Freezing", "Anti-Burning" and so on), each resisting one damage type. That the last damage taken selects the cream is an inference (council round 7).
+- **Sale guard:** `smmMuseumSaleQuantity` is in the KoLUtils repository, `scripts/smmUtils.ash:4981`, not in this one.
 - The governor's daughter's three items are untradeable but come out of the tradeable luxury garment; 31 garments are in the case.
 
 ### Combat lover's locket

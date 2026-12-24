@@ -8,6 +8,7 @@
 | 4 | 9.7 | 9.3 | 9.6 | 9.2 | 9.6 | **9.48** |
 | 5 | 9.7 | 9.7 | 9.6 | 9.2 | 9.2 | **9.48** |
 | 6 | 9.7 | 9.7 | 9.4 | 9.0 | 9.6 | **9.48** |
+| 7 | 9.7 | 9.7 | 9.5 | 9.2 | 9.6 | **9.54** |
 
 ## Round 1
 
@@ -125,3 +126,20 @@ After round 5 the author also shortened section 6.2. Item-by-item buying belongs
 | 7 | Prove fuelling and driving before buying 600 loaves; wait for the run to end, not the nightcap (KoL, KoLmafia) | Done (1, follow-up 4) |
 | 8 | Fuel and TakerSpace price bases (efficiency) | Done (3, 3.1) |
 | 9 | Completion questions, option (c)'s default, Cenobite pieces (IoTM) | Done (1, 6.1, 6.4) |
+
+## Round 7
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | Placing the losing visitor can give up the cabinet's Crimbo income, and a cased appliance is not "prepared" (efficiency, IoTM) | The cabinet is placed only if the Crimbo test is also over; the exception is recorded (6.2) |
+| 2 | One drive takes about 13 bottles, and a failed trial load must be undone by hand (efficiency, KoL, KoLmafia) | Done (1) |
+| 3 | Damage type probably selects the cream (KoL) | Stated as inferred; read in the Crimbo test and follow-up 5 (3.2, 5) |
+| 4 | `goodnight` already does the day's buying (KoLmafia) | The load is quoted first and held back (follow-up 4) |
+| 5 | Selling instructions do not match the scripts (KoLmafia, Museum) | Breathitin exempt from `keepItem`; goods short of #1 listed by hand until a lister exists (6.2) |
+| 6 | `smmMuseumSaleQuantity` is not defined (KoLmafia) | Declined: it is in the KoLUtils repository, `scripts/smmUtils.ash:4981` |
+| 7 | Held ores and Polka Pop are missed; only five wines are needed; the hairpin may wait for ever (Museum) | Done (6.1, 6.2) |
+| 8 | Kept gaps have no working buyer; two fail or touch the line at quoted prices (Museum) | Priced at the higher figure and bought by hand; goosebump cream moved out; anchor bombs are Sacha's decision (6.2) |
+| 9 | Cost of placing the anti-freeze creams; price cap for garments; one pass mark (efficiency) | Done (6.2, 9) |
+| 10 | Purchases for 6.1 could be put in the case (IoTM) | Hatch and open at once (6.1) |
+
+Section 6.2 was also reordered: the rule first, then the goods held, then the script settings.
