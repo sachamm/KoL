@@ -352,7 +352,7 @@ try {
     try { $ciGate = Invoke-KolDailyCiGate }
     catch { $ciGate = Get-KolDailyCiGateDecision $null ([string]$_) }
     $status.ciGate = [ordered]@{ checkedUtc = [datetime]::UtcNow.ToString('o'); state = $ciGate.State; install = $ciGate.Install
-                                 approvedSha = $ciGate.Sha; reason = $ciGate.Reason; url = $ciGate.Url
+                                 checkedSha = $ciGate.Sha; approvedSha = $(if ($ciGate.Install) { $ciGate.Sha } else { '' }); reason = $ciGate.Reason; url = $ciGate.Url
                                  installedBefore = $installedBefore; installedAfter = $null }
   }
   if ($SkipGitUpdate) { Write-Log 'Skipping git update.'; $status.gitUpdate = 'skipped' }

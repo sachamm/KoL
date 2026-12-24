@@ -34,6 +34,10 @@ foreach ($case in @(
  $d = Get-KolDailyCiGateDecision (New-Answer @((New-CheckRun 10 'completed' $case.Conclusion)))
  Assert-CiGate (-not $d.Install -and $d.State -eq 'failed' -and $d.Sha -eq $sha -and $d.Reason.Contains($case.Want)) "A completed run that concluded $($case.Want) holds the update ($($d.State): $($d.Reason))"
 }
+$d = Get-KolDailyCiGateDecision (New-Answer @((New-CheckRun 12 'completed' 'failure')))
+Assert-CiGate ($d.Url -like '*/job/12') 'A failed run keeps its job link for the operator (pre-review P3)'
+$d = Get-KolDailyCiGateDecision (New-Answer @((New-CheckRun 13 'in_progress' $null)))
+Assert-CiGate ($d.Url -like '*/job/13' -and $d.Sha -eq $sha) 'A running run keeps its job link and the commit it checked'
 foreach ($running in 'queued', 'in_progress', 'waiting', 'requested', 'pending') {
  $d = Get-KolDailyCiGateDecision (New-Answer @((New-CheckRun 10 $running $null)))
  Assert-CiGate (-not $d.Install -and $d.State -eq 'running' -and $d.Reason.Contains($running)) "A $running run holds the update ($($d.State): $($d.Reason))"
@@ -65,6 +69,12 @@ foreach ($bad in @($null, ([pscustomobject]@{ message = 'Not Found' }), ('{"tota
 foreach ($badSha in '', 'main', '7bfa4a0', ($sha.ToUpperInvariant()), ($sha + '0')) {
  $d = Get-KolDailyCiGateDecision (New-Answer @((New-CheckRun 10 'completed' 'success' -Sha $badSha)))
  Assert-CiGate (-not $d.Install -and $d.State -eq 'unreadable') "A run without a full lower-case commit SHA ('$badSha') holds the update"
+}
+foreach ($badId in 'abc', '', '-5', '1.5', ('9' * 30)) {
+ $run = New-CheckRun 10 'completed' 'success'; $run.id = $badId
+ $d = $null; $threw = ''
+ try { $d = Get-KolDailyCiGateDecision (New-Answer @($run, (New-CheckRun 11 'completed' 'success'))) } catch { $threw = "$_" }
+ Assert-CiGate (-not $threw -and -not $d.Install -and $d.State -eq 'unreadable') "A check run id '$badId' that is not a number holds the update as unreadable, without throwing (pre-review P3) $threw"
 }
 $d = Get-KolDailyCiGateDecision $null "Unable to connect to the remote server`r`nat line 1"
 Assert-CiGate (-not $d.Install -and $d.State -eq 'unreachable' -and $d.Reason.Contains('Unable to connect to the remote server') -and -not $d.Reason.Contains('at line')) "A request error holds the update and keeps its first line ($($d.Reason))"
@@ -132,6 +142,7 @@ Assert-CiGate ($heldBlock.Contains("'WARN'") -and -not $heldBlock.Contains("'ERR
 Assert-CiGate ((& $at 'if (-not $SkipGitUpdate) {') -lt $gate -and $runnerText.Contains('if ($NoLogin) { $SkipJarUpdate = $true; $SkipGitUpdate = $true }')) 'No request is made when git update is skipped (-SkipGitUpdate, -NoLogin)'
 Assert-CiGate ($runnerText.Contains('ciGate = $null') -and $runnerText.Contains('ciGate=$status.ciGate') -and $runnerText.Contains('$evidence | Add-Member -NotePropertyName ciGate -NotePropertyValue $status.ciGate')) 'The verdict is kept in the status, the before-login evidence and the final evidence'
 Assert-CiGate ((& $at '$status.ciGate.installedAfter = Get-KolDailyCheckoutHead $kolCheckout') -gt $update -and $runnerText.Contains('not the CI-green')) 'A commit installed other than the approved one is reported after the update'
+Assert-CiGate ($runnerText.Contains('checkedSha = $ciGate.Sha; approvedSha = $(if ($ciGate.Install) { $ciGate.Sha } else { '''' })')) 'A held run records the commit it checked, never as approved (pre-review P2)'
 Assert-CiGate ((& $at '$compileResult = Invoke-MafiaCli') -gt $update) 'The compile check still runs on whatever is installed'
 
 Write-Output "PASS kol-daily-cigate: $script:ciGateChecks checks; fixtures only, no request, no KoLmafia started"

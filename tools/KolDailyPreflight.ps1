@@ -180,8 +180,9 @@ function Get-KolDailyCiGateUri {
 # check run with a full commit SHA.
 function Get-KolDailyCiGateDecision {
  param($Response, [AllowEmptyString()][string] $RequestError = '')
- $hold = { param([string] $State, [string] $Reason, [string] $Sha = '')
-  [pscustomobject]@{ Install = $false; State = $State; Sha = $Sha; Reason = $Reason; Url = '' } }
+ # Sha is the commit checked (main's tip), approved only when Install is true.
+ $hold = { param([string] $State, [string] $Reason, [string] $Sha = '', [string] $Url = '')
+  [pscustomobject]@{ Install = $false; State = $State; Sha = $Sha; Reason = $Reason; Url = $Url } }
  if ($RequestError) {
   $text = ($RequestError -split '\r?\n' | Where-Object { $_.Trim() } | Select-Object -First 1)
   if ("$text".Length -gt 200) { $text = "$text".Substring(0, 200) + '...' }
@@ -193,15 +194,18 @@ function Get-KolDailyCiGateDecision {
  $runs = @(@($Response.check_runs) | Where-Object {
   $null -ne $_ -and [string]$_.name -ceq 'Repository CI' -and $null -ne $_.app -and [string]$_.app.slug -ceq 'github-actions' })
  if ($runs.Count -eq 0) { return (& $hold 'missing' "CI has no Repository CI result for main's tip yet") }
+ if (@($runs | Where-Object { [string]$_.id -cnotmatch '^[0-9]{1,18}$' }).Count) {
+  return (& $hold 'unreadable' "GitHub's Repository CI result for main's tip has no readable check run id")
+ }
  # A re-run adds a newer check run for the same commit; check run ids only grow.
  $run = $runs | Sort-Object { [long]$_.id } | Select-Object -Last 1
  $sha = [string]$run.head_sha
  if ($sha -cnotmatch '^[0-9a-f]{40}$') { return (& $hold 'unreadable' "GitHub's Repository CI result for main's tip names no commit") }
  $short = $sha.Substring(0, 12)
- if ([string]$run.status -cne 'completed') { return (& $hold 'running' "CI is still running on main's tip $short ($($run.status))" $sha) }
+ if ([string]$run.status -cne 'completed') { return (& $hold 'running' "CI is still running on main's tip $short ($($run.status))" $sha ([string]$run.html_url)) }
  if ([string]$run.conclusion -cne 'success') {
   $conclusion = if ($run.conclusion) { [string]$run.conclusion } else { 'no conclusion' }
-  return (& $hold 'failed' "CI did not pass on main's tip $short ($conclusion)" $sha)
+  return (& $hold 'failed' "CI did not pass on main's tip $short ($conclusion)" $sha ([string]$run.html_url))
  }
  [pscustomobject]@{ Install = $true; State = 'success'; Sha = $sha; Reason = "CI passed on main's tip $short"; Url = [string]$run.html_url }
 }
