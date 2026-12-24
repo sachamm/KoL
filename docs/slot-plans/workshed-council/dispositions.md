@@ -17,6 +17,7 @@
 | 13 | 9.7 | 9.8 | 9.5 | 9.2 | 9.8 | **9.60** |
 | 14 | 9.7 | 9.9 | 9.7 | 9.6 | 9.8 | **9.74** |
 | 15 | 9.8 | 9.9 | 9.7 | 9.3 | 9.9 | **9.72** |
+| 16 | 9.7 | 9.9 | 9.4 | 9.6 | 10 | **9.72** |
 
 ## Round 1
 
@@ -257,3 +258,14 @@ The author then listed every slot product in the 12-05 capture, to make sure tha
 | 3 | After the piles are gone, the route would deposit the train's bottles; the fuel sum needs every kind burned (KoLmafia, KoL) | `keepItem` for all six, left set; loader burns the train's bottles first (3.1, 6.2, follow-up 4) |
 | 4 | No steps if Sacha opens the box; only the cube is put to Sacha as an exception (IoTM) | Follow-up 7; ask before placing any appliance (6.2) |
 | 5 | Some leaders have moved (Museum) | Snapshot updated |
+
+## Round 16
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | `keepItem` hides stock from the spending step and opens false gaps (KoLmafia, Museum) | Listed items wait for #579 and are not hidden before it; gin and wine are placed first, then protected (6.2) |
+| 2 | The do-not-buy list is too short and has no test (KoLmafia, efficiency) | A stated test, and a full list in the snapshot |
+| 3 | The candy hearts have no timing (efficiency) | On the list, so they wait for it |
+| 4 | Follow-up 1 contradicts 6.2 (KoLmafia) | It now points to 6.2 |
+| 5 | Rum lasts 315 Barf days (efficiency, KoL); candy brain and chrome ore figures (Museum) | Corrected |
+| 6 | The Choir block needs the right bells and 30 to 35 fights (KoL, IoTM) | Follow-up 7, choice 1643 in 4.1 |

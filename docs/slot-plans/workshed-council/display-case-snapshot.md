@@ -7,7 +7,7 @@ Input for follow-up 1 of the [workshed plan](../workshed.md), whose section 6.2 
 | Item | Cost | Note |
 |---|---|---|
 | velcro ore | 33,000 | by hand; first place (2.3 million) fails |
-| chrome ore | 57,000 | 285 in Hagnk's, placed first; first place fails |
+| chrome ore | 63,000 | 285 in Hagnk's, placed first; first place fails |
 | styrofoam ore | 114,000 | only about 300 sold since August, so mostly from the train |
 | linoleum ore | 147,000 | 343 in Hagnk's; first place fails |
 | cardboard ore | 174,000 | by hand; first place (950,000) fails |
@@ -77,7 +77,7 @@ Recheck the tenth place before placing the exact number, and sell the rest.
 | BitterSweetTarts | 775 | 1,747 | 166,000 |
 | pile of candy | 847 | 1,338 | 169,000; waits: quote 449, ceiling 148 |
 | tamarind-flavored chewing gum | 713 | 1,752 | 172,000 |
-| candy brain | 782 | 1,771 | 183,000 |
+| candy brain | 782 | 1,771 | 183,000; first place 637,000, also passes |
 | green gummi ingot | 657 | 2,643 | 258,000 |
 | yellow gummi ingot | 768 | 2,880 | 280,000 |
 | Gummi-Gnauga | 805 | 2,900 | 282,000 |
@@ -87,8 +87,19 @@ Recheck the tenth place before placing the exact number, and sell the rest.
 | pixellated candy heart | 764 | 4,299 | 422,000 |
 | sugar shard | 876 | 2,913 | 451,000 |
 
-First place fails for all of these except Bit O' Ectoplasm. The mall may not hold enough copies at the minimum price.
+First place fails for all of these except the two marked. The mall may not hold enough copies at the minimum price.
 
 **Both milestones fail: sell, if nothing uses them**
 
 Polka Pop (791), pink (699) and green (619) candy hearts, Yummy Tummy bean (4,608), marzipan skull (5,052), Senior Mints (3,442), Daffy Taffy (2,738), Cold Hots candy (1,925), Mr. Mediocrebar (1,586), yellow (849) and orange (782) candy hearts, Rock Pops (752). Keep the white candy hearts (748), which the scripts use.
+
+## Do-not-buy list
+
+For [#579](https://github.com/sachamm/KoL/issues/579). The test: a slot product that the plan sells, or one whose next milestone fails the 700,000 rule but costs under about 5 million, so that the spending step could buy it. Run the test again when the list is made.
+
+- *Cabinet:* Extrovermectin, Homebodyl, Fleshazole, Fortifying, Smartifying, Medical-Grade and Special Reserve Wine, prescription candy, anti-freeze, anti-burn, anti-odor and anti-pain creams.
+- *TakerSpace:* packaged luxury garment.
+- *Choir:* all 16 products, until prices and leaders settle.
+- *Train ores and booze:* velcro ore, cardboard ore, whiskey, vodka, tequila.
+- *Train candies to keep to the top ten:* Sugar Cog, cotton candy smidgen, bale and pinch, pack of chewing gum, lime-and-chile-flavored chewing gum, Elvish delight, BitterSweetTarts, pile of candy, Piddles, and red, green and yellow gummi ingots. The step may buy none of these, so their top-ten copies are bought by hand.
+- *Train candies to sell or leave:* Polka Pop, white, pink, orange, yellow and green candy hearts, marzipan skull, Rock Pops, Daffy Taffy.
