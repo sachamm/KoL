@@ -30,3 +30,4 @@ Further documents in `docs/`:
 - [maximize-daily-goals-plan.md](docs/maximize-daily-goals-plan.md): the council-approved `smmdaily` v2 plan (2026-12-11) superseding `daily-script-plan.md`.
 - [daily-script-plan.md](docs/daily-script-plan.md): the original 2026-11-23 plan `smmdaily` was built from (superseded by `maximize-daily-goals-plan.md`), with its council papers in `docs/daily-script-council/`.
 - [iotm-completion-audit.md](docs/iotm-completion-audit.md): which owned IoTMs still need unlocking or preparing, with cost and whether a script can do it; groundwork for a completionism phase.
+- [slot-plans/garden.md](docs/slot-plans/garden.md): the council-reviewed plan for the one garden slot (#549): daily schedule, mushroom pick rule, triggers and follow-up issues.
