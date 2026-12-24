@@ -267,6 +267,7 @@ Filed after the council approved the plan, in this order:
    - It records the day's item, VIP total and quest, as described in section 8. The recent events log announces the message. For the inventory method, it saves item counts at the end of each run, because the delivery arrives at login.
    - Once a month it prints, without acting, each owned correspondent's value at current averages and the last 30 days' real mean. That is the monthly price check in section 5.
    - It moves to `act` after one night's report matches the Options page.
+   - **Built** (2026-12-24), in `report`: see [Correspondent](../daily-script.md#correspondent). Left: the move to `act`, and reading the item from a message once one has been saved.
 2. **Protect and place the kits, then find other unranked items** ([#579](https://github.com/sachamm/KoL/issues/579)). In this order:
    - Add a setting that lists items `smmSpend` must not buy, starting with the kits.
    - Then deposit the kits with `dc addall`, which stores their ranking.

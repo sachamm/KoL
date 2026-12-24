@@ -8,6 +8,7 @@ import <smmDailyIncome.ash>
 import <smmDailyMetrics.ash>
 import <smmCompletion.ash>
 import <smmDailyCyber.ash>
+import <smmDailyEudora.ash>
 import <smmTargets.ash>
 import <smmAuditCalibration.ash>
 import <smmRunReserve.ash>
@@ -2356,6 +2357,12 @@ void smmDTDCVapor() {
 	smmDCVaporWithReserve(smmDTYachtzeeReservedCost());
 }
 
+// The legacy clean-up must run even when the correspondent's counts cannot be saved.
+void smmDTRunEnd() {
+	try { smmDESaveCounts(); }
+	finally { smmDLRunEnd(); }
+}
+
 boolean smmDTRegisterAll() {
 	// 0 preflight
 	smmDTAdd(0, "day.open", "record the opening Meat and check the shared settings", "", "", "smmDTOpen", "", "", "on", "on");
@@ -2365,6 +2372,8 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(0, "crimbo.notice", "Crimbo 2026 close (plan v5 3.6): look for the closing notice (main.php, the island) until one is seen, and print the notice or the fallback in force", "smmDCCNoticeReady", "smmDCCNoticeDone", "smmDCCNotice", "", "repeat nobuy", "off", "on");
 	smmDTAdd(0, "store.open", "restock the store", "", "", "smmDNStore", "smmDLStore", "", "legacy", "on");
 	// 1 breakfast
+	// first, before anything buys or uses a delivered item (#578)
+	smmDTAdd(1, "eudora", "the correspondent (smm.daily.eudora: off, report or act): read the owned list and the setting, record the delivery, VIP total and quest, and set the slot plan's default", "smmDEReady", "", "smmDERun", "", "nobuy", "off", "on");
 	smmDTAdd(1, "reserve.stock", "buy each item the run uses up to its run reserve (data/smm-run-reserve.txt), at most 2x the mall price, 2x the average sale price and any item cap", "", "smmRunReserveStocked", "smmDTReserveStock", "", "", "on", "on");
 	smmDTAdd(1, "mp.bootstrap", "restore MP from free sources, then repeat any breakfast summon that failed", "", "smmDTBootstrapDone", "smmDTBootstrap", "", "nobuy", "on", "on");
 	smmDTAdd(1, "breakfast.second", "second breakfast: collections, mood, outfit, daily buffs", "", "smmDLSecondBreakfastDone", "smmDNSecondBreakfast", "smmDLSecondBreakfast", "", "legacy", "on");
@@ -2427,6 +2436,8 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "halloween", "on Halloween: freecandy spends on trick-or-treat blocks all the adventures garbo left (it keeps smm.daily.halloweenGarboTurns), when a block beats the turn value", "smmDTHalloweenReady", "smmDHDone", "smmDHalloween", "", "turns", "off", "on");
 	smmDTAdd(5, "crimbo.store.lab", "Crimbo 2026 (plan v5 1.12 d): right after the labyrinth (halloween, between them, runs only on Halloween), 3.2's conversion from owned spare gems, then crimbo.store's deposits and listings within the day's caps; the close runs both again", "smmDTStoreAfterLabReady", "", "smmDTStoreAfterLab", "", "nobuy", "off", "on");
 	// 6 nightcap
+	// after the completion phase, also on a day that runs it behind the labyrinth (#578)
+	smmDTAdd(6, "eudora.late", "the correspondent switch that waited for today's New-You quest, or that eudora could not make", "smmDELateReady", "", "smmDELate", "", "nobuy", "off", "on");
 	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "smmDNBeforeOverdrunk", "smmDLBeforeOverdrunk", "turns", "legacy", "on");
 	smmDTAdd(6, "diet.turngen", "diet.ash: chocolates, sausages and other turn generation", "smmDTSoberAfterGarboReady", "", "smmDTDietTurngen", "", "", "on", "on");
 	// plan v5 2.6 / D5 (#515): after diet.turngen has made the day's late turns and before garbo.final spends them, so a
@@ -2457,7 +2468,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "close.report", "ledgers, price check and the daily resources still unused", "", "", "smmDTReport", "", "repeat nobuy", "on", "on");
 
 	smmDHookRunStart = "smmDTRunStart";
-	smmDHookRunEnd = "smmDLRunEnd";
+	smmDHookRunEnd = "smmDTRunEnd";
 	smmDHookInterrupted = "smmCOnInterrupted";
 	smmDHookDeferredAfter = "smmDTDeferredAfter";
 	smmDHookProtectedTurns = "smmDTDeferredProtectedTurns";

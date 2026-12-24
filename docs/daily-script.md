@@ -66,7 +66,8 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `ask.fax` | Asks now, in a dialog, whether `completion.fax` may later ask clan chat to change the clan fax to the monster the locket lacks; no answer within a minute is no. Every question comes at the start of the run | on | on |
 | | `ask.crimbo` | Crimbo 2026: asks whether to spend labyrinth turns today (no answer in a minute, or headless, takes `smm.daily.crimboTrialDefault`, yes) and, when a spare unread Grimoire of Wrath is held, whether to read it (no answer is no). Asks only what applies. See **Crimbo 2026** below | off | on |
 | | `crimbo.notice` | Crimbo 2026 close: looks for the closing notice (`main.php`, the island) until one is seen and prints the notice or the fallback in force, every day of the event. See **Crimbo 2026 close** below | off | on |
-| breakfast | `reserve.stock` | Buys each item the run uses up to its run reserve (`data/smm-run-reserve.txt`); see **Run reserves** below | on | on |
+| breakfast | `eudora` | The correspondent (Eudora) slot, `smm.daily.eudora`: off, report (default) or act. Reads which correspondents are owned and active, records the day's delivery, New-You quest and VIP total, and (act only) sets the slot plan's default. See **Correspondent** below | off | on |
+| | `reserve.stock` | Buys each item the run uses up to its run reserve (`data/smm-run-reserve.txt`); see **Run reserves** below | on | on |
 | | `mp.bootstrap` | Restores MP from free sources, then repeats breakfast if a summon failed. A summon breakfast still cannot confirm is a shortfall: the task stays open and the next run repeats it, without spending one of its two critical attempts (#419) | on | on |
 | | `breakfast.second` | `secondBreakfast`, `burnHP`, `burnMP` | legacy | on |
 | | `drip.prep` | Eats the drippy nugget and drinks the drippy wine, which give the Drip its turns, before the diet fills the organs | legacy | on |
@@ -96,7 +97,8 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `crimbo.labyrinth` | Crimbo 2026: spends the adventures garbo left for it in the Endless Hell Labyrinth. It takes gem piles and the Giant Vein (on their own turn allowance), then veins and rooms from the live map up to `smm.daily.crimboTurns` (50), with no cap on a Crimbo-first day. Rooms must be worth at least `smm.daily.crimboStopValue` a fight. `smm.daily.crimboVeins` and `smm.daily.crimboRooms` are used only when there is no valid live map today. Stops softly | off | on |
 | | `halloween` | Halloween only: garbo keeps `smm.daily.halloweenGarboTurns` (75) adventures for its own work and leaves the rest, then `freecandy <blocks>` spends them on trick-or-treat blocks. Runs only when a block beats the turn value. See **Halloween** below | off | on |
 | | `crimbo.store.lab` | Crimbo 2026, plan v5 1.12(d) (#524): once a labyrinth day, as soon as `crimbo.labyrinth` is finished or failed for the day, 3.2's conversion (the `crimbo.shop.close` rows, from owned spare gems only) and then `crimbo.store`'s deposits and listings, so the night's gems sell from the afternoon. The close runs both again within the same day's caps. `crimbo.store`'s switch turns it off too. See **Crimbo 2026 safe finish** | off | on |
-| nightcap | `nightcap.before` | `beforeOverdrunkGoodNight` | legacy | on |
+| nightcap | `eudora.late` | Act only: the correspondent switch that waited for the day's New-You quest, or that `eudora` could not make. See **Correspondent** below | off | on |
+| | `nightcap.before` | `beforeOverdrunkGoodNight` | legacy | on |
 | | `diet.turngen` | `call diet.ash turngen sweat yes`: catches newly ground sausages and newly built sweat after garbo, and sets `_smm.diet.stopAt` before `garbo.final` | on | on |
 | | `crimbo.tower` | Crimbo 2026 (plan v5 2.6, D5, #515): a guard tower standing on the live map is fought once with the labyrinth's macro when the winnability rule passes; otherwise, or in report mode, the alert `guard tower standing, not fought: <reason>`. `smm.daily.crimboTowerFight`: off, report (default) or act. See **Guard towers** below | off | on |
 | | `garbo.final` | Fence, garbo down to the diet's stop point (`_smm.diet.stopAt`, all adventures when it is 0), unfence | on | on |
@@ -191,6 +193,39 @@ The `completion` phase serves the second goal in [aftercore-goals.md](aftercore-
 
 Its pure helpers, interrupted-attempt turn reconciliation, and opportunity-cost reporting are tested offline (`tests/ash/smmCompletionTest.ash` and `tests/completion-turn-cost-tests.cjs`). The checklist has run against the game (2026-11-28), and the December 2 journal observed 19 completion turns across the phase (including an interrupted locket attempt and retry); measuring the full 100-turn cap's live cost to garbo remains a live gate before widening the sweep.
 
+## Correspondent
+
+Issue #578, from the [correspondence slot plan](slot-plans/correspondence.md) (sections 4, 5 and 10). One correspondent is active at a time and sends one delivery a day. Code: `scripts/smmDailyEudora.ash`.
+
+**To switch it on.** Leave `smm.daily.eudora` at `report` for one run. Compare the line `correspondent: active: ...; on the options page: ...` with "Choose your Active Correspondent" on the game's Options page. If they agree, `set smm.daily.eudora = act`. Until then nothing on the account changes.
+
+**What `eudora` does**, first in phase 1, once a day:
+
+1. It reads the owned list and the setting from `account.php?tab=correspondence`. The page must hold one list called `whichpenpal` with options 1 to 6, exactly one of them current, and agree with KoLmafia's `eudora()`. Otherwise nothing is switched and the page is kept for reading.
+2. It records the day's delivery from the change in item counts since the last run of an earlier day. More copies than one delivery a day is recorded as unknown, because something else added them.
+3. With New-You active it reads the day's quest from KoLmafia's quest log preferences.
+4. It confirms the last switch, then picks the default by section 5: New-You, then Pen Pal, Candles, GameInform, the Apron. Xi comes first for up to 25 recorded deliveries while a printer recipe is missing; its printer and recipe steps stay by hand.
+5. In `act` it switches, and KoLmafia reads the setting back from the game. In `report` it prints the switch it would make.
+
+**`eudora.late`** runs after the completion phase, also on a day that moves that phase behind the labyrinth. It makes a switch away from New-You that waited for an open quest, and tries once more what `eudora` could not do. A second failure prints `SMM_DAILY_ALERT eudora`. No failure here stops the run or leaves the day incomplete.
+
+**The override** (`smm.daily.eudoraOverride`, act only) buys one delivery: a run sets the correspondent, the rollover brings its delivery, and the next day's run clears the setting and goes back to the default. It clears even if the item was not seen in the inventory, so it can never stay on by accident. If a run saw the override but never made the switch, the next day's run reports it as missed and clears it. A switch typed by hand after the night's run also lasts one delivery. Use one or the other.
+
+**Once a month** it prints each owned correspondent's value at that day's Pricegun averages, the real mean of the last 30 days, and whether another one passes the plan's 20% line. It never acts on that.
+
+**Not built yet: the message parser.** No correspondence message has been saved from this account, and deliveries do not appear in session logs. So the first inbox page that names each correspondent is kept (the page and `api.php?what=kmail`), and the item comes from the inventory alone. An inbox that does not name the correspondent is kept too, for up to 7 days. The one thing read from a message is the VIP total, only when it uses the wiki's exact sentence; it goes to `smm.eudora.newYouPoints` and never falls. Reading the item from the message's attachment waits for a real message.
+
+Files, all in KoLmafia's `data/` and never in this repository:
+
+| File | Contents |
+|---|---|
+| `smm-eudora-days-<playerid>.txt` | One line a game day: active, delivered by, items, how known, days covered, VIP total, quest |
+| `smm-eudora-counts-<playerid>.txt` | Item counts at the end of the last run, only saved once that day's delivery is on record |
+| `smm-eudora-options-<date>.txt` | The first options page, and any that was not understood |
+| `smm-eudora-message-<name>-<date>-inbox.txt`, `-api.txt` | The raw inbox. It can hold other players' messages: do not post or commit it |
+
+Password hashes are removed from every saved page.
+
 ## Safeguards
 
 **Journal and resume.** `data/smm-daily-<playerid>.txt` gets a line when a task begins and another when it ends, each with turns played, adventures, Meat and MP. A finished task does not run again that day. A task that began and never ended is closed by the next run and tried once more. After two starts without finishing it is marked failed and the day moves on without it. A grind that used turns and came back with no adventures left is not counted as finished or as failed: it runs again once there are adventures. Dated archives recover a truncated journal where possible. If lines remain missing, a `GAP` blocks further tasks until the journal is reconciled from a backup. New journal checkpoints recover completion, attempts, task errors, explicit retries and absolute Museum turn charges after lost preference updates; replay does not charge turns twice. An interrupted task still has an uncertain outcome and must use its game-state checks before repeating. Spending totals are kept in preferences, not in the journal, so a lost journal never reads as "nothing spent".
@@ -254,6 +289,8 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.completionNoncombatZones` | false | `true` lets the sweep use zones that also hold noncombat adventures. |
 | `smm.daily.completionSkipZones` | see `smmdaily settings` | Zone groups the sweep never enters, separated by `\|`. |
 | `smm.daily.crimboVapor` | true | `false` stops `crimbo.vapor`. |
+| `smm.daily.eudora` | report | The correspondent slot: `off`, `report` (reads, records and prints; changes nothing on the account) or `act` (also switches). Anything else counts as `report`. |
+| `smm.daily.eudoraOverride` | | Act only: `penpal`, `game`, `xi`, `newyou`, `candle` or `apron`, for one delivery. Set at the next run, cleared by the run after that. |
 | `smm.daily.crimboTammy` | true | `false` stops `crimbo.tammy`, the daily Tammy visit. `smm.crimbo.tammyStop`, written by a visit that went wrong, also stops it until cleared by hand. |
 | `smm.daily.crimboGrimoires` | true | `ask.crimbo` asks (default no) whether to read a spare sin grimoire; `false` never asks or reads. |
 | `smm.daily.crimboShop` | true | `false` stops `crimbo.shop.early` and `crimbo.shop.close`. |
@@ -412,6 +449,7 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 | `scripts/smmDailyLegacy.ash` | Today's code, one function per task. |
 | `scripts/smmDailyNew.ash` | The plan profile's code for the tasks that wrapped `dailyGrind()`, with game-state done-tests. |
 | `scripts/smmDailyTasks.ash` | The new tasks, the audit table, and the day's task list. |
+| `scripts/smmDailyEudora.ash` | The correspondent slot: `eudora`, `eudora.late` and the item counts saved at the end of a run (#578). |
 | `scripts/smmDailyHalloween.ash` | Halloween: the block value, the turns garbo leaves, the diet's value, the spend-downs, the `halloween` and `halloween.leftover` tasks. |
 | `scripts/smmDailyCrimbo.ash` | Crimbo 2026: `crimbo.vapor`, `crimbo.grimoires`, `crimbo.shop.early`, `crimbo.shop.close`, `crimbo.store` and the market rules. |
 | `scripts/smmDailyCrimboLabyrinth.ash` | Crimbo 2026: `ask.crimbo`, `crimbo.labyrinth` and garbo's leave for it. |
@@ -446,6 +484,7 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 
 - on Halloween a block is valued with garbo's model, trick-or-treating runs only when a block beats five turns, garbo leaves all but its own 75 turns, spend-downs reach the stop point, the diet gets the block value, leftover adventures buy whole blocks, and the two tasks sit right after garbo and right before `goodnight.adv.excess` (`tests/ash/smmDailyHalloweenTest.ash`).
 - chicken vapor is taken the cheapest way that costs less than its 5 adventures, a sin grimoire is read only from spare copies for a skill not yet known, and both Crimbo tasks are free actions right after `deeds`; the grimoire needs a yes from `ask.crimbo`; the market rule, sales caps and listing price; room coordinates, place words, T/Q/U counts, the room model, garbo's leave and the day's budget, the macro guard, and the task order (`tests/ash/smmDailyCrimboTest.ash`). `tools/crimbo26_extract.py` is checked against `tests/fixtures/crimbo26-session-sample.txt`.
+- the correspondent slot sends no switch in report, refuses an options page it does not recognise or that disagrees with KoLmafia, measures a delivery only against an earlier day's counts, holds a switch away from New-You while its quest is open, and drops a missed override instead of applying it late (`tests/ash/smmDailyEudoraTest.ash`). Its page fixtures are made up: no real page has been saved yet.
 - the Tammy visit sends one request, Tammy's URL, and never one that names the chrysalis. A lost shard, the chrysalis text, a fight or a choice stops later visits. The task runs in phase 2 with no turns and no buying. Crimbo 2026 tiny plastics are kept out of the portfolio's surplus listing and out of `crimbo.store`'s list (`tests/ash/smmDailyCrimboTammyTest.ash`). No script line outside a comment names the chrysalis action.
 - a labyrinth day's end is safe: last call, garbo's soft rollover stop, the outfit, gem shop and store after last call or a failed `garbo.final`, the labyrinth after a critical exhaustion and the ticket guard (`tests/ash/smmDailySafeFinishTest.ash`, plan v5 1.12).
 - on a labyrinth day the conversion and the store also run right after the labyrinth, once. A second store run the same day lists and converts nothing beyond the day's caps and keeps the same-day gem sales as accrued (`tests/ash/smmDailyStoreAfterLabTest.ash`, plan v5 1.12 d).
