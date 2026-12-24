@@ -3925,8 +3925,11 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	boolean tried = smmDCLGiantTriedFrom(giantNew, looted || outcome == "collected", opened && !isShort, my_turncount() > before, bonanzaUsed);
 	if (pile.giant && !isShort && !tried) smmDCLGiantMisses += 1;
 	// plan v5 2.1 (#471): first-seen age, remembered misses and spentshared trust
-	SmmDCLGiantSeen [string] gsAge = smmDCLGiantSeenNow();
-	int seenAge = (pile.giant && (gsAge contains pile.pos)) ? smmDCLDayAgeFrom(gsAge[pile.pos].day, smmGameDate()) : -1;
+	int seenAge = -1; // only while the seen file is kept (crimboGiantNewest), so never from a stale file
+	if (pile.giant && giantNew) {
+		SmmDCLGiantSeen [string] gsAge = smmDCLGiantSeenNow();
+		if (gsAge contains pile.pos) seenAge = smmDCLDayAgeFrom(gsAge[pile.pos].day, smmGameDate());
+	}
 	string giantNote = smmDCLGiantBookkeep(pile, giantNew, isShort, tried, looted || outcome == "collected");
 	if (pile.giant && !isShort && smmDCLGiantDoneFrom(giantNew, tried, smmDCLGiantMisses)) {
 		smmDSet(kSmmDCLGiantKey, "true");

@@ -1637,8 +1637,8 @@ void smmDCStoreChiselNow(string task) {
 	item chisel = smmDCItem("infernal chisel");
 	if (chisel == $item[none] || !chisel.tradeable) return;
 	int closeted = closet_amount(chisel);
-	if (closeted <= 0) { if (!smmDReadOnly) smmDSet(kSmmDCChiselPlanKey, ""); return; }
 	boolean listedToday = smmDGet(kSmmDCChiselListedKey) == smmDEpoch();
+	if (closeted <= 0) { if (!smmDReadOnly && !listedToday) smmDSet(kSmmDCChiselPlanKey, ""); return; } // keep today's listing note
 	int ask = 0;
 	string block = "";
 	if (!listedToday) { // pre-review: no market lookups once today's chisel is listed
