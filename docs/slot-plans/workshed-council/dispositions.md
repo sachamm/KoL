@@ -317,3 +317,13 @@ The council's mean reached 9.90, so the plan is approved. These findings were ap
 | 3 | Purchases by hand are cheaper after the day's last run (efficiency, Museum) | Timing and both costs given (6.2) |
 | 4 | The store restock can also deposit rum (KoLmafia) | Confirmed in the code; `keepItem` as soon as the block has held (6.2) |
 | 5 | Sugar shard may have to wait (Museum) | Marked (snapshot) |
+
+## Independent pre-review, after approval
+
+| # | Finding | Done |
+|---|---|---|
+| 1 | Medical-Grade Wine and anti-freeze cream were listed as failing, although their top ten passes (P2) | Rows added (snapshot) |
+| 2 | Turning `rankPass` back on after the sale could buy the Polka Pop back (P2) | It stays off until #579 blocks the item (6.2) |
+| 3 | The `minDiscount` fallback omits the two Choir foods (P2) | Included (6.2) |
+| 4 | The README lists papers that the plan's own pull request lacks (P2) | They merged first, in #619, #620 and #621 |
+| 5 | The halt set in the Crimbo test is never cleared (P3) | It clears itself when it stops the run; said so (5) |

@@ -243,7 +243,7 @@ Derived from KoLmafia session logs, preferences and the 2026-12-05 state capture
 - **No Mayo Clinic.**
 - **Installed since 2026-12-17:** the train set. TakerSpace deliveries stopped then. Stored supplies in the preferences: 3 spice, 4 rum, 1,824 anchors, 0 mast, 0 silk, 0 gold.
 - **Genie bottle** owned (3 wishes used a day).
-- **Cabinet goods in Hagnk's storage (2026-12-05):** 133 Breathitin, 48 Extrovermectin, 4 Homebodyl, 1 Fleshazole, 2 anti-freeze creams, 1 anti-burn cream, 47 anti-pain creams, 12 Medical-Grade Wines, 4 star pops, 59 tofu pops. No later pull or sale was found in the logs.
+- **Cabinet goods in Hagnk's storage (2026-12-05):** 133 Breathitin, 48 Extrovermectin, 4 Homebodyl, 1 Fleshazole, 2 anti-freeze creams, 1 anti-burn cream, 47 anti-pain creams, 12 Medical-Grade Wines, 1 anti-creep cream, 3 chili powder cutlasses, 4 star pops, 59 tofu pops. No later pull or sale was found in the logs.
 - **Held on 2026-12-05:** one governor's daughter's pearl hairpin and one unopened packaged luxury garment. The Finery outfit tattoo (`govtat`) was still missing on 2026-12-23.
 
 ### Train set, measured 2026-12-17 to 12-23
