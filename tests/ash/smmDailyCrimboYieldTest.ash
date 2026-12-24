@@ -89,6 +89,20 @@ void main() {
 	neither["c"] = giantTake(1000, 100.0, "2");
 	c = smmDCLGiantRankCmpFrom(smmDCLGiantTakesFrom(neither));
 	check(c.favour == "" && smmDCLGiantStampOrderFrom(true, c), "when neither predicts a lower rank the order is left alone");
+	SmmDCLTurn [string] sameDay;
+	sameDay["a"] = giantTake(1000, 900.0, "0");
+	sameDay["b"] = giantTake(800, 500.0, "0");
+	sameDay["c"] = giantTake(600, 100.0, "0");
+	c = smmDCLGiantRankCmpFrom(smmDCLGiantTakesFrom(sameDay));
+	gl = smmDCLGiantRankLineFrom(c, 3, true);
+	check(c.n == 3 && c.flat == "first-seen age" && c.favour == "" && smmDCLGiantStampOrderFrom(true, c) && gl.contains_text("first-seen age does not vary yet"),
+		"every take found the day it appeared: age cannot be compared, so distance does not win by default (pre-review; got " + gl + ")");
+	SmmDCLTurn [string] sameDist;
+	sameDist["a"] = giantTake(1000, 500.0, "0");
+	sameDist["b"] = giantTake(800, 500.0, "1");
+	sameDist["c"] = giantTake(600, 500.0, "2");
+	c = smmDCLGiantRankCmpFrom(smmDCLGiantTakesFrom(sameDist));
+	check(c.flat == "distance" && c.favour == "", "one distance only: no comparison either");
 	clear(smmDCLGiantSeenMap);
 	smmDCLGiantSeenLoaded = true;
 	smmDCLGiantSeenMap["5,5"] = new SmmDCLGiantSeen(smmGameDate(), "", false);
@@ -104,11 +118,14 @@ void main() {
 	foreach k, t in byDist smmDCLLog[k] = t;
 	smmDCLLogRead = true;
 	smmDTestProps["smm.daily.crimboGiantRankOrder"] = "true";
-	smmDCLLabReportsNow("crimbo.labyrinth");
+	smmDCLLabReportsNow("crimbo.labyrinth", false);
+	check(!smmDCLGiantStampOrder && smmDGet(kSmmDCLLabReportsKey) == "", "a bounded run takes the order too, without the report lines (pre-review)");
+	smmDCLGiantStampOrder = true;
+	smmDCLLabReportsNow("crimbo.labyrinth", true);
 	check(smmDGet(kSmmDCLLabReportsKey).contains_text("vein yield:") && smmDGet(kSmmDCLLabReportsKey).contains_text("looter rank") && !smmDCLGiantStampOrder,
 		"each run logs both reports and, with crimboGiantRankOrder on, takes the order the log favours");
 	remove smmDTestProps["smm.daily.crimboGiantRankOrder"];
-	smmDCLLabReportsNow("crimbo.labyrinth");
+	smmDCLLabReportsNow("crimbo.labyrinth", true);
 	check(smmDCLGiantStampOrder, "off: newest first, then farthest");
 	clear(smmDCLLog);
 	smmDCLLogRead = false;
@@ -119,6 +136,7 @@ void main() {
 	check(smmDCChiselActionFrom(true, 2, 16000, "", false) == "list", "on: list one");
 	check(smmDCChiselActionFrom(true, 2, 16000, "", true) == "skip: one was listed today", "one a game day");
 	check(smmDCChiselActionFrom(true, 2, 0, "under half the mall price", false) == "skip: no market ask (under half the mall price)", "no market ask: nothing is taken out");
+	check(smmDCChiselActionFrom(true, 2, 0, "", true) == "skip: one was listed today", "a repeat store run says one was listed today, whatever the ask (pre-review)");
 	smmDCStoreChiselNow("crimbo.store");
 	check(smmDGet(kSmmDCChiselListedKey) == "", "offline nothing is listed");
 

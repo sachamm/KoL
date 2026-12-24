@@ -1680,8 +1680,11 @@ float smmDCLCorrFrom(float [int] x, float [int] y) {
 	foreach i in x { sxy += (x[i] - mx) * (y[i] - my); sxx += (x[i] - mx) * (x[i] - mx); syy += (y[i] - my) * (y[i] - my); }
 	return (sxx <= 0.0 || syy <= 0.0) ? 0.0 : sxy / square_root(sxx * syy);
 }
-record SmmDCLGiantRankCmp { int n; float meanRank; float distCorr; float ageCorr; string favour; };
-// favour: "farthest", "newest", or "" (under three takes with an age, or neither predicts a lower rank).
+record SmmDCLGiantRankCmp { int n; float meanRank; float distCorr; float ageCorr; string favour; string flat; };
+boolean smmDCLVariesFrom(float [int] x) { foreach i in x if (x[i] != x[0]) return true; return false; }
+// favour: "farthest", "newest", or "" (under three takes with an age, a predictor that does not vary
+// yet, or neither predicts a lower rank). flat names a predictor with one value only (pre-review: all
+// takes found the day they appeared would otherwise read as no age effect and hand the order to distance).
 SmmDCLGiantRankCmp smmDCLGiantRankCmpFrom(SmmDCLGiantTake [int] takes) {
 	SmmDCLGiantRankCmp c;
 	float [int] d; float [int] a; float [int] r;
@@ -1694,6 +1697,9 @@ SmmDCLGiantRankCmp smmDCLGiantRankCmpFrom(SmmDCLGiantTake [int] takes) {
 	c.n = count(r);
 	if (count(takes) > 0) c.meanRank = sum / count(takes);
 	if (c.n < 3) return c;
+	if (!smmDCLVariesFrom(a)) c.flat = "first-seen age";
+	else if (!smmDCLVariesFrom(d)) c.flat = "distance";
+	if (c.flat != "") return c;
 	c.distCorr = smmDCLCorrFrom(d, r);
 	c.ageCorr = smmDCLCorrFrom(a, r);
 	float byDist = -c.distCorr; // farther, lower rank
@@ -1706,14 +1712,15 @@ boolean smmDCLGiantStampOrderFrom(boolean on, SmmDCLGiantRankCmp c) { return !(o
 string smmDCLGiantRankLineFrom(SmmDCLGiantRankCmp c, int takes, boolean on) {
 	string head = "Giant Vein looter rank: " + takes + " take(s) on record" + (takes > 0 ? ", mean rank " + smmDCLR2(c.meanRank) : "");
 	if (c.n < 3) return head + "; " + c.n + " with a first-seen age, under the 3 needed to compare; order stays newest first, then farthest";
+	if (c.flat != "") return head + "; over the " + c.n + " with an age, " + c.flat + " does not vary yet, so the two cannot be compared; order stays newest first, then farthest";
 	return head + "; over the " + c.n + " with an age, rank against distance " + smmDCLR2(c.distCorr) + ", against first-seen age " + smmDCLR2(c.ageCorr)
 		+ "; the log favours " + (c.favour == "" ? "neither" : c.favour + " first")
 		+ (on ? (c.favour == "farthest" ? " (crimboGiantRankOrder on: farthest first)" : " (crimboGiantRankOrder on: newest first, then farthest)") : " (crimboGiantRankOrder off: newest first, then farthest)");
 }
-// Once a crimbo.labyrinth run: the two lines above in the journal (and _smm.daily.crimboLabReports for
-// smmdaily decisions), and the Giant Vein order for the run.
+// Once a crimbo.labyrinth run: the Giant Vein order for the run and, when report is true (unbounded
+// runs), the two lines above in the journal and _smm.daily.crimboLabReports for smmdaily decisions.
 string kSmmDCLLabReportsKey = "_smm.daily.crimboLabReports";
-void smmDCLLabReportsNow(string task) {
+void smmDCLLabReportsNow(string task, boolean report) {
 	smmDCLReadLog();
 	boolean toolExp = smmDCLVeinToolExpected();
 	string vl = smmDCLVeinMeanLineFrom(smmDCLVeinMeanFrom(smmDCLLog, true), smmDCLVeinMeanFrom(smmDCLLog, false), smmDSettingBool("crimboVeinMeanYield"), toolExp);
@@ -1722,6 +1729,7 @@ void smmDCLLabReportsNow(string task) {
 	boolean rankOn = smmDSettingBool("crimboGiantRankOrder");
 	smmDCLGiantStampOrder = smmDCLGiantStampOrderFrom(rankOn, c);
 	string gl = smmDCLGiantRankLineFrom(c, count(takes), rankOn);
+	if (!report) return;
 	smmDLog(task, "NOTE", vl);
 	smmDLog(task, "NOTE", gl);
 	if (!smmDReadOnly) smmDSet(kSmmDCLLabReportsKey, vl + "|" + gl);
@@ -5075,7 +5083,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	smmDCLRunReset(); // #392 2.3: this run's visits and unknowns
 	smmDCLUnknownSeenHold(); // plan v5 1.13: written once, when the run ends
 	if (!bounded && smmDCLHasLiveMap()) smmDCLPeSearchNow(task); // plan v5 Definitions, P(e) (a); a spend-down reuses the day's asks
-	if (!bounded) smmDCLLabReportsNow(task); // plan v5: vein yield with and without a tool, Giant Vein looter rank
+	smmDCLLabReportsNow(task, !bounded); // plan v5: Giant Vein order every run; the vein-yield and looter-rank lines on unbounded runs
 	if (smmDCLSwitch(kSmmDCSwitchResistBoost)) smmDCLDeferSeenShortNow();
 	// gem piles and the Giant Vein first, worth-most first, while each beats a
 	// turn (#374); the live map only
