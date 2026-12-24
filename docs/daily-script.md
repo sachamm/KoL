@@ -10,7 +10,7 @@ In this milestone almost every task runs today's code, lifted block by block out
 
 ## First use
 
-1. `git update`, then `smmPrefs apply`. This sets the Day 0 settings below. On the development Mac, link `smmdaily.ash` and every `scripts/smmDaily*` file (ASH and JavaScript, including the `smmDailyGarbo*` modules) and what they import, such as `smmCrimboMap.js` (without it the labyrinth falls back to `crimboRooms`/`crimboVeins`) into the KoLmafia scripts directories instead; `ls scripts/smmDaily*` lists them.
+1. `git update`, then `smmPrefs apply`. This sets the Day 0 settings below. On the development Mac, link `smmdaily.ash` and every `scripts/smmDaily*` file and what they import, such as `smmCrimboMap.js` (without it the labyrinth falls back to `crimboRooms`/`crimboVeins`) into the KoLmafia scripts directories instead; `ls scripts/smmDaily*` lists them.
 2. `smmdaily plan` at any time. It changes nothing and shows every task, whether it would run now, and why not.
 3. `smmdaily dry` walks the day without doing anything.
 4. On the Windows machine only: `set smm.daily.runner = true`. On any other machine `smmdaily run` stays a dry run.

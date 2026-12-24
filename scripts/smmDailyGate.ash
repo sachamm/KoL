@@ -58,7 +58,7 @@ string smmDTodaysLog() {
 // Books today's non-garbo purchases as operating spend and matched-segment
 // garbo purchases into _smm.spend.garbo (D4). When commitOpen is true (outside
 // an active garbo segment, e.g. day close or before/after smmDTGarboRun), any
-// trailing open BEGIN segment and provisional guard spend are committed as
+// trailing open BEGIN segment is committed as
 // unmatched operating spend. Returns the committed operating total.
 int smmDBookPurchases(boolean commitOpen) {
 	if (!smmSpendOperatingTestMode) smmSpendDayStart();
@@ -70,13 +70,11 @@ int smmDBookPurchases(boolean commitOpen) {
 	int dietBought = max(0, smmSpendOperatingProperty("_smm.diet.bought").to_int());
 	int alreadyGarbo = max(0, smmSpendOperatingProperty(kSmmSpendGarboKey).to_int());
 	int alreadyOperating = max(0, smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int());
-	int alreadyPending = max(0, smmSpendOperatingProperty(kSmmSpendGarboPendingKey).to_int());
 	smmSpendPickaxeSeeLog(log); // the pickaxe ladder's purchases are on its own ledger (plan v5 3.1, #473)
-	SmmDPurchaseBooking booked = smmDBookPurchaseLog(log, loggedSpent, dietBought, alreadyGarbo, alreadyOperating, alreadyPending, commitOpen, smmSpendOperatingProperty(kSmmSpendOpenGarboCommittedKey));
+	SmmDPurchaseBooking booked = smmDBookPurchaseLog(log, loggedSpent, dietBought, alreadyGarbo, alreadyOperating, commitOpen, smmSpendOperatingProperty(kSmmSpendOpenGarboCommittedKey));
 	smmSpendOpenGarbo = booked.openGarbo;
 	smmSpendSetOperatingProperty(kSmmSpendGarboKey, booked.garbo);
 	smmSpendSetOperatingProperty(kSmmSpendOperatingKey, booked.operating);
-	smmSpendSetOperatingProperty(kSmmSpendGarboPendingKey, booked.garboPending);
 	smmSpendSetOperatingProperty(kSmmSpendOpenGarboCommittedKey, booked.openGarboCommitted);
 	int spent = max(0, smmSpendOperatingProperty(kSmmSpendSpentKey).to_int());
 	print("smmDaily: " + booked.count + " purchases in today's session log on this machine, " + booked.total + " Meat. Booked as operating spend: "
