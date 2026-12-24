@@ -328,7 +328,7 @@ try {
   # timeout or a rate limit is only logged here and never blocks or fails the run.
   if (-not $NoLogin -and $Mode -eq 'Run') {
     $status.upstream = Invoke-KolDailyUpstreamAlert (Join-Path $logDir 'upstream-state.json') $logDir
-    try { Write-Log ('Upstream commits: ' + (@($status.upstream.repos.Keys | ForEach-Object { "$_ $($status.upstream.repos[$_])" }) -join ', ') + $(if ($status.upstream.message) { ". $($status.upstream.message)" } else { '.' })) } catch { }
+    try { Write-Log ('Upstream commits: ' + (@($status.upstream.repos.Keys | ForEach-Object { "$_ $($status.upstream.repos[$_])" }) -join ', ') + $(if ($status.upstream.message) { ". $($status.upstream.message)" } elseif ($status.upstream.alert) { "; $(@($status.upstream.alert) -join ', ')" } else { '.' })) } catch { }
   }
   Stop-Mafia
 

@@ -132,7 +132,6 @@ try {
  Assert-Alert ($seen['loathers/crimbo'] -ceq $shaA -and $seen['libraryaddict/crimbo26'] -ceq $shaE) 'The state keeps each tip'
 
  # Nothing new: no write.
- $before = (Get-Item $state).LastWriteTimeUtc
  $script:saves = 0
  $up = Invoke-KolDailyUpstreamCheck $state -Request $fakeGitHub -Save { param($Path, $Value) $script:saves++ }
  Assert-Alert ($up.Outcomes['loathers/crimbo'] -eq 'none' -and $up.News.Count -eq 0 -and $null -eq $up.Saved -and $script:saves -eq 0) 'No new commit, no news and no write'
