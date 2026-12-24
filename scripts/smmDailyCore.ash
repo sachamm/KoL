@@ -137,12 +137,11 @@ boolean smmDCoreSettings =
 	&& smmDDeclare("ccs", "unrestricted", "the custom combat script every task starts with; a garbo run that stops early can leave its own (grimoire_macro) behind")
 	&& smmDDeclare("museumTurns", "100", "most paid turns a day for the Museum grinds (beer lens, ghost costume, Spacegate, FantasyRealm, PirateRealm, Daily Dungeon, Drip, Gingerbread)")
 	&& smmDDeclare("garboLeaveTurns", "10", "adventures garbo leaves unspent (garbo -N); also what a paid task must leave")
-	&& smmDDeclare("garboGuarded", "false", "true runs garbo through smmDailyGarbo, which holds Museum copies and caps garbo's buys at the price cap and the shared allowance; false (Sacha's choice, 2026-11-30) runs plain garbo with nothing held")
 	&& smmDDeclare("garboArgs", "", "extra garbo arguments; ascend, workshed= and quick are refused")
 	&& smmDDeclare("garboReserveTurns", "30", "adventures a Museum grind must leave for garbo, on top of garboLeaveTurns, while the garbo task is on")
 	&& smmDDeclare("mpFloor", "2000", "MP to restore to after breakfast, from free sources only")
 	&& smmDDeclare("combatMpBudget", "5000", "unused since 2026-12-03: overdrunk fights use owned MP restorers only and buy none")
-	&& smmDDeclare("accessTolerancePercent", "0", "how much further above its average sale price the day's ticket to Dinseylandfill may be bought, in percent, 0 to 10, on top of the 10% every buy may pay. The ticket opens garbo's Barf Mountain turns: while it is held, garbo's paid turns and the nightcap do not run. 0 keeps the general price cap")
+	&& smmDDeclare("accessTolerancePercent", "0", "how much further above its average sale price a purchase of the day's ticket to Dinseylandfill may be before the closing price audit reports it, in percent, 0 to 10, on top of the 10% every buy may pay. garbo buys the ticket at its own limit and is not held by this. 0 keeps the general price cap")
 	&& smmDDeclare("mpLow", "400", "no task starts under this much MP while a free restore is left")
 	&& smmDDeclare("healRounds", "5", "rounds of the worst expected hit of a zone's monsters to heal for before a fight, on top of the combat script's HP abort line")
 	&& smmDDeclare("rolloverBufferMin", "10", "no turn-spending task starts this close to rollover")
@@ -507,12 +506,12 @@ boolean smmDIsFenceProblem(string text) {
 		|| text.contains_text("invalid legacy fence record");
 }
 
-// The one purchase the day cannot finish without is the day's ticket to
-// Dinseylandfill: it opens the Barf Mountain turns garbo farms, and the mall's
-// lowest listing often sits a little over the average of recent sales. Its
-// ceiling average is raised by smm.daily.accessTolerancePercent (0 to 10; the
-// default 0 changes nothing) before the general price cap (smmPriceCap, the
-// average plus 10%) applies. Every other item keeps the plain average.
+// The day's ticket to Dinseylandfill opens the Barf Mountain turns garbo farms,
+// and the mall's lowest listing often sits a little over the average of recent
+// sales. In the closing price audit (smmDPriceCheck) its ceiling average is
+// raised by smm.daily.accessTolerancePercent (0 to 10; the default 0 changes
+// nothing) before the general price cap (smmPriceCap, the average plus 10%)
+// applies. Every other item keeps the plain average.
 float smmDAccessCeiling(float average, int tolerancePercent) {
 	return average > 0 ? average * (100 + min(10, max(0, tolerancePercent))) / 100.0 : 0.0;
 }

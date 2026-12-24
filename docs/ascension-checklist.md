@@ -15,6 +15,11 @@ Unchecked optional tasks are not obstacles to freeing the king. All purchases, p
 - [ ] Record available item-drop forces, monster copies, banishes, attraction skills, noncombat forces, free kills, and free runaways. Reserve each only for encounters where it actually works.
 - [ ] Plan sustainable HP/MP restoration, food/drink, and leveling while doing required quests.
 - [ ] Identify equipment/effects for item drops, noncombats, combat frequency, initiative, ML, Meat, resistance, and elemental damage. Change outfits by task rather than wearing one general outfit everywhere.
+- [ ] Choose the active correspondent (Eudora) and set it before ascending: the first message arrives as the run starts. See the [correspondence plan](slot-plans/correspondence.md#5-the-schedule).
+  - Unrestricted run: `eudora newyou`. The first message should bring back Incredible Self-Esteem and a free Affirmation Cookie.
+  - Standard run: check what is allowed first. New-You's and Candles' items are already excluded, and the Black and White Apron's are from the start of 2027.
+  - Hardcore allows no pulls, so banked meal kits help only in Softcore.
+  - Finish today's New-You quest first if you want its point: it is lost on ascension.
 - [ ] Plan the three hero keys now. If daily sources are needed, begin on the first eligible day; do not discover the shortage at the tower.
 - [ ] Choose a likely Frat-side war route unless another faction or special reward is part of the objective.
 - [ ] Decide whether Nemesis, Lights Out, Azazel, or optional NPC rewards belong in this run. Start their background progression only if selected.
@@ -329,6 +334,7 @@ Do these for selected rewards or quest completion, not automatically as part of 
 - [ ] Sea: water breathing and Fishy, lasso training during early fights, reusable disguises, chosen Gladiator/Scholar route. Complete Old Guy boot during same opening. Dad requires prior multi-ascension outfit preparation and a separate final route.
 - [ ] Gated quests: Primordial, Hyboria, Future; Scapegoat; Legendary Beat; Shield Generator. Gather all enabling inputs before timed consumptions or escort steps.
 - [ ] Hidden-content goals: Factory puzzle, Around the World, El Vibrato, Pagoda. Reuse/purchase permitted setup, combine El Vibrato goals within portal charge, and treat Pagoda as aftercore investment.
+- [ ] Set the correspondent back to New-You Club (`eudora newyou`) if the run used another.
 - [ ] If ascending again, collect selected next-day rewards and reusable items first. Retired event quests have no current checklist route.
 
 ## Recheck before each large block of turns

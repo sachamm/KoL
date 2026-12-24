@@ -117,7 +117,7 @@ void printHelp() {
 
 	print_html("<h4>Museum rankings:</h4>");
 	print_html("<br/>Rankings are stored in data/smm-museum-ranks-<i>id</i>.txt and reused across days. An item never seen before is looked up when first needed; after that only 'refresh' renews it.");
-	print_html("<strong style=\"color:blue;\">refresh [<i>n</i>]</strong>: renew the <i>n</i> stalest rankings (default: everything due). Covers the Display Case and every stored item; never-checked first, then oldest.");
+	print_html("<strong style=\"color:blue;\">refresh [<i>n</i>]</strong>: renew the <i>n</i> stalest rankings (default: everything due). Covers the Display Case and every stored item; never-checked first, then oldest. Then lists owned items with no stored ranking, without looking them up.");
 	print_html("<strong style=\"color:blue;\">refresh <i>item</i></strong>: renew one item now.");
 	print_html("<strong style=\"color:blue;\">cache</strong>: how many rankings are stored, how old they are, and how many lookups were made today.");
 
@@ -447,6 +447,43 @@ int dcMuseumRotationKey(item it) {
 	return smmMuseumEntry(it).checked + (held ? 0 : 30 * 86400);
 }
 
+// Owned copies (inventory, closet, Hagnk's) of displayable items with no stored
+// ranking that the rotation does not reach. Listed only, never looked up: a
+// stored ranking lets smmSpend buy the item (#579).
+int [item] dcUnrankedOwned(int [item] inventory, int [item] closet, int [item] storage, boolean [item] rotation) {
+	int [item] held;
+	foreach it, n in inventory held[it] += n;
+	foreach it, n in closet held[it] += n;
+	foreach it, n in storage held[it] += n;
+	int [item] unranked;
+	foreach it, n in held
+		if (n > 0 && is_displayable(it) && !(rotation contains it) && !smmMuseumStored(it)) unranked[it] = n;
+	return unranked;
+}
+
+// "copies item [id]", most copies first, perLine to a line: an old collection
+// holds thousands of such items.
+string [int] dcUnrankedLines(int [item] unranked, int perLine) {
+	item [int] order;
+	foreach it in unranked order[count(order)] = it;
+	sort order by -unranked[value];
+	string [int] lines;
+	foreach i, it in order {
+		string entry = unranked[it] + " " + it + " [" + it.to_int() + "]";
+		if (i % perLine == 0) lines[count(lines)] = entry;
+		else lines[count(lines) - 1] += ", " + entry;
+	}
+	return lines;
+}
+
+void dcPrintUnranked() {
+	int [item] unranked = dcUnrankedOwned(get_inventory(), get_closet(), get_storage(), dcMuseumRotationItems());
+	if (count(unranked) == 0) return;
+	print("Owned, but no Museum ranking stored and not looked up: " + count(unranked) + " items, most copies first.", "blue");
+	foreach i, line in dcUnrankedLines(unranked, 20) print(line);
+	print("'dc refresh <item>' looks one up. Once it is stored, smmSpend may buy the item toward first place; set smm.IR.museumPause.<item ID>=buy first to prevent that.");
+}
+
 // Renew up to limit of the stalest rankings (everything due when limit is 0).
 // Returns the number renewed.
 int dcMuseumRefresh(int limit) {
@@ -552,6 +589,7 @@ void dcCommand(string arguments) {
 		string what = cdr(argv).joinString(" ");
 		if (what == "" || what.is_integer()) {
 			dcMuseumRefresh(what == "" ? 0 : what.to_int());
+			dcPrintUnranked();
 			return;
 		}
 		item one = what.to_item();

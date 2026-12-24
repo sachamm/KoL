@@ -177,8 +177,32 @@ another owner. This permission is reusable and requires an explicit release;
 it is not a fictional consumable charge or a claim to one particular FIFO
 entry. Native post-cast durations and individual monster/phylum records drive
 expiry. These boundaries do not choose the optimal future replacement date
-or establish encounter-specific value for a banish. That work is tracked in
-[#557](https://github.com/sachamm/KoL/issues/557).
+or establish encounter-specific value for a banish.
+
+[#557](https://github.com/sachamm/KoL/issues/557) reviewed that question on
+December 24 and built no valuation worker, because no zone the run spends
+turns in rewards banishing a monster:
+
+- Barf Mountain's three tourists carry `NOBANISH`.
+- Shadow Rift monsters keep appearing while banished, although KoLmafia has no
+  flag for it. In the logs of November 23 to December 23, with Pyramid Rift
+  monsters on the banish list, the next fight there was a listed monster 93
+  times in 226; the same test in the Oasis gave 0 in 520.
+- The local banish grinds (oasis, beer lens, ghost costume) are off or below
+  the turn value.
+
+What the banishers are worth instead, as free escapes for garbo, is in
+[resource-ledger.md](resource-ledger.md#what-the-banishers-were-worth-in-december-2026). Until
+[#607](https://github.com/sachamm/KoL/issues/607) is fixed, `banish-plan`
+accepts `NOBANISH` targets, and both it and `banish-timeline` accept Shadow
+Rift monsters, so do not act on a plan for either.
+
+Reopen the valuation question when a local banish grind is switched back on;
+a permanent multi-monster zone takes over ten paid turns a day; garbo's
+`farmingMethod` moves off Barf Mountain
+([#605](https://github.com/sachamm/KoL/issues/605)); a garbo update changes
+how it escapes in the Rift; the shadow brick sale price falls below 2,000
+Meat; or a live test shows a banish holding in the Rift or in Dinsey.
 
 ## Repeated combat forecasts (December 4)
 
@@ -196,8 +220,10 @@ present instead of dividing by zero. The consult fixture passes 60 checks,
 including full-sequence holds, physical MP, large horizons and absent records.
 Existing survival calculations deliberately credit no unproven end-of-fight
 healing, so the historical HP-versus-healing notes no longer describe an open
-implementation requirement. Wider forecasts and encounter-specific banish
-values are tracked in [#557](https://github.com/sachamm/KoL/issues/557).
+implementation requirement. Encounter-specific banish values were reviewed in
+[#557](https://github.com/sachamm/KoL/issues/557) and not built; see
+"Native banish boundaries" above. Wider forecasts have no open issue; open one
+before building any.
 
 ## Banish horizon commands (December 4)
 

@@ -1,5 +1,6 @@
 // Offline tests for the pure parts of scripts/smmCompletion.ash.
 import <smmDailyTasks.ash>
+import <smmIotmItems.ash>
 
 int checks = 0;
 int failures = 0;
@@ -115,6 +116,28 @@ void main() {
 	sorted = smmCSortSkills(haveSkills, permed, teachers, copies);
 	check(count(sorted.gone)==0 && (sorted.missing contains $skill[Unaccompanied Miner]),"a held copy makes an unobtainable skill learnable");
 	check(smmCReadSkills().to_string()=="skills.unread\n","logged out, nothing is called missing");
+
+	// the New-You Club row (#581)
+	SmmCNewYou club = smmCNewYouRow("", true);
+	check(club.state.starts_with("done: ") && club.state.contains_text("no message total recorded yet") && club.next == "", "no message read yet: done on the session logs, and it says so");
+	club = smmCNewYouRow("", false);
+	check(club.next.starts_with("Incredible Self-Esteem is not known"), "a missing Self-Esteem is named with where it comes from");
+	club = smmCNewYouRow("30", true);
+	check(club.state == "30 VIP points, all 5 levels reached" && club.next == "", "30 points is done");
+	club = smmCNewYouRow("29", true);
+	check(club.state == "29 VIP points, level 4 of 5" && club.next.starts_with("level 5 at 30 points: a custom title"), "29 points still has a level to go");
+	club = smmCNewYouRow("14", false);
+	check(club.state == "14 VIP points, level 3 of 5" && club.next.starts_with("level 4 at 21 points: the Incredible Self-Esteem skill") && club.next.contains_text("done at 30"), "a level's own threshold counts as reached, and the next level is named");
+	club = smmCNewYouRow("0", true);
+	check(club.state == "0 VIP points, level 0 of 5" && club.next.starts_with("level 1 at 1 point"), "a recorded zero is a reading, not a blank");
+	foreach bad in $strings[abc, -5, 12 of 30] check(smmCNewYouRow(bad, true).state.starts_with("done: "), "an unreadable total is not taken as points: " + bad);
+	check(!$skill[Incredible Self-Esteem].permable, "Self-Esteem can't be made permanent, so the skills report leaves it to this row");
+
+	// what a pen pal sends in aftercore
+	item [int] penPal = iotmItems()[$item[My Own Pen Pal kit]];
+	boolean [item] gifts;
+	foreach i, it in penPal if (it != $item[none]) gifts[it] = true;
+	check(count(penPal) == 22 && count(gifts) == 22 && (gifts contains $item[Pok&euml;mann figurine: Vermouth]) && (gifts contains $item[Ultracolor&trade; shirt]), "My Own Pen Pal kit lists its 22 aftercore products: " + count(gifts));
 
 	// what the locket lacks
 	boolean [monster] none;
