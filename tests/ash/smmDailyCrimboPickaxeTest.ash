@@ -72,6 +72,13 @@ string pricegunJson(string spec) {
 	return "{\"value\":{\"__decimal__\":\"1880000\"},\"sales\":[],\"history\":[" + h.to_string() + "]}";
 }
 
+// The live search of 24 Dec 2026 (issue #576, r29557): the first row is Uncle
+// P's own offer, 2^24 - 1 copies at 950,000, not a player's shop.
+string dec24Search() {
+	return "Searching for \"Crimbonium pickaxe\"...\nSearch complete.\n"
+		+ "  16,777,215 @ 950,000 meat\n  16 @ 1,600,000 meat\n  4 @ 1,650,000 meat\n  96 @ 1,700,000 meat\n";
+}
+
 // ---------------------------------------------------------------------------
 // The stand-in for the game: Uncle P's ladder, Meat, inventory, the shop and
 // the mall, with every call recorded.
@@ -84,7 +91,8 @@ int fxShopPrice;
 int fxRung;         // pickaxes bought today, by the game's count
 int fxVilla;        // the 'Villa' document price shown without Black Day
 boolean fxBlackDay;
-int fxMall;
+int fxMall;         // what players ask, beside Uncle P's own offer
+string fxSearch;    // the whole mall search instead, when set
 int fxCached;
 int fxDayAverage;
 string fxPricegun;
@@ -132,7 +140,7 @@ string fxIo(string op, string arg) {
 		case "inshop": return fxInShop.to_string();
 		case "shopprice": return fxShopPrice.to_string();
 		case "mallcached": return fxCached.to_string();
-		case "mallsearch": return fxMall.to_string();
+		case "mallsearch": return fxSearch != "" ? fxSearch : "  16,777,215 @ 900,000 meat\n  20 @ " + to_string(fxMall, "%,d") + " meat\n";
 		case "pricegun": return fxPricegun;
 		case "dayaverage": return fxDayAverage.to_string();
 		case "shoplog": return fxShopLog;
@@ -185,6 +193,7 @@ void fxNewDay(string mode) {
 	fxVilla = 90000000;
 	fxBlackDay = false;
 	fxMall = 1900000;
+	fxSearch = "";
 	fxCached = 1950000;
 	fxDayAverage = 1850000;
 	fxPricegun = pricegunJson("2026-12-24=1880000.0,2026-12-25=1870000.0,2026-12-26=1860000.0,2026-12-27=1870000.0");
@@ -212,6 +221,18 @@ boolean fxNoted(string part) {
 }
 
 void main() {
+	// --- the mall price: Uncle P's own offer is no player's (#576) --------------
+	SmmMallListing [int] tiers24 = smmSpendParseMallTiers(dec24Search());
+	SmmMallListing [int] players24 = smmSpendPlayerTiers(tiers24);
+	check(count(tiers24) == 4 && tiers24[0].price == 950000 && tiers24[0].quantity == 16777215, "24 Dec: the search lists Uncle P's offer first");
+	check(count(players24) == 3 && players24[0].price == 1600000 && players24[0].quantity == 16 && players24[1].price == 1650000 && players24[2].quantity == 96, "his offer is left out and every player tier is kept");
+	check(smmDCPickaxeMallFrom(dec24Search()) == 1600000, "the pickaxe's mall price is 1,600,000, not 950,000: " + smmDCPickaxeMallFrom(dec24Search()));
+	check(smmDCPickaxeMallFrom("  4 @ 1,000,000 meat\n  16,777,215 @ 1,045,000 meat\n  1 @ 1,500,000 meat\n  9 @ 1,600,000 meat\n") == 1500000,
+		"his offer is known by its quantity at any price and place; the price is the fifth player copy's");
+	check(smmDCPickaxeMallFrom("  16,777,222 @ 950,000 meat\n  16 @ 1,600,000 meat\n") == 950000, "players' copies at his price share his row: the 7 above 2^24 - 1 count");
+	check(smmDCPickaxeMallFrom("  16,777,215 @ 950,000 meat\n  4 @ 1,600,000 meat\n") == 0 && smmDCPickaxeMallFrom("  16,777,215 @ 950,000 meat\n") == 0 && smmDCPickaxeMallFrom("") == 0,
+		"under five player copies, only his offer or no answer: no price");
+
 	// --- the page: price shown, 'Villa' document, full price, rung ---------------
 	SmmDCPPage p = smmDCPParsePage(unclepPage(900000, 90000000));
 	check(p.ok && p.price == 900000 && p.villa == 90000000 && p.full == 1000000 && p.rung == 0, "rung 0 at a 10% discount: " + p.problem + " " + p.price + "/" + p.villa + "/" + p.full + "/" + p.rung);
@@ -421,7 +442,7 @@ void main() {
 			"report makes no purchase request, buys or uses no coupon, lists and reprices nothing");
 		check(fxMeat == 50000000 && fxHave == 0 && smmDGet(kSmmPXLotsKey) == "" && smmDGet(kSmmPXBoughtKey) == "" && smmDGet(kSmmDCPCarriedKey) == "", "report changes no Meat, stock or ledger");
 		check(smmDGet(kSmmDCPReportKey).contains_text("[report]") && smmDGet(kSmmDCPReportKey).contains_text("would buy 11"), "report leaves its line for smmdaily decisions: " + smmDGet(kSmmDCPReportKey));
-		check(fxNoted("mall price searched 1900000 (cached before the search: 1950000)"), "each run logs the price searched and the price cached before it");
+		check(fxNoted("mall price searched 1900000 (Uncle P's own offer left out; KoLmafia's cached price before the search, which may be that offer: 1950000)"), "each run logs the price searched and the price cached before it");
 		fxNewDay("report");
 		r = smmDCPLadder("report");
 		check(r.bought == 8 && r.outlay == 9720000 && r.coupons == 0, "report without coupons: would buy 8 for 9,720,000 (Dec 17's eight)");
@@ -623,6 +644,23 @@ void main() {
 		fxForceDisabled = true;
 		r = smmDCPLadder("act");
 		check(r.bought == 0 && !fxCalled("buy") && smmDGet(kSmmDCPStopKey).contains_text("disabled") && fxNoted("ALERT"), "a Buy button disabled with the Meat to pay stops the day with an alert: " + smmDGet(kSmmDCPStopKey));
+
+		// 24 Dec's search (#576): the reference and the ask come from the players' 1,600,000
+		fxNewDay("act");
+		fxSearch = dec24Search();
+		fxCached = 950000;
+		fxInShop = 2;
+		fxShopPrice = 1700000;
+		fxPricegun = pricegunJson("2026-12-24=2300000.0,2026-12-25=2100000.0,2026-12-26=1900000.0,2026-12-27=1700000.0"); // falling: the ask is mall - 1
+		smmDTestProps[kSmmPXLotsKey] = "20261228:900000|20261228:990000";
+		r = smmDCPLadder("act");
+		check(r.reference == 1600000 && r.ask == 1599999 && fxShopPrice == 1599999, "Uncle P's 950,000 is neither the reference nor the ask: " + r.reference + "/" + r.ask + "/" + fxShopPrice);
+		check(r.bought == 6 && r.ended.contains_text("0.87 x 1600000"), "0.87 x 1,600,000 = 1,392,000 allows 6 (up to 1,350,000): " + r.bought + " " + r.ended);
+		check(smmDGet(kSmmDCPickaxeMallKey) == "1600000" && smmDCPickaxeMall() == 1600000, "the price is kept for the day's other readers, which send no search of their own");
+		fxNewDay("report");
+		fxSearch = "  16,777,215 @ 950,000 meat\n";
+		r = smmDCPLadder("report");
+		check(r.reference == 0 && r.ask == 0 && r.bought == 0 && smmDGet(kSmmDCPickaxeMallKey) == "" && r.ended.contains_text("no mall price"), "only his offer: no mall price, nothing bought or listed: " + r.ended);
 
 		// a falling market: the ask is mall - 1 and the buy test uses the realised sale
 		fxNewDay("act");

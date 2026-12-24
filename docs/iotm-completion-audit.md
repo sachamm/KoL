@@ -66,6 +66,7 @@ Completionism is permanent progress only (Sacha, 2026-11-28). A row is left out 
 | **Combat lover's locket** | Owned and worn on Spacegate turns. Collection unknown (see limits). KoLmafia r29462 lists 1,449 monsters that are copyable and not bosses. | Fight each missing monster once with the locket equipped. | One fight per monster. Free when the monster is met on a turn or free fight that happens anyway, at the price of an accessory slot. Otherwise 1 turn each, more for rare monsters. Some need a day pass, an event zone or a wish. | Yes, in two parts: keep the locket on whenever the current zone still holds a missing monster, and sweep zones with leftover turns. The live read gives the per-zone list. |
 | **Heartstone** | `heartstoneKillUnlocked`, `BanishUnlocked`, `StunUnlocked`, `LuckUnlocked`, `PalsUnlocked` and `BuffUnlocked` are all `false`; `heartstoneLetters` is empty; the stone is in inventory, not worn. Preference only. | Spell the six four-letter words, one per skill. They are BOOM, GONE, STUN, LUCK, BUDS and BUFF (the KoL wiki's Heartstone page, read 2026-11-28). A letter is taken in combat with the Steal Monster's Heart skill, from a monster whose name (spaces removed) has an odd length; the letter is the middle one. | One Steal Monster's Heart per letter, 24 in all. Free if they ride on scheduled fights against suitable monsters, at the price of an accessory slot; otherwise a turn each. | Yes, but it needs the combat script to cast the skill on chosen monsters. Unlocked words are permanent; loose letters are lost on ascension, so finish a word once started. **Automated:** `completion.heartstone`, and every other fight of the phase, takes a letter only when it continues a locked word. |
 | **Leprecondo** | 19 of 27 furniture pieces discovered. Missing: 7, 10, 15, 16, 18, 19, 24, 26. | Adventure in each missing piece's zone with the Leprecondo in inventory. List under [Leprecondo furniture](#leprecondo-furniture). | A few turns per piece. The sensory deprivation tank also needs the Marinara Trench map, which is not bought. | Yes. KoLmafia records `leprecondoDiscovered`. At most five of the eight are reachable this ascension. **Automated:** `completion.leprecondo` looks for one piece a day (the first of a day takes 6 encounters in its zone, later ones 36 and more). |
+| **CyberRealm** | Zone open (`crAlways`) and rolling daily. The skill chips OVERCLOCK(10), SLEEP(5) and STATS+++ have not been read, and the 2026-11-27 and 2026-12-05 captures hold only 6 of the 27 Dedigitizer products, so an earlier claim that each had been owned is not supported. | Learn the three skills: [Missing skills](missing-skills.md#the-cyberrealm-chips). | About 0.33M Meat for the three. | Sacha's decision ([#567](https://github.com/sachamm/KoL/issues/567)). |
 
 ### Leprecondo furniture
 
@@ -91,7 +92,26 @@ Nothing can be said about these from files.
 
 ### Live read
 
-`smmdaily run completion.read` is read-only. It opens the locket's reminisce page, which uses no charge, and writes `data/smm-completion-live-<player id>.txt`: the count held, and one line per missing copyable non-boss monster with the zones KoLmafia lists for it. It runs as part of every daily run. It has compiled offline and has not been run in game.
+`smmdaily run completion.read` is read-only. It opens the locket's reminisce page, which uses no charge, and writes `data/smm-completion-live-<player id>.txt`: the count held, and one line per missing copyable non-boss monster with the zones KoLmafia lists for it. If the locket can't be read, the file says `locket.unread` instead. The task runs as part of every daily run.
+
+The same file lists the skills ([#574](https://github.com/sachamm/KoL/issues/574)), from what KoLmafia already holds for the character. It reads no book and buys nothing. After the `captured` line with the game date, the fields are separated by tabs:
+
+| Line | Fields |
+|---|---|
+| `skills.known` | Permable skills known, permanent ones included |
+| `skills.permanent` | Skills already permanent, and how many of them in softcore only |
+| `skills.missing`, `skills.unobtainable`, `skills.notpermanent` | How many lines of each kind follow |
+| `skill.missing` | Id, name, then each item KoLmafia says teaches it with the copies held: `A Crimbo Carol, Ch. 5: 0 \| A Crimbo Carol, Ch. 5 (used): 1 (storage 1)` |
+| `skill.unobtainable` | Id, name, and why it can no longer be obtained |
+| `skill.notpermanent` | Id and name of a known skill that isn't permanent |
+
+- **Only skills KoLmafia marks as permable are counted.** It marks 444 in r29555.
+- **Copies** are counted in inventory, the closet, Hagnk's (`storage`) and the Display Case, not in the mall store. A "(used)" copy can teach its skill again, but some only while playing the skill's own class.
+- **An empty last field** on a `skill.missing` line means KoLmafia knows no item that teaches it. [Missing skills](missing-skills.md#no-tradeable-source) gives the other sources, and the cheapest one for each skill.
+- **Skills that can no longer be obtained** come from the table there, copied as `kSmmCSkillGone` in `scripts/smmCompletion.ash`; change both together. If a copy of the item is held, the skill counts as missing instead.
+- **`skills.unread`** means KoLmafia had no skills for the character, so nothing is called missing.
+
+The skill lines are tested offline. Their first logged-in run is part of [#567](https://github.com/sachamm/KoL/issues/567).
 
 ## Blocked or needing a decision
 
@@ -111,7 +131,6 @@ Complete on the evidence available:
 - **God Lobster:** all five regalia owned.
 - **Guzzlr:** platinum deliveries unlocked (428 bronze, 5,277 gold, 65 platinum), all three pieces of gear owned.
 - **Emotion chip, Comprehensive Cartography, Pocket Meteor Guide, book of facts, August Scepter, 2002 Mr. Store Catalog:** skills learned, monolith installed.
-- **CyberRealm:** open (`crAlways`), daily zones rolling, every Dedigitizer product owned at least once.
 - **FantasyRealm, Neverending Party, the LOV Tunnel, the Speakeasy, the Getaway Campsite, the voting booth, Boxing Daycare, the Shadow Rifts:** open.
 - **Time-Spinner:** 6,276 medals.
 

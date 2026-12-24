@@ -74,6 +74,48 @@ void main() {
 	check(smmCTattooCost($item[bear tattoo],0,0,noShops)=="no known source","no route says so");
 	check(count(smmCTattooShops($item[FantasyRealm tattoo kit]))>=1 && count(smmCTattooShops($item[jolly roger tattoo kit]))==1,"shop rows come from coinmaster data or the kit's own source");
 
+	// the skills report (#574)
+	check(smmCSkillCopies(0,0,0,0)=="" && smmCSkillCopies(1,0,2,0)=="3 (inventory 1, storage 2)" && smmCSkillCopies(0,1,0,1)=="2 (closet 1, display 1)","copies held say where they are");
+	boolean [skill, item] teachers = smmCSkillTeachers();
+	check(teachers[$skill[OVERCLOCK(10)], $item[OVERCLOCK(10) rom chip]],"native data names the item that teaches a skill");
+	check((teachers[$skill[Stealth Mistletoe]] contains $item[A Crimbo Carol, Ch. 5]) && (teachers[$skill[Stealth Mistletoe]] contains $item[A Crimbo Carol, Ch. 5 (used)]),"a reusable book and its used copy both teach the skill");
+	boolean [skill] permable;
+	foreach s in $skills[] if (s.permable) permable[s] = true;
+	check(count(permable) > 400 && !$skill[Liver of Steel].permable,"KoLmafia marks which skills can be permanent");
+	foreach s in kSmmCSkillGone check(s != $skill[none] && s.permable,"the no-longer-obtainable table names a permable skill: " + s);
+
+	// nothing missing: counts only, no skill lines
+	string [item] noCopies;
+	SmmCSkills sorted = smmCSortSkills(permable, permable, teachers, noCopies);
+	check(smmCSkillReport(sorted, teachers, noCopies).to_string() == "skills.known\t" + count(permable) + "\nskills.permanent\t" + count(permable) + "\tsoftcore only 0\nskills.missing\t0\nskills.unobtainable\t0\nskills.notpermanent\t0\n","an account with nothing missing writes the counts and no skill lines");
+
+	// one of each kind
+	boolean [skill] haveSkills;
+	boolean [skill] permed;
+	foreach s in permable {
+		if ($skills[OVERCLOCK(10), Stealth Mistletoe, Clobber, Unaccompanied Miner, Torso Awareness] contains s) continue;
+		haveSkills[s] = true;
+		if (s != $skill[Lunch Break]) permed[s] = s != $skill[Powers of Observatiogn];
+	}
+	permed[$skill[Torso Awareness]] = true;
+	haveSkills[$skill[Liver of Steel]] = true;
+	string [item] copies;
+	copies[$item[A Crimbo Carol, Ch. 5 (used)]] = smmCSkillCopies(0,0,1,0);
+	sorted = smmCSortSkills(haveSkills, permed, teachers, copies);
+	string lines = smmCSkillReport(sorted, teachers, copies).to_string();
+	int permableCount = count(permable);
+	check(lines.starts_with("skills.known\t" + (permableCount - 4) + "\nskills.permanent\t" + (permableCount - 5) + "\tsoftcore only 1\nskills.missing\t3\nskills.unobtainable\t1\nskills.notpermanent\t1\n"),"the counts come first: a permanent skill counts as known, a non-permable one is left out");
+	check(lines.contains_text("\nskill.missing\t" + $skill[OVERCLOCK(10)].to_int() + "\tOVERCLOCK(10)\tOVERCLOCK(10) rom chip: 0\n"),"a missing skill's line has its id, name, teaching item and copies held");
+	check(lines.contains_text("\nskill.missing\t" + $skill[Stealth Mistletoe].to_int() + "\tStealth Mistletoe\tA Crimbo Carol, Ch. 5: 0 | A Crimbo Carol, Ch. 5 (used): 1 (storage 1)\n"),"a used copy that can be read again is counted");
+	check(lines.contains_text("\nskill.missing\t" + $skill[Clobber].to_int() + "\tClobber\t\n"),"a skill no item teaches has an empty last field");
+	check(lines.contains_text("\nskill.unobtainable\t" + $skill[Unaccompanied Miner].to_int() + "\tUnaccompanied Miner\tEllsbury's journal") && !lines.contains_text("skill.missing\t" + $skill[Unaccompanied Miner].to_int() + "\t"),"a skill that can no longer be obtained is listed apart");
+	check(lines.contains_text("\nskill.notpermanent\t" + $skill[Lunch Break].to_int() + "\tLunch Break\n"),"a known skill that isn't permanent has its own line");
+	check(!lines.contains_text("Liver of Steel") && !lines.contains_text("Torso Awareness"),"non-permable and permanent skills get no line");
+	copies[$item[Ellsbury's journal (used)]] = smmCSkillCopies(1,0,0,0);
+	sorted = smmCSortSkills(haveSkills, permed, teachers, copies);
+	check(count(sorted.gone)==0 && (sorted.missing contains $skill[Unaccompanied Miner]),"a held copy makes an unobtainable skill learnable");
+	check(smmCReadSkills().to_string()=="skills.unread\n","logged out, nothing is called missing");
+
 	// what the locket lacks
 	boolean [monster] none;
 	boolean [monster] all = smmCMissing(none);

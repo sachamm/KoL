@@ -234,7 +234,7 @@ SmmDCCListing smmDCCListingNow(item it, string name) {
 	if (inShop > 0 && gem && shop_price(it) >= kSmmDCGemParkedPrice) l.why = "its lot is parked (priced at " + kSmmDCGemParkedPrice + " or more)";
 	else if (inShop > 0 && !managed && !gemAsk) l.why = "a lot listed by hand is never added to";
 	else {
-		l.price = gemAsk ? smmDCCGemAskToday(it) : smmDCRollingAskFrom(smmDCMarket(it), mall_price(it));
+		l.price = gemAsk ? smmDCCGemAskToday(it) : smmDCRollingAskFrom(smmDCMarket(it), smmDCMallPrice(it));
 		if (l.price <= 0) l.why = gemAsk ? "crimbo.store has no ask for it today (see its gem ask line)" : "no market ask today";
 	}
 	return l;

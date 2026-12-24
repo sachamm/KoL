@@ -464,6 +464,10 @@ void main() {
 	string [int] offLines = smmDCPnlLines(epoch, lab, pe, 5175.0, exGarbo, itemValues, fgSale, 4, 7, exOff);
 	check(count(offLines) == count(plainLines) && offLines[count(offLines) - 1] == plainLines[count(plainLines) - 1], "an empty extra changes nothing");
 
+	// #576: KoLmafia's cached pickaxe price can be Uncle P's own offer
+	check(smmDCPnlMarketFrom("Crimbonium pickaxe", 950000, 1600000) == 1600000 && smmDCPnlMarketFrom("Crimbonium pickaxe", 950000, 0) == 0
+		&& smmDCPnlMarketFrom("Hell ruby", 664, 1600000) == 664, "the pickaxe is valued at the players' price searched today or not at all; other items at the cached price");
+
 	if (failures == 0) print("PASS smmDailyCrimboPnlTest: " + checks + " checks");
 	else print("FAILED smmDailyCrimboPnlTest: " + failures + " of " + checks);
 }

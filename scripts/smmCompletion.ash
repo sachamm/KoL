@@ -907,9 +907,9 @@ void smmCReadTattoos() {
 		smmCRow("tattoo missing", kit.to_string(), smmCTattooCost(kit, available_amount(kit), kit.tradeable ? historical_price(kit) : 0, smmCTattooShops(kit)));
 }
 
-// Writes the missing locket monsters, with the zones KoLmafia lists for each,
-// to data/smm-completion-live-<player id>.txt.
-void smmCWriteLocket(boolean [monster] have, boolean [monster] missing) {
+// The lines for the locket: the count held and the missing monsters, with the
+// zones KoLmafia lists for each.
+buffer smmCLocketReport(boolean [monster] have, boolean [monster] missing) {
 	string [monster] zones;
 	foreach place in $locations[] {
 		foreach index, foe in get_monsters(place) {
@@ -918,12 +918,122 @@ void smmCWriteLocket(boolean [monster] have, boolean [monster] missing) {
 		}
 	}
 	buffer report;
-	report.append("captured\t" + smmGameDate() + "\tturn " + total_turns_played() + "\n");
 	report.append("locket.total\t" + count(have) + "\n");
 	report.append("copyable.missing\t" + count(missing) + "\n");
 	foreach foe in missing
 		report.append("missing\t" + foe.id + "\t" + foe + "\t" + ((zones contains foe) ? zones[foe] : "") + "\n");
-	if (!buffer_to_file(report, smmCLiveFile())) print("smmDaily: could not write data/" + smmCLiveFile(), "orange");
+	return report;
+}
+
+// ---------------------------------------------------------------------------
+// Skills (#574). Report only: nothing here reads a book, buys or casts.
+
+// Skills KoLmafia still marks permable that can no longer be obtained: the
+// table under "No tradeable source" in docs/missing-skills.md. Keep the two in
+// step. A copy already held can still teach one, so it then counts as missing.
+string [skill] kSmmCSkillGone = {
+	$skill[Unaccompanied Miner]: "Ellsbury's journal, a 2010 item from Former Uncle P's Antiques that can't be traded"
+};
+
+// "2 (closet 1, storage 1)", or "" when no copy is held.
+string smmCSkillCopies(int inventory, int closet, int storage, int display) {
+	string where;
+	int [string] places = { "inventory": inventory, "closet": closet, "storage": storage, "display": display };
+	foreach place in $strings[inventory, closet, storage, display]
+		if (places[place] > 0) where += (where == "" ? "" : ", ") + place + " " + places[place];
+	return where == "" ? "" : (inventory + closet + storage + display) + " (" + where + ")";
+}
+
+// Every item KoLmafia says teaches a permable skill, by skill. The "(used)"
+// copy some books leave is its own item and teaches the skill again.
+boolean [skill, item] smmCSkillTeachers() {
+	boolean [skill, item] teachers;
+	foreach it in $items[] {
+		skill taught = it.skill;
+		if (taught != $skill[none] && taught.permable) teachers[taught, it] = true;
+	}
+	return teachers;
+}
+
+record SmmCSkills {
+	boolean [skill] known; // permable and known, or permanent
+	boolean [skill] permanent; // true = hardcore, false = softcore only
+	boolean [skill] missing; // permable, not known and still obtainable
+	boolean [skill] gone; // permable, not known and no longer obtainable
+	boolean [skill] temporary; // permable and known, but not permanent
+};
+
+// Sorts every permable skill. "have" is what the character knows, "permed" is
+// get_permed_skills() (true = hardcore), "copies" is what is held of each book.
+SmmCSkills smmCSortSkills(boolean [skill] have, boolean [skill] permed, boolean [skill, item] teachers, string [item] copies) {
+	SmmCSkills sorted;
+	foreach s in $skills[] {
+		if (!s.permable) continue;
+		if (permed contains s) sorted.permanent[s] = permed[s];
+		if ((have contains s) || (permed contains s)) {
+			sorted.known[s] = true;
+			if (!(permed contains s)) sorted.temporary[s] = true;
+			continue;
+		}
+		boolean held = false;
+		foreach it in teachers[s] if (copies[it] != "") held = true;
+		if ((kSmmCSkillGone contains s) && !held) sorted.gone[s] = true;
+		else sorted.missing[s] = true;
+	}
+	return sorted;
+}
+
+int smmCSoftcoreOnly(SmmCSkills sorted) {
+	int n = 0;
+	foreach s, hardcore in sorted.permanent if (!hardcore) n += 1;
+	return n;
+}
+
+// The lines for the skills. Names come from the .name fields, so two skills or
+// items that share a name are told apart by the id alone.
+buffer smmCSkillReport(SmmCSkills sorted, boolean [skill, item] teachers, string [item] copies) {
+	buffer report;
+	report.append("skills.known\t" + count(sorted.known) + "\n");
+	report.append("skills.permanent\t" + count(sorted.permanent) + "\tsoftcore only " + smmCSoftcoreOnly(sorted) + "\n");
+	report.append("skills.missing\t" + count(sorted.missing) + "\n");
+	report.append("skills.unobtainable\t" + count(sorted.gone) + "\n");
+	report.append("skills.notpermanent\t" + count(sorted.temporary) + "\n");
+	foreach s in sorted.missing {
+		string books;
+		foreach it in teachers[s]
+			books += (books == "" ? "" : " | ") + it.name + ": " + (copies[it] == "" ? "0" : copies[it]);
+		report.append("skill.missing\t" + s.to_int() + "\t" + s.name + "\t" + books + "\n");
+	}
+	foreach s in sorted.gone
+		report.append("skill.unobtainable\t" + s.to_int() + "\t" + s.name + "\t" + kSmmCSkillGone[s] + "\n");
+	foreach s in sorted.temporary
+		report.append("skill.notpermanent\t" + s.to_int() + "\t" + s.name + "\n");
+	return report;
+}
+
+// Reads the skills KoLmafia already has for this character and prints the row.
+buffer smmCReadSkills() {
+	buffer report;
+	boolean [skill] have;
+	foreach s in $skills[] if (s.permable && have_skill(s)) have[s] = true;
+	boolean [skill] permed = get_permed_skills();
+	// An unread character sheet looks the same as a character with no skills.
+	if (count(have) == 0 && count(permed) == 0) {
+		smmCRow("skills", "KoLmafia lists none for this character", "no missing skills inferred; log in or refresh, then run completion.read again");
+		report.append("skills.unread\n");
+		return report;
+	}
+	boolean [skill, item] teachers = smmCSkillTeachers();
+	string [item] copies;
+	foreach s, it in teachers {
+		string held = smmCSkillCopies(item_amount(it), closet_amount(it), storage_amount(it), display_amount(it));
+		if (held != "") copies[it] = held;
+	}
+	SmmCSkills sorted = smmCSortSkills(have, permed, teachers, copies);
+	smmCRow("skills", count(sorted.known) + " permable skills known, " + count(sorted.permanent) + " of them permanent (" + smmCSoftcoreOnly(sorted) + " in softcore only); "
+		+ count(sorted.missing) + " missing, " + count(sorted.gone) + " no longer obtainable (data/" + smmCLiveFile() + ")",
+		count(sorted.missing) == 0 ? "" : "report only: docs/missing-skills.md ranks the cheapest ways to learn them");
+	return smmCSkillReport(sorted, teachers, copies);
 }
 
 void smmCReadHeartstone(boolean [monster] missing) {
@@ -1144,18 +1254,25 @@ void smmDCompletionRead() {
 		item box = to_item(name);
 		if (box != $item[none] && item_amount(box) > 0) smmCRow(name, "still packaged", "use it by hand; the run never opens a package");
 	}
+	buffer report;
+	report.append("captured\t" + smmGameDate() + "\tturn " + total_turns_played() + "\n");
 	boolean [monster] missing;
 	if (smmCHasLocket()) {
 		boolean [monster] have = smmCLocket();
-		if (count(have) == 0) smmCRow("combat lover's locket", "could not be read", "nothing written; open the locket's reminisce page and run completion.read again");
+		if (count(have) == 0) {
+			smmCRow("combat lover's locket", "could not be read", "no monsters written; open the locket's reminisce page and run completion.read again");
+			report.append("locket.unread\n");
+		}
 		else {
 			missing = smmCMissing(have);
-			smmCWriteLocket(have, missing);
+			report.append(smmCLocketReport(have, missing));
 			location next = smmCBestZone(missing);
 			smmCRow("combat lover's locket", count(have) + " held, " + count(missing) + " copyable monsters missing (data/" + smmCLiveFile() + ")",
 				next == $location[none] ? "no reachable zone under the current settings" : "completion.locket sweeps " + next + " next");
 		}
 	}
+	report.append(smmCReadSkills());
+	if (!buffer_to_file(report, smmCLiveFile())) print("smmDaily: could not write data/" + smmCLiveFile(), "orange");
 	if (smmCHasHeartstone()) smmCReadHeartstone(missing);
 	if (available_amount($item[Leprecondo]) > 0) smmCReadLeprecondo();
 	if (smmCHasBow()) smmCReadBow();
