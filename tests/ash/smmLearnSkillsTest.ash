@@ -207,6 +207,15 @@ void main() {
 	smmLTestHeld["inventory", kSmmLOne] = 100;
 	check(smmLCraft(chip) && did("buy") == 1 && did("buy 156 11788") == 1, "parts left from an earlier run are used, and only the rest is bought");
 	fresh();
+	smmLTestHeld["inventory", schematic] = 1;
+	clear(smmLTestMall[schematic]);
+	smmLGo("now", true, false);
+	check(did("craft " + overclock.to_int()) == 1 && did("buy 1 " + overclock.to_int()) == 0 && smmLTestKnown[$skill[OVERCLOCK(10)]], "a run with a held schematic crafts even when the mall lists none");
+	fresh();
+	clear(smmLTestMall[kSmmLOne]);
+	list(kSmmLOne, 255, 100); list(kSmmLOne, 1, 300);
+	check(!smmLCraft(chip) && did("buy 256") == 0, "the ceiling holds even if the cheap listings sell first");
+	fresh();
 	chip.ceiling = 60000;
 	check(!smmLCraft(chip) && did("buy") == 1 && did("craft") == 0, "a craft stops when its parts pass the row's ceiling");
 

@@ -743,7 +743,7 @@ badge goes on only as far as needed. Buffs stay, because the usual leftovers
 Level would still be above 0, the task stops before a fight and says by how much.
 Gear that brings wandering monsters comes off too. A free wanderer that still
 turns up is fought and the next attempt goes on, up to sixteen attempts; one that
-costs a turn stops the worker.
+costs a turn, or an attempt without a fight, stops the worker.
 
 No live CyberRealm fight has been taken for acceptance yet ([#156](https://github.com/sachamm/KoL/issues/156)).
 

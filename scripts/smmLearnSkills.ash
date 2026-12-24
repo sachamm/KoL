@@ -308,10 +308,10 @@ SmmLRoute smmLCraftRoute(SmmLRow row) {
 		SmmMallListing [int] tiers = smmLListings(part.it);
 		SmmLFill all = smmLFillFrom(tiers, part.wanted);
 		SmmLFill short = smmLFillFrom(tiers, missing);
-		if (!all.enough) { route.why = "the mall lists fewer than " + part.wanted + " " + part.it.name; return route; }
+		if (!short.enough) { route.why = "the mall lists fewer than " + missing + " " + part.it.name; return route; }
 		if (missing > 0) route.why = smmLBuyBlock(part.it);
 		if (route.why != "") return route;
-		route.value += all.total;
+		route.value += all.total; // held copies the mall can't price count as free
 		route.cash += short.total;
 	}
 	route.way = "craft";
@@ -374,8 +374,9 @@ boolean smmLCraft(SmmLRow row) {
 		if (missing < 1) continue;
 		SmmLFill fill = smmLFillFrom(smmLListings(part.it), missing);
 		int left = smmLTotalCeiling(row.group) - smmLSpent(row.group);
-		int cost = smmLSpent(row.group) - spentBefore + fill.total;
-		if (!fill.enough || cost > row.ceiling || missing * fill.limit > min(left, smmLMeat())) {
+		// The most this purchase can take, should the cheaper listings sell first
+		int most = missing * fill.limit;
+		if (!fill.enough || smmLSpent(row.group) - spentBefore + most > row.ceiling || most > min(left, smmLMeat())) {
 			smmLSay("skipped " + row.book.name + ": the price of " + part.it.name + " moved while buying its parts; what was bought is kept for the next run", "orange");
 			return false;
 		}

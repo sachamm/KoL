@@ -50,10 +50,16 @@ SmmDCyberGear smmDCyberGearFrom(int total,int device,item [slot] worn,int [slot]
 		plan.change[place]=$item[none];
 		plan.monsterLevel-=gearLevel[place];
 	}
+	boolean handsFull=twoHanded && !(plan.change contains $slot[weapon]);
 	foreach i,it in kSmmDCyberLowML {
 		if (plan.monsterLevel<=0) break;
-		slot place=it.to_slot()==$slot[acc1] ? $slot[acc3] : it.to_slot();
-		if (!(owned contains it) || (place==$slot[off-hand] && twoHanded)) continue;
+		slot place=it.to_slot();
+		if (place==$slot[acc1]) {
+			// the accessory whose removal lowers Monster Level most, or raises it least
+			foreach other in $slots[acc2,acc3]
+				if (((plan.change contains other) ? 0 : gearLevel[other])>=((plan.change contains place) ? 0 : gearLevel[place])) place=other;
+		}
+		if (!(owned contains it) || (place==$slot[off-hand] && handsFull)) continue;
 		if ((plan.change contains place) && plan.change[place]!=$item[none]) continue;
 		boolean wornAlready=false;
 		foreach other in kSmmDCyberSlots if (worn[other]==it) wornAlready=true;
@@ -116,9 +122,10 @@ boolean [monster] kSmmDCyberConstructs=$monsters[firewall,ICE barrier,corruption
 boolean [monster] kSmmDCyberHackers=$monsters[redhat hacker,bluehat hacker,greenhat hacker,purplehat hacker,greyhat hacker];
 
 // A free wandering monster took the place of a CyberRealm fight: neither
-// counter moved and no turn was paid. The next attempt goes on.
-boolean smmDCyberWandered(monster met,int usedBefore,int zoneBefore,int usedAfter,int zoneAfter,int paidTurns) {
-	return met!=$monster[none] && !(kSmmDCyberConstructs contains met) && !(kSmmDCyberHackers contains met)
+// counter moved and no turn was paid. The next attempt goes on. `fought` says
+// that this attempt had a fight: last_monster() alone can be an older one.
+boolean smmDCyberWandered(boolean fought,monster met,int usedBefore,int zoneBefore,int usedAfter,int zoneAfter,int paidTurns) {
+	return fought && met!=$monster[none] && !(kSmmDCyberConstructs contains met) && !(kSmmDCyberHackers contains met)
 		&& paidTurns==0 && usedAfter==usedBefore && zoneAfter==zoneBefore;
 }
 
@@ -166,18 +173,29 @@ void smmDCyber() {
 			assert(smmDSecondsToRollover()>60,"CyberRealm: too close to rollover to start another encounter");
 			assert(smmDCyberReady()=="","CyberRealm readiness changed before the next fight");
 			assert(!isBeatenUp(),"CyberRealm: Beaten Up before another fight");
+			// Readiness counts gear still to be changed, so check the live value too.
+			if (monster_level_adjustment()>0) {
+				smmDTaskProblem="CyberRealm: Monster Level rose to +"+monster_level_adjustment()+" between fights";
+				return;
+			}
 			int beforeUsed=get_property("_cyberFreeFights").to_int();
 			int beforeZone=get_property("_cyberZone1Turns").to_int();
 			int beforeTurns=total_turns_played();
 			smmDCombatPrepare($location[Cyberzone 1], ceil(my_maxhp() * 0.7), 50);
+			// KoLmafia writes this at the start of every fight.
+			string priorFight=get_property("_lastCombatStarted");
+			set_property("_lastCombatStarted","");
 			boolean adventured=adv1($location[Cyberzone 1],-1,smmDCyberMacro());
+			boolean fought=adventured && get_property("_lastCombatStarted")!="";
+			if (get_property("_lastCombatStarted")=="") set_property("_lastCombatStarted",priorFight);
 			smmDRequireEpoch(epoch);
 			assert(!inCombat() && !handling_choice() && !isBeatenUp(),"CyberRealm: encounter did not finish safely");
 			attempts++;
-			if (smmDCyberWandered(last_monster(),beforeUsed,beforeZone,get_property("_cyberFreeFights").to_int(),get_property("_cyberZone1Turns").to_int(),total_turns_played()-beforeTurns)) continue;
+			if (smmDCyberWandered(fought,last_monster(),beforeUsed,beforeZone,get_property("_cyberFreeFights").to_int(),get_property("_cyberZone1Turns").to_int(),total_turns_played()-beforeTurns)) continue;
 			problem=smmDCyberProgress(beforeUsed,beforeZone,get_property("_cyberFreeFights").to_int(),get_property("_cyberZone1Turns").to_int(),total_turns_played()-beforeTurns);
 			assert(problem=="","CyberRealm: "+problem);
 		}
+		if (!smmDCyberDone() && attempts>=16) smmDTaskProblem="CyberRealm: "+get_property("_cyberFreeFights")+" of 10 free fights after sixteen attempts";
 	} finally {
 		set_property("choiceAdventure1545",priorChoice);
 		boolean gearRestored=true;
