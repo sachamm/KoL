@@ -1,0 +1,74 @@
+# Measured values for the choosers
+
+Seven optional choosers wait for a measured value before they act: workshed, Möbius, Mayam, Fiesta Exit, Monodent (wave and lightning), Club 'Em Back in Time and Club 'Em Across the Battlefield ([#155](https://github.com/sachamm/KoL/issues/155), [#173](https://github.com/sachamm/KoL/issues/173)). This page says where each value comes from, what the evidence is, and what is still unknown.
+
+The rule: a row is an observed use, with its source, day and number of uses. An estimate is never written as a measurement.
+
+## The recorder
+
+`scripts/smmMeasure.ash` keeps one ledger, `data/smm-measure-v1-<player id>.txt`, with a backup copy beside it. Each row is one use: the paid turns, Meat, MP, items and effects it returned.
+
+- **Passive.** At the close of a normal `smmdaily` run, `close.report` reads the day's session log and adds every Möbius choice and Mayam combination, whoever made it. Garbo makes nearly all of them. Reading a log twice adds nothing.
+- **From past logs.** `measure scan 30` reads the last 30 days of session logs (up to 120).
+- **Status.** `measure status` prints, for each option, the number of uses, the mean and its 95% range, the age, and whether that is enough.
+
+Neither command uses turns or Meat, or changes the character. They may ask Pricegun for the price of the few items involved.
+
+A value counts as **enough** with at least five uses in the last 30 days and a 95% range that does not include zero. Items are priced when the ledger is read, at 90% of Pricegun's average sale. Effects are listed but given no Meat value. Rows are deleted after 120 days.
+
+## Where each chooser stands
+
+| Chooser | Verdict | How it is kept up to date |
+|---|---|---|
+| Workshed | Settled: keep `smm.workshed.target = model train set` | Nothing to measure |
+| Möbius | Measured from logs: alarm when offered, otherwise the nap | Passive |
+| Mayam | Settled: garbo's plan; the other plan differs by about 2,000 Meat a day or less | Passive |
+| Fiesta Exit | Settled: Shadow Rift; no other target is planned | Nothing to measure |
+| Monodent wave | Not worth measuring until Barf Mountain can be fought underwater ([#605](https://github.com/sachamm/KoL/issues/605)) | Nothing yet |
+| Monodent lightning | Settled: no target | Nothing to measure |
+| Back in Time | **Unknown**: never cast | Needs a supervised session |
+| Across the Battlefield | **Unknown**: never cast | Needs a supervised session |
+| Into Next Week | Garbo already uses all five a day | Nothing to measure |
+
+### Workshed
+
+The figures are in the workshed slot plan ([#548](https://github.com/sachamm/KoL/issues/548)): the model train set about 174,000 Meat a day, the Asdon Martin 54,000 to 66,000, the cold medicine cabinet 24,000 to 45,000, the TakerSpace 11,000 to 12,000. These are that plan's estimates, not measured rows, but the train set leads by more than twice any of the others' range, so no plausible error changes the choice. `smm.workshed.valuesFile` stays unset and `smm.workshed.target` decides.
+
+### Möbius
+
+The session logs from November 16 to December 23, 2026 hold 335 choices, all made by garbo: 168 naps, 166 alarms and one cupcake.
+
+- "Go back and set an alarm" gave one clock every time. A clock averages about 5,200 Meat on Pricegun and lists at 5,000 in the mall.
+- "Go back and take a 20-year-long nap" gave 30 turns of Older than You Look, which has no Meat value here. It opens the alarm for a later choice.
+
+Garbo counts an option as its own reward plus half of the option it opens, and `smmMobiusMeasured()` does the same with the recorded uses. The next best product with a price, Susie's cupcake, sells for about 2,600, so the order does not depend on a close call. The step in Paradoxicity is not in the session log, so these rows leave it unchecked; the item or effect is still checked after each choice. A row in `smm.IR.mobiusValuesFile` for the same label takes precedence.
+
+The handler has never run in the game: garbo wears the ring, smmdaily's own fights normally do not.
+
+### Mayam
+
+Complete days in the logs:
+
+| Plan | Days | Period |
+|---|---|---|
+| yam lightning yam clock; vessel yam cheese explosion; fur meat wall yam (smmdaily's established plan) | 70 | January to March 2025 |
+| fur lightning eyepatch yam; vessel yam cheese explosion; chair meat yam clock (garbo) | 28 | November and December 2026 |
+
+The clock, vessel, cheese, explosion, meat and fur symbols, and the stuffed yam stinkbomb (about 5,900 Meat), are in both. The established plan adds one yam (about 2,450 Meat), Walled In and a yam battery. Garbo's adds five free rests, the eyepatch and a tiny yam cannon. The battery and the cannon have no mall price. One yam against five rests is a difference of about 2,000 Meat a day or less, and its sign is unknown.
+
+Garbo uses all the symbols before `good_night` reaches smmdaily's chooser, so the chooser has nothing left to decide on a normal day. No values file is needed. The recorder shows it if garbo changes its plan.
+
+### Fiesta Exit
+
+[#177](https://github.com/sachamm/KoL/issues/177) measured the Shadow Rift from 86 quests: each extra forced noncombat is worth about 4,830 Meat of shadow items and one 30-turn Shadow Waters. Sacha decided there that no other target is planned.
+
+### Monodent
+
+- **Lightning** needs a monster worth removing where the paid turns go. All three Barf Mountain tourists are marked `NOBANISH` in KoLmafia's monster data, so there is none.
+- **Wave** adds 30% Meat and items to its zone and puts it underwater: about 75 Meat a tourist fight before the cost of underwater gear. It has never been cast. Whether garbo can farm an underwater Barf Mountain is [#605](https://github.com/sachamm/KoL/issues/605); measuring the wave before that would measure the wrong outfit.
+
+### Back in Time and Across the Battlefield
+
+Neither has been cast on this account, so the logs cannot answer. The nearest evidence is 23 free time cop fights between December 3 and 15, which averaged 345 Meat and 467 Meat of items. That is a guide to size only: Back in Time destroys the monster's own loot.
+
+One supervised session each is planned: Back in Time first, because it uses no paid turns.

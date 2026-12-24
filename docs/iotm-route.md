@@ -452,7 +452,10 @@ stock certificates, memory charges, today's cops and the full offered label
 set. Net value covers future effects, delayed consequences, changed ring
 modifiers and displaced returns. It is not just the immediate item price.
 The default maximum age is 30 days (`smm.IR.mobiusMaxAgeDays`, capped at 365).
-No real account forecast file is created by offline tests.
+No real account forecast file is created by offline tests. The nap and the alarm
+also get rows from recorded uses, without a file; see
+[measured-values.md](measured-values.md). `after` may be -1 when the Paradoxicity
+step is not known; it is then not checked.
 
 Without a fresh positive comparison the handler preserves the timeline. Paid
 cash/adventure alternatives, ambiguous labels and incomplete reward metadata

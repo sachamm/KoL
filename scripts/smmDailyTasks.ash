@@ -6,6 +6,7 @@ import <smmDailyRealms.ash>
 import <smmDailyNew.ash>
 import <smmDailyIncome.ash>
 import <smmDailyMetrics.ash>
+import <smmMeasure.ash>
 import <smmCompletion.ash>
 import <smmDailyCyber.ash>
 import <smmTargets.ash>
@@ -2307,6 +2308,7 @@ void smmDTReportSteps() {
 		total_turns_played());
 	if (!smmDailyMetricsUpsert(metricsRow))
 		print("smmDaily: could not update daily metrics ledger", "orange");
+	smmMeasureRecordLog(todaysLog, smmGameDate()); // what each measured use returned (#155)
 	// Crimbo 2026's close-of-day P&L (#393): read-only, silent on a day with no
 	// labyrinth turns and no garbo segments.
 	smmDCPnlReport(todaysLog);

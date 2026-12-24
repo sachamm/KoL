@@ -22,6 +22,7 @@ Further documents in `docs/`:
 - [resource-ledger.md](docs/resource-ledger.md): Tquilla's net-positive resources with a best use for each, plus bottlenecks and surpluses.
 - [slot-plans/correspondence.md](docs/slot-plans/correspondence.md): which correspondent (Eudora) to keep active, what each is worth, and when to switch.
 - [iotm-route.md](docs/iotm-route.md): the daily IoTM route.
+- [measured-values.md](docs/measured-values.md): what each measured chooser (workshed, Möbius, Mayam, Fiesta, Monodent, club) knows, its evidence, and the `measure` command that records the rest.
 - [resource-planner.md](docs/resource-planner.md): the shared resource planner.
 - [shared-settings.md](docs/shared-settings.md): preferences, combat script and moods shared between machines.
 - [daily-script.md](docs/daily-script.md): `smmdaily`, the daily run: commands, settings, tasks, what is built and what is not, and its offline tests.
