@@ -626,6 +626,8 @@ string smmCZoneSkip(location place, boolean sweep, boolean later) {
 	string access = smmCAccessEffect(place.zone);
 	if (access != "" && have_effect(to_effect(access)) <= 0) return "it would use up an access item (" + access + " is not active)";
 	string name = place.to_string();
+	string closed = smmCClosedWhy(smmDGet(kSmmCClosedZonesKey), name, today_to_string());
+	if (closed != "") return closed;
 	string skipList = smmDSetting("completionSkipZones");
 	string safe = smmDSetting("completionSafeMixedZones");
 	if (sweep) {
@@ -1024,6 +1026,8 @@ string smmCFurnitureBlock(int id) {
 	if (place == $location[none]) return "KoLmafia does not know " + kSmmCFurnitureZone[id];
 	string access = smmCAccessEffect(place.zone);
 	if (access != "" && have_effect(to_effect(access)) <= 0) return "it would use up an access item (" + access + " is not active)";
+	string closed = smmCClosedWhy(smmDGet(kSmmCClosedZonesKey), place.to_string(), today_to_string());
+	if (closed != "") return closed;
 	boolean underwater = place.environment == "underwater";
 	boolean clan = smmCFurnitureClanZone(place.to_string());
 	string skipList = smmDSetting("completionSkipZones");
@@ -1584,6 +1588,22 @@ void smmDCompletionRead() {
 
 string smmCSweepName(string mode) { return "completion." + mode; }
 
+// A zone that did not start: no fight, no choice and no turn. It is left alone
+// for the day; a clan dungeon zone, which KoLmafia cannot check, for a week.
+void smmCRefused(string mode, location place) {
+	smmDSet(kSmmCBadZonesKey, smmCWithEntry(smmDGet(kSmmCBadZonesKey), place.to_string()));
+	string why = "KoLmafia's own window has the reason; it skips the zone today";
+	if (smmCClanDungeon(place.zone)) {
+		string basement = visit_url("clan_basement.php?fromabove=1");
+		string hobopolis;
+		if (place.zone == "Hobopolis") hobopolis = visit_url("clan_hobopolis.php");
+		why = smmCClosedCause(place.to_string(), place.zone, basement, hobopolis);
+		smmDSet(kSmmCClosedZonesKey, smmCWithClosed(smmDGet(kSmmCClosedZonesKey), place.to_string(), today_to_string(), why));
+		why += "; it skips the zone for " + kSmmCClosedDays + " days (" + kSmmCClosedZonesKey + ")";
+	}
+	print("smmDaily: " + smmCSweepName(mode) + " was not let into " + place + ", no turn spent: " + why + ".", "orange");
+}
+
 string smmCModeTurnsKey(string mode) {
 	if (mode == "leprecondo") return kSmmCFurnitureTurnsKey;
 	if (mode == "heartstone") return kSmmCHeartTurnsKey;
@@ -2063,7 +2083,7 @@ void smmCSweep(string mode) {
 			}
 			if (!went && spent == 0 && !peace) {
 				refused += 1;
-				smmDSet(kSmmCBadZonesKey, smmDGet(kSmmCBadZonesKey) + (smmDGet(kSmmCBadZonesKey) == "" ? "" : "|") + place);
+				smmCRefused(mode, place);
 			}
 		}
 	} finally {
@@ -2251,7 +2271,8 @@ int [monster] smmCHardness(boolean [monster] missing) {
 		int hard = 0;
 		foreach i, foe in get_monsters(place) {
 			if (!(missing contains foe)) continue;
-			if (hard == 0) hard = smmCZoneHardness(place.to_string(), place.zone, place.parent, can_adventure(place));
+			if (hard == 0) hard = smmCClosedWhy(smmDGet(kSmmCClosedZonesKey), place.to_string(), today_to_string()) != "" ? 2
+				: smmCZoneHardness(place.to_string(), place.zone, place.parent, can_adventure(place));
 			zoned[foe] = (zoned contains foe) ? min(zoned[foe], hard) : hard;
 		}
 	}
