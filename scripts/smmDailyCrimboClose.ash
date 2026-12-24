@@ -326,7 +326,7 @@ SmmDCCBuyRow [int] smmDCCBuyRowsNow(SmmDCCPhase p, string mode, boolean cachedOn
 	if (vapor != $item[none]) {
 		boolean prevCache = smmMuseumSetCacheOnly(cachedOnly || smmMuseumCacheOnly); // cachedOnly: no Museum request either
 		boolean unknown = smmMuseumEnabled() && is_displayable(vapor) && !smmMuseumGoal(vapor).known;
-		int spare = unknown ? 0 : smmMuseumSpareCopies(vapor) + closet_amount(vapor) + storage_amount(vapor);
+		int spare = unknown ? 0 : smmMuseumSpareCopies(vapor); // owned copies (inventory, closet, Hagnk's, equipped) beyond the Museum's
 		smmMuseumSetCacheOnly(prevCache);
 		int want = max(0, smmDSettingInt("crimboCloseVaporStock") - spare);
 		SmmDCCBuyRow r = smmDCCBuyRowFrom("chicken vapor", "crimboCloseVaporMax", want, cachedOnly ? historical_price(vapor) : mall_price(vapor),

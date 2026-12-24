@@ -279,7 +279,7 @@ string smmDHLeftoverReady() {
 	if (!smmDSettingBool("halloweenLeftover")) return "smm.daily.halloweenLeftover is false";
 	if (smmDSettingInt("halloweenBlocks") <= 0) return "smm.daily.halloweenBlocks is 0: trick-or-treating is off";
 	if (my_inebriety() <= inebriety_limit()) return "the nightcap is not in yet";
-	if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) return "too close to rollover to spend turns";
+	if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) return "too close to rollover to spend turns";
 	return smmDHBlock(smmDHLeftoverBlocks(my_adventures()));
 }
 
@@ -291,7 +291,7 @@ void smmDHLeftover() {
 	for pass from 1 to 3 {
 		int blocks = smmDHLeftoverBlocks(my_adventures());
 		if (blocks <= 0) return;
-		if (pass > 1 && smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) return;
+		if (pass > 1 && smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) return;
 		int before = my_turncount();
 		smmDHTrickOrTreat("halloween.leftover", blocks);
 		if (smmDTaskProblem != "" || smmDStopRun != "" || my_turncount() <= before) return;
