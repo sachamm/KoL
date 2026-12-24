@@ -272,6 +272,32 @@ void main() {
 	out("ticket|" + fmt(smmDCSTicketFrom(false, false, 120000)) + "|" + fmt(smmDCSTicketFrom(true, false, 120000))
 		+ "|" + fmt(smmDCSTicketFrom(false, true, 120000)) + "|" + (smmDCSTicketFrom(false, false, 0) > 100000000.0 ? "unpriced" : "priced"));
 
+	// Plan v5 2.4 (#526): the Definitions' G(n) at b = 3,000 with extras 50,000 and a 149,000 ticket, for r 0.60
+	// (Skeleton of Crimbo Past, Dec 22), 0.09 (Sword of S Words, Dec 19) and 0 (none stored), with 30 bones already
+	// dropped; then the day's split under it, against the interim (2.2: every value at or above VOA; 1.12(f): garbo
+	// only with 40 turns or Dinsey access). The lines above keep the pre-P6 G (the model unset).
+	int [int] gnTurns = { 0: 0, 1: 5, 2: 10, 3: 16, 4: 23, 5: 115, 6: 117, 7: 167, 8: 300 };
+	float [int] gnRates = { 0: 0.6, 1: 0.09, 2: 0.0 };
+	foreach i, n in gnTurns {
+		string line = "gn|" + n;
+		foreach j, rate in gnRates line += "|r" + to_string(rate, "%.2f") + "|" + fmt(smmDCSGarboValueFrom(n, 4500.0, 50000.0, 149000.0, 3000.0, rate, smmDCSBoneRoomFrom(30, 0), kSmmDCSExtrasRampTurns));
+		out(line);
+	}
+	float p6Ticket = smmDCSTicketFrom(false, false, 149000);
+	foreach j, rate in gnRates {
+		string tag = "p6r" + to_string(rate, "%.2f");
+		smmDCSGarboNow = smmDCSGarboModelFrom(3000.0, rate, 0, 0);
+		outSplit(tag, ranked, dayTurns, turnValue, 50000.0, p6Ticket);
+		outSplit(tag + "access", ranked, dayTurns, turnValue, 50000.0, noTicket);
+		outSplit(tag + "defn", defn, 4, 4500.0, 50000.0, p6Ticket);
+		int k = smmDCSTurnSplitFrom(ranked, dayTurns, turnValue, 50000.0, p6Ticket).k;
+		smmDCSGarboNow = new SmmDCSGarboModel();
+		int ki = 0;
+		foreach x, v in ranked if (v >= turnValue) ki += 1;
+		ki = min(dayTurns, ki);
+		out("interim|" + tag + "|T|" + dayTurns + "|split|" + k + "|interim|" + ki + "|garbo|" + ((dayTurns - ki) >= 40) + "|same|" + (k == ki));
+	}
+
 	clear(smmDCLMapCache);
 	smmDCLMapLoaded = false;
 	clear(smmDTestProps);
