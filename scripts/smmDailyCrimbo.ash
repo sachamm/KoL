@@ -1272,11 +1272,13 @@ void smmDCShopEarly() {
 
 // One spare gem in inventory (above crimboGemReserve), from the mall at the
 // price cap when none is spare and the item is worth more. False when none.
-boolean smmDCSpareGem(item gem, float worth, string why) {
+// mallGems false (the pass after the labyrinth, plan v5 1.12 d): owned spare gems only.
+boolean smmDCSpareGem(item gem, float worth, string why, boolean mallGems) {
 	if (smmDCGemsForMarket(gem) > 0) {
 		float value = smmDCValue(gem);
 		return value > 0 && value < worth; // an unpriced gem is not spent
 	}
+	if (!mallGems) return false;
 	// a bought gem must come out spare, not fill the Museum's reserve
 	if (smmMuseumEnabled() && is_displayable(gem)
 			&& (!smmMuseumGoal(gem).known || smmMuseumOwnedCopies(gem) + 1 <= smmMuseumReservedCopies(gem, false)))
@@ -1285,9 +1287,14 @@ boolean smmDCSpareGem(item gem, float worth, string why) {
 	if (average <= 0 || smmPriceCap(average) >= worth) return false;
 	return smmSpendGuardedBuy(1, gem, 0, why) > 0 && smmMuseumSpareCopies(gem) > 0;
 }
+boolean smmDCSpareGem(item gem, float worth, string why) { return smmDCSpareGem(gem, worth, why, true); }
 
-void smmDCShop() {
-	string task = "crimbo.shop.close";
+// 3.2's conversion: the 1-, 10- and 100-gem rows. crimbo.shop.close runs it
+// once a day at the close; crimbo.store.lab (plan v5 1.12 d, #524) runs it
+// after the labyrinth from owned spare gems only (mallGems false). The day's
+// make target is fixed at its first computation and every made copy is
+// counted, so the second pass makes only what the day's cap still allows.
+void smmDCShopRows(string task, boolean mallGems) {
 	coinmaster store = "A Demonic Store".to_coinmaster();
 	string [string] rows = smmDCOneGemRows();
 	foreach name, gemName in rows {
@@ -1307,7 +1314,7 @@ void smmDCShop() {
 			// plan v5 3.2: a sale copy beyond the old limit of 3 uses a spare gem (none is bought) and passes the 10-gem rows' margin test
 			if (forSale && smmDGet(madeSalesKey).to_int() >= oldShare && (smmDCGemsForMarket(gem) <= 0
 					|| !smmDCArbitrageOk(worth, mall_price(it), 1, smmDCValue(gem), mall_price(gem)))) break;
-			if (!smmDCSpareGem(gem, worth, name + " at A Demonic Store")) break;
+			if (!smmDCSpareGem(gem, worth, name + " at A Demonic Store", mallGems)) break;
 			int before = item_amount(it);
 			if (!buy(store, 1, it) || item_amount(it) <= before) {
 				smmDLog(task, "NOTE", "A Demonic Store did not sell " + name + " (not on sale today?)");
@@ -1382,6 +1389,9 @@ void smmDCShop() {
 			}
 		}
 	}
+}
+void smmDCShop() {
+	smmDCShopRows("crimbo.shop.close", true);
 	smmDSet(kSmmDCShopKey, smmDEpoch());
 }
 
@@ -1715,8 +1725,11 @@ void smmDCStoreChiselNow(string task) {
 	if (!smmDReadOnly) smmDSet(kSmmDCChiselPlanKey, line);
 }
 
-void smmDCStore() {
-	string task = "crimbo.store";
+// task: crimbo.store at the close, or crimbo.store.lab after the labyrinth
+// (plan v5 1.12 d, #524). A second run the same day lists only what the day's
+// caps still allow (_smm.daily.crimboListed.*), counts the gems sold between
+// the two runs as accrued (#404) and takes no second chisel out.
+void smmDCStoreAs(string task) {
 	smmDCNoteStoreClosedNow();
 	smmDCReserveReportNow();
 	boolean sellPickaxe = smmDSettingBool("crimboSellPickaxe");
@@ -1800,3 +1813,4 @@ void smmDCStore() {
 	smmDCStoreChiselNow(task); // plan v5 2.3: report-only unless crimboChiselSell
 	smmDSet(kSmmDCStoreKey, smmDEpoch());
 }
+void smmDCStore() { smmDCStoreAs("crimbo.store"); }

@@ -379,6 +379,9 @@ void fxGoodnight() { note("goodnight"); }
 void fxOutfit() { note("outfit"); }
 void fxShop() { note("shop"); }
 void fxStore() { note("store"); }
+// plan v5 1.12(d) (#524): the store pass after the labyrinth, with its real readiness rule
+string fxStoreLabReady() { return smmDTStoreAfterLabReadyFrom("", smmDLabyrinthDayMarked(), smmDTaskPending("crimbo.labyrinth")); }
+void fxStoreLab() { note("storelab"); }
 void fxNoop() {}
 
 void stubTable() {
@@ -388,6 +391,7 @@ void stubTable() {
 	smmDTAdd(3, "t.grind", "stub grind", "", "", "fxGrind", "", "turns", "on", "on");
 	smmDTAdd(5, "garbo", "stub garbo", "", "", "fxGarbo", "", "turns", "on", "on");
 	smmDTAdd(5, "crimbo.labyrinth", "stub labyrinth", "fxLabReady", "", "fxLab", "", "turns", "on", "on");
+	smmDTAdd(5, "crimbo.store.lab", "stub store pass", "fxStoreLabReady", "", "fxStoreLab", "", "nobuy", "on", "on");
 	smmDTAdd(6, "garbo.final", "stub garbo.final", "fxAfterGarbo", "", "fxFinal", "", "turns", "on", "on");
 	smmDTAdd(6, "diet.finish", "stub diet.finish", "fxAfterGarbo", "fxOverdrunk", "fxDietFinish", "", "", "on", "on");
 	smmDTAdd(6, "goodnight", "stub goodnight", "fxOverdrunkReady", "", "fxGoodnight", "", "", "on", "on");
@@ -418,7 +422,7 @@ void testEngine() {
 	smmDMarkLabyrinthDay();
 	fxClockAfterLab = 6 * 60; // the labyrinth ran long
 	smmDRun("");
-	same(order, "diet grind garbo lab no-nightcap outfit shop store", "6 minutes left, 44 over the stop point: no nightcap, outfit on, then the gem shop and the store");
+	same(order, "diet grind garbo lab storelab no-nightcap outfit shop store", "6 minutes left, 44 over the stop point: no nightcap, outfit on, then the gem shop and the store");
 	check(journalCount("garbo.final", "SKIP", "too close to rollover") == 1 && journalCount("crimbo.store", "END", "") == 1, "garbo.final is cut by last call; crimbo.store END");
 
 	// last call at work: 15 minutes before rollover is inside it, outside the old 10-minute buffer
@@ -432,7 +436,7 @@ void testEngine() {
 	smmDSet("smm.daily.crimboLastCallMin", "0");
 	fxClockAfterLab = 15 * 60;
 	smmDRun("");
-	same(order, "diet grind garbo lab final nightcap goodnight shop store", "crimboLastCallMin = 0: the old 10-minute cutoff (1.15)");
+	same(order, "diet grind garbo lab storelab final nightcap goodnight shop store", "crimboLastCallMin = 0: the old 10-minute cutoff (1.15)");
 
 	// 1.12's test 2: the same at the stop point: nightcap, the outfit (goodnight's) and the store
 	freshDay();
@@ -440,7 +444,7 @@ void testEngine() {
 	fxClockAfterLab = 6 * 60;
 	fxAdventures = 100;
 	smmDRun("");
-	same(order, "diet grind garbo lab nightcap goodnight shop store", "at the stop point: the nightcap, goodnight (which dresses for rollover), the gem shop and the store");
+	same(order, "diet grind garbo lab storelab nightcap goodnight shop store", "at the stop point: the nightcap, goodnight (which dresses for rollover), the gem shop and the store");
 	check(journalCount("close.outfit", "SKIP", "goodnight has dressed for rollover") == 1 && journalCount("crimbo.store", "END", "") == 1, "close.outfit leaves it to goodnight; crimbo.store END");
 
 	// the outfit step under the diet's capacity lock
@@ -461,7 +465,7 @@ void testEngine() {
 	same(smmDGet(kSmmDHaltKindKey), "TASK_ABORT", "as TASK_ABORT");
 	order = "";
 	smmDRun("");
-	same(order, "garbo lab outfit shop store", "the second failure exhausts garbo; the labyrinth, the outfit, the shop and the store still run");
+	same(order, "garbo lab storelab outfit shop store", "the second failure exhausts garbo; the labyrinth, the outfit, the shop and the store still run");
 	int failAt = 0;
 	foreach seq, line in smmDJournal if (line.task == "garbo" && line.event == "FAIL") failAt = seq;
 	int labAt = 0;
@@ -486,7 +490,7 @@ void testEngine() {
 	smmDRun("");
 	order = "";
 	smmDRun("");
-	same(order, "diet lab outfit shop store", "a diet exhausted before garbo still lets the labyrinth spend what is there");
+	same(order, "diet lab storelab outfit shop store", "a diet exhausted before garbo still lets the labyrinth spend what is there");
 
 	// (c): garbo.final fails on a labyrinth day; the finish goes on in the same run
 	freshDay();
@@ -494,7 +498,7 @@ void testEngine() {
 	fxFinalFails = true;
 	hookFinishes = false;
 	smmDRun("");
-	same(order, "diet grind garbo lab final no-nightcap outfit shop store", "a failed garbo.final goes on to diet.finish, the outfit, the shop and the store");
+	same(order, "diet grind garbo lab storelab final no-nightcap outfit shop store", "a failed garbo.final goes on to diet.finish, the outfit, the shop and the store");
 	same(smmDGet(kSmmDHaltKindKey), "TASK_ABORT", "TASK_ABORT lets the runner's resume try garbo.final again");
 	check(journalCount("garbo.final", "END", "the run goes on to the finish") == 1, "garbo.final's END says the run went on");
 	freshDay();
@@ -502,6 +506,21 @@ void testEngine() {
 	hookFinishes = false;
 	smmDRun("");
 	same(order, "diet grind garbo lab final", "outside a labyrinth day a failed garbo.final still stops the run");
+
+	// 1.12(d) (#524): the store pass runs once, right after the labyrinth, and the close's shop and store run again
+	freshDay();
+	smmDMarkLabyrinthDay();
+	smmDRun("");
+	same(order, "diet grind garbo lab storelab final nightcap goodnight shop store", "on a labyrinth day crimbo.store.lab follows crimbo.labyrinth; the close's crimbo.shop.close and crimbo.store still run");
+	check(journalSeq("crimbo.store.lab", "BEGIN") > journalSeq("crimbo.labyrinth", "END") && journalSeq("crimbo.store.lab", "BEGIN") < journalSeq("garbo.final", "BEGIN"),
+		"crimbo.store.lab BEGIN comes after crimbo.labyrinth END and before garbo.final");
+	order = "";
+	smmDRun("");
+	same(order, "store", "a later run the same day does not run the store pass again (only the repeating crimbo.store)");
+	freshDay();
+	smmDSet("smm.daily.task.crimbo.labyrinth", "off"); // a day without the labyrinth
+	smmDRun("");
+	check(!order.contains_text("storelab") && journalCount("crimbo.store.lab", "SKIP", "not a labyrinth day") == 1, "outside a labyrinth day the store pass waits: " + order);
 }
 
 void main() {
