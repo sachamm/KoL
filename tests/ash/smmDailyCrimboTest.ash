@@ -253,9 +253,10 @@ void testLastCallFinish() {
 	check(smmDCLTailXFrom(t0 + "|6412", t0 + 36 * 3600 + 1) == 0 && smmDCLTailXFrom(t0 + "|6412", t0 - 1) == 0, "an older or future value is not");
 	check(smmDCLTailXFrom("", t0) == 0 && smmDCLTailXFrom("x|5", t0) == 0 && smmDCLTailXFrom(t0 + "|-5", t0) == 0 && smmDCLTailXFrom(t0 + "|5|6", t0) == 0,
 		"no value or a bad one gives tailx=0 (no melange bought)");
-	float [string] bx; check(smmDCLBestTailXFrom(bx) == -1.0, "no priced vein leaves X as it was");
-	bx["1,2"] = 4800.0; bx["3,4"] = 5200.0; check(smmDCLBestTailXFrom(bx) == 5200.0, "X is the best priced vein, under the floor too");
-	clear(bx); bx["1,2"] = -300.0; check(smmDCLBestTailXFrom(bx) == 0.0, "a day where no vein pays records X=0, so a stale X is overwritten");
+	float [string] bx; string [int] bv; bv[0] = "1,2"; bv[1] = "3,4";
+	check(smmDCLBestTailXFrom(bv, bx) == -1.0, "no priced vein leaves X as it was");
+	bx["1,2"] = 4800.0; bx["3,4"] = 5200.0; bx["9,9"] = 9000.0; check(smmDCLBestTailXFrom(bv, bx) == 5200.0, "X is this pass's best priced vein, under the floor too (a stale entry is not counted)");
+	clear(bx); bx["1,2"] = -300.0; check(smmDCLBestTailXFrom(bv, bx) == 0.0, "a day where no vein pays records X=0, so a stale X is overwritten");
 }
 
 void main() {

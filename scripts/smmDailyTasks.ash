@@ -16,6 +16,7 @@ import <smmDailyCrimbo.ash>
 import <smmDailyCrimboLabyrinth.ash>
 import <smmDailyCrimboPnl.ash>
 import <smmDailyCrimboPickaxe.ash>
+import <smmDailyCrimboTammy.ash>
 
 boolean smmDTPricegunSettings =
 	smmDDeclare("pricegunAuditReserve", "3", "minimum live Pricegun requests held for close.report's purchase audit (default 3)");
@@ -141,9 +142,19 @@ boolean smmDTSettings =
 // Phase 1: MP before anything casts
 
 string smmDTTestBreakfast; // only used by the engine's offline test mode
+boolean smmDTBreakfastConfirmed() {
+ return smmDGet("breakfastCompleted") == "true" && smmDGet("_smm.daily.breakfastDeferred") != "true";
+}
+// A breakfast that does not confirm its summons is a shortfall, not a failure
+// (#419): mp.bootstrap stays open without spending a critical attempt (its
+// done test, smmDTBootstrapDone, is still false), and the next run repeats it.
+// Two unconfirmed summons used to exhaust mp.bootstrap and skip the day's
+// diet and garbo. A failed breakfast command is the same shortfall.
+string kSmmDTBreakfastShort = "breakfast did not confirm its configured summons; mp.bootstrap stays open and the next run repeats it (check MP and settings)";
 void smmDTBreakfast() {
- if (smmDGet("breakfastCompleted") == "true" && smmDGet("_smm.daily.breakfastDeferred") != "true") return;
+ if (smmDTBreakfastConfirmed()) return;
  smmDRequireActiveDay();
+ string problemBefore = smmDTaskProblem;
  boolean ok;
  if (smmDTestMode) {
   if (smmDTTestBreakfast == "") abort("breakfast test callback is required");
@@ -151,13 +162,20 @@ void smmDTBreakfast() {
  } else ok = smmDCommand("breakfast");
  smmDRequireActiveDay();
  if (ok && smmDGet("breakfastCompleted") == "true") smmDSet("_smm.daily.breakfastDeferred", "false");
- else if (smmDTaskProblem == "") smmDTaskProblem = "breakfast did not confirm its configured summons; retry after checking MP and settings";
+ else {
+  smmDTaskProblem = problemBefore; // not smmDCommand's "command failed": a shortfall
+  // stays unconfirmed even when the command failed after setting breakfastCompleted
+  smmDSet("_smm.daily.breakfastDeferred", "true");
+  print("smmDaily: " + kSmmDTBreakfastShort, "orange");
+ }
 }
 
 // Run reserves: buy every item the run uses up to what one run uses, before
 // any task uses them (Sacha, 2026-12-14; data/smm-run-reserve.txt).
 // Reserve stock is operating spend for the run itself, so it does not wait
-// for the day's spending allowance. The no-buy fence and hard item caps apply.
+// for the day's spending allowance. The no-buy fence applies, and each mall
+// copy costs at most 2x the mall price, 2x the average sale price and any item
+// cap (smmRunReserveCap, #424).
 void smmDTReserveStock() {
 	boolean fenced = get_property("smm.daily.buyFence") != "";
 	if (fenced) print("reserve.stock: no-buy fence active; closeted copies are taken out, nothing is bought (run smmdaily reset if a crash left it)", "orange");
@@ -177,14 +195,17 @@ void smmDTReserveStock() {
 		// Pay only the fixed price at NPC stores.
 		boolean npc = npc_price(it) > 0;
 		int price = npc ? npc_price(it) : mall_price(it);
-		int cap = npc ? price : smmRunReserveCap(price, smmRunReserveItemCap(it));
 		if (price <= 0) {
 			print("reserve.stock: " + it + " is " + short + " short; no current mall price", "orange");
 			continue;
 		}
+		// Mall rows: twice the mall price, twice the average sale price and the item cap (#424).
+		float average = npc ? 0.0 : smmSpendAveragePrice(it);
+		int itemCap = smmRunReserveItemCap(it);
+		int cap = npc ? price : smmRunReserveCap(price, average, itemCap);
 		if (cap < price) {
 			print("reserve.stock: " + it + " is " + short + " short; mall price " + price + " is above its cap " + cap
-				+ " (2x price or lower item cap)", "orange");
+				+ " (" + smmRunReserveCapWhy(price, average, itemCap) + ")", "orange");
 			continue;
 		}
 		int got = buy(short, it, cap);
@@ -196,6 +217,14 @@ void smmDTReserveStock() {
 		if (smmRunReserveBuys(it) && !smmRunReserveInInventory(item_amount(it), closet_amount(it), it.tradeable, reserve))
 			missing += (missing == "" ? "" : ", ") + it + " " + item_amount(it) + "/" + reserve;
 	if (missing != "") smmDTaskProblem = "run reserves still short (see the orange reserve.stock lines): " + missing;
+}
+
+// mp.bootstrap is done once it has run today and breakfast is confirmed. The
+// run marker keeps the done test false before the first run, so a breakfast
+// confirmed at login still gets its MP restore.
+string kSmmDTBootstrapRanKey = "_smm.daily.bootstrapRan";
+boolean smmDTBootstrapDone() {
+ return smmDGet(kSmmDTBootstrapRanKey) == smmDEpoch() && smmDTBreakfastConfirmed();
 }
 
 // Gear is left as it is: the floor is capped at the MP the current outfit
@@ -213,6 +242,7 @@ void smmDTBootstrap() {
 	}
 	string note = "MP " + before + " to " + my_mp() + " (floor " + target + ", maximum " + my_maxmp() + "), breakfastCompleted=" + get_property("breakfastCompleted");
 	smmDLog("mp.bootstrap", "NOTE", note);
+	smmDSet(kSmmDTBootstrapRanKey, smmDEpoch());
 	if (!smmDMpWorthRestoring(my_maxmp()))
 		print("smmDaily: maximum MP is only " + my_maxmp() + ", so no free restore was spent. Something is holding it down: check the outfit and effects.", "orange");
 	else if (my_mp() < target)
@@ -576,9 +606,11 @@ void smmDTDeeds() {
 
 // ---------------------------------------------------------------------------
 // Phase 3: the workshed. The old code asserted twice, so a short fuel tank
-// aborted the whole day. Here a shortfall leaves the Asdon in place and the
-// task open, and the rest of the day goes on; done means the model train set
-// is in the workshed.
+// aborted the whole day. Here a shortfall leaves the installed workshed in
+// place and fails only this task (smmDLWorkshed sets a task problem, #418),
+// and the rest of the day goes on. The task has no done test of its own: the
+// preferred workshed comes from the owned-workshed comparison, not always the
+// model train set.
 
 int smmDTAsdonGoal(string setting) {
  return setting == "" ? 600 : max(1, setting.to_int());
@@ -975,11 +1007,18 @@ void smmDTWarnFenceExposure(boolean [item] items) {
 	}
 }
 
-void smmDTGarboRun(string task, string command) {
+// Every garbo start of the day: the fence, the guarded or plain worker, the
+// protected preferences and the BEGIN/END log markers that attribute garbo's
+// purchases. sink is the overdrunk excess burn's garbo sink (#416): a sink
+// that does not finish is not the day's garbo failing, since the caller then
+// tries the next sink, so it sets no stop and no task problem. Unreconciled
+// fenced items stop the run either way. Returns whether the command finished.
+boolean smmDTGarboRunFor(string task, string command, boolean sink) {
 	int operatingBefore = smmDBookPurchases(true);
 	int garboBefore = smmDTGarboSpendSnapshot();
 	int turnsBefore = total_turns_played();
 	boolean finished = false;
+	string problemBefore = smmDTaskProblem;
 	boolean autoConfirm = smmDSettingBool("garboAutoConfirm");
  string acquisitionBefore=smmAcquisitionBuyAdapter;
  string craftingBefore=smmAcquisitionCraftAdapter;
@@ -1037,12 +1076,42 @@ void smmDTGarboRun(string task, string command) {
 		+ (operatingDelta > 0 ? " (plus " + operatingDelta + " Meat booked as operating)" : "")
 		+ "; its own count: Meat " + get_property("garboResultsMeat")
 		+ ", items " + get_property("garboResultsItems") + ", turns " + get_property("garboResultsTurns"));
-	if (!finished) smmDStopRun = "garbo did not finish; smmdaily run starts it again";
+	if (!finished) {
+		if (sink) smmDTaskProblem = problemBefore; // not smmDCommand's "command failed": the next sink is tried
+		else smmDStopRun = "garbo did not finish; smmdaily run starts it again";
+	}
 	else if (total_turns_played() > turnsBefore || get_property("_garboCompleted") != "")
 		smmDSet("_smm.daily.garboRan", smmDEpoch());
- if (finished && get_property("_smm.daily.garboPaidHold") != "")
+ if (!sink && finished && get_property("_smm.daily.garboPaidHold") != "")
   smmDTaskProblem = "garbo's daily worker returned, but paid farming remains held: " + get_property("_smm.daily.garboPaidHold");
  if (get_property(kSmmDFencedKey) != "") smmDStopRun = "fenced items remain unreconciled; resolve them before continuing";
+	return finished;
+}
+void smmDTGarboRun(string task, string command) {
+	boolean unused = smmDTGarboRunFor(task, command, false);
+}
+
+// The overdrunk excess burn (burnOverdrunkExcess, from goodnight.adv.excess and
+// goodnight) ran each sink's command with a bare cli_execute, so its garbo
+// sink ("garbo nodiet turns=N" with Drunkula's wineglass) started outside the
+// fence, the guarded worker and the purchase markers (#416). It now comes
+// here: a garbo command goes through smmDTGarboRunFor with the sink's own turn
+// count, under the worker smm.daily.garboGuarded chooses; any other sink runs
+// as before.
+boolean smmDTIsGarboSinkCommand(string command) {
+	return command == "garbo" || command.starts_with("garbo ");
+}
+string smmDTGarboSinkCommand(string script, string command) {
+	return script + command.substring(5);
+}
+boolean smmDTOverdrunkSinkRun(string name, string command) {
+	if (smmDLExcessFenceBlocked()) {
+		print("smmDaily: " + name + " not started: fenced items remain unreconciled", "red");
+		return false;
+	}
+	if (!smmDTIsGarboSinkCommand(command)) return cli_execute(command);
+	string task = (smmDTaskIndex contains smmDLExcessTask) ? smmDLExcessTask : "goodnight";
+	return smmDTGarboRunFor(task, smmDTGarboSinkCommand(smmDTGarboScript(), command), true);
 }
 
 // On Halloween garbo also leaves the turns the halloween task spends on
@@ -2005,8 +2074,8 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(0, "ask.crimbo", "Crimbo 2026: ask now whether to spend labyrinth turns today (no answer in a minute is yes) and whether to read a spare Grimoire of Wrath (no answer is no)", "smmDCAskReady", "smmDCAskDone", "smmDCAsk", "", "repeat nobuy", "off", "on");
 	smmDTAdd(0, "store.open", "restock the store", "", "", "smmDNStore", "smmDLStore", "", "legacy", "on");
 	// 1 breakfast
-	smmDTAdd(1, "reserve.stock", "buy each item the run uses up to its run reserve (data/smm-run-reserve.txt), at most 2x the mall price", "", "smmRunReserveStocked", "smmDTReserveStock", "", "", "on", "on");
-	smmDTAdd(1, "mp.bootstrap", "restore MP from free sources, then repeat any breakfast summon that failed", "", "", "smmDTBootstrap", "", "nobuy", "on", "on");
+	smmDTAdd(1, "reserve.stock", "buy each item the run uses up to its run reserve (data/smm-run-reserve.txt), at most 2x the mall price, 2x the average sale price and any item cap", "", "smmRunReserveStocked", "smmDTReserveStock", "", "", "on", "on");
+	smmDTAdd(1, "mp.bootstrap", "restore MP from free sources, then repeat any breakfast summon that failed", "", "smmDTBootstrapDone", "smmDTBootstrap", "", "nobuy", "on", "on");
 	smmDTAdd(1, "breakfast.second", "second breakfast: collections, mood, outfit, daily buffs", "", "smmDLSecondBreakfastDone", "smmDNSecondBreakfast", "smmDLSecondBreakfast", "", "legacy", "on");
 	smmDTAdd(1, "drip.prep", "drippy nugget and drippy wine, before the diet fills the organs", "smmDLDripPrepReady", "smmDNDripPrepDone", "smmDNDripPrep", "smmDLDripPrep", "", "legacy", "on");
 	smmDTAdd(1, "crimbo.grimoires", "read approved Crimbo 2026 sin grimoire copy #1 for its skill before diet (Gluttony +1 fullness, Sloth +5 rests)", "smmDCGrimoiresReady", "smmDCGrimoiresDone", "smmDCReadGrimoires", "", "nobuy", "off", "on");
@@ -2017,6 +2086,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(2, "deeds", "daily deeds that cost no adventures", "", "smmDTDeedsDone", "smmDTDeeds", "smmDLDeeds", "", "legacy", "on");
 	smmDTAdd(2, "crimbo.vapor", "one chicken vapor a day (+5 adventures) from a spare copy, 10 spare Hell rubies at A Demonic Store or the mall, when it costs less than 5 effective turns", "smmDCVaporReady", "smmDCVaporDone", "smmDTDCVapor", "", "", "off", "on");
 	smmDTAdd(2, "crimbo.shop.early", "Crimbo 2026: early utility gear from owned spare gems only (familiar shackle once verified safe)", "smmDCShopReady", "smmDCShopEarlyDone", "smmDCShopEarly", "", "nobuy", "off", "on");
+	smmDTAdd(2, "crimbo.tammy", "Crimbo 2026 (plan v5 3.4): visit Tammy on Crimbo Island once a day (free: no turns, no Meat, no fight); never Abuela's chrysalis; a lost shard, a fight or a choice stops later visits", "smmDCTReady", "smmDCTDone", "smmDCTRun", "", "nobuy", "off", "on");
 	// 3 grinds. need=N (or need=<function>) is how many adventures the grind
 	// takes to finish, from dailyGrind's own notes and the turns each took on
 	// 2026-11-23. A grind is
@@ -2091,6 +2161,7 @@ boolean smmDTRegisterAll() {
 	smmDHookInterrupted = "smmCOnInterrupted";
 	smmDHookDeferredAfter = "smmDTDeferredAfter";
 	smmDHookProtectedTurns = "smmDTDeferredProtectedTurns";
+	gOverdrunkSinkRunner = "smmDTOverdrunkSinkRun"; // #416: the excess burn's garbo sink
 	return true;
 }
 boolean smmDTRegistered = smmDTRegisterAll();
