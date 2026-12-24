@@ -49,7 +49,7 @@ Breathitin is already #1. Extrovermectin (10.4 million), Special Reserve Wine (6
 
 The Candy Factory dropped 57 kinds of candy in the December logs. Eighteen have a stored rank and are left to the route and the spending step. The other 39 have none. For them this table uses the public Museum pages of 12-24, pricegun averages, and the stock in inventory on 12-05. The case held none of them. Costs count the sale value of the copies held.
 
-**Top ten with nothing to buy: place these**
+**Top ten with nothing to buy: place these, seven of them only after #579**
 
 | Candy | Held | Place | First place after that |
 |---|---|---|---|
@@ -57,14 +57,14 @@ The Candy Factory dropped 57 kinds of candy in the December logs. Eighteen have 
 | cotton candy plug | 790 | all | 251,000, passes |
 | cotton candy cone | 752 | all | 362,000, passes |
 | cotton candy pillow | 785 | all | 380,000, passes |
-| cotton candy smidgen | 766 | 239 | fails |
-| cotton candy bale | 787 | 445 | fails |
-| cotton candy pinch | 791 | 485 | fails |
-| Sugar Cog | 797 | 395 | fails |
-| pack of chewing gum | 803 | 441 | fails |
-| Elvish delight | 792 | 326 | fails |
+| cotton candy smidgen (after #579) | 766 | 239 | fails |
+| cotton candy bale (after #579) | 787 | 445 | fails |
+| cotton candy pinch (after #579) | 791 | 485 | fails |
+| Sugar Cog (after #579) | 797 | 395 | fails |
+| pack of chewing gum (after #579) | 803 | 441 | fails |
+| Elvish delight (after #579) | 792 | 326 | fails |
 | gummi salamander | 781 | 687 | fails |
-| lime-and-chile-flavored chewing gum | 2,602 | 1,778 | fails |
+| lime-and-chile-flavored chewing gum (after #579) | 2,602 | 1,778 | fails |
 
 Recheck the tenth place before placing the exact number, and sell the rest.
 
@@ -95,7 +95,7 @@ Polka Pop (791), pink (699) and green (619) candy hearts, Yummy Tummy bean (4,60
 
 ## Do-not-buy list
 
-For [#579](https://github.com/sachamm/KoL/issues/579). The test: a slot product that the plan sells, or one whose next milestone fails the 700,000 rule but costs under about 5 million, so that the spending step could buy it. Run the test again when the list is made.
+For [#579](https://github.com/sachamm/KoL/issues/579). The test: a product that the plan sells, burns or stops at the top ten, and whose next milestone fails the 700,000 rule but costs under about 5 million, so that the spending step could buy it. The Choir products are added until prices settle, and Extrovermectin, Special Reserve Wine and anti-odor cream because their gaps may come within reach. Run the test again when the list is made. The 18 train candies with a stored rank are left to the step on purpose, although some of their gaps meet the cost range (rice candy, chocolate filthy lucre, candy cane, honey-dipped locust, Steal This Candy, pickle-flavored chewing gum, candied kobold): this plan neither sells nor places them.
 
 - *Cabinet:* Extrovermectin, Homebodyl, Fleshazole, Fortifying, Smartifying, Medical-Grade and Special Reserve Wine, prescription candy, anti-freeze, anti-burn, anti-odor and anti-pain creams.
 - *TakerSpace:* packaged luxury garment.

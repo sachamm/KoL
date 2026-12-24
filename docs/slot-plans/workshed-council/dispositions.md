@@ -18,6 +18,7 @@
 | 14 | 9.7 | 9.9 | 9.7 | 9.6 | 9.8 | **9.74** |
 | 15 | 9.8 | 9.9 | 9.7 | 9.3 | 9.9 | **9.72** |
 | 16 | 9.7 | 9.9 | 9.4 | 9.6 | 10 | **9.72** |
+| 17 | 9.7 | 9.7 | 9.7 | 9.7 | 10 | **9.76** |
 
 ## Round 1
 
@@ -269,3 +270,14 @@ The author then listed every slot product in the 12-05 capture, to make sure tha
 | 4 | Follow-up 1 contradicts 6.2 (KoLmafia) | It now points to 6.2 |
 | 5 | Rum lasts 315 Barf days (efficiency, KoL); candy brain and chrome ore figures (Museum) | Corrected |
 | 6 | The Choir block needs the right bells and 30 to 35 fights (KoL, IoTM) | Follow-up 7, choice 1643 in 4.1 |
+
+## Round 17
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | Six or seven candies with a stored rank meet the list's test but are not on it (efficiency, KoLmafia, Museum) | Scope settled: the list protects what this plan sells, burns or stops. Ranked candies are left to the step on purpose, and named (6.2, snapshot) |
+| 2 | The "Place" row and six goods to sell lack timing (efficiency, Museum) | Row split; the six named under "do not wait" (6.2, snapshot) |
+| 3 | Feel Envy makes the wish's January deadline unnecessary (KoL) | Used; deadline removed (1, 6.3) |
+| 4 | `keepItem` needs headroom (KoLmafia) | 1,000,000 (6.2) |
+| 5 | The Polka Pop risk has no size or remedy (efficiency) | Up to 1.94 million; check, and pause rank buying if needed (6.2) |
+| 6 | Toast is not in the top ten (Museum) | Corrected (sources) |

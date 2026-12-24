@@ -306,7 +306,7 @@ The case has grown since: on 2026-12-23 it held 182 Breathitin (stored leader 17
   | Medical-Grade Wine / Homebodyl / Fleshazole | 7 / 120 / 73 | leaders 197 / 637 / 293 | 5,202 / 2,021 / 8,881 |
   | anti-pain / anti-odor / anti-burn cream | 148 / 74 / 30 | leaders 642 / 1,169 / 72 | 3,915 / 6,632 / 27,091 |
 
-  The three single-stat wines (Fortifying, Smartifying, Limbering) cost 2.5 to 9.7 million to #1. Rolls and toast are already in the top ten and beyond the line for #1.
+  The three single-stat wines (Fortifying, Smartifying, Limbering) cost 2.5 to 9.7 million to #1. Rolls are already in the top ten and beyond the line for #1. Toast is far outside it (tenth other 1,012,404) and fails at both.
 - **Outside the case on 2026-12-05 (council round 9):** 343 linoleum, 309 asbestos, 285 chrome and 89 teflon ore in Hagnk's; 847 piles of candy.
 - **Pretentious Artist's paint:** "after speaking to the Pretentious Artist, as a one-time adventure" (wiki, from a search excerpt, council round 9).
 - **Train items without horseradish (council round 10):** 44 diner passes copied jumping horseradish on days when garbo fought Witchess Knights, 24,000 of the 203,000 Meat listed. Without them items are worth about 89 Meat a step, or 63,000 a day. On such days garbo values the diner at the horseradish price.
@@ -330,3 +330,5 @@ The case has grown since: on 2026-12-23 it held 182 Breathitin (stored leader 17
 - **Train booze by kind (council round 15):** 486 bottles from 12-17 to 12-23, of which 88 were rum.
 - **How the spending step sees stock (council round 16):** its top-ten gap is the tenth collection less the case and less the held copies above `keepItem`; copies in the shop do not count. It paid up to 4.88 million for one gap (12-08), and its allowance passed 2.76 million on 14 of 16 days from 12-08 to 12-23.
 - **Barf tourists (council round 16):** on ten December days the most common tourist was 48% to 65% of the encounters and the family 9% to 11%. By KoLmafia's formula the Choir's left bells 0000 replace the family, 0001 the garbage tourist and 0010 the angry tourist.
+- **Feel Envy (council round 17, confirmed by the author):** "the monster drops every item it has", three a day, from the Emotion Chip (`scripts/smmConsult.ash:26`). KoLUtils' yellow-ray helper does not check Everything Looks Yellow for it. It was rarely used in December.
+- **The 4.88 million gap of 12-08 (council round 17)** was chocolate filthy lucre, 48,799 copies at 100 Meat.
