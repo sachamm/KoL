@@ -47,17 +47,20 @@ test('KoLUtils is checked out at main, not at the CI pin', () => {
   assert.match(tip, /echo "SMM_KOLUTILS=\$RUNNER_TEMP\/kol-offline\/ext\/KoLUtils" >> "\$GITHUB_ENV"/);
 });
 
-test('everything else is ci.yml\'s offline job, line for line', () => {
+// A step (its "- name:" line and the more deeply indented body) removed by name.
+const dropStep = (text, name) => text.replace(new RegExp(` {6}- name: ${name}\\n(?: {8}.*\\n|\\n)*`), '');
+// The KoLUtils checkout line, the only intended difference inside a shared step.
+const dropKolUtils = list => list.filter(line => !/ext\/KoLUtils" checkout --quiet --detach/.test(line));
+
+test('everything else is ci.yml\'s offline job, line for line and in order', () => {
   assert.ok(ciOffline.includes('bash tests/smmdaily-tests.sh'), 'found ci.yml\'s offline job');
-  const tipLines = new Set(lines(tip));
-  const skip = [
-    /ext\/KoLUtils" checkout --quiet --detach/, // the one intended difference
-    /^- name: Check out pinned script dependencies$/,
-    /^- name: Verify PR CI snapshot$/, // pull_request only; this workflow has none
-  ];
-  // The PR snapshot step's body, which ends at the next step.
-  const ciLines = lines(ciOffline.replace(/ {6}- name: Verify PR CI snapshot\n(?: {8}.*\n|\n)*/, ''));
-  const missing = ciLines.filter(line => !skip.some(re => re.test(line)) && !tipLines.has(line));
-  assert.deepEqual(missing, [], 'lines of ci.yml\'s offline job missing from kolutils-tip.yml');
-  for (const key of ['runs-on: ubuntu-latest', 'timeout-minutes: 30']) assert.ok(tipLines.has(key), key);
+  const tipOffline = (tip.match(/^  offline:\n((?:(?: {4}.*)?\n)*)/m) || [, ''])[1];
+  assert.ok(tipOffline.includes('bash tests/smmdaily-tests.sh'), 'found kolutils-tip.yml\'s offline job');
+  // CI only: the PR snapshot check (this workflow has no pull_request trigger).
+  const ciLines = dropKolUtils(lines(dropStep(ciOffline, 'Verify PR CI snapshot')))
+    .map(line => line === '- name: Check out pinned script dependencies' ? '- name: Check out KoLUtils main and the pinned script dependencies' : line);
+  // Tip only: the job's display name and the step that records the commits under test.
+  const tipLines = dropKolUtils(lines(dropStep(tipOffline, 'Record the commits under test')))
+    .filter(line => line !== 'name: Offline suite against KoLUtils main');
+  assert.deepEqual(tipLines, ciLines, 'kolutils-tip.yml\'s offline job differs from ci.yml\'s beyond the KoLUtils checkout');
 });
