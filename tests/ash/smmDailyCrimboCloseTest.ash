@@ -163,6 +163,9 @@ void main() {
 		check(smmDCDecemberSaleBlockedNow("bloodsicle") && smmDCReservesReleased() && smmDCGemReserve() == 0,
 			"the final day: no December-only rows for sale, reserves released (D3 is bought, nothing is held for it)");
 		check(smmDCCloseKeepNow("chicken vapor") == 365, "the final day: crimbo.store keeps the D3 vapor stock (default 365)");
+		smmDTestProps["smm.daily.crimboClose"] = "off";
+		check(!smmDCReservesReleased() && smmDCGemReserve() == 50, "crimboClose off: the final day releases no reserve (a false notice cannot either)");
+		remove smmDTestProps["smm.daily.crimboClose"];
 		smmDTestProps["smm.daily.crimboCloseBuy"] = "off";
 		check(smmDCCloseKeepNow("chicken vapor") == 0, "the close list off keeps no vapor");
 		check(smmDCCloseKeepNow("Hellish tattoo") == 0 && smmDCCloseKeepNow("lard-bound sinner") == 0, "the close list off keeps no tattoo or sinner");

@@ -1799,7 +1799,11 @@ the notice or the fallback in force. With no notice:
 | Jan 4 on | As Jan 3, plus an alert naming any spare copy still held unlisted. |
 
 A notice before Jan 2 moves the close's start and the final day to the notice's
-day; a notice on Jan 2 makes Jan 2 the final day too; a notice later moves nothing. The run goes on daily until the island is
+day; a notice on Jan 2 makes Jan 2 the final day too; a notice later moves nothing.
+The notice's own day counts, not a date named in its text: a notice posted days
+ahead ends the event early (reserves released, uncapped listing, D3 eligible).
+If a notice names a later date, set `smm.daily.crimboClosingNotice` to that
+day: a date set by hand wins over the one seen. The run goes on daily until the island is
 gone: the top-up repeats every day until the event ends (`crimboEventEnd` or the
 store seen closed), so the last game day is covered without knowing it in
 advance. Once a notice is in force and `crimboEventEnd` is still its estimate,
@@ -1851,7 +1855,8 @@ chicken vapor beyond the Museum's copies, is never made from gems.
 game day for each mode (a switch to `act` the same day runs the rows again,
 and so does a later run once a no-buy fence or dry run has cleared) the task
 logs each row still wanted with its mall price and verdict. A row counts copies
-in inventory, the closet, Hagnk's and the store.
+in inventory, the closet and Hagnk's; a copy in the store is for sale, so the
+row says how many are listed (take one down by hand to keep it).
 `act` buys a row only from the final day on and only at or under its ceiling
 (`crimboCloseSinnerMax`, `crimboCloseTattooMax`, `crimboCloseGrimoireMax`,
 `crimboCloseVaporMax`, all 0 by default: 0 never buys). A row over its ceiling
@@ -1869,7 +1874,10 @@ are not known either. While the close list is not `off`, `crimbo.store` and the
 close keep one tattoo and one of each sinner the account lacks out of the store,
 so a copy held is not bought and one bought is never relisted. Nothing is held
 from gems for these rows (3.5): from the final day `crimboGemReserve` and the
-approved sinks' reserves are released.
+approved sinks' reserves are released (while `crimboClose` is not `off`; the
+event's end releases them in any mode). From the close's first day
+`crimbo.shop.close` makes no chicken vapor for sale while the vapor stock is
+kept.
 
 **The pickaxe ladder** reads the same notice: `crimboPickaxeClosingNotice` or a
 notice in force.

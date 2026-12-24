@@ -289,8 +289,10 @@ string smmDCCUnconvertedNow() {
 // ---------------------------------------------------------------------------
 // D3: the close list, bought
 
+// Copies the account holds for a D3 row: inventory, the closet and Hagnk's. A
+// copy in the store is for sale, not held (its row says so).
 int smmDCCHeld(item it) {
-	return it == $item[none] ? 0 : item_amount(it) + closet_amount(it) + storage_amount(it) + shop_amount(it);
+	return it == $item[none] ? 0 : item_amount(it) + closet_amount(it) + storage_amount(it);
 }
 // The tattoo is bought at most once: the run cannot see it unlocked, so the
 // first game day one is held or bought is kept (smm.crimbo.closeTattooSeen).
@@ -323,7 +325,7 @@ SmmDCCBuyRow [int] smmDCCBuyRowsNow(SmmDCCPhase p, string mode, boolean cachedOn
 	if (vapor != $item[none]) {
 		boolean prevCache = smmMuseumSetCacheOnly(cachedOnly || smmMuseumCacheOnly); // cachedOnly: no Museum request either
 		boolean unknown = smmMuseumEnabled() && is_displayable(vapor) && !smmMuseumGoal(vapor).known;
-		int spare = unknown ? 0 : smmMuseumSpareCopies(vapor);
+		int spare = unknown ? 0 : smmMuseumSpareCopies(vapor) + closet_amount(vapor) + storage_amount(vapor);
 		smmMuseumSetCacheOnly(prevCache);
 		int want = max(0, smmDSettingInt("crimboCloseVaporStock") - spare);
 		SmmDCCBuyRow r = smmDCCBuyRowFrom("chicken vapor", "crimboCloseVaporMax", want, cachedOnly ? historical_price(vapor) : mall_price(vapor),
@@ -349,7 +351,9 @@ void smmDCCBuyList(string task, SmmDCCPhase p) {
 	boolean fencedAny = false;
 	int total = 0;
 	foreach i, r in smmDCCBuyRowsNow(p, mode, false) {
-		string line = smmDCCBuyLineFrom(r) + (r.name == "Hellish tattoo" && r.want > 0 ? " (the run cannot see a tattoo already unlocked: check it before setting a ceiling)" : "");
+		item rowItem = smmDCItem(r.name);
+		string line = smmDCCBuyLineFrom(r) + (r.name == "Hellish tattoo" && r.want > 0 ? " (the run cannot see a tattoo already unlocked: check it before setting a ceiling)" : "")
+			+ (rowItem != $item[none] && shop_amount(rowItem) > 0 && r.name != "chicken vapor" ? "; " + shop_amount(rowItem) + " in the store for sale (take one down by hand to keep it)" : "");
 		if (r.buy <= 0 || mode != "act") {
 			total += r.buy * r.price;
 			smmDLog(task, "NOTE", line);

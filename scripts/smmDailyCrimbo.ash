@@ -251,8 +251,9 @@ SmmDCCPhase smmDCCPhaseNow() {
 }
 boolean smmDCEventEnded();
 // Gem reserves (crimboGemReserve, the approved sinks) are released on the
-// final day: D3's rows are bought, so nothing is held for them (3.5, 3.6).
-boolean smmDCReservesReleased() { return smmDCEventEnded() || smmDCCPhaseNow().finalOn; }
+// final day while crimboClose is not off: D3's rows are bought, so nothing is
+// held for them (3.5, 3.6). The event's end releases them in any mode.
+boolean smmDCReservesReleased() { return smmDCEventEnded() || (smmDCCPhaseNow().finalOn && smmDCCModeFrom(smmDSetting("crimboClose")) != "off"); }
 boolean smmDCDecemberSaleBlockedNow(string name) { return smmDCCDecemberSaleBlockedFrom(name, smmDCCTodayNow()); }
 // Copies of an item no store run lists: from the close's first day, the D3
 // chicken vapor stock while the close list is not off (the close never sells
@@ -1336,6 +1337,10 @@ void smmDCShop() {
 			boolean forSale = smmDCMuseumGap(it) <= 0;
 			if (forSale && smmDCDecemberSaleBlockedNow(name)) { // plan v5 3.6: December-only consumables are not made for sale after Dec 30
 				smmDLog(task, "NOTE", "made no " + name + " for sale: it is December-only and the last game day to make it for sale was " + kSmmDCCDecemberLast);
+				break;
+			}
+			if (forSale && name == "chicken vapor" && smmDCCloseKeepNow(name) > 0) { // D3: the vapor stock is bought, never made from gems; one made for sale would be kept
+				smmDLog(task, "NOTE", "made no chicken vapor for sale: from the close's first day the D3 vapor stock keeps it out of the store");
 				break;
 			}
 			int before = item_amount(it);
