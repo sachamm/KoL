@@ -1,6 +1,6 @@
 # Workshed usage plan
 
-**Status:** in council review (2026-12-24). Round 1: mean 7.50. Round 2: mean 8.70. Round 3: mean 9.14. Round 4: mean 9.48. Round 5: mean 9.48. Scores, findings and what was done: [dispositions](workshed-council/dispositions.md).
+**Status:** in council review (2026-12-24). Round 1: mean 7.50. Round 2: mean 8.70. Round 3: mean 9.14. Round 4: mean 9.48. Round 5: mean 9.48. Round 6: mean 9.48. Scores, findings and what was done: [dispositions](workshed-council/dispositions.md).
 **Tracking issue:** [#548](https://github.com/sachamm/KoL/issues/548)
 **Serves:** [aftercore goals](../aftercore-goals.md).
 **Evidence:** the [source paper](workshed-council/sources.md) cites every mechanic, price and measurement used here. Labels: **measured** (Tquilla's own logs), **documented** (wiki, KoLmafia or library code), **estimate** (arithmetic on those), **untested** (needs a live check before anything relies on it).
@@ -17,13 +17,14 @@
 
 **What Sacha can do now, with no new code**
 
-1. Place the Medical-Grade Wine, star pops, tofu pops and anti-creep cream from Hagnk's, and start selling the surplus Breathitin (section 6.2).
-2. Decide on the Crimbo test (section 5) before 2026-12-30.
-3. Make one TakerSpace visit by hand. It earns about 22,000 Meat and settles two untested rules.
-   - *Evening:* after the nightcap, with today's change unused and at least 15 minutes to rollover, install it, collect and craft.
+1. **Decide on the Crimbo test** (section 5). If yes, run it before anything else that uses the slot, as early as possible, so a success can be repeated on the next pair of days.
+2. **Use the stored goods** (section 6.2): place the Medical-Grade Wine, star pops, tofu pops, anti-creep and anti-freeze creams and the idle pizza cube, and start selling the surplus Breathitin.
+3. **Make one TakerSpace visit by hand,** when no Crimbo test is running or due within two days. It earns about 22,000 Meat and settles two untested rules.
+   - *Evening:* when the evening's `smmdaily` run has ended, with today's change unused and at least 15 minutes to rollover, install it, collect and craft.
    - *After rollover:* before starting `smmdaily`, collect and craft again and put the train set back. If a run starts first, it does this itself, but only after 40 to 106 fights, which costs 10,000 to 26,000.
-   - *Timing:* it uses two days' changes, so finish it before day A of the Crimbo test: start by 12-28 for a test on 12-30. If it works, repeat it on free pairs of days.
-4. When the labyrinth closes and that visit has worked, load the Asdon the same way: 3,000 turns of Driving Observantly for 74,000 to 147,000 Meat of fuel, worth about 195,000 to 330,000 net. There is no need to wait for the scheduler.
+   - If it works, repeat it on free pairs of days.
+4. **Load the Asdon the same way** when the labyrinth closes and that visit has worked. First fuel it with a few bottles of train booze and drive once. If that works, buy the rest: 3,000 turns of Driving Observantly cost 74,000 to 147,000 Meat of fuel and are worth about 195,000 to 330,000 net. There is no need to wait for the scheduler.
+5. **Answer the completion questions** in sections 6.1, 6.3 and 6.4: the Artist quest, about 55,000 for three purchases, the vibrating demon's fax, about 300,000 of wishes, and the Choir box.
 
 ## 2. Rules that shape the slot
 
@@ -60,7 +61,7 @@ An ordinary Barf day has about 710 fights and 544 turns, 450 of them fights with
 
 These are alternatives for one slot. A keeper's value and a visit's value can be added; two keepers' values cannot.
 
-**Cash and avoided cost.** Until the case holds 112 anchor bombs (51 on 12-23), a TakerSpace visit fills a gap the Museum goal would otherwise pay for. That is worth the same to the goal but adds no cash.
+**Cash and avoided cost.** Until the case holds 112 anchor bombs (51 on 12-23), a TakerSpace visit fills a gap the Museum goal would otherwise pay for. That is worth the same to the goal but adds no cash. After that the bombs are sold, and a visit is worth about 19,500 after a 10% discount.
 
 **Check on the last change.** Until 12-17 the TakerSpace was the keeper, at about 11,500 a day. Replacing it (#337) was right by more than ten to one on ordinary days.
 
@@ -68,7 +69,7 @@ These are alternatives for one slot. A keeper's value and a visit's value can be
 
 - **Gain:** Driving Observantly gives +50% Meat and +50% item drop. A Barf tourist has 250 base Meat, so +125 a fight, plus 13–39 of listed items.
 - **Share:** 450 tourist fights in 544 turns, and the effect burns on every turn: 103 cash and 11–32 of items per effect turn.
-- **Cost:** 37 fuel for 30 turns. Soda bread gives about 6 fuel and costs 240 Meat in the mall or about 120 made from NPC ingredients: 25–49 Meat a turn. The train set's own base booze is cheaper, at about 12 Meat of autosell a fuel (15 a turn). A day's drops cover about 320 turns, so burn those first. They are then not counted as train items.
+- **Cost:** 37 fuel for 30 turns. Soda bread gives about 6 fuel and costs 240 Meat in the mall or about 120 made from NPC ingredients: 25–49 Meat a turn. The train set's own base booze costs about 12 Meat a fuel at autosell, or 30 if it really sells at mall price. A day's drops cover about 320 turns. Use whichever is cheapest at the time, and do not also count burned booze as train items.
 - **Net:** 65–110 a turn, or **35,000–60,000 per ordinary day** (45,000 used below).
 - **It loses money** when Barf fights are under roughly 20% to 40% of the turns, so it is not loaded for mining days.
 
@@ -82,7 +83,7 @@ Two consults of the same kind make a visit. All four rows after the first are **
 | Special Reserve Wine | 27,000–48,000, less the cost of the buffs | the two highest stat buffs equal, at 6 or more. Thin market: one sale at 15,000 on 12-23 |
 | Anti-freeze cream | up to 270,000, but only one or two sell a week | the damage taken; how is not known |
 | Anti-burn or anti-creep cream | about 50,000 or 30,000, also thin | the same |
-| Breathitin | 70,000 (at 35,000 each, for the reason in section 5), less about 28,000 for six more underground turns, or 50,000 for eleven | 11 of the last 20 paid fights underground. Five Old Rubee Mine fights already happen on most days, if they can go last |
+| Breathitin | about 20,000: 70,000 (at 35,000 each, for the reason in section 5) less 50,000 for 11 underground turns | 11 of the last 20 paid fights underground. Barely better than Extrovermectin, so tried last |
 
 The first cabinet visit therefore records all five offers, the stat buffs and the last damage taken, before any of this is pursued.
 
@@ -190,7 +191,7 @@ If a visitor is left in, garbo fuels and drives the Asdon or takes cabinet consu
 
 **Three checks, in order:** the offer after 11 underground fights; the timer on mining turns; the offer staying the same during mining. All are read on the cabinet's screen on day A. Take at least 20 more turns after the fifth consult, so that day B's consult does not depend on the wait clearing at rollover. That rule is checked on the first ordinary cabinet visit instead.
 
-**Stop date.** Start by 2026-12-30 or drop it, keeping the notes for the next event with long noncombat blocks. Running it needs Sacha's agreement, since this plan authorizes no account action.
+**Dates.** Start as early as possible and repeat a success on the next pair of days, noting that each pair adds six pills to the sale queue. After 2026-12-30 drop it, keeping the notes for the next event with long noncombat blocks. Running it needs Sacha's agreement, since this plan authorizes no account action.
 
 ## 6. Completionism and the Museum
 
@@ -201,8 +202,8 @@ If a visitor is left in, garbo fuels and drives the Asdon or takes cabinet consu
 | Train set, Asdon, cabinet, pizza cube | Nothing permanent found |
 | **Pretentious Artist quest** (needed first for both outfit tattoos below) | KoLmafia records it as unstarted since the last ascension, and `smmIotmTattoos.ash` claims outfit tattoos only when it is finished. It takes a palette, a paintbrush and a pail of paint from three low-level zones, in paid turns (number unknown). Check the quest log first. Finishing it also frees the Scorched Skeleton Suit tattoo, whose outfit is already owned |
 | Golden pet rock familiar (TakerSpace) | Buy one hatchling when the price cap allows. Recent sales are at 30,650, but the average (19,400) is held down by a run of 100-Meat sales on 12-15, so the cap refuses it today. Wait for the cap, or Sacha approves one purchase. Do not craft it: its seven gold would make about 76,000 of anchor bombs. The 29 in the case stay there |
-| Governor's Daughter's Fancy Finery tattoo (TakerSpace) | Needs the hairpin, petticoats and lace collar. The hairpin, one unopened luxury garment and a zap wand were held on 12-05, and the pieces zap into one another: about 12,500 for one more garment, or 44,000 without zapping. The unrestricted script otherwise takes the day's zap, worth up to 87,000, so zap for this only when that one is declined or worth under 12,500. Usually one or two such days, sometimes more |
-| Cenobite Tattoo (Choir) | KoLmafia's Hellish Leathers outfit needs the mask, harness, chaps **and face-knife**, all tradeable: about 11,400 |
+| Governor's Daughter's Fancy Finery tattoo (TakerSpace) | Needs the hairpin, petticoats and lace collar. The hairpin, one unopened luxury garment and a zap wand were held on 12-05, and the pieces zap into one another: about 12,500 for one more garment, or 44,000 without zapping. The unrestricted script otherwise takes the day's zap, worth up to 87,000, so zap for this only when that one is declined or worth under 12,500. Usually one or two such days, sometimes more. Claim the tattoo, then place the pieces |
+| Cenobite Tattoo (Choir) | KoLmafia's Hellish Leathers outfit needs the mask, harness, chaps **and face-knife**, all tradeable: about 11,400. Claim the tattoo, then place the four pieces |
 | Seven Choir demons in the locket | See 6.3 |
 | Black sunglasses (Choir) | A tradeable case at about 38.6 million; not worth buying now |
 | Already done | Jolly roger tattoo and profane parrot familiar (TakerSpace) |
@@ -219,10 +220,14 @@ The pet rock, one garment and the four Cenobite pieces come to about 55,000. No 
 | 48 Extrovermectin | The case is #6 with 97; #1 would take over 1,100 more. Sell: about 390,000 after a 10% discount |
 | 12 Medical-Grade Wine, 4 star pops | Placing them should lift both from outside the top ten to about #6 |
 | 59 tofu pops, 1 anti-creep cream | Place them: both shorten gaps that pass the rule below |
-| 2 anti-freeze creams (150,000 each) | None in the case, no rank on file. Place them if they reach the top ten; otherwise use the rule below |
+| 2 anti-freeze creams | Place both: together they tie for #8 |
+| Diabolic pizza cube (inventory) | Place it: untradeable, unscheduled, and all 44 holders on its Museum page have one copy, so it ties for #1 |
 | 47 anti-pain creams, 4 Homebodyl, 1 anti-burn cream | Use the rule below |
 
-The scripts hold back an operating reserve of one or more copies of each item (`smmMuseumKeep`), so place single copies by hand or set `smm.IR.keepItem.<id>` to 0 for them.
+**Two script settings get in the way.** Both are handled with `smm.IR.keepItem.<id>`, the number of copies kept out of the case:
+
+- *Goods to place:* the scripts hold back one or more copies of each item, so set it to 0 or place them by hand.
+- *Goods to sell:* the daily route puts any inventory copy above that reserve into the case when the item is short of #1, whatever it would sell for. So set it above the number held before pulling them, or list them in the shop before the next run. Leave the rest in Hagnk's, which the route does not touch.
 
 **What to do with a visit's products**
 
@@ -234,15 +239,16 @@ The scripts hold back an operating reserve of one or more copies of each item (`
 
 **Buying belongs to the spending step, not to the workshed.** Three points matter here:
 
-- *A rank on file can start buying.* The step may buy toward first place, plus a margin of 11 copies, for any ranked item. So look up new ranks by hand on the Museum site, or wait for the do-not-buy list in [#579](https://github.com/sachamm/KoL/issues/579). Never look up the boxed Choir through the scripts.
-- *That list should hold* Extrovermectin and Special Reserve Wine, which are sold here and far from #1, and the Choir's foods and drinks until their prices settle.
-- *Thinly traded gaps are skipped* by the step (fewer than five recent sales) and need buying by hand. The round 5 Museum [paper](workshed-council/round-5-museum.md) lists them.
+- *A rank on file can start buying.* The step may buy toward first place, plus a margin of 11 copies, for any ranked item. So keep Extrovermectin, Special Reserve Wine and the Choir's foods and drinks (while their prices fall) on the do-not-buy list that [#579](https://github.com/sachamm/KoL/issues/579) adds. Never look up the boxed Choir through the scripts.
+- *That is useful for the Choir's ten equipment pieces.* Sole #1 costs 6,000 to 90,000 each, about 490,000 for all ten (930,000 with the margin). Store their ranks on purpose so the step buys them.
+- *Thinly traded gaps are skipped* by the step (fewer than five recent sales) and need buying by hand. The Museum papers of [round 5](workshed-council/round-5-museum.md) and [round 6](workshed-council/round-6-museum.md) list them.
 
-**Untradeable.** The three Finery pieces come only from garments, and none is in the case or has a rank on file. Look up the ranks first, since untradeable gaps have first claim, then claim the tattoo, then place the pieces. If one of each misses the top ten, apply the 700,000 rule at 12,500 a garment. `smmTargets.ash` classes them as bought with the package, which hides them, so `data/smm-target-sources.txt` needs a line for them.
+One of each of the 16 Choir products makes the top ten (Museum pages read on 12-24): about 116,000 for all.
 
-The pizza cube is untradeable, unscheduled and idle. If one copy makes the top ten, Sacha may prefer it in the Display Case; the scripts would not take it out again.
+**Untradeable**
 
-**Choir products.** Sixteen are tradeable, and one of each costs about 116,000 at the latest sales. After the lookups, buy one by hand wherever a single copy makes the top ten.
+- *Finery pieces.* They come only from garments, and none is in the case. Claim the tattoo first, then place one of each, which ties for #8 to #10. Sole #1 costs about 550,000 to 650,000 a piece and so passes the 700,000 rule, but few garments sell: buy them by hand over months. First check whether a garment lets you choose the piece. `smmTargets.ash` classes the pieces as bought with the package, which hides them, so `data/smm-target-sources.txt` needs a line for them.
+- *Appliances.* Every holder of the cabinet, Asdon and TakerSpace on the Museum pages also has exactly one copy, so an idle one ties for #1. Place whichever of the cabinet and TakerSpace loses the comparison in section 4.1. Keep the ones that make visits out of the case, because the scripts never take anything out.
 
 The train set's ores and candies are checked against the case before they are autosold.
 
@@ -257,7 +263,7 @@ All seven are missing from the locket, and each has a route:
 
 One boxed Hell's Bell Choir was in inventory on 12-05. Boxes sell for about 58.4 million.
 
-**What opening gives:** a prepared Choir, as the completionism goal words it; seven free fights a day while it is installed; and all seven demons for the locket from one block of fights, with the locket worn and the bells changed between fights. Demons replace only monsters met naturally, one kind per zone.
+**What opening gives:** a prepared Choir, as the completionism goal words it; seven free fights a day while it is installed; and all seven demons for the locket from one block of fights, with the locket worn and the bells changed between fights. Nobody displays an opened Choir, so it would also hold #1 in the Museum whenever it is not installed. (The box itself would rank only about #53.) Demons replace only monsters met naturally, one kind per zone.
 
 **What it earns**
 
@@ -277,7 +283,7 @@ One boxed Hell's Bell Choir was in inventory on 12-05. Boxes sell for about 58.4
 
 **Precedent:** Sacha opened three boxed IoTMs on 2026-11-28 for the completionism goal.
 
-**Options:** (a) open it now; (b) keep it boxed as a recorded exception to the goal; (c) keep it boxed and decide on 2027-01-31, with or without a measured sunglasses rate; (d) sell it for the Museum. **Recommendation: (c).** The tattoo and all seven demons can be had without it, so only a prepared Choir needs the box. Under (b) or (c), look up the box's own Museum rank: if one copy makes the top ten, Sacha can keep it in the Display Case meanwhile and take it out by hand.
+**Options:** (a) open it now; (b) keep it boxed as a recorded exception to the goal; (c) keep it boxed and decide on 2027-01-31, with or without a measured sunglasses rate; (d) sell it for the Museum. **Recommendation: (c).** The tattoo and all seven demons can be had without it, so only a prepared Choir needs the box. If no rate is known by that date, the default is (b) until one is published.
 
 ## 7. Interaction with other slots and selectors
 
@@ -303,7 +309,7 @@ One boxed Hell's Bell Choir was in inventory on 12-05. Boxes sell for about 58.4
 | Supplies do not survive removal | Leftovers are lost | Craft in both halves of the visit; compare supplies next time |
 | No delivery on a late install, or the consult wait is not cleared overnight | That visit is worth half | Read both on the first visit, then revalue it |
 | Many mining or realm days follow a load | Prepaid turns burn at a loss | Load only for expected Barf days |
-| 600 soda breads move the price, or the allowance is spent | Dearer fuel, or none | Burn train booze first; quote fuel before choosing the Asdon; cap its price; accept a partial load |
+| 600 soda breads move the price, or the allowance is spent | Dearer fuel, or none | Use the cheapest fuel, train booze included; quote fuel before choosing the Asdon; cap its price; accept a partial load |
 | Prices of Breathitin, wine or Choir goods fall | Lower return | Reprice at each decision; sell no faster than the 15% share |
 | Holdings changed since 12-05 | A step finds nothing | Recheck stock before each first action |
 
@@ -327,10 +333,10 @@ No ordinary day has been logged with the train set in, because the labyrinth beg
 
 To be filed when the council approves:
 
-1. **Workshed goods in Hagnk's:** recheck stock and ranks, place the gap-fillers, sell the surplus Breathitin and Extrovermectin at a steady pace. Look up, by hand or after #579, the missing ranks (Finery pieces, tattoo kit, anti-freeze cream, Choir products and box, pizza cube) and buy the thin gaps by hand.
+1. **Workshed goods in Hagnk's:** recheck stock and ranks, place the gap-fillers, sell the surplus Breathitin and Extrovermectin at a steady pace. Set `smm.IR.keepItem` as in 6.2 before pulling anything. Store the ten Choir equipment ranks, and buy the thin gaps by hand.
 2. **Crimbo mining-day cabinet test:** one-off script or keyboard session, by 2026-12-30, with Sacha's agreement.
-3. **Visit scheduler:** one safe return for all callers, evening install, walk-away choices, finishing interrupted visits, failure reporting, visit setting, stop rule and visit ledger. First, with Sacha's agreement, one TakerSpace visit by hand on an evening that does not clash with issue 2: it shows whether an install works after the nightcap and whether a late install delivers, and earns about 22,000.
-4. **Asdon load:** size, Barf-day forecast, train booze then a named fuel with a price cap, allowance check, a place between `goodnight` and `close.spend` so the day's buying does not take its allowance, a loader that stops softly instead of aborting, fuel and drive in batches with the gauge read between them (no tank limit is documented), payment check.
-5. **Cabinet and TakerSpace visits:** read and record all five offers, then try the wine tie, creams and staged Breathitin; craft in both halves; apply the 700,000 rule; settle the untested rules, including the overnight wait. If the wine or a cream works, try installing 20 turns earlier for one more consult (about 26 train fights).
+3. **Visit scheduler:** one safe return for all callers, evening install, walk-away choices, finishing interrupted visits, failure reporting, visit setting, stop rule and visit ledger. The visits by hand in section 1 come first and settle its untested rules.
+4. **Asdon load:** size, Barf-day forecast, train booze then a named fuel with a price cap, allowance check, a small first load to prove the steps, a place between `goodnight` and `close.spend` so the day's buying does not take its allowance, a loader that stops softly instead of aborting, fuel and drive in batches with the gauge read between them (no tank limit is documented), payment check.
+5. **Cabinet and TakerSpace visits:** read and record all five offers, then try the wine tie, the creams and last the staged Breathitin; craft in both halves; apply the 700,000 rule and protect goods for sale from the route's deposits; settle the untested rules, including the overnight wait. If the wine or a cream works, try installing 20 turns earlier for one more consult (about 26 train fights).
 6. **Workshed completion steps that need no box:** the Pretentious Artist quest first, then the pet rock, Finery pieces, tattoo and register line, Cenobite outfit (one approval of about 55,000 for these), the vibrating demon by fax (monsters that cannot be wished for first), the six wishes if Sacha agrees, audit corrections.
 7. **Choir decision:** the four options in 6.4, for Sacha, after looking up the sunglasses rate.

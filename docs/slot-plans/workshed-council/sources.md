@@ -276,7 +276,8 @@ The case has grown since: on 2026-12-23 it held 182 Breathitin (stored leader 17
 - **TakerSpace products:** parrot #2, Goldschlepper #1, groggles #1, harpoon #3, luxury garment #4, pet rock #4, pirate drawers #4, anchor bomb #5. Outside the top ten: currrse #11, tamale #17, cutlass (none in the case). Spiced rum was #17 then; on 2026-12-23 the spending step took it to 283 (stored leader 272) and the profane eye patch to 134 (leader 123), both #1.
 - **`smm.museum.placePrice`** (half of it is the milestone value): 4,100 on 12-14, 141,716 on 12-16, 2.76M on 12-21, 3.58M on 12-23.
 - **Cabinet products:** Breathitin #2, Fleshazole #2, tofu pop #3, most others in the top ten. Outside it: Limbering Wine #11, star pop #13, Medical-Grade Wine #15.
-- **Choir products:** only two of 16 looked up. The Sheolive bread leader has 4 and the Manhabbadon leaders 1.
+- **Choir products:** in early December the Sheolive bread leader had 4 and the Manhabbadon leaders 1. On 2026-12-24 the public Museum pages (read by the round 6 Museum reviewer) showed 13 and 12, and one copy of any of the 16 products still makes the top ten.
+- **Public Museum pages, 2026-12-24** (same reviewer): the pizza cube (44 holders), cabinet (31), Asdon (31) and TakerSpace (13) have one copy each at every holder. Finery leaders hold 47 collars, 43 petticoats and 51 hairpins. Two anti-freeze creams tie for #8. One boxed Choir is about #53, and nobody shows an opened one. Leaders are unchanged for Breathitin (171), anchor bomb (111), star pop (318), tofu pop (541), anti-goosebump cream (26) and anti-creep cream (19).
 - The governor's daughter's three items are untradeable but come out of the tradeable luxury garment; 31 garments are in the case.
 
 ### Combat lover's locket

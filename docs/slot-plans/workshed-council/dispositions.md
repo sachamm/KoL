@@ -7,6 +7,7 @@
 | 3 | 9.4 | 9.2 | 9.4 | 8.8 | 8.9 | **9.14** |
 | 4 | 9.7 | 9.3 | 9.6 | 9.2 | 9.6 | **9.48** |
 | 5 | 9.7 | 9.7 | 9.6 | 9.2 | 9.2 | **9.48** |
+| 6 | 9.7 | 9.7 | 9.4 | 9.0 | 9.6 | **9.48** |
 
 ## Round 1
 
@@ -110,3 +111,17 @@ Also changed by the author after round 4, from work merged the same day: sale pa
 | 9 | Star pop, Extrovermectin's price basis, zap days (efficiency, IoTM) | Corrected (6.1, 6.2) |
 
 After round 5 the author also shortened section 6.2. Item-by-item buying belongs to the spending step, so the plan now keeps the rules and points to the round 5 Museum paper for the list. No rule was dropped.
+
+## Round 6
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | The daily route deposits goods meant for sale (KoLmafia) | Rule added; follow-ups 1 and 5 (6.2) |
+| 2 | Idle appliances tie for #1 (Museum) | Cube placed now; the losing visitor later. Visitors in use stay out, because the scripts never take copies out and Sacha has ruled that out for them (6.2) |
+| 3 | Choir equipment and Finery first places pass the 700,000 rule (Museum) | Both added (6.2) |
+| 4 | Lookups settled from the public Museum pages (Museum) | Used in 6.2, 6.4 and sources; the idea of showing the box is dropped |
+| 5 | The Crimbo test should come first (efficiency) | Reordered (1, 5) |
+| 6 | The Old Rubee Mine fights have stopped and could not go last (KoL) | Staged Breathitin is now about 20,000 and tried last (3.2) |
+| 7 | Prove fuelling and driving before buying 600 loaves; wait for the run to end, not the nightcap (KoL, KoLmafia) | Done (1, follow-up 4) |
+| 8 | Fuel and TakerSpace price bases (efficiency) | Done (3, 3.1) |
+| 9 | Completion questions, option (c)'s default, Cenobite pieces (IoTM) | Done (1, 6.1, 6.4) |
