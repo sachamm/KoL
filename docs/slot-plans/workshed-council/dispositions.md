@@ -5,6 +5,7 @@
 | 1 | 7.6 | 7.6 | 7.3 | 7.2 | 7.8 | **7.50** |
 | 2 | 9.1 | 8.6 | 8.8 | 8.1 | 8.9 | **8.70** |
 | 3 | 9.4 | 9.2 | 9.4 | 8.8 | 8.9 | **9.14** |
+| 4 | 9.7 | 9.3 | 9.6 | 9.2 | 9.6 | **9.48** |
 
 ## Round 1
 
@@ -74,3 +75,19 @@
 | 11 | Day B must also hold scheduled runs; missed fights counted from the install (KoLmafia) | Done (5, 9) |
 | 12 | Choir: free fights, natural monsters only, Museum price of the box, a case place meanwhile, buy-one and #1 rules (KoL, Museum, IoTM) | Done (6.2, 6.4) |
 | 13 | Uncited section 6 figures; pet rock and zap notes; "only untradeable" wording; longer cabinet visits (IoTM, Museum, KoL, efficiency) | Done (sources, 6.1, 6.2, 3.2, follow-up 5) |
+
+## Round 4
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | "Completed sales" scores a kept anchor bomb at zero (efficiency) | Both visitors valued at market sales, kept copies included (4.1, 9) |
+| 2 | A visit interrupted on day A cannot be finished (KoLmafia) | A later run that day finishes the recorded step (4.1) |
+| 3 | The Crimbo test cannot show the overnight rule (KoL) | Check dropped there; 20 turns after the fifth consult; left to the first ordinary visit (5) |
+| 4 | The fluffy bunny is in the ice house, and copied fights there are free (KoL) | Count paid fights, check the first, fallback zone (5) |
+| 5 | A 14-day median would reverse the keep list; anchor bombs sit near the line (Museum, efficiency) | Fixed line until #169 calibrates the value; 20% margin (6.2) |
+| 6 | The operating reserve blocks single placements; three cutlasses already held (Museum) | Added (6.2) |
+| 7 | The idle pizza cube could hold a Museum place (Museum) | Lookup, then Sacha's choice (6.2) |
+| 8 | Anti-freeze and anti-burn rows skip the keep line; no rule for more garments; anti-creep missing from the buying list (Museum) | Done (6.2) |
+| 9 | The day's zap has a value; no budget or approval for the tattoo pieces; finished progress not listed (IoTM) | Done (6.1) |
+| 10 | Untested evening steps can be checked by hand now (KoL) | First step of follow-up 3 |
+| 11 | Payment baseline, horizon notes, soft loader, walk-away method, fuel batches, free fax fight (efficiency, KoLmafia, KoL) | Done (3.4, 4.1, 6.3, 9, 10) |
