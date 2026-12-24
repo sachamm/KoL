@@ -39,7 +39,7 @@ Ownership is an account flag, listed only on `account.php?tab=correspondence`. T
 | New-You Club | **Yes, by inference** | The New-You tattoo is on the "tattoos you have unlocked" page saved 2026-12-03. The wiki says it needs 14 VIP points, which come only from quests in New-You messages. A 2022-05-24 session log also shows 1,299 Daily Affirmations in stock, 154 to 205 of each kind: years of deliveries. The [audit](../iotm-completion-audit.md#not-owned) listed it as not owned. |
 | My Own Pen Pal kit | Unknown | No conclusive evidence. Older than the oldest item the audit found owned. |
 | GameInformPowerDailyPro | Unknown | None found. Also older than that. |
-| Xi Receiver Unit | Probably not | KoLmafia shows no 5D printer recipe unlocked, and there is no printer or wrist-puter. The simcodes in Hagnk's prove nothing: a session log shows three wrist-puter simcodes coming from PirateRealm. |
+| Xi Receiver Unit | Probably not | KoLmafia shows no 5D printer recipe unlocked, and there is no printer or wrist-puter. The simcodes in Hagnk's prove nothing: they are tradeable, and a session log shows three wrist-puter simcodes coming from PirateRealm. |
 
 The issue listed five correspondents. The Apron is the sixth. It was still active on 2026-12-05; today's setting has not been read.
 
@@ -142,7 +142,7 @@ This table is quoted from the wiki ([source notes](correspondence-council/source
 **Quest policy**
 
 1. **Ride along first.** If the monster lives in a zone one of our own grinds visits that day, cast the skill there. Garbo's turns cannot do this, because it fights with its own macros.
-2. **Pay for a quest only when it passes the test the completion phase already uses:** the unlock value, shared over the points left, plus the cookie, must cover the turns.
+2. **Pay for a quest only when it passes the test the completion phase already uses:** the unlock value, shared over the quests of the whole stage, plus the cookie, must cover the turns. The completion phase divides by the work left; this rule divides by the whole stage, for the reason under "Limit".
    - **Count expected turns, not casts:** casts left ÷ the chance that a turn in that zone meets the monster. `smmCZoneScore` can work out that chance. For example, 5 casts against a monster met one turn in four take about 20 turns.
    - **Limit:** share the unlock value over the whole stage, 7 quests from 14 to 21 points and 9 from 21 to 30, and keep that limit for the stage. Today's unlock value is its maximum, 500,000, so the limit is about 17 expected turns a quest up to 21 points and about 14 up to 30. At the minimum (50,000) it would be about 3. A fixed limit keeps a stage's paid turns under its value plus its cookies. Sharing over only the points left would let the last quest's limit pass 100 turns, held to 40 only by the daily budget.
 3. **Pay only if the quest can be finished that day.** The message says "today" and KoLmafia resets its quest counters daily, so an unfinished quest may be lost.
@@ -160,15 +160,15 @@ This table is quoted from the wiki ([source notes](correspondence-council/source
 
 | If the Options page lists | Default |
 |---|---|
+| Xi Receiver Unit, with recipes missing | **Xi first, for up to 25 deliveries,** then the next row that applies. See the steps below |
 | New-You Club (expected) | **New-You** |
-| Xi Receiver Unit, with recipes missing | **Xi first, for up to 25 deliveries,** then New-You. See the steps below |
 | Pen Pal but not New-You | Pen Pal, checked against 30 days of real deliveries |
 | Candles but neither New-You nor Pen Pal | Candles |
 | Only GameInform and the Apron | GameInform |
 
 **The Xi steps**, needed only if Xi turns out to be owned:
 
-1. Use a cache locator simcode to get the 5D printer. No recipe can arrive without one. Two simcodes were in Hagnk's on 2026-12-05, and the second transmission of an ascension always gives one.
+1. Use a cache locator simcode to get the 5D printer. No recipe can arrive without one. Two cache locator simcodes were in Hagnk's on 2026-12-05, and the second transmission of an ascension always gives one.
 2. Open each delivery and use each new recipe.
 3. After 25 deliveries, stop unless the recipes gained are worth more than the 16,147 Meat a day given up. All seven would take about 25 only if every outcome is equally likely. Their high sale prices suggest they are much rarer.
 4. Compare with buying the cheap ones: the space whiskey schematic averages 8,900 Meat and the xeno-goggles 19,836.
@@ -262,7 +262,7 @@ Filed after the council approved the plan, in this order:
 1. **Read, set and record the correspondent** ([#578](https://github.com/sachamm/KoL/issues/578)). An early `smmdaily` task (phase 1, so a day that stops later still sets it), with `smm.daily.eudora` as `off`, `report` or `act`, starting at `report`.
    - It reads the owned list by option number (1 to 6) and the current setting.
    - It applies the default from section 5, and confirms it at the next run.
-   - When it switches away from New-You with a quest open, it does so in a late task, after the completion phase, so the quest is finished first (section 6). If a run stops before that task, the next run reports the missed override.
+   - When it switches away from New-You with a quest open, it does so in a late task, after the completion phase, so the quest is finished first (section 6). If a run stops before that task, the next run reports the missed override and clears it, so it never fires a day late.
    - `smm.daily.eudoraOverride` chooses a correspondent in advance for one delivery, and clears once that delivery is confirmed. A switch typed by hand after the night's run also lasts one delivery, because the next run switches back. Use one or the other, not both.
    - It records the day's item, VIP total and quest, as described in section 8. The recent events log announces the message. For the inventory method, it saves item counts at the end of each run, because the delivery arrives at login.
    - Once a month it prints, without acting, each owned correspondent's value at current averages and the last 30 days' real mean. That is the monthly price check in section 5.
@@ -352,3 +352,5 @@ The optional suggestions were taken too. Since round 2, the goals also ask for [
 | Commands that name the Apron enrollment form, and `targets` and `museumroute`, also store the kit ranking | The caution in section 1 and the risk table now cover them |
 
 The optional suggestions on follow-ups 1 and 2 and the Xi steps were taken.
+
+**Independent pre-review** (a different reviewer, after round 5): one P2 and three optional P3s, all fixed. The P2 was a leftover sentence in the paid-quest rule that still divided by "the points left", against the fixed limit below it.
