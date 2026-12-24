@@ -147,7 +147,8 @@ void main() {
   "reserve purchases require a positive current quote");
  check(smmRunReserveCapWhy(500,0.0,0).contains_text("no Pricegun average and no item cap")
   && smmRunReserveCapWhy(1001,0.0,1000).contains_text("item cap 1000")
-  && smmRunReserveCapWhy(50000,500.0,0).contains_text("2x average 1000"),
+  && smmRunReserveCapWhy(50000,500.0,0).contains_text("2x average 1000")
+  && smmRunReserveCapWhy(1001,600.0,1000).contains_text("and item cap 1000"),
   "a refused reserve row says which limit refused it");
  check(smmRunReserveFromCloset(0,9,10)==9 && smmRunReserveFromCloset(4,9,10)==6 && smmRunReserveFromCloset(12,3,10)==0,
   "closeted copies fill the reserve before anything is bought");
