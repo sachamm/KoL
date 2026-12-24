@@ -38,7 +38,7 @@ string smmCChatKind(string sender, string text, string channel, string me) {
 	string plain = smmCChatPlain(text);
 	if (sender == "" || channel == "Events") {
 		if (plain.contains_text(kSmmCChatTest)) return "test";
-		return plain.contains_text("[clan]") ? "unreadable" : "event";
+		return channel == "/clan" || plain.contains_text("[clan]") ? "unreadable" : "event";
 	}
 	boolean mine = smmCChatName(sender) == smmCChatName(me);
 	if (channel == "") return mine ? "other" : "private";

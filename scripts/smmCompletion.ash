@@ -2338,6 +2338,7 @@ string smmCChatReady() {
 		there = who_clan();
 	}
 	boolean me = smmCInClanChat(there);
+	// An empty first list may only be a failed request, so it closes nothing.
 	smmCChatOpened = me && count(earlier) > 0 && !smmCInClanChat(earlier);
 	string block = smmCChatBlock(hooked, count(there), me);
 	smmCChatNote("before asking", block, count(there), me);
@@ -2353,8 +2354,10 @@ void smmCChatDone() {
 }
 
 // Asks, and listens for a minute. Returns "" when the fax may change, otherwise
-// why not. The last wait is one poll of KoLmafia's chat (at most 10 seconds
-// apart), after opening it again in case it was closed during the minute.
+// why not. A script cannot see whether KoLmafia's chat is open, so "chat" is
+// repeated every 5 seconds: closed by hand, it is open again within one step
+// and polls on from the last message it had (ChatPoller.serverLastSeen survives
+// closing). The last wait is one more poll; they are at most 10 seconds apart.
 string smmCAskClan(string question) {
 	string block = smmCChatReady();
 	if (block != "") return block;
@@ -2364,12 +2367,12 @@ string smmCAskClan(string question) {
 		wait(5);
 		// KoL's reply to our own line shows it at once. Without it, stop here.
 		if (smmCFaxVerdict(smmDGet(kSmmCHeardKey)) != "") break;
+		cli_execute("chat");
 	}
 	boolean [string] there;
 	boolean me = false;
 	string verdict = smmCFaxVerdict(smmDGet(kSmmCHeardKey));
 	if (verdict == "") {
-		cli_execute("chat");
 		wait(12);
 		there = who_clan();
 		me = smmCInClanChat(there);

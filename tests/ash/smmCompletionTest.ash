@@ -366,6 +366,8 @@ void main() {
 	check(smmCChatKind("Pal", "no, I&#39;m using it", "/clan", "Tquilla") == "hold" && smmCChatKind("Pal", "", "/clan", "Tquilla") == "hold", "anything else in clan chat holds");
 	check(smmCChatKind("Pal", "ok", "", "Tquilla") == "private" && smmCChatKind("Tquilla", "ok", "", "Tquilla") == "other", "a private message to us holds, even an ok");
 	check(smmCChatKind("Pal", "lol", "/hobopolis", "Tquilla") == "other" && smmCChatKind("", "Pal logged on.", "Events", "Tquilla") == "event", "other channels and events are not answers");
+	check(smmCChatKind("", "<font color=gray>" + kSmmCChatTest + "</font>", "Events", "Tquilla") == "test", "our own test event is told apart");
+	check(smmCChatKind("", "<b>stop</b>", "/clan", "Tquilla") == "unreadable", "a clan line without a sender is unreadable");
 	check(smmCChatKind("", "[clan] Pal: hmm", "Events", "Tquilla") == "unreadable", "a clan line KoLmafia could not take apart is unreadable");
 	check(smmCFaxVerdict("on|echo") == "" && smmCFaxVerdict("on|event|echo|ok|other") == "", "our question seen and no objection: the fax may change");
 	check(smmCFaxVerdict("on") != "" && smmCFaxVerdict("") != "" && smmCFaxVerdict("on|ok|event") != "", "without our own question the fax stays, whatever else was heard");
