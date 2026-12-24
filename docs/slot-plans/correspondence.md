@@ -1,6 +1,6 @@
 # Correspondence (Eudora) slot plan
 
-**Status:** revised after council round 4 (mean 9.88); round 5 pending. See [council record](#council-record).
+**Status:** approved by the council in round 5 (mean 9.96, target 9.9). See [council record](#council-record).
 **Tracking issue:** [#550](https://github.com/sachamm/KoL/issues/550).
 **Serves:** [aftercore goals](../aftercore-goals.md): the Museum first, then completionism.
 **Scope:** planning only. Nothing here logs in, switches the correspondent, eats, buys or deposits.
@@ -24,7 +24,7 @@ eudora newyou
 
 Each day's delay costs about 16,000 Meat.
 
-**Do not deposit the kits yet.** Every `dc` command that names the kits, even `dc --dry-run addall`, looks up their Museum ranking and stores it. The nightly spending step [buys toward first place](#the-meal-kits) for any item with a stored ranking. A plain `dc refresh` is safe while the kits are outside the case.
+**Do not deposit the kits yet.** Every `dc`, `targets` or `museumroute` command that names the kits or the Apron enrollment form, even `dc --dry-run addall`, looks up the kits' Museum ranking and stores it. The nightly spending step [buys toward first place](#the-meal-kits) for any item with a stored ranking. A plain `dc refresh` is safe while the kits are outside the case.
 
 The slot is small. New-You earns about 0.7% of a 540-turn Barf Mountain day, so automation should stay small too.
 
@@ -168,7 +168,7 @@ This table is quoted from the wiki ([source notes](correspondence-council/source
 
 **The Xi steps**, needed only if Xi turns out to be owned:
 
-1. Use a cache locator simcode to get the 5D printer. No recipe can arrive without one. Two simcodes were in Hagnk's on 2026-12-05.
+1. Use a cache locator simcode to get the 5D printer. No recipe can arrive without one. Two simcodes were in Hagnk's on 2026-12-05, and the second transmission of an ascension always gives one.
 2. Open each delivery and use each new recipe.
 3. After 25 deliveries, stop unless the recipes gained are worth more than the 16,147 Meat a day given up. All seven would take about 25 only if every outcome is equally likely. Their high sale prices suggest they are much rarer.
 4. Compare with buying the cheap ones: the space whiskey schematic averages 8,900 Meat and the xeno-goggles 19,836.
@@ -232,7 +232,7 @@ KoLmafia support (r29557):
 | Kits deposited, then wanted | They cost about 150 Meat each. The case is never emptied |
 | Automation costs more than it earns | Report first. Quests and measurement are separate, later issues |
 | VIP points are lost by switching | Not expected. Record the total before and after any switch |
-| The spending step buys too many kits | No `dc` command names the kits until follow-up 2 can exclude them |
+| The spending step buys too many kits | No `dc`, `targets` or `museumroute` command names the kits or the Apron enrollment form until follow-up 2 can exclude them |
 
 **Where the data comes from:** deliveries do not appear in session logs. The in-game message gives the VIP total and the quest, but the copy of its text we have does not name the item. So the first follow-up issue takes the item from the message's attachment if one is shown, and otherwise from the change in inventory. It saves the first raw message, outside the repository, before the parser is written.
 
@@ -262,7 +262,7 @@ To be filed when the plan is approved, in this order:
 1. **Read, set and record the correspondent.** An early `smmdaily` task (phase 1, so a day that stops later still sets it), with `smm.daily.eudora` as `off`, `report` or `act`, starting at `report`.
    - It reads the owned list by option number (1 to 6) and the current setting.
    - It applies the default from section 5, and confirms it at the next run.
-   - When it switches away from New-You with a quest open, it does so in a late task, after the completion phase, so the quest is finished first (section 6).
+   - When it switches away from New-You with a quest open, it does so in a late task, after the completion phase, so the quest is finished first (section 6). If a run stops before that task, the next run reports the missed override.
    - `smm.daily.eudoraOverride` chooses a correspondent in advance for one delivery, and clears once that delivery is confirmed. A switch typed by hand after the night's run also lasts one delivery, because the next run switches back. Use one or the other, not both.
    - It records the day's item, VIP total and quest, as described in section 8. The recent events log announces the message. For the inventory method, it saves item counts at the end of each run, because the delivery arrives at login.
    - Once a month it prints, without acting, each owned correspondent's value at current averages and the last 30 days' real mean. That is the monthly price check in section 5.
@@ -270,7 +270,7 @@ To be filed when the plan is approved, in this order:
 2. **Protect and place the kits, then find other unranked items.** In this order:
    - Add a setting that lists items `smmSpend` must not buy, starting with the kits.
    - Then deposit the kits with `dc addall`, which stores their ranking.
-   - Then make `dc refresh` find owned items with no stored ranking. It covers only the case and rankings already stored. That is why nearly a thousand kits went unnoticed, and other items may be hidden the same way.
+   - Then make `dc refresh` list owned items with no stored ranking, without looking them up, because each stored ranking lets `smmSpend` buy that item. Today it covers only the case and rankings already stored. That is why nearly a thousand kits went unnoticed, and other items may be hidden the same way.
 3. **New-You quests.** Load the quest log, then read the quest from KoLmafia's preferences before the grinds start (an empty skill or monster means no quest), cast through `smmConsult.ash`, ride along in our own grinds, and add `completion.newyou` ahead of `completion.locket` with the rules in section 4, counting expected turns. Start only if the first message shows fewer than 30 points.
 4. **Correct the records.** The audit's ownership rows, a New-You row in the audit and in `completion.read` (points known, next level, done at 30), Incredible Self-Esteem in the skill list of [#567](https://github.com/sachamm/KoL/issues/567), a correspondent entry in the ascension checklist, and Pen Pal's 22 products in `scripts/smmIotmItems.ash`, which lists none.
 5. **Optional: test the Candles days.** Measure what +1% items is worth in a collection block. Candles picks are reported to be predictable, so also test switching for Smoldering Clover days: 25,281 against 16,147, or about 1,800 a day (667,000 a year) on average at best. Each such day also gives up a New-You quest.
@@ -292,6 +292,7 @@ Five independent reviewers score each round: valuation, KoL game, KoLmafia/ASH, 
 | 2 | 9.6, 9.6, 9.7, 9.7, 9.7 | **9.66** |
 | 3 | 9.9, 9.9, 9.8, 9.9, 9.9 | **9.88** |
 | 4 | 10.0, 9.9, 9.8, 9.7, 10.0 | **9.88** |
+| 5 | 10.0, 10.0, 9.9, 9.9, 10.0 | **9.96** |
 
 **Round 1 findings.** All five agreed with the main decision. Every must-fix finding was accepted.
 
@@ -343,3 +344,11 @@ The optional suggestions were taken too. Since round 2, the goals also ask for [
 | The cookie count was wrong (221, not 292) and the evidence overstated | Corrected; "good evidence" |
 | A one-day override would switch before the day's quest was done | It switches in a late task |
 | The "40 turns" comparison was wrong | Corrected to "over 100, held to 40 by the daily budget" |
+
+**Round 5 findings.** Three reviewers found nothing to fix. Two found the same small gap, fixed after the round and not re-reviewed.
+
+| Finding | What changed |
+|---|---|
+| Commands that name the Apron enrollment form, and `targets` and `museumroute`, also store the kit ranking | The caution in section 1 and the risk table now cover them |
+
+The optional suggestions on follow-ups 1 and 2 and the Xi steps were taken.
