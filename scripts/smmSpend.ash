@@ -17,6 +17,7 @@ import <smmNpcResale.ash>
 import <smmPortfolio.ash>
 import <smmPurchaseLog.ash>
 import <smmPickaxeLedger.ash>
+import <smmPlannerGate.ash>
 
 
 string kSmmSpendStartKey = "_smm.spend.startMeat";   // cleared at rollover
@@ -549,6 +550,14 @@ boolean smmSpendRunOwnedOnly(string command) {
  return get_property("timesRested").to_int() == rested;
 }
 
+// The mood before a fight, with the same promise. While the planner holds
+// something it runs the bounded mood instead, which casts from MP on hand only.
+boolean smmSpendMood() {
+ string rested = get_property("timesRested");
+ if (smmGateMood()) return get_property("timesRested") == rested;
+ return smmSpendRunOwnedOnly("mood execute");
+}
+
 boolean smmSpendRestoreOwnedHP(int target) {
  if (my_id().to_int() < 1) return false;
  string [string] saved;
@@ -749,6 +758,7 @@ SmmSpendNPCJelly smmSpendNPCQuote() {
 	SmmSpendNPCJelly quote;
 	if (my_spleen_use() >= spleen_limit()) return quote;
 	item jelly = $item[sleaze jelly];
+	if (!smmRPMayConsume(1, jelly)) return quote; // another owner holds the spleen
 	boolean spare = item_amount(jelly) > 0 && smmMuseumSpareCopies(jelly) > 0;
 	int average = floor(smmSpendAveragePrice(jelly));
 	int price = mall_price(jelly);
@@ -766,6 +776,7 @@ boolean smmSpendNPCBuy(SmmSpendNPCOffer offer, item pants, boolean fiveFinger,
 	boolean canJelly, int jellyCash, int jellyValue) {
 	item it = offer.vendor.it;
 	item jelly = $item[sleaze jelly];
+	if (canJelly && !smmRPMayConsume(1, jelly)) canJelly = false; // held since the quote
 	int resale = offer.market.price;
 	if (shop_amount(it) > 0) resale = min(resale, shop_price(it));
 	int wanted = smmNRStockGap(offer.market.volume, smmSpendNPCDays(), smmSpendNPCShare(), smmSpendNPCHeld(it));

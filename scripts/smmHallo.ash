@@ -198,8 +198,8 @@ void main(string arguments) {
 	}
 
 	void post_combat_junk() {
-		cli_execute("mood execute");
-		cli_execute("burn extra"); // for mimic farming, apparently
+		if (!smmGateMood()) cli_execute("mood execute");
+		if (burnMPHeldForOthers() == 0) cli_execute("burn extra"); // for mimic farming, apparently
 		smmRestoreMP(0);
 	}
 

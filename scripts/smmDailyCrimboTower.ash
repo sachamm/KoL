@@ -260,14 +260,15 @@ string smmDGTPrep(string elem) {
 	if (!smmDCLMacroOk(macro)) return "smm.daily.crimboMacro uses an item or has an abort line";
 	if (current_round() != 0 || handling_choice()) return "a fight or choice is already open";
 	if (my_inebriety() > inebriety_limit()) return "overdrunk: the nightcap is in";
+	boolean cured; // the effect check below decides
 	if (have_effect($effect[Beaten Up]) > 0 && have_skill($skill[Tongue of the Walrus]) && my_mp() >= mp_cost($skill[Tongue of the Walrus]))
-		use_skill(1, $skill[Tongue of the Walrus]);
+		cured = smmCast(1, $skill[Tongue of the Walrus]);
 	if (have_effect($effect[Beaten Up]) > 0) return "Beaten Up, and owned MP cannot cure it";
 	if (smmDCapacityLocked()) return "the liver-capacity lock is active";
 	string rested = get_property("timesRested");
 	smmDCLOutfitDone = "";
 	if (!smmDCLDress(elem)) return "the outfit for a " + elem + " room could not be put on";
-	if (!smmSpendRunOwnedOnly("mood execute")) return "the mood used a free rest";
+	if (!smmSpendMood()) return "the mood used a free rest";
 	int mpWanted = smmDCLMpWanted();
 	int target = my_maxhp();
 	skill cocoon = $skill[Cannelloni Cocoon];
@@ -279,7 +280,7 @@ string smmDGTPrep(string elem) {
 		return "HP " + my_hp() + "/" + my_maxhp() + " is not full or is under the labyrinth's floors for a " + elem + " room";
 	if (my_mp() < mpWanted) smmRestoreOwnedMP(min(my_maxmp(), mpWanted));
 	if (my_mp() < mpWanted && smmDSetting("crimboMacro") == "") return "owned MP restorers reached " + my_mp() + " of " + mpWanted + " MP for the macro's spells";
-	return "";
+	return smmGateFightProblem(macro, smmDSetting("crimboMacro") == "" ? smmDCLMacroMp() : 0);
 }
 
 string smmDGTIo(string op, string arg) {
@@ -321,17 +322,19 @@ string smmDGTIo(string op, string arg) {
 				return (choice ? "choice" : "nofight") + "||";
 			}
 			string mon = last_monster().to_string();
-			if (!(current_round() == 0 && smmDCLWon(page))) page += run_combat(smmDCLMacro()); // keeps round-0 drops
+			if (!(current_round() == 0 && smmDCLWon(page))) page += smmGateRunCombat(smmDCLMacro()); // keeps round-0 drops
 			smmDGTKeepPage(arg, "end", page);
 			string got = smmDCLAcquiredText(smmDCLAcquired(page));
 			if (current_round() != 0 || handling_choice()) return "open|" + mon + "|" + got;
 			return (smmDCLWon(page) ? "won" : "lost") + "|" + mon + "|" + got;
 		}
 		case "beatenup": return (have_effect($effect[Beaten Up]) > 0).to_string();
-		case "cure":
+		case "cure": {
+			boolean cured; // the effect check below decides
 			if (have_effect($effect[Beaten Up]) > 0 && have_skill($skill[Tongue of the Walrus]) && my_mp() >= mp_cost($skill[Tongue of the Walrus]))
-				use_skill(1, $skill[Tongue of the Walrus]);
+				cured = smmCast(1, $skill[Tongue of the Walrus]);
 			return (have_effect($effect[Beaten Up]) == 0).to_string();
+		}
 		// the purchase
 		case "known": return (smmDCItem(arg) != $item[none]).to_string();
 		case "held": {
