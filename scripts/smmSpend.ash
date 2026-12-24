@@ -108,8 +108,12 @@ void smmSpendDayStart() {
 	set_property(kSmmSpendStartKey, lastClose != "" ? lastClose.to_int() : smmSpendLiquidMeat());
 }
 
-// Record the Meat held now as the point the next day opens from.
+// Record the Meat held now as the point the next day opens from. The pickaxe
+// ladder's ledger is brought in line with the stock first, so a pickaxe whose
+// sale is already in that Meat is not charged to the next day too (#473).
+void smmSpendPickaxeClose();
 void smmSpendDayClose() {
+	smmSpendPickaxeClose();
 	set_property(kSmmSpendCloseKey, smmSpendLiquidMeat());
 }
 
@@ -217,6 +221,18 @@ int smmSpendPickaxeAdjust() {
  if (pickaxe == $item[none] || pickaxe.name != "Crimbonium pickaxe") return -carriedSold;
  return smmPXNetAdjustFrom(lots, get_property(kSmmPXBoughtKey), smmSpendPickaxeLogCosts, shop_amount(pickaxe), item_amount(pickaxe),
   get_property(kSmmPXHeldKey).to_int(), smmGameDate().to_int(), carriedSold);
+}
+void smmSpendPickaxeClose() {
+ if (smmSpendOperatingTestMode || smmSpendReadOnly) return;
+ item pickaxe = "Crimbonium pickaxe".to_item();
+ if (pickaxe == $item[none] || pickaxe.name != "Crimbonium pickaxe") return;
+ SmmPXClose close = smmPXCloseFrom(get_property("smm.daily.crimboPickaxeResale"), get_property(kSmmPXLotsKey), get_property(kSmmPXBoughtKey), smmSpendPickaxeLogCosts,
+  shop_amount(pickaxe), item_amount(pickaxe), get_property(kSmmPXHeldKey).to_int(), smmGameDate().to_int(), get_property(kSmmPXCarriedSoldKey).to_int());
+ if (!close.write) return;
+ set_property(kSmmPXLotsKey, close.lots);
+ set_property(kSmmPXHeldKey, close.held.to_string());
+ set_property(kSmmPXBoughtKey, close.bought);
+ set_property(kSmmPXCarriedSoldKey, close.carriedSold > 0 ? close.carriedSold.to_string() : "");
 }
 void smmSpendRefreshOperating() {
  // Purchases change Meat, so unchanged Meat (and an unchanged day start)

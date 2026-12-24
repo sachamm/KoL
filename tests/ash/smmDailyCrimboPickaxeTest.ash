@@ -320,6 +320,24 @@ void main() {
 	check(smmPXNetAdjustFrom("", "", costs, 8, 0, 0, 20261217, 0) == 9720000, "the net gets back the cost of today's pickaxes still listed");
 	check(smmPXNetAdjustFrom("20261227:1500000|20261228:900000", "900000", smmPXParseCosts(""), 1, 0, 0, 20261228, 0) == 900000 - 1500000, "a pickaxe from an earlier day sold today: only its margin is income");
 	check(smmPXNetAdjustFrom("20261228:900000", "900000", smmPXParseCosts(""), 1, 0, 0, 20261228, 1500000) == 900000 - 1500000, "and once recorded it stays off");
+	// close.spend keeps the books (Codex review, #473): a pickaxe sold after the ladder's last run but
+	// before the close has its Meat in the next day's opening balance, so its cost is not taken off that day
+	string staleLots = "20261227:1500000|20261228:900000";
+	SmmPXClose pxClose = smmPXCloseFrom("act", staleLots, "900000", smmPXParseCosts(""), 1, 0, 0, 20261228, 0);
+	check(pxClose.write && pxClose.lots == "20261228:900000" && pxClose.held == 0 && pxClose.bought == "900000" && pxClose.carriedSold == 1500000,
+		"the close writes back the reconciled lots and records the sale: " + pxClose.lots + "/" + pxClose.carriedSold);
+	check(smmPXNetAdjustFrom(pxClose.lots, pxClose.bought, smmPXParseCosts(""), 1, 0, pxClose.held, 20261228, pxClose.carriedSold) == smmPXNetAdjustFrom(staleLots, "900000", smmPXParseCosts(""), 1, 0, 0, 20261228, 0),
+		"the sale day's net is the same before and after the close");
+	check(smmPXNetAdjustFrom(staleLots, "", smmPXParseCosts(""), 1, 0, 0, 20261229, 0) == -1500000 && smmPXNetAdjustFrom(pxClose.lots, "", smmPXParseCosts(""), 1, 0, pxClose.held, 20261229, 0) == 0,
+		"the next day: stale lots would charge the sold pickaxe again; the closed books charge nothing");
+	pxClose = smmPXCloseFrom("off", "20261228:900000", "900000", smmPXParseCosts(""), 0, 0, 0, 20261228, 0);
+	check(pxClose.write && pxClose.lots == "" && pxClose.carriedSold == 0 && smmPXNetAdjustFrom(pxClose.lots, "", smmPXParseCosts(""), 0, 0, 0, 20261229, 0) == 0,
+		"a pickaxe bought and sold the same day leaves the books at the close (off, with stock on record), so the next day takes nothing off");
+	pxClose = smmPXCloseFrom("act", "", "", costs, 8, 0, 0, 20261217, 0);
+	check(pxClose.write && count(smmPXParseLots(pxClose.lots)) == 8 && pxClose.bought == "900000,990000,1080000,1170000,1260000,1350000,1440000,1530000"
+		&& smmPXNetAdjustFrom(pxClose.lots, pxClose.bought, costs, 8, 0, pxClose.held, 20261217, 0) == 9720000, "purchases taken from the session log at the close are recorded once");
+	check(!smmPXCloseFrom("report", "", "", costs, 8, 0, 0, 20261217, 0).write && !smmPXCloseFrom("off", "", "", costs, 8, 0, 0, 20261217, 0).write,
+		"report or off with no stock on record: the close writes nothing, as the ladder's own run does");
 
 	// --- the Dec 17 fixture: budget unchanged, no spending warning, no financial hold ---
 	// Before the ladder: 30,000,000 liquid Meat; the day opened at 25,000,000; smmSpend
@@ -410,6 +428,31 @@ void main() {
 		check(r.bought == 11 && r.coupons == 11 && r.couponMeat == 220000 && r.outlay == 13200000, "with coupons: 11 for 13,200,000 plus 220,000 of coupons: " + r.bought + "/" + r.coupons + "/" + r.outlay + " " + r.ended);
 		check(smmDGet(kSmmDCPCouponsKey) == "11:220000", "the coupons are on the ladder's ledger");
 		check(smmDCPPnlLines()[0].contains_text("coupons 11 for 220000") && smmDCPPnlLines()[2].contains_text("float used 13420000"), "the P&L books the coupons");
+
+		// the float counts coupons in report as in act (Codex review, #473): 11 pickaxes (13,200,000)
+		// and 11 coupons (220,000) do not fit in 13,300,000, so both stop at 10
+		fxNewDay("act");
+		fxCouponPrice = 20000;
+		smmDTestProps["smm.daily.crimboPickaxeFloat"] = "13300000";
+		r = smmDCPLadder("act");
+		int actBought = r.bought;
+		fxNewDay("report");
+		fxCouponPrice = 20000;
+		smmDTestProps["smm.daily.crimboPickaxeFloat"] = "13300000";
+		r = smmDCPLadder("report");
+		check(actBought == 10 && r.bought == actBought && r.coupons == 10, "report predicts what act buys when coupons meet the float: act " + actBought + ", report " + r.bought + "/" + r.coupons + " " + r.ended);
+
+		// Black Day already active at the first read: the first purchase uses it, the rest buy coupons (Codex review, #473)
+		fxNewDay("act");
+		fxCouponPrice = 20000;
+		fxBlackDay = true;
+		r = smmDCPLadder("act");
+		check(r.bought == 11 && r.coupons == 10 && r.outlay == 13200000, "act with Black Day already on: 11 at the discounted prices, 10 coupons: " + r.bought + "/" + r.coupons + "/" + r.outlay + " " + r.ended);
+		fxNewDay("report");
+		fxCouponPrice = 20000;
+		fxBlackDay = true;
+		r = smmDCPLadder("report");
+		check(r.bought == 11 && r.coupons == 10 && r.outlay == 13200000, "report with Black Day already on: the same: " + r.bought + "/" + r.coupons + "/" + r.outlay + " " + r.ended);
 
 		// a coupon that takes nothing off: no more coupons today, one alert, the ladder carries on without
 		fxNewDay("act");

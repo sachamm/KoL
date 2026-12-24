@@ -182,3 +182,32 @@ int smmPXNetAdjustFrom(string lots, string boughtToday, int [int] logCosts, int 
 	SmmPXBook book = smmPXReconcile(smmPXParseLots(lots), inShop, have, heldRecorded, smmPXNewCosts(logCosts, smmPXParseCosts(boughtToday)), today);
 	return smmPXCostOn(book.lots, today) - max(0, carriedSoldRecorded) - book.goneCarriedCost;
 }
+
+// What close.spend writes back when it records the Meat the next day opens
+// from (Codex review, #473): the ledger brought in line with the stock, as the
+// ladder's own run does. A pickaxe that sold before the close has its Meat in
+// that opening balance; left on the stored lots, the next day's reconciliation
+// would take its cost off that day's net as well. The books are kept as the
+// ladder keeps them: in act, or in any mode while the ledger holds stock.
+record SmmPXClose {
+	boolean write;   // false: nothing to write
+	string lots;
+	int held;
+	string bought;
+	int carriedSold; // today's carried-sold total, with what left the stock since the last look
+};
+
+SmmPXClose smmPXCloseFrom(string mode, string lots, string boughtToday, int [int] logCosts, int inShop, int have, int heldRecorded, int today, int carriedSoldRecorded) {
+	SmmPXClose close;
+	if (mode.to_lower_case() != "act" && lots == "") return close;
+	int [int] bought = smmPXParseCosts(boughtToday);
+	int [int] fresh = smmPXNewCosts(logCosts, bought);
+	SmmPXBook book = smmPXReconcile(smmPXParseLots(lots), inShop, have, heldRecorded, fresh, today);
+	foreach i, cost in fresh bought[count(bought)] = cost;
+	close.write = true;
+	close.lots = smmPXFormatLots(book.lots);
+	close.held = book.held;
+	close.bought = smmPXFormatCosts(bought);
+	close.carriedSold = max(0, carriedSoldRecorded) + book.goneCarriedCost;
+	return close;
+}

@@ -532,7 +532,8 @@ SmmDCPRun smmDCPLadder(string mode) {
 		int reportMeat = act ? 0 : smmDCPIoInt("meat"); // report: Meat on hand less what it would have spent
 		int reportSpent = 0;
 		boolean blackDay = smmDCPIo("blackday") == "true";
-		int couponPrice = (blackDay || smmDGet(kSmmDCPCouponsOffKey) != "") ? 0 : smmDCPIoInt("couponprice");
+		// read even while Black Day is active: the first purchase ends it, and the next may want a coupon (Codex review, #473)
+		int couponPrice = smmDGet(kSmmDCPCouponsOffKey) != "" ? 0 : smmDCPIoInt("couponprice");
 		// report only: the discount the purchase after a coupon's would see
 		int plainVilla = blackDay ? min(kSmmDCPVillaFull, page.villa + kSmmDCPCouponVilla) : page.villa;
 		int tries = 0;
@@ -548,6 +549,7 @@ SmmDCPRun smmDCPLadder(string mode) {
 					&& (act ? smmDCPIoInt("meat") : reportMeat - reportSpent) - couponLimit - expected >= reserve) {
 				if (!act) {
 					reportSpent += couponPrice;
+					outlayToday += couponPrice; // the float counts coupons, as in act (Codex review, #473)
 					run.coupons += 1;
 					blackDay = true;
 					page.villa -= kSmmDCPCouponVilla;
