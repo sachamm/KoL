@@ -355,8 +355,11 @@ void main() {
  check(smmDLYachtzeeLabyrinthFn == "smmDTYachtzeeLabyrinthDay", "smmDailyTasks.ash names the labyrinth-day test");
  smmDTTestYachtzeeLabyrinthDay = true;
  boolean labNow = smmDLYachtzeeLabyrinthDayNow();
+ boolean hookOn = smmDCallBool(smmDLYachtzeeLabyrinthFn);
  smmDTTestYachtzeeLabyrinthDay = false;
- check(labNow && smmDLYachtzeeLabyrinthDayNow() == smmDLabyrinthDayMarked(), "labyrinth-day hook reads the labyrinth's test, or the day's mark");
+ boolean hookOff = smmDCallBool(smmDLYachtzeeLabyrinthFn);
+ check(labNow && hookOn && !hookOff && smmDLYachtzeeLabyrinthDayNow() == smmDLabyrinthDayMarked(), "labyrinth-day hook reads the labyrinth's test, or the day's mark");
+ check(!yLab.needTicket && yLab.ticketCost == 0.0 && yLab.netGain == 0.0, "labyrinth gate clears the ticket and gain");
 
  check(smmDLYachtzeeTicketBuyCap(200000, 300000, 7, 45000, 15000) == 209999, "buy cap clamps strictly below projected gain");
  check(smmDLYachtzeeTicketBuyCap(200000, 300000, 14, 45000, 15000) == 220000, "Pricegun cap governs when gain higher");

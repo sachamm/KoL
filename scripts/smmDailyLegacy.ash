@@ -426,6 +426,9 @@ int smmDLYachtzeeTurnBudgetNow() {
 SmmDLYachtzeePlan smmDLYachtzeeLabyrinthGate(SmmDLYachtzeePlan plan, boolean labyrinthDay) {
 	if (!plan.active || !labyrinthDay) return plan;
 	plan.active = false;
+	plan.needTicket = false;
+	plan.ticketCost = 0.0;
+	plan.netGain = 0.0;
 	plan.reason = "Crimbo labyrinth day: garbo runs nobarf, so its Yachtzee never runs";
 	return plan;
 }
