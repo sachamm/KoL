@@ -35,7 +35,9 @@ string smmDGet(string name) {
 string kSmmDHealShortKey = "_smm.daily.healShort";
 // Critical tasks a heal shortfall fails for the day instead of exhausting it:
 // forced.nc's heal check stopped the whole day on 2026-12-19 (#378, plan 1.4),
-// and garbo runs fine without its forced noncombats.
+// and garbo runs fine without its forced noncombats. forced.nc is no longer
+// critical at all (#419), so every failure of it is soft; it stays listed so
+// the heal-short rule holds if it is ever made critical again.
 boolean [string] kSmmDHealSoftCriticalIds = $strings[forced.nc];
 string kSmmDHealShortProblem = "pre-fight heal fell short";
 boolean smmDHealSoftFailure(string taskId, string error) {
@@ -447,7 +449,12 @@ SmmDTask [int] smmDTasks;
 int [string] smmDTaskIndex;
 
 int kSmmDCriticalMaxAttempts = 2;
-boolean [string] kSmmDCriticalTaskIds = $strings[day.open, mp.bootstrap, breakfast.second, diet, forced.nc, garbo, diet.turngen, garbo.final, diet.finish, goodnight, close.unfence, close.book, close.report];
+// Only tasks whose failure makes later work unsafe are critical (#419, Sacha's
+// decision of 2026-12-23). forced.nc and breakfast.second are ordinary tasks:
+// garbo needs neither, so two failures skip only that task for the day.
+// mp.bootstrap stays critical, but a breakfast summon it cannot confirm is a
+// shortfall (it stays open and costs no attempt), not a failure.
+boolean [string] kSmmDCriticalTaskIds = $strings[day.open, mp.bootstrap, diet, garbo, diet.turngen, garbo.final, diet.finish, goodnight, close.unfence, close.book, close.report];
 
 boolean smmDIsCriticalTask(SmmDTask t) {
 	return t.critical || (kSmmDCriticalTaskIds contains t.id);
