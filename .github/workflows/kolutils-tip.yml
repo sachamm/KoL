@@ -1,0 +1,65 @@
+# Issue #462 (B1): the nightly run installs KoLUtils at its main, while CI tests
+# this repository against the KoLUtils commit pinned in ci.yml. This workflow runs
+# the same offline suite against KoLUtils main, so a KoLUtils change that breaks a
+# caller here turns a run red soon after its merge. It never gates a pull request
+# here: it has no pull_request or push trigger, is not named CI (Auto-merge PRs and
+# Issue status follow CI only) and is not a required check.
+# Started by hand, or by a repository_dispatch of type kolutils-merged that
+# sachamm/KoLUtils sends after its merges. The dispatch payload is never read.
+# Everything but the KoLUtils checkout matches ci.yml's offline job; the
+# .github/tests/kolutils-tip.test.cjs suite fails when the two drift apart.
+name: KoLUtils tip
+"on":
+  workflow_dispatch: {}
+  repository_dispatch:
+    types:
+      - kolutils-merged
+permissions:
+  contents: read
+concurrency:
+  group: kolutils-tip
+  cancel-in-progress: true
+jobs:
+  offline:
+    name: Offline suite against KoLUtils main
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Reserve isolated logged-out runtime
+        run: |-
+          echo "SMM_TEST_RUNTIME=$RUNNER_TEMP/kol-offline" >> "$GITHUB_ENV"
+          echo "SMM_KOLUTILS=$RUNNER_TEMP/kol-offline/ext/KoLUtils" >> "$GITHUB_ENV"
+      - name: Install checksum-verified KoLmafia fixture
+        run: |
+          mkdir -p "$SMM_TEST_RUNTIME"
+          curl --fail --location --retry 3 --output "$SMM_TEST_RUNTIME/KoLmafia-29555.jar" 'https://github.com/kolmafia/kolmafia/releases/download/r29555/KoLmafia-29555.jar'
+          echo "dbc5f58e35459fc160b155f6b414981195a9747c7274eb27cd81200dc812f020  $SMM_TEST_RUNTIME/KoLmafia-29555.jar" | sha256sum --check
+      - name: Check out KoLUtils main and the pinned script dependencies
+        run: |-
+          git clone --quiet --no-checkout https://github.com/sachamm/KoLUtils.git "$RUNNER_TEMP/kol-offline/ext/KoLUtils"
+          git -C "$RUNNER_TEMP/kol-offline/ext/KoLUtils" checkout --quiet --detach origin/main
+          git clone --quiet --no-checkout https://github.com/Ezandora/Voting-Booth.git "$RUNNER_TEMP/kol-offline/ext/Voting-Booth"
+          git -C "$RUNNER_TEMP/kol-offline/ext/Voting-Booth" checkout --quiet --detach 631538efacd268be879e5afe87fe0ebbe90cd76b
+          git clone --quiet --no-checkout https://github.com/Ezandora/Bastille.git "$RUNNER_TEMP/kol-offline/ext/Bastille"
+          git -C "$RUNNER_TEMP/kol-offline/ext/Bastille" checkout --quiet --detach 373d445019ea77e930fa34cc0fc7faff531d72dc
+          git clone --quiet --no-checkout https://github.com/Ezandora/Choice-Override.git "$RUNNER_TEMP/kol-offline/ext/Choice-Override"
+          git -C "$RUNNER_TEMP/kol-offline/ext/Choice-Override" checkout --quiet --detach a16a0a6ae4d424b52a69ec62de0f1b33d4e2a578
+      - name: Record the commits under test
+        run: |-
+          {
+            echo "### Commits under test"
+            echo "- sachamm/KoL: \`$GITHUB_SHA\`"
+            echo "- sachamm/KoLUtils main: \`$(git -C "$RUNNER_TEMP/kol-offline/ext/KoLUtils" rev-parse HEAD)\`"
+            echo "- ci.yml pins KoLUtils at: \`$(grep -oE 'KoLUtils" checkout --quiet --detach [0-9a-f]{40}' .github/workflows/ci.yml | grep -oE '[0-9a-f]{40}$')\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Test the fixture harness itself
+        run: bash tests/smmdaily-harness-tests.sh
+      - name: Run logged-out ASH and JavaScript fixtures
+        run: bash tests/smmdaily-tests.sh
