@@ -210,7 +210,7 @@ If a visitor is left in, garbo fuels and drives the Asdon or takes cabinet consu
 
 No script budget covers these, so follow-up 6 asks Sacha two separate questions:
 
-- *The pet rock and the Cenobite set,* about 40,000. They wait for nothing. The set is wanted for the case anyway, so if the quest is declined or not done by 2027-01-31, place it.
+- *The pet rock and the Cenobite set,* about 40,000. They do not wait for the quest. If Sacha agrees to the wishes in section 6.3, see first whether the overdressed demon drops the set. It is wanted for the case anyway, so if the quest is declined or not done by 2027-01-31, place it.
 - *The Artist quest and one garment,* about 43,000 to 81,000. Buy the garment only with the quest.
 
 Hatch the pet rock and open the garments as soon as they are bought, before the next `smmdaily` run, because the route may otherwise put them in the case.
@@ -236,7 +236,7 @@ The price ceiling is the goals' own: the recent average plus 10%. A gap whose qu
 |---|---|
 | **Sell all** | 133 Breathitin: the case holds 182 against a leader's 171, so all are surplus, about 5.5 million over two to five weeks. 791 Polka Pop: about 1.26 million over two to three weeks; both milestones are over the line. Last, if nothing uses them: 3,442 Senior Mints, 2,738 Daffy Taffy and 1,586 Mr. Mediocrebar, at most 700,000 |
 | **Sell all but the top-ten count** | 48 Extrovermectin (390,000), 47 anti-pain creams (165,000), 7 of 12 Medical-Grade Wines (33,000), 4 Homebodyl, 1 Fleshazole, 1 anti-burn cream |
-| **Place** | 5 Medical-Grade Wines (#9), 4 star pops (#6), 942 vinyl ore (#10), 3 chili powder cutlasses, 59 tofu pops and 1 anti-creep cream (gaps that pass), 2 anti-freeze creams (tie for #8, giving up 270,000), the pizza cube (tie for #1), and the stored copies of all the ores |
+| **Place** | 5 Medical-Grade Wines (#9), 4 star pops (#6), 942 vinyl ore (#10), 3 chili powder cutlasses, 59 tofu pops and 1 anti-creep cream (gaps that pass), 2 anti-freeze creams (tie for #8, giving up 270,000), the pizza cube (tie for #1), and the stored copies of all the ores (velcro and cardboard after #579, see below) |
 
 **What the slot makes from now on**
 
@@ -349,5 +349,5 @@ To be filed when the council approves:
 3. **Visit scheduler:** one safe return for all callers, evening install, walk-away choices, finishing interrupted visits, failure reporting, visit setting, stop rule and visit ledger. The visits by hand in section 1 come first and settle its untested rules.
 4. **Asdon load:** size, Barf-day forecast, train booze then a named fuel with a price cap, allowance check, a small first load to prove the steps, its cost quoted before `goodnight` and held back from `smmSpendBudget()` until the load has run or is ruled out (`goodnight` already does the day's buying), a loader that stops softly instead of aborting, fuel and drive in batches with the gauge read between them (no tank limit is documented), payment check.
 5. **Cabinet and TakerSpace visits:** read and record all five offers, then try cold damage for the anti-freeze cream (at most one paid fight, as the day's last fight, after those of `goodnight`: keep one adventure and wear Drunkula's wineglass, check the fight text for cold damage, then dress for rollover again; ignore the reading if a later fight does damage), the wine tie and last the staged Breathitin; craft in both halves; apply the 700,000 rule, protect goods for sale from the route's deposits, and list surplus that is short of #1 while keeping the top-ten count; settle the untested rules, including the overnight wait. If the wine or a cream works, try installing 20 turns earlier for one more consult (about 26 train fights).
-6. **Workshed completion steps that need no box:** first what waits for nothing: `smm.IR.keepItem.11703`, the pet rock, the Cenobite set, the vibrating demon by fax (then an ordering change so that monsters that cannot be wished for come first), and the six wishes if Sacha agrees. Then the Pretentious Artist quest, both tattoos, the garment, the Finery pieces and their register line. Section 6.1 gives the two questions for Sacha. Last, the audit corrections.
+6. **Workshed completion steps that need no box:** first what does not wait for the quest: `smm.IR.keepItem.11703`, the pet rock, the vibrating demon by fax (then an ordering change so that monsters that cannot be wished for come first), the six wishes if Sacha agrees, and then the Cenobite set if they did not supply it. Then the Pretentious Artist quest, both tattoos, the garment, the Finery pieces and their register line. Section 6.1 gives the two questions for Sacha. Last, the audit corrections.
 7. **Choir decision:** the four options in 6.4, for Sacha, after looking up the sunglasses rate.
