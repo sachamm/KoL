@@ -404,6 +404,8 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 
 The tests cannot log in, so nothing that touches the game is exercised by them: the free MP restores, the fence moves, garbo and every legacy task are untested until the first live run. Start with `smmdaily plan` and `smmdaily dry`.
 
+CI runs the suite against the KoLUtils commit pinned in `.github/workflows/ci.yml`, but the nightly run installs KoLUtils at its `main`. The `KoLUtils tip` workflow (`.github/workflows/kolutils-tip.yml`, [#462](https://github.com/sachamm/KoL/issues/462)) runs the same offline suite against KoLUtils `main`: by hand (`gh workflow run kolutils-tip.yml`) or on a `kolutils-merged` `repository_dispatch` that sachamm/KoLUtils sends after its merges. It does not gate pull requests here and is not a required check. A red run means a KoLUtils change broke a caller here, and the next night installs that change (the runner's CI check covers this repository only): fix it in either repository, then move the pin in `ci.yml` forward. To run it locally, point `SMM_KOLUTILS` at a KoLUtils `main` checkout: `SMM_KOLUTILS=<checkout> bash tests/smmdaily-tests.sh`.
+
 ## Guzzlr and Gingerbread corrections (2026-12-02)
 
 `grindGuzzlr` now accumulates its shoes, pants and hat constraints instead of
