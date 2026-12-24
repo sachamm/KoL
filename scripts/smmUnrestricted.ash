@@ -3136,7 +3136,7 @@ void burnTimeSpinnerWayBackInTime() {
 	int fights = timeSpinnerWayBackFightsLeft(to_int(get_property("_timeSpinnerMinutesUsed")));
 	for i from 1 to fights {
 			if (timeSpinnerWayBackFightsLeft(to_int(get_property("_timeSpinnerMinutesUsed"))) <= 0) break;
-			if (!smmGateMay("time.minutes", "a Way Back in Time fight")) break;
+			if (!smmGateMay("time.minutes", 1, "a Way Back in Time fight")) break; // 1 minute; a recent-fight replay is the one that costs 3
 			smmDRequestDebuffCleanup();
 			if (!timeSpinnerFightReady($monster[Krakrox the Barbarian])) break;
 			visit_url("/inv_use.php?which=3&pwd&whichitem=9104&ajax=1", true, false);

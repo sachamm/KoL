@@ -238,6 +238,37 @@ void testSites() {
 	check(actions("waterbed", "") == "use saltwaterbed\n", "the saltwaterbed goes through museumSafeUse");
 }
 
+// A hold on part of a pool leaves the rest, at the cost of each use.
+void testPartialHolds() {
+	gateLive = true;
+	gatePrefs["_timeSpinnerMinutesUsed"] = "6";
+	check(times(actions("wayback", "time.minutes,quest,2"), "whichitem=9104") == 2, "4 minutes left with 2 held: 2 Way Back in Time fights of 1 minute");
+	check(gatePrefs["_timeSpinnerMinutesUsed"] == "8", "the 2 held minutes are left");
+	gatePrefs["_timeSpinnerMinutesUsed"] = "6";
+	check(times(actions("wayback", ""), "whichitem=9104") == 4, "without a hold all 4 are fought");
+	gatePrefs["_timeSpinnerReplicatorUsed"] = "false";
+	gatePrefs["_timeSpinnerMinutesUsed"] = "6";
+	check(actions("farfuture", "time.minutes,quest,2").contains_text("FarFuture food"), "the replicator's 2 minutes fit beside 2 held of 4");
+	check(actions("farfuture", "time.minutes,quest,3") == "", "but not beside 3 held of 4");
+	check(actions("prank", "time.minutes,quest,3") != "" && actions("prank", "time.minutes,quest,4") == "", "a prank needs 1 free minute");
+
+	gatePrefs["_genieWishesUsed"] = "0";
+	check(times(actions("genie", "genie.wishes,quest,1"), "cli genie") == 2, "one of 3 wishes held leaves 2");
+	gatePrefs["nunsVisits"] = "0";
+	check(times(actions("nuns", "mp.nuns,quest,1"), "cli nuns") == 2, "one of 3 nuns visits held leaves 2");
+	gatePrefs["timesRested"] = "0";
+	check(times(actions("rests", "rest.free,quest,2"), "cli camp rest") == 1, "2 of 3 free rests held leaves 1");
+	string log = actions("freemp", "mp.nuns,quest,2;rest.free,quest,1");
+	check(times(log, "cli nuns") == 1 && times(log, "cli camp rest") == 2, "each pool keeps its own hold, got: " + log);
+	gatePrefs["_monkeyPawWishesUsed"] = "0";
+	log = actions("meatwish", "monkey.wishes,quest,4");
+	check(gateBuffTurns == 30, "4 of 5 monkey wishes held leaves one wish of Frosty, got " + gateBuffTurns);
+	hold("camera.copies,quest,4");
+	check(gt_smmBackupCopiesFree() == 7, "4 of 11 camera copies held leaves 7");
+	hold("");
+	gateLive = false;
+}
+
 void main() {
 	string adapter = smmRPCastAdapter;
 	try {
@@ -245,6 +276,7 @@ void main() {
 		smmRPCastAdapter = "gateCast";
 		testGates();
 		testSites();
+		testPartialHolds();
 	} finally {
 		smmRPCastAdapter = adapter;
 	}

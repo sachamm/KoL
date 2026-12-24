@@ -6,6 +6,7 @@ import <smmDailyTasks.ash>
 string gateLog; // the actions a call site took, one per line
 string [string] gatePrefs;
 int gateCasts; // casts that got past the planner to the cast adapter
+boolean gateLive; // the daily pools are known
 int gateMp = 5000; // MP on hand
 int gateEffectTurns; // turns of any effect the character has
 boolean gateBeaten;
@@ -19,7 +20,25 @@ void gateAssert(boolean ok, string why) { if (!ok) gateAbort(why); }
 string gateProperty(string name) { return gatePrefs contains name ? gatePrefs[name] : get_property(name); }
 boolean gateCli(string command) { gateNote("cli " + command); return true; }
 boolean gateCliIfNeeded(string command, effect e, int turns) { gateBuffTurns = turns; if (turns > gateEffectTurns) gateNote("cli " + command); return true; }
-string gateVisit(string url) { gateNote("visit " + url); return "fight.php"; }
+string gateVisit(string url) {
+	gateNote("visit " + url);
+	if (gateLive && url.contains_text("whichitem=9104")) // the Time-Spinner: one minute a Way Back in Time fight
+		gatePrefs["_timeSpinnerMinutesUsed"] = (gatePrefs["_timeSpinnerMinutesUsed"].to_int() + 1).to_string();
+	return "fight.php";
+}
+// The live pools: unknown logged out, or counted from the fixture's preferences.
+SmmRPResource [string] gateResources() {
+	if (!gateLive) return smmRPLiveResources();
+	SmmRPResource [string] pools;
+	void add(string id, string used, int limit) { pools[id] = new SmmRPResource(id, limit - gatePrefs[used].to_int(), true, ""); }
+	add("time.minutes", "_timeSpinnerMinutesUsed", 10);
+	add("genie.wishes", "_genieWishesUsed", 3);
+	add("monkey.wishes", "_monkeyPawWishesUsed", 5);
+	add("mp.nuns", "nunsVisits", 3);
+	add("rest.free", "timesRested", 3);
+	add("camera.copies", "_backUpUses", 11);
+	return pools;
+}
 string gateVisit(string url, boolean post) { return gateVisit(url); }
 string gateVisit(string url, boolean post, boolean encoded) { return gateVisit(url); }
 string gateCombat(string macro) { gateNote("combat " + macro); return ""; }
