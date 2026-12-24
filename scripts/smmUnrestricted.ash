@@ -4069,6 +4069,17 @@ boolean smmJellyMayTry(int tries, int detours) {
 	return tries < 3 && detours < kSmmJellyMaxDetours;
 }
 
+// Whether the encounter that just opened was not the jelly zone's own.
+// choiceId is 0 without a choice. A June cleaver noncombat (choices 1467-1475)
+// can also fire in the jelly zone itself. When neither a choice nor a fight
+// opened, it counts as a try, so an unreachable zone ends the deed soon.
+boolean smmJellyIsDetour(boolean redirected, int choiceId, boolean fighting, boolean zoneMonster) {
+	if (choiceId == 0 && !fighting) return false;
+	if (redirected) return true;
+	if (choiceId > 0) return choiceId >= 1467 && choiceId <= 1475;
+	return !zoneMonster;
+}
+
 void grindJellyWithEnemyReplacement(boolean usePowerglove, boolean useMacro, item jellyType, boolean zeroTurns) {
 	print("grindJellyWithEnemyReplacement", "green");
 
@@ -4135,14 +4146,13 @@ void grindJellyWithEnemyReplacement(boolean usePowerglove, boolean useMacro, ite
 		assert(plan.glove==0 || willRedirect(gotoLo) || equipped_amount($item[powerful glove]) >= 1, "BEFORE: we should be wearing the powerful glove at this point");
 		string page = advURLWithWanderingMonsterRedirect(gotoLo);
 		assert(plan.glove==0 || my_location() != gotoLo || equipped_amount($item[powerful glove]) >= 1, "AFTER: we should be wearing the powerful glove at this point");
-		boolean detour = my_location() != gotoLo;
+		boolean zoneMonster = contains_monster(gotoLo, last_monster());
+		boolean detour = smmJellyIsDetour(my_location() != gotoLo, handling_choice() ? last_choice() : 0, current_round() > 0, zoneMonster);
 
 		if (handling_choice())
 			run_choice(-1);
-		else if (!contains_monster(gotoLo, last_monster())) { // wandering monster
-			detour = true;
+		else if (!zoneMonster) // wandering monster
 			run_combat();
-		}
 		else {
 			executeScript(plan.setup);
 			executeScript(plan.finish);

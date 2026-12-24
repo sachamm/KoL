@@ -32,6 +32,11 @@ void main() {
  check(smmJellyMayTry(0,3) && smmJellyMayTry(2,7),"redirected encounters do not use up the jelly zone's tries (#507)");
  check(!smmJellyMayTry(3,0),"three encounters in the jelly zone end the deed");
  check(!smmJellyMayTry(0,kSmmJellyMaxDetours),"endless redirects still end the deed");
+ check(smmJellyIsDetour(true,1467,false,false),"a cleaver noncombat in a redirected zone is a detour");
+ check(smmJellyIsDetour(false,1475,false,false) && !smmJellyIsDetour(false,1476,false,false),"a cleaver noncombat in the jelly zone is a detour, its own choices are not");
+ check(smmJellyIsDetour(true,0,true,false) && smmJellyIsDetour(false,0,true,false),"redirected fights and wandering monsters are detours");
+ check(!smmJellyIsDetour(false,0,true,true),"a fight with the zone's own monster is a try");
+ check(!smmJellyIsDetour(false,0,false,false) && !smmJellyIsDetour(true,0,false,false),"an adventure that opened nothing is a try");
  jelly=smmJellyPlan("",0,10,$skill[Shattering Punch],true);
  check(jelly.meteor==10 && jelly.glove==0,"disabling the glove does not artificially limit meteor replacements to three");
  check(smmJellyMPCost(jelly,1,-1,0,0)==11 && smmJellyMPCost(jelly,-1,0,0,0)<0,"unknown required MP refuses while unused source costs do not constrain the plan");
