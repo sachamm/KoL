@@ -201,7 +201,7 @@ void main() {
 		"a 1-gem copy beyond them passes the margin test only when the item is worth about 1.64 x its gem");
 	int [string] vol;
 	vol["20261220"] = 154; vol["20261221"] = 376; vol["20261222"] = 154;
-	check(near(smmDCThreeDayVolumeFrom(vol, "20261223"), 228.0) && smmDCSalesCap(smmDCCapVolumeFrom(smmDCThreeDayVolumeFrom(vol, "20261223"), 154), true) == 57,
+	check(near(smmDCThreeDayVolumeFrom(vol, "20261223"), 228.0) && smmDCSalesCap(smmDCCapVolumeFrom(smmDCThreeDayVolumeFrom(vol, "20261223"), 154, true), true) == 57,
 		"the mean of the three whole days: 228 a day, a cap of 57 (yesterday alone gave 38)");
 	vol["20261223"] = 12;
 	check(near(smmDCThreeDayVolumeFrom(vol, "20261223"), 228.0), "today's part-day bucket is not one of the three");
@@ -217,15 +217,29 @@ void main() {
 	check(near(smmDCThreeDayVolumeFrom(vol, "20261223"), 60.0) && near(smmDCThreeDayVolumeFrom(vol, ""), 60.0) && near(smmDCThreeDayVolumeFrom(vol, "20270102"), 60.0),
 		"the span ends at the newest whole day on record, also across a year end or without a date");
 	clear(vol); vol["20261223"] = 40;
-	check(smmDCThreeDayVolumeFrom(vol, "20261223") == 0 && smmDCCapVolumeFrom(0, 40) == 40 && smmDCCapVolumeFrom(228.7, 40) == 228 && smmDCCapVolumeFrom(0, -3) == 0,
+	check(smmDCThreeDayVolumeFrom(vol, "20261223") == 0 && smmDCNewestWholeDayFrom(vol, "20261223") == 0 && smmDCCapVolumeFrom(0, 40, false) == 40
+		&& smmDCCapVolumeFrom(228.7, 40, true) == 228 && smmDCCapVolumeFrom(0, -3, false) == 0,
 		"no whole day yet: the newest bucket alone, as before");
+	clear(vol); vol["20261220"] = 0; vol["20261221"] = 0; vol["20261222"] = 0; vol["20261223"] = 400;
+	check(smmDCThreeDayVolumeFrom(vol, "20261223") == 0 && smmDCNewestWholeDayFrom(vol, "20261223") > 0 && smmDCCapVolumeFrom(0, 400, true) == 0
+		&& smmDCSalesCap(smmDCCapVolumeFrom(smmDCThreeDayVolumeFrom(vol, "20261223"), 400, true), true) == 1,
+		"zero-volume whole days and 400 sold so far today: the mean of 0 stands, a cap of 1, not 100 (#495)");
 	clear(vol); vol["bad"] = 7;
 	check(smmDCThreeDayVolumeFrom(vol, "20261223") == 0, "an unreadable date is no day");
 	SmmDCMarket parsed = smmDCParseMarket("{\"history\":[{\"date\":\"2026-12-20T00:00:00.000Z\",\"volume\":154,\"price\":{\"__decimal__\":\"24000\"}},"
 		+ "{\"date\":\"2026-12-22T00:00:00.000Z\",\"volume\":154,\"price\":{\"__decimal__\":\"24500\"}},"
 		+ "{\"date\":\"2026-12-21T00:00:00.000Z\",\"volume\":376,\"price\":{\"__decimal__\":\"23000\"}},"
 		+ "{\"date\":\"2026-12-23T00:00:00.000Z\",\"volume\":12,\"price\":{\"__decimal__\":\"25000\"}}]}", 1, "20261223");
-	check(near(parsed.threeDayVolume, 228.0) && parsed.lastDayVolume == 12, "the market read carries the 3-day mean beside the newest bucket");
+	check(near(parsed.threeDayVolume, 228.0) && parsed.lastDayVolume == 12 && parsed.wholeDay, "the market read carries the 3-day mean beside the newest bucket");
+	parsed = smmDCParseMarket("{\"history\":[{\"date\":\"2026-12-21T00:00:00.000Z\",\"volume\":0,\"price\":{\"__decimal__\":\"24000\"}},"
+		+ "{\"date\":\"2026-12-22T00:00:00.000Z\",\"volume\":0,\"price\":{\"__decimal__\":\"24500\"}},"
+		+ "{\"date\":\"2026-12-23T00:00:00.000Z\",\"volume\":400,\"price\":{\"__decimal__\":\"25000\"}}]}", 1, "20261223");
+	check(parsed.wholeDay && parsed.threeDayVolume == 0 && parsed.lastDayVolume == 400
+		&& smmDCSalesCap(smmDCCapVolumeFrom(parsed.threeDayVolume, parsed.lastDayVolume, parsed.wholeDay), true) == 1,
+		"the market read keeps a zero-volume whole-day history apart from none (#495)");
+	parsed = smmDCParseMarket("{\"history\":[{\"date\":\"2026-12-23T00:00:00.000Z\",\"volume\":40,\"price\":{\"__decimal__\":\"25000\"}}]}", 1, "20261223");
+	check(!parsed.wholeDay && smmDCCapVolumeFrom(parsed.threeDayVolume, parsed.lastDayVolume, parsed.wholeDay) == 40,
+		"the market read of an item first sold today has no whole day");
 
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboGemAskTest: " + checks + " checks");

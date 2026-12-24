@@ -785,6 +785,7 @@ record SmmDCMarket {
 	int lastDayVolume;  // copies sold in that bucket
 	float weekDailyVolume; // average copies a day over the 7 newest days (#390 P(e) (b))
 	float threeDayVolume; // mean copies a day over the 3 newest whole days the item has existed (plan v5 3.2)
+	boolean wholeDay;     // a whole-day bucket exists, so threeDayVolume is read even at 0 (#495)
 	float median;       // median unit price of the last 20 sales, 0 when none
 	float overall;      // Pricegun's time-weighted value, 0 when none
 };
@@ -800,17 +801,24 @@ float smmDCMedian(float [int] prices) {
 // newest whole day before `today` (yyyyMMdd; the newest bucket when it is not
 // a date), counting only the days since the item's first daily bucket. A day
 // without a bucket inside that span sold 0. 0 when there is no whole day yet.
-float smmDCThreeDayVolumeFrom(int [string] volumeByDay, string today) {
+// The day number of that newest whole day, 0 when there is none.
+int smmDCNewestWholeDayFrom(int [string] volumeByDay, string today) {
 	int todayN = smmDCSDayNumberFrom(today);
 	int anchor = 0;
+	foreach d in volumeByDay {
+		int n = smmDCSDayNumberFrom(d);
+		if (n > 0 && (todayN <= 0 || n < todayN)) anchor = max(anchor, n);
+	}
+	return anchor;
+}
+float smmDCThreeDayVolumeFrom(int [string] volumeByDay, string today) {
+	int anchor = smmDCNewestWholeDayFrom(volumeByDay, today);
+	if (anchor <= 0) return 0.0;
 	int first = 0;
 	foreach d in volumeByDay {
 		int n = smmDCSDayNumberFrom(d);
-		if (n <= 0) continue;
-		if (first == 0 || n < first) first = n;
-		if (todayN <= 0 || n < todayN) anchor = max(anchor, n);
+		if (n > 0 && (first == 0 || n < first)) first = n;
 	}
-	if (anchor <= 0) return 0.0;
 	int days = min(3, anchor - first + 1);
 	int sum = 0;
 	foreach d, v in volumeByDay {
@@ -840,6 +848,7 @@ SmmDCMarket smmDCParseMarket(string text, int id, string today) {
 		}
 		market.weekDailyVolume = smmDCSWeekDailyVolumeFrom(byDay, today);
 		market.threeDayVolume = smmDCThreeDayVolumeFrom(byDay, today);
+		market.wholeDay = smmDCNewestWholeDayFrom(byDay, today) > 0;
 	}
 	matcher sales = create_matcher("\"sales\"\\s*:\\s*\\[([^\\]]*)\\]", text);
 	if (sales.find()) {
@@ -891,10 +900,11 @@ int smmDCSalesCap(int lastDayVolume, boolean storeMade, boolean earlyLiquidity) 
 int smmDCOldSalesShareFrom(int cap, int waiting, int madeSales) {
 	return max(0, min(3, max(0, cap)) - max(0, max(0, waiting) - max(0, madeSales)));
 }
-// The volume the cap reads: the 3-day mean, or the newest bucket alone when
-// the item has no whole day yet (as before plan v5 3.2).
-int smmDCCapVolumeFrom(float threeDayVolume, int lastDayVolume) {
-	return threeDayVolume > 0 ? threeDayVolume.to_int() : max(0, lastDayVolume);
+// The volume the cap reads: the 3-day mean whenever a whole day exists (a
+// mean of 0 is a real answer, not missing history), or the newest bucket
+// alone when the item has no whole day yet (as before plan v5 3.2).
+int smmDCCapVolumeFrom(float threeDayVolume, int lastDayVolume, boolean wholeDay) {
+	return wholeDay ? max(0, threeDayVolume.to_int()) : max(0, lastDayVolume);
 }
 int smmDCSalesCap(int lastDayVolume, boolean storeMade) {
 	return smmDCSalesCap(lastDayVolume, storeMade, false);
@@ -1065,7 +1075,7 @@ float smmDCValue(item it) {
 int smmDCCap(item it, boolean storeMade) {
 	boolean early = smmDSettingBool("crimboEarlyLiquidity") && smmDCEarlyLiquidityDateOk(smmGameDate());
 	SmmDCMarket m = smmDCMarket(it);
-	return smmDCSalesCap(smmDCCapVolumeFrom(m.threeDayVolume, m.lastDayVolume), storeMade, early);
+	return smmDCSalesCap(smmDCCapVolumeFrom(m.threeDayVolume, m.lastDayVolume, m.wholeDay), storeMade, early);
 }
 
 // Copies the Museum still needs held (case plus inventory short of the
