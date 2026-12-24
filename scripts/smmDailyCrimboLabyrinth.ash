@@ -662,7 +662,7 @@ boolean smmDCLUpdateGiantSeenFrom(SmmDCLGiantSeen [string] seen, SmmDCLMapRow [s
 			if (seen[pos].sharedStale && !(shared contains pos)) { seen[pos].sharedStale = false; changed = true; }
 			continue;
 		}
-		seen[pos] = new SmmDCLGiantSeen(day, sig, false, 0, "", sharedBefore contains pos);
+		seen[pos] = new SmmDCLGiantSeen(day, sig, false, 0, "", (shared contains pos) && (sharedBefore contains pos)); // listed before and still listed
 		changed = true;
 	}
 	return changed;

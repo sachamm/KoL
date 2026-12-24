@@ -129,6 +129,12 @@ void main() {
 	check(smmDCLUpdateGiantSeenFrom(st, sm, today, shNone, sh) && !st["6,6"].sharedStale, "the stale mark clears once a load shows the position out of the list");
 	boolean [string] sh6 = { "6,6": true };
 	check(smmDCLGiantExcludeFrom(sm, st, sh6, true, today) == 1 && sm["6,6"].spent, "a listing that comes after that leaves the vein out");
+	SmmDCLGiantSeen [string] st2;
+	SmmDCLMapRow [string] sm2;
+	sm2["6,6"] = giant(6.0, "physical");
+	smmDCLUpdateGiantSeenFrom(st2, sm2, today, shNone, shBefore);
+	check(!st2["6,6"].sharedStale, "listed on the load before but out of the list when the vein appears: not stale");
+	check(smmDCLGiantExcludeFrom(sm2, st2, sh6, true, today) == 1 && sm2["6,6"].spent, "so a later listing (others emptied it) leaves it out");
 	check(smmDCLSharedTrustFrom(3, 0, false) && !smmDCLSharedTrustFrom(3, 1, false) && !smmDCLSharedTrustFrom(3, 0, true) && !smmDCLSharedTrustFrom(0, 0, false),
 		"spentshared is trusted only after a night whose misses were all in it and whose take was not");
 
@@ -225,6 +231,17 @@ void main() {
 	remove smmDTestProps["_smm.crimbo.feedShareChecked"]; // the next game day
 	smmDCLFeedShareCheck(100, 100);
 	check(smmDGet("_smm.crimbo.feedShareLogged") == smmDEpoch(), "a feed that marks none of them spent alerts (22 Dec)");
+	// A first night with the feed already broken (pre-review P3): it alerts at once, and a later good
+	// night raises the baseline.
+	remove smmDTestProps[kSmmDCLFeedShareBaseKey];
+	remove smmDTestProps["_smm.crimbo.feedShareChecked"];
+	remove smmDTestProps["_smm.crimbo.feedShareLogged"];
+	smmDCLFeedShareCheck(100, 98);
+	check(smmDGet(kSmmDCLFeedShareBaseKey) == "2" && smmDGet("_smm.crimbo.feedShareLogged") == smmDEpoch(), "a broken first night (2%) records 2 and alerts: under 10%");
+	remove smmDTestProps["_smm.crimbo.feedShareChecked"];
+	remove smmDTestProps["_smm.crimbo.feedShareLogged"];
+	smmDCLFeedShareCheck(100, 5);
+	check(smmDGet(kSmmDCLFeedShareBaseKey) == "95" && smmDGet("_smm.crimbo.feedShareLogged") == "", "the next good night (95%) raises the baseline and does not alert");
 
 	// --- 2.3: the vein tool
 	item digpick = "Mer-kin digpick".to_item();
