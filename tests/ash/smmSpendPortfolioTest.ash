@@ -197,7 +197,56 @@ void testPricegunRate() {
 	remove smmSpendAverages[it]; remove smmSpendMarketResponses[it];
 }
 
+// #579, #588: items smmSpend never buys, on every buying path.
+void testBuyBlock() {
+	check(smmMuseumPauseFrom("", "") == "" && smmMuseumPauseFrom("", "buy") == "buy" && smmMuseumPauseFrom("Buy", "") == "buy", "no setting takes the default; the level ignores case");
+	check(smmMuseumPauseFrom("off", "buy") == "" && smmMuseumPauseFrom("off", "") == "", "off lifts a default");
+	check(smmMuseumPauseFrom("all", "") != "" && smmMuseumPauseFrom("true", "") != "" && smmMuseumPauseFrom("bye", "") != "", "a level not built yet or a typo still blocks buying");
+	check(smmSpendBuyBlockFrom("buy", 2, false) != "" && smmSpendBuyBlockFrom("", 2, true) == "" && smmSpendBuyBlockFrom("", 2, false) == "", "a paused item is blocked; another item sold by an NPC is not");
+	check(smmSpendBuyBlockFrom("", kSmmSpendPickaxe, true) != "" && smmSpendBuyBlockFrom("", kSmmSpendPickaxe, false) == "", "the pickaxe is blocked only while Uncle P sells it");
+	check(smmSpendBuyBlockFrom("buy", kSmmSpendPickaxe, false) != "", "and its own pause still counts after that");
+	check(smmSpendBuyableGap(45648, "Museum pause buy") == 0 && smmSpendBuyableGap(7, "") == 7, "a blocked item has no gap to buy");
+	check(!smmSpendPortfolioCandidate(0, smmSpendBuyableGap(45648, "Museum pause buy"), true) && smmSpendPortfolioCandidate(3, 0, true), "so the portfolio quotes it only to list a surplus");
+
+	item kit = kSmmMuseumApronKit.to_item();
+	check(kit.name == "Black and White Apron Meal Kit", "the default names the Apron meal kit, got " + kit);
+	item tooth = $item[seal tooth];
+	smmMuseumTestMode = true; // the pauses come from smmMuseumTestPause
+	smmSpendTestMode = true;
+	smmSpendTestDryRun = false;
+	smmSpendTestDirectBuyCalls = 0;
+	smmSpendAverages[kit] = 146.0;
+	smmSpendAverages[tooth] = 1000.0;
+	try {
+		check(smmSpendBuyBlock(kit) != "", "the kits are blocked with no setting");
+		check(smmSpendGuardedBuy(1, kit, 146, "block fixture") == 0 && smmSpendTestDirectBuyCalls == 0, "the guarded buy refuses a blocked item");
+		check(smmSpendGuardedBuy(1, tooth, 1000, "block fixture") == 1 && smmSpendTestDirectBuyCalls == 1, "and still buys another");
+		smmMuseumTestPause[tooth.to_int()] = "buy";
+		check(smmSpendBuyBlock(tooth) != "" && smmSpendGuardedBuy(1, tooth, 1000, "block fixture") == 0 && smmSpendTestDirectBuyCalls == 1, "until that one is paused");
+		smmMuseumTestPause[kSmmMuseumApronKit] = "off";
+		check(smmSpendBuyBlock(kit) == "", "off lets smmSpend buy the kits");
+	} finally {
+		clear(smmMuseumTestPause);
+		smmMuseumTestMode = false;
+		smmSpendTestMode = false;
+		remove smmSpendAverages[kit];
+		remove smmSpendAverages[tooth];
+	}
+
+	// Every function that can send a purchase asks first.
+	string src = file_to_buffer("scripts/smmSpend.ash").to_string();
+	foreach i, sig in split_string("int smmSpendBuy(|int smmSpendGuardedBuy(|void smmSpendPositiveReturn(|boolean smmSpendNPCResale(|void smmSpendPortfolio(", "\\|") {
+		int at = src.index_of("\n" + sig);
+		check(at >= 0 && src.substring(at, src.index_of("\n}", at)).contains_text("smmSpendBuyBlock("), sig + ") asks smmSpendBuyBlock");
+	}
+	int buys;
+	matcher m = create_matcher("[^A-Za-z_]buy\\((quantity|offer)", src);
+	while (find(m)) buys += 1;
+	check(buys == 2, "a new native buy() in smmSpend.ash needs the block too, found " + buys);
+}
+
 void main() {
+	testBuyBlock();
 	testQueues();
 	testCeilings();
 	testSaleChecks();

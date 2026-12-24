@@ -404,11 +404,38 @@ float smmSpendDailyRate(item it) {
 // ---------------------------------------------------------------------------
 // Buying
 
+// Why smmSpend must not buy an item, "" when it may. Every buying path here
+// asks: smmSpendBuy (all passes and the KoLUtils acquisition adapter),
+// smmSpendGuardedBuy's direct buy and the NPC resale loop.
+//   - smm.IR.museumPause.<item ID> (smmMuseumPause, #579);
+//   - the Crimbonium pickaxe while KoLmafia lists Uncle P's offer (#588). The
+//     mall search shows that offer as 2^24 - 1 copies at one price, but each
+//     one bought that day raises the next one's price, and the purchase log
+//     books them as the ladder's stock. The ladder sends its own request, so
+//     it is not affected. The block ends when KoLmafia drops the offer.
+int kSmmSpendPickaxe = 12415;
+string smmSpendBuyBlockFrom(string pause, int id, boolean npcOffer) {
+	if (pause != "") return "Museum pause " + pause;
+	if (id == kSmmSpendPickaxe && npcOffer) return "Uncle P sells it at a rising price";
+	return "";
+}
+string smmSpendBuyBlock(item it) {
+	int id = it.to_int();
+	return smmSpendBuyBlockFrom(smmMuseumPause(it), id, id == kSmmSpendPickaxe && (is_npc_item(it) || npc_price(it) > 0));
+}
+// Missing copies smmSpend may buy: none of a blocked item.
+int smmSpendBuyableGap(int missing, string block) { return block == "" ? missing : 0; }
+
 // Buys up to offer.quantity at no more than offer.limit each, within the
 // remaining budget. Returns the Meat actually spent, measured, not estimated.
 int smmSpendBuy(SmmSpendOffer offer, string reason) {
 	if (get_property("smm.daily.buyFence") != "") {
 		print("Spending: no-buy fence active; refused " + offer.it + " (" + reason + "; run smmdaily or smmdaily reset if left by a crash)", "orange");
+		return 0;
+	}
+	string block = smmSpendBuyBlock(offer.it);
+	if (block != "") {
+		print("Spending: " + offer.it + " is not bought: " + block + " (" + reason + ")", "orange");
 		return 0;
 	}
 	int budget = smmSpendBudget();
@@ -477,6 +504,11 @@ int smmSpendGuardedBuy(int quantity, item it, int requested, string reason) {
  boolean fenced = get_property("smm.daily.buyFence") != "";
  if (fenced) {
   print("Spending: no-buy fence active; refused " + it + " (" + reason + "; run smmdaily or smmdaily reset if left by a crash)", "orange");
+  return 0;
+ }
+ string block = smmSpendBuyBlock(it);
+ if (block != "") {
+  print("Spending: " + it + " is not bought: " + block + " (" + reason + ")", "orange");
   return 0;
  }
  float average = smmSpendAveragePrice(it);
@@ -664,7 +696,7 @@ void smmSpendPositiveReturn() {
 	foreach it, worth, keep in smmSpendBuyMapRows {
 		if (!smmSpendBuyMapRowBuys(it != $item[none], it.tradeable, worth, keep)) continue;
 		int wanted = smmSpendBuyMapWanted(keep, available_amount(it), shop_amount(it));
-		if (wanted < 1) continue;
+		if (wanted < 1 || smmSpendBuyBlock(it) != "") continue;
 		// a fresh stored price well above the item's worth needs no request
 		if (historical_price(it) > worth && historical_age(it) < 2.0) continue;
 		if (lookups >= smmSpendMaxLookups()) break;
@@ -885,7 +917,7 @@ boolean smmSpendNPCResale() {
 	int [int] ids;
 	foreach n, line in file_to_array("data/npcstores.txt") {
 		SmmNRVendor vendor = smmNRVendorLine(line);
-		if (vendor.it == $item[none] || npc_price(vendor.it) <= 0) continue;
+		if (vendor.it == $item[none] || npc_price(vendor.it) <= 0 || smmSpendBuyBlock(vendor.it) != "") continue;
 		vendors[count(vendors)] = vendor;
 		int id = vendor.it.to_int();
 		if (!seen[id]) { seen[id] = true; ids[count(ids)] = id; }
@@ -1469,7 +1501,7 @@ void smmSpendPortfolio() {
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (!goal.known) continue;
   int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmSpendSurplus(it,goal.first,true);
-  int missing=smmMuseumMissing(it,goal);
+  int missing=smmSpendBuyableGap(smmMuseumMissing(it,goal),smmSpendBuyBlock(it));
   if (!smmSpendPortfolioCandidate(surplus,missing,canBuy)) continue;
   int tenGap=smmSpendTenGap(it,goal);
   SmmSpendGap candidate;
@@ -1514,7 +1546,7 @@ void smmSpendPortfolio() {
   SmmSpendQuote quote;
   quote.it=it; quote.average=average;
   quote.toTen=smmSpendTenGap(it,goal)>0;
-  quote.gap=quote.toTen ? smmSpendTenGap(it,goal) : smmMuseumMissing(it,goal);
+  quote.gap=smmSpendBuyableGap(quote.toTen ? smmSpendTenGap(it,goal) : smmMuseumMissing(it,goal),smmSpendBuyBlock(it));
   if (quote.gap<=0) continue;
   quote.price=mall_price(it);
   if (quote.price>0) quotes[count(quotes)]=quote;

@@ -24,7 +24,7 @@ eudora newyou
 
 Each day's delay costs about 16,000 Meat.
 
-**Do not deposit the kits yet.** Every `dc`, `targets` or `museumroute` command that names the kits or the Apron enrollment form, even `dc --dry-run addall`, looks up the kits' Museum ranking and stores it. The nightly spending step [buys toward first place](#the-meal-kits) for any item with a stored ranking. A plain `dc refresh` is safe while the kits are outside the case.
+**Deposit the kits only once the installed scripts can block buying them** ([#579](https://github.com/sachamm/KoL/issues/579)); [follow-up 2](#10-follow-up-issues) has the check and the commands. Until then, every `dc`, `targets` or `museumroute` command that names the kits or the Apron enrollment form, even `dc --dry-run addall`, looks up the kits' Museum ranking and stores it. The nightly spending step [buys toward first place](#the-meal-kits) for any item with a stored ranking. A plain `dc refresh` is safe while the kits are outside the case.
 
 The slot is small. New-You earns about 0.7% of a 540-turn Barf Mountain day, so automation should stay small too.
 
@@ -102,7 +102,7 @@ Only 87 collections hold any kits. `dc` keeps one copy back, so 953 of the 954 c
 
 - **Place the 953, in follow-up 2.** It gives up at most about 125,000 Meat of sales. Waiting only delays the place.
 - **Then stop.** The goals accept any place in the top ten. If Sacha wants more, #3 is the good stopping point: 10,400 Meat for two places. #2 costs 42,500 more for one.
-- **Keep the spending step away from the kits.** `smmSpend` buys only items with a stored ranking, and then aims at first place. When kits are on sale it could spend hundreds of thousands of Meat for no place: copies past 1,315 gain nothing until 46,601. In mid-December it spent up to 1.38M Meat on one such purchase of another item. No setting excludes one item yet. Follow-up 2 adds one, and only then deposits the kits. That is why section 1 has no `dc` line.
+- **Keep the spending step away from the kits.** `smmSpend` buys only items with a stored ranking, and then aims at first place. When kits are on sale it could spend hundreds of thousands of Meat for no place: copies past 1,315 gain nothing until 46,601. In mid-December it spent up to 1.38M Meat on one such purchase of another item. `smm.IR.museumPause.<item ID>=buy` now excludes one item, and the kits are excluded by default. It has to be installed before the kits are deposited, so section 1 has no `dc` line.
 
 **Should the kits be eaten instead?** No. A kit is size 3 and gives 12 adventures, plus 100 turns of one effect fixed by its seed, not chosen.
 
@@ -232,7 +232,7 @@ KoLmafia support (r29557):
 | Kits deposited, then wanted | They cost about 150 Meat each. The case is never emptied |
 | Automation costs more than it earns | Report first. Quests and measurement are separate, later issues |
 | VIP points are lost by switching | Not expected. Record the total before and after any switch |
-| The spending step buys too many kits | No `dc`, `targets` or `museumroute` command names the kits or the Apron enrollment form until follow-up 2 can exclude them |
+| The spending step buys too many kits | No `dc`, `targets` or `museumroute` command names the kits or the Apron enrollment form until follow-up 2's check shows the installed scripts exclude them |
 
 **Where the data comes from:** deliveries do not appear in session logs. The in-game message gives the VIP total and the quest, but the copy of its text we have does not name the item. So the first follow-up issue takes the item from the message's attachment if one is shown, and otherwise from the change in inventory. It saves the first raw message, outside the repository, before the parser is written.
 
@@ -268,9 +268,20 @@ Filed after the council approved the plan, in this order:
    - Once a month it prints, without acting, each owned correspondent's value at current averages and the last 30 days' real mean. That is the monthly price check in section 5.
    - It moves to `act` after one night's report matches the Options page.
 2. **Protect and place the kits, then find other unranked items** ([#579](https://github.com/sachamm/KoL/issues/579)). In this order:
-   - Add a setting that lists items `smmSpend` must not buy, starting with the kits.
-   - Then deposit the kits with `dc addall`, which stores their ranking.
-   - Then make `dc refresh` list owned items with no stored ranking, without looking them up, because each stored ranking lets `smmSpend` buy that item. Today it covers only the case and rankings already stored. That is why nearly a thousand kits went unnoticed, and other items may be hidden the same way.
+   - Add a setting that lists items `smmSpend` must not buy, starting with the kits. Built: `smm.IR.museumPause.<item ID>=buy`, on for the kits by default ([Museum settings](../collection-objective.md)).
+   - Then deposit the kits with `dc addall`, which stores their ranking. First check that the installed scripts have the block: this must print `Museum pause buy`. An error, or anything else, means stop.
+
+     ```text
+     ash import <smmSpend.ash>; print(smmSpendBuyBlock($item[Black and White Apron Meal Kit]));
+     ```
+
+     Then, after the day's `smmdaily` run, preview and deposit. The preview should offer every kit but one, 953 on the 2026-12-05 count:
+
+     ```text
+     dc --dry-run addall Black and White Apron Meal Kit
+     dc addall Black and White Apron Meal Kit
+     ```
+   - Then make `dc refresh` list owned items with no stored ranking, without looking them up, because each stored ranking lets `smmSpend` buy that item. Built. Before, it covered only the case and rankings already stored. That is why nearly a thousand kits went unnoticed, and other items may be hidden the same way.
 3. **New-You quests** ([#580](https://github.com/sachamm/KoL/issues/580)). Load the quest log, then read the quest from KoLmafia's preferences before the grinds start (an empty skill or monster means no quest), cast through `smmConsult.ash`, ride along in our own grinds, and add `completion.newyou` ahead of `completion.locket` with the rules in section 4, counting expected turns. Start only if the first message shows fewer than 30 points.
 4. **Correct the records** ([#581](https://github.com/sachamm/KoL/issues/581)). The audit's ownership rows, a New-You row in the audit and in `completion.read` (points known, next level, done at 30), Incredible Self-Esteem in the skill list of [#567](https://github.com/sachamm/KoL/issues/567), a correspondent entry in the ascension checklist, and Pen Pal's 22 products in `scripts/smmIotmItems.ash`, which lists none.
 5. **Optional: test the Candles days** ([#582](https://github.com/sachamm/KoL/issues/582)). Measure what +1% items is worth in a collection block. Candles picks are reported to be predictable, so also test switching for Smoldering Clover days: 25,281 against 16,147, or about 1,800 a day (667,000 a year) on average at best. Each such day also gives up a New-You quest.
