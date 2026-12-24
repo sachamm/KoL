@@ -271,6 +271,18 @@ void main() {
 	check(smmCLocketDailyLeft() == 0, "over the cap: none left, never negative");
 	smmDSet(kSmmCNewKey, "");
 	// completion.fax: candidates, the chat feed and the verdict
+	// #166: garbo faxes its own copy target every day (Discard Fax, Faxbot
+	// copytarget), so completion.fax runs before it and fights the photocopy at once.
+	SmmDTask faxTask = smmDTasks[smmDTaskIndex["completion.fax"]];
+	check(faxTask.phase == kSmmDPhaseGarbo && smmDTaskIndex["completion.fax"] < smmDTaskIndex["garbo"], "completion.fax runs in the garbo phase, before garbo takes the fax");
+	check(smmDTaskIndex["crimbo.freekills"] < smmDTaskIndex["completion.fax"] && smmDTaskIndex["diet.pregarbo"] < smmDTaskIndex["completion.fax"], "after crimbo.freekills (#370 reachability) and the pre-garbo diet");
+	check(smmDTaskIndex["completion.fax"] < smmDTaskIndex["goodnight.adv.fax"], "it comes before the nightly fax fight");
+	check(faxTask.spends_turns && faxTask.nobuy && !faxTask.museum && faxTask.need == 0, "its one fight spends a turn, outside the Museum cap, and it never buys");
+	check(smmCFaxTurnBlock("", 10000, 4500, 100, 100, false) == "", "turns, budget and HP all there: it may fight");
+	check(smmCFaxTurnBlock("today's 100 completion turns are spent", 10000, 4500, 100, 100, false).contains_text("completion turns"), "no completion turn left: no fax");
+	check(smmCFaxTurnBlock("", 4000, 4500, 100, 100, false).contains_text("dailyBudget"), "a budget below one turn: no fax");
+	check(smmCFaxTurnBlock("", 10000, 4500, 30, 100, false).contains_text("HP") && smmCFaxTurnBlock("", 10000, 4500, 100, 100, true).contains_text("HP"), "low HP or Beaten Up: no fax, so a faxed copy is never left for garbo to send back");
+	check(smmDCompletionFaxReady() != "" && smmDAskFaxReady() != "", "without a locket neither the question nor the fax is ready");
 	boolean [monster] lacks; lacks[$monster[fluffy bunny]] = true; lacks[$monster[spooky vampire]] = true; lacks[$monster[none]] = true;
 	boolean [monster] near; near[$monster[fluffy bunny]] = true;
 	monster [int] cands = smmCFaxCandidates(lacks, near);
@@ -306,7 +318,8 @@ void main() {
 	// turn-cap accounting, interrupted-attempt reconciliation, and garbo opportunity cost
 	check(smmDHookInterrupted == "smmCOnInterrupted", "interrupted-task hook is registered for completionism reconciliation");
 	check(smmCModeFromTask("completion.leprecondo") == "leprecondo" && smmCModeFromTask("completion.heartstone") == "heartstone"
-		&& smmCModeFromTask("completion.locket") == "locket" && smmCModeFromTask("spacegate") == "", "mode mapping covers only the three turn-spending completion tasks");
+		&& smmCModeFromTask("completion.locket") == "locket" && smmCModeFromTask("spacegate") == "", "mode mapping covers only the turn-spending completion tasks");
+	check(smmCModeFromTask("completion.fax") == "locket", "the fax fight is reconciled as a locket turn when its task is interrupted (#166)");
 	check(smmCModeTurnsKey("leprecondo") == kSmmCFurnitureTurnsKey && smmCModeTurnsKey("heartstone") == kSmmCHeartTurnsKey
 		&& smmCModeTurnsKey("locket") == kSmmCLocketTurnsKey && smmCModeTurnsKey("fax") == "", "each turn-spending mode has its own turns key");
 	check(smmCChargeDelta(10, 14, 1000, 1005) == 1, "mid-turn abort charges only the 1 uncharged turn without double-charging the 4 already booked");
