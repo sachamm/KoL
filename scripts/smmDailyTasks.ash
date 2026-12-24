@@ -1778,7 +1778,7 @@ void smmDTRolloverOutfit() {
 // values one use, in Meat: a number, price:<item> (its average sale price),
 // force (one forced noncombat at the Shadow Rift, smm.forcedNC.riftValue) or
 // force/N (that divided by N). Only measured or priced values are given;
-// the rest wait on the measurements in docs/TODO.md section 7.
+// the rest wait on the measurements tracked in KoL issues #175-#179.
 // Limits are KoLmafia's dailylimits.txt (r29462) where it lists them. The
 // rest (Bastille, genie, monkey paw, NEP, God Lobster, Witchess, vote,
 // Speakeasy, Snojo, LOV, tentacle, fax, latte refills, Deck, Time-Spinner,

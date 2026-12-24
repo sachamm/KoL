@@ -151,7 +151,7 @@ Out of scope until bought. From the Time-Spinner onward: Beer Garden, Xi Receive
 
 ## Not covered, and what the phase needs next
 
-Zones no IoTM opens, shop gear never bought with an IoTM currency, and the live checks and tattoo reader the phase still needs are listed in [TODO.md](TODO.md#3-completionism).
+Zones no IoTM opens, shop gear never bought with an IoTM currency, and the live checks and tattoo reader the phase still needs are tracked in [#155](https://github.com/sachamm/KoL/issues/155), [#165](https://github.com/sachamm/KoL/issues/165) and [#166](https://github.com/sachamm/KoL/issues/166).
 
 ## Consumable tattoo acquisition (December 4)
 
@@ -180,7 +180,7 @@ worker, preserving previously held copies. `smm.IR.tattoos=false` disables it.
 
 Current KoLmafia passes 164 completion checks plus the shop and liquidation
 regressions. No live kit was acquired or consumed. Outfit-based tattoos and
-trophies are tracked separately in TODO.md.
+trophies are tracked separately in [#155](https://github.com/sachamm/KoL/issues/155).
 
 ## Owned outfit tattoos and trophy discovery (December 4)
 

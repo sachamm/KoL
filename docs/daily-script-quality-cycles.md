@@ -26,7 +26,7 @@ gameplay snapshot, inspected the leaf refusal and tattoo page, and fetched 86
 Museum rows (80 current top-ten matches, 55 first places). These inspections do
 not qualify as an unattended day or validate new combat workers. Login/logout
 hooks and automatic-login settings were restored and the account lease released.
-The remaining scenarios and measurements stay in TODO.md.
+The remaining scenarios and measurements are tracked in GitHub issues: live acceptance in [#155](https://github.com/sachamm/KoL/issues/155) and [#156](https://github.com/sachamm/KoL/issues/156), and the measurement issues [#175](https://github.com/sachamm/KoL/issues/175)–[#179](https://github.com/sachamm/KoL/issues/179).
 
 ## Cycle 33: backlog after the November 27–28 runs
 
@@ -39,7 +39,7 @@ Reviewed 2026-11-28 from the scheduled run of November 27 (9 PM) and the manual 
 - **Completionism.** The Heartstone letters and the Leprecondo furniture now have tasks (`completion.heartstone`, `completion.leprecondo`); see [daily-script.md](daily-script.md#completionism). They share the phase's turn cap with the locket sweep. Sacha raised that cap from 20 to 100 turns a day on November 28.
 - **The Dinsey ticket.** The ticket listed at 153,000 against a 152,142 average on November 27 and again when garbo was run by hand on November 28. Under the strict ceiling the adapter holds garbo's paid turns and the nightcap on such a day. `smm.daily.accessTolerancePercent` (default 0, so nothing changes until it is set) raises the ceiling for this one item. Sacha chose 5 percent on November 28, and `data/smm-prefs.txt` now sets it; the code default stays 0.
 
-All open work is listed in [TODO.md](TODO.md). The Gingerbread City upgrades were confirmed done by Sacha on November 28.
+All open work is tracked in [GitHub issues](https://github.com/sachamm/KoL/issues). The Gingerbread City upgrades were confirmed done by Sacha on November 28.
 
 ## Cycle 32: final checks and capped native evidence
 
@@ -315,7 +315,7 @@ Cycles 9–10 install an adapter for direct buys and explicit finished-item retr
 
 Remaining external and live limits: plain `garbo` remains intentionally unguarded unless `smm.daily.garboGuarded` is enabled; external third-party scripts/CLI commands outside this repository cannot be intercepted without their own adapters; and live unattended acceptance still requires authorized live runs. Merely wrapping `cli_execute("garbo")`, or changing garbo's valuation overrides, does not establish a universal purchase ceiling.
 
-The current score is 8.85 provisional code / 6.0 demonstrated live after cycle 32's integrated checks and capped native verification. The 9.9 objective and its evidence gate (five consecutive qualifying unattended days) are tracked in [TODO.md](TODO.md#1-check-in-the-game-first). Manual/resumed work and information-only login/plan/audit are not qualifying runs. Do not relabel them or increase the score to meet the target.
+The current score is 8.85 provisional code / 6.0 demonstrated live after cycle 32's integrated checks and capped native verification. The 9.9 objective and its evidence gate (five consecutive qualifying unattended days) are tracked in [#164](https://github.com/sachamm/KoL/issues/164). Manual/resumed work and information-only login/plan/audit are not qualifying runs. Do not relabel them or increase the score to meet the target.
 
 ## Cycle 7: observed cash sources without inventing profit
 

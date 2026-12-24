@@ -46,7 +46,7 @@ Inspecting `scripts/smmDailyFence.ash`, `scripts/smmDailyTasks.ash`, and `data/s
   2. In `smmDRun()` **after** `smmDPreflight()` (verifying `current_round() == 0 && !handling_choice()`, per `smmDailyFence.ash:247`) and **before** `day.open`: if `smmDFenceCurrent.direction == 0 && smmDFenceCurrent.fenced != ""` (clean settled fence from a prior mid-garbo crash), auto-run `smmDUnfence()`. Reserve manual abort strictly for ambiguous mid-transfer states (`direction != 0`).
 
 ### 2.2 Retiring the Dormant Guard Stack (`garboGuarded = false`)
-- **Footprint:** 684 lines across 4 production files (`smmDailyGarbo.js`, `smmDailyGarboAdapter.js`, `smmDailyBuyGuard.ash`, `smmDailyGarboEvidence.ash`) plus 14 test files that run on every CI build for code disabled since 2026-11-30 ([TODO.md](TODO.md#8-dropped-2026-12-01)).
+- **Footprint:** 684 lines across 4 production files (`smmDailyGarbo.js`, `smmDailyGarboAdapter.js`, `smmDailyBuyGuard.ash`, `smmDailyGarboEvidence.ash`) plus 14 test files that run on every CI build for code disabled since 2026-11-30 (dropped by Sacha on 2026-12-01: garbo always runs unguarded, and the guard code stays off behind `smm.daily.garboGuarded`).
 - **Why retire in Phase 4:** `smmDailyGarboAdapter.js` monkey-patches private, unexported garbo bundle symbols (costing 8 quality cycles 20–27). Once 5 clean unattended runs + `smm-daily-metrics-v1` are live, whole-run deltas + `garboResults*` + session-log Barf parsing replace `smmDailyGarboEvidence.ash` (#179) without monkey-patching garbo internals.
 
 ---

@@ -332,7 +332,7 @@ Run `smmdaily settings` for the full list with current values.
 
 ## Not built yet
 
-What the plan still has to build is listed in [TODO.md](TODO.md#4-the-daily-run-smmdaily).
+What the plan still has to build is tracked in [#167](https://github.com/sachamm/KoL/issues/167), [#168](https://github.com/sachamm/KoL/issues/168), [#169](https://github.com/sachamm/KoL/issues/169) and [#170](https://github.com/sachamm/KoL/issues/170).
 
 Known limits of what is built:
 
@@ -731,7 +731,7 @@ other zones were cleared. Automatic purchasing is disabled during execution;
 autoattack, the halfway choice and purchasing settings are restored in finally
 blocks, and the old shirt is restored after a resolved encounter. Twenty-seven
 offline checks cover readiness, counters, macro boundaries and registration.
-No live CyberRealm fight has been taken for acceptance yet (section 1 of TODO.md).
+No live CyberRealm fight has been taken for acceptance yet ([#156](https://github.com/sachamm/KoL/issues/156)).
 
 KoLUtils' Beaten Up helper explicitly preserves hot-tub soaks for Coated in
 Slime and other scarce cleanses. It now checks that Tongue of the Walrus is
@@ -782,7 +782,7 @@ unrelated active encounter prevent entry. A failed start that does not advance
 `_bastilleGames` stops the outer loop, and a day/ascension change stops it too.
 Twelve logged-out checks cover these command and boundary cases. The test
 harness now includes Bastille's declared Choice-Override dependency and cheese
-data. Leaderboard comparison remains the explicit research item in TODO.md;
+data. Leaderboard comparison remains part of [#156](https://github.com/sachamm/KoL/issues/156);
 no game or potion was spent to test this change.
 
 Legacy Bastille setup and good-night preparation now use the native locked
@@ -814,7 +814,7 @@ also passed (43/45/37/18), as did four snapshot tests. KoLUtils passed 131
 checks after two additional layout regressions failed before its parser fix;
 the final daily and king-hook entry points compile with that utility revision.
 Logs and the isolated runtimes remain outside Git. These results establish
-offline behaviour, not the live acceptance or five-day milestone in TODO.md.
+offline behaviour, not the live acceptance or five-day milestone in [#156](https://github.com/sachamm/KoL/issues/156) and [#164](https://github.com/sachamm/KoL/issues/164).
 
 ### Bastille leaderboard modes (December 3 follow-up)
 
@@ -1061,7 +1061,7 @@ KoLUtils passes 217 mechanics checks on both revisions. This verifies code and
 isolated fixtures, not live acceptance or realised profit. No game account was
 logged in or used. Both repositories' changes must be integrated together;
 these checks used the matching KoLUtils task branch. Residual work and live
-acceptance stay in [TODO.md](TODO.md).
+acceptance are tracked in [GitHub issues](https://github.com/sachamm/KoL/issues).
 
 ## Combat-carried measured targets (December 4)
 
