@@ -16,8 +16,6 @@ SmmIRClubValue makeAcrossRow() {
  row.evidence = "complete offline fixture";
  row.context = "ctx-across";
  row.complete = true;
- row.choice_id = 1600;
- row.option_label = "Fight the fluffy bunny";
  return row;
 }
 
@@ -95,38 +93,12 @@ void main() {
      "Across rejects nonzero horizon");
  row.horizon = 0;
 
- row.choice_id = 1557;
- check(smmIRClubRejectReason("club.across", row, "ctx-across", 1100, 30) == "invalid across choice id",
-     "Across rejects colliding Peridot choice ID 1557");
- row.choice_id = 1562;
- check(smmIRClubRejectReason("club.across", row, "ctx-across", 1100, 30) == "invalid across choice id",
-     "Across rejects colliding Mobius choice ID 1562");
- row.choice_id = 1600;
-
- row.option_label = "Fight the spooky vampire";
- check(smmIRClubRejectReason("club.across", row, "ctx-across", 1100, 30) == "across option label does not name target",
-     "Across rejects option_label that does not name the declared target before spending the skill");
- row.option_label = "Fight the fluffy bunny";
-
- // Across option matcher
- string [int] offered;
- offered[1] = "Fight the spooky vampire";
- offered[3] = "Fight the fluffy bunny";
- check(smmIRClubOption(offered, "Fight the fluffy bunny", $monster[fluffy bunny]) == 3,
-     "Across option matcher selects shuffled option number matching exact label and target");
- offered[4] = "Fight the fluffy bunny";
- check(smmIRClubOption(offered, "Fight the fluffy bunny", $monster[fluffy bunny]) == 0,
-     "Across option matcher refuses ambiguous duplicate labels");
- check(smmIRClubOption(offered, "", $monster[fluffy bunny]) == 0
-     && smmIRClubOption(offered, "Fight the fluffy bunny", $monster[none]) == 0,
-     "Across option matcher refuses empty label or none target");
-
  // Next Week & Back in Time bounds
  SmmIRClubValue nw = makeAcrossRow();
  nw.context = "ctx-nw";
- check(smmIRClubRejectReason("club.nextweek", nw, "ctx-nw", 1100, 30) == "unexpected across fields",
-     "Next Week rejects leftover Across choice/target fields");
- nw.target = $monster[none]; nw.choice_id = 0; nw.option_label = "";
+ check(smmIRClubRejectReason("club.nextweek", nw, "ctx-nw", 1100, 30) == "unexpected across target",
+     "Next Week rejects a leftover Across target");
+ nw.target = $monster[none];
  nw.horizon = 7;
  check(smmIRClubRejectReason("club.nextweek", nw, "ctx-nw", 1100, 30) == "nextweek horizon out of bounds",
      "Next Week rejects horizon below 8");
@@ -141,7 +113,7 @@ void main() {
      "Next Week accepts bounded 20-encounter horizon");
 
  SmmIRClubValue bt = makeAcrossRow();
- bt.target = $monster[none]; bt.choice_id = 0; bt.option_label = ""; bt.horizon = 1; bt.context = "ctx-bt";
+ bt.target = $monster[none]; bt.horizon = 1; bt.context = "ctx-bt";
  check(smmIRClubRejectReason("club.backtime", bt, "ctx-bt", 1100, 30) == "backtime horizon must be zero",
      "Back in Time rejects nonzero horizon");
  bt.horizon = 0;

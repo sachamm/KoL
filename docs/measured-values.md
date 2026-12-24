@@ -12,7 +12,7 @@ The rule: a row is an observed use, with its source, day and number of uses. An 
 - **From past logs.** `measure scan 30` reads the last 30 days of session logs (up to 120).
 - **Status.** `measure status` prints, for each option, the number of uses, the mean and its 95% range, the age, and whether that is enough.
 
-Neither command uses turns or Meat, or changes the character. They may ask Pricegun for the price of the few items involved.
+`status` and `scan` use no turns or Meat and do not change the character. They may ask Pricegun for the price of the few items involved.
 
 A value counts as **enough** with at least five uses in the last 30 days and a 95% range that is all above zero, or all at or below it. Items are priced when the ledger is read, at 90% of Pricegun's average sale. Effects are listed but given no Meat value. Rows are deleted after 120 days.
 
@@ -26,8 +26,8 @@ A value counts as **enough** with at least five uses in the last 30 days and a 9
 | Fiesta Exit | Settled: Shadow Rift; no other target is planned | Nothing to measure |
 | Monodent wave | Not worth measuring until Barf Mountain can be fought underwater ([#605](https://github.com/sachamm/KoL/issues/605)) | Nothing yet |
 | Monodent lightning | Settled: no target | Nothing to measure |
-| Back in Time | **Unknown**: never cast | Needs a supervised session |
-| Across the Battlefield | **Unknown**: never cast | Needs a supervised session |
+| Back in Time | **Unknown**: never cast | One supervised session, then every cast the route makes |
+| Across the Battlefield | **Unknown**: never cast | One supervised session, then every cast the route makes |
 | Into Next Week | Garbo already uses all five a day | Nothing to measure |
 
 ### Workshed
@@ -71,4 +71,30 @@ Garbo uses all the symbols before `good_night` reaches smmdaily's chooser, so th
 
 Neither has been cast on this account, so the logs cannot answer. The nearest evidence is 23 free time cop fights between December 3 and 15, which averaged 345 Meat and 467 Meat of items. That is a guide to size only: Back in Time destroys the monster's own loot.
 
-One supervised session each is planned: Back in Time first, because it uses no paid turns.
+Across is likely to be small. At Barf Mountain one extra roll of a tourist's items is worth an estimated 40 Meat with no item drop bonus, and 275 to 450 in garbo's outfit.
+
+## The supervised sessions
+
+Both are one command. Look at the preview first; it changes nothing.
+
+| Command | Paid turns | Meat | MP |
+|---|---|---|---|
+| `measure backtime preview` | 0 | 0 | 0 |
+| `measure backtime run` | 0 for five casts | 0 | 0 |
+| `measure across preview` | 0 | 0 | 0 |
+| `measure across run` | 1 a cast, 5 at most | 0 | 0 |
+
+Add a number to cast fewer: `measure across run 1`.
+
+**Before starting:** be sober, have at least one adventure left (Across: one a cast), and wear the familiar and outfit to be measured. The command only swaps the weapon for the club, and swaps it back afterwards.
+
+**Back in Time** fights the fluffy bunny at The Dire Warren: the zone's only monster, with 1 HP, and a zone without wanderers. The Meat and items destroyed are 8 Meat and a bunny liver, so what is left is what a free fight pays through the familiar and outfit.
+
+**Across** fights a Barf Mountain tourist. That fight costs a turn and pays its normal loot. KoLmafia's source gives the menu that follows: choice 1589, with each monster offered by its ID. The command picks the offered monster whose items should sell for the most.
+
+**It stops** when a fight or menu is not the expected one, when Back in Time uses a turn, when Across reaches one turn a cast, or when Meat falls by more than 1,000. A wanderer is fought normally, without the skill. An unknown menu is left open with a copy in `data/smm-measure-menu.html`. Finish it in the browser, then `iotmroute reset` puts the outfit and auto-attack back.
+
+**Afterwards** the command prints the mean, its range and whether that is enough. Five casts are one day's limit, and can be enough.
+
+- If the casts are a clear gain, the IoTM route makes them each day from then on (action `2026-01.club.backtime.measured` or `2026-01.club.across.measured`). It uses the same code, and every cast adds a row, so the value stays fresh. Across is counted after the value of its turn.
+- If they are not, or the rows are older than 30 days, the route leaves the skill alone.

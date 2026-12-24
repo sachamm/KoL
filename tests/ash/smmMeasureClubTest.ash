@@ -1,0 +1,78 @@
+// Offline tests for scripts/smmMeasureClub.ash (#155, #173): the Across menu,
+// the carrier rules, the receipt, and the refusals. Nothing here adventures.
+// The menu markup follows KoLmafia's MAPPED_MONSTER_PATTERN for choice 1589.
+import <smmIotmRoute.ash>
+
+int checks; int failures;
+void check(boolean ok, string why) { checks += 1; if (!ok) { failures += 1; print("FAIL smmMeasureClubTest: " + why, "red"); } }
+
+string menuForm(monster foe, string option) {
+	return "<form action=\"choice.php\" method=\"post\"><input type=\"hidden\" name=\"pwd\" value=\"0123456789abcdef0123456789abcdef\" />"
+		+ "<input type=\"hidden\" name=\"whichchoice\" value=\"1589\" />" + (option == "" ? "" : "<input type=\"hidden\" name=\"option\" value=\"" + option + "\" />")
+		+ "<input type=\"hidden\" name=\"victim\" value=\"" + foe.to_int() + "\" /> <input type=\"submit\" class=\"button\" value=\"some monster\" /></form>";
+}
+
+SmmMeasureUse cast(int at, int meat, int turns) {
+	SmmMeasureUse use;
+	use.kind = "club.backtime"; use.option = "fluffy bunny"; use.place = $location[The Dire Warren]; use.day = "20261224";
+	use.at = at; use.meat = meat; use.turns = turns; use.source = "fixture";
+	return use;
+}
+
+void main() {
+	monster angry = $monster[angry tourist]; monster garbage = $monster[garbage tourist]; monster bunny = $monster[fluffy bunny];
+	check(smmClubSkill("club.backtime") == to_skill(7584) && smmClubSkill("club.across") == to_skill(7582) && smmClubSkill("club.nextweek") == $skill[none],
+		"only the two measured skills are castable here");
+	check($location[The Dire Warren].combat_percent == 100 && !$location[The Dire Warren].wanderers && get_location_monsters($location[The Dire Warren]) contains bunny,
+		"the Back in Time zone is all combat, without wanderers");
+
+	string page = menuForm(angry, "1") + "\n" + menuForm(garbage, "1");
+	check(smmClubOption(page, angry) == 1 && smmClubOption(page, garbage) == 1 && smmClubOption(page, bunny) == 0 && smmClubOption(page, $monster[none]) == 0,
+		"the menu gives the option of an offered monster only");
+	boolean [monster] offered = smmClubOffered(page);
+	check(count(offered) == 2 && offered contains angry && offered contains garbage, "every offered monster is read by its ID");
+	check(count(smmClubOffered(menuForm(angry, ""))) == 0 && count(smmClubOffered("<form><input name=option value=1><input type=submit value=\"angry tourist\"></form>")) == 0
+		&& count(smmClubOffered("")) == 0, "a form without an option or a monster ID is not a recognised menu");
+
+	smmMeasureTestMode = true;
+	foreach i, drop in item_drops_array(garbage) smmMeasureTestPrices[drop.drop] = 1000;
+	float low = smmClubRoll(garbage, 0);
+	check(low > 0 && smmClubRoll(garbage, 100) > low && smmClubRoll(angry, 0) < low, "a roll is worth more with more item drop: " + low);
+	check(smmClubBest(offered, 0) == garbage, "the best roll is chosen, not the first form");
+	boolean [monster] nobody;
+	check(smmClubBest(nobody, 0) == $monster[none], "nothing offered, nothing chosen");
+
+	boolean [monster] here = get_location_monsters($location[Barf Mountain]);
+	check(smmClubFoeProblem(angry, here) == "" && smmClubFoeProblem(bunny, here) == "a wanderer" && smmClubFoeProblem($monster[none], here) != "",
+		"only the zone's own monsters are clubbed");
+	monster immune;
+	foreach foe in $monsters[] if (!foe.boss && foe.copyable && foe.attributes.contains_text("NOINSTAKILL")) { immune = foe; break; }
+	here[immune] = true;
+	check(immune != $monster[none] && smmClubFoeProblem(immune, here) == "immune to instant kills", "a monster immune to instant kills is not clubbed");
+
+	int [item] before; int [item] after; int [effect] buffs; int [effect] buffsAfter;
+	before[$item[clock]] = 1; before[$item[yam]] = 2; before[$item[seal tooth]] = 1;
+	after[$item[clock]] = 3; after[$item[yam]] = 1;
+	buffs[$effect[Older than You Look]] = 10; buffsAfter[$effect[Older than You Look]] = 9; buffsAfter[$effect[Vessel of Magic]] = 5;
+	SmmMeasureUse use = smmClubReceipt(before, after, buffs, buffsAfter);
+	int [int] items; smmMeasureAmounts(use.items, items);
+	check(count(items) == 3 && items[$item[clock].to_int()] == 2 && items[$item[yam].to_int()] == -1 && items[$item[seal tooth].to_int()] == -1, "the receipt has gains and losses: " + use.items);
+	check(use.effects == $effect[Vessel of Magic].to_int() + "=5", "an effect that ran down is not a reward: " + use.effects);
+
+	int now = 1800000000;
+	SmmMeasureUse [string] rows;
+	for i from 1 to 4 rows["r" + i] = cast(now - i, 800 + i, 0);
+	check(smmClubForecast(rows, "club.backtime", now, 30, 4500) == 0, "four casts do not start routine use");
+	rows["r5"] = cast(now - 5, 805, 0);
+	check(smmClubForecast(rows, "club.backtime", now, 30, 4500) == 803, "five clear gains do: " + smmClubForecast(rows, "club.backtime", now, 30, 4500));
+	check(smmClubForecast(rows, "club.backtime", now + 31 * 86400, 30, 4500) == 0 && smmClubForecast(rows, "club.across", now, 30, 4500) == 0, "old casts and the other skill do not");
+	for i from 1 to 5 rows["r" + i].turns = 1;
+	check(smmClubForecast(rows, "club.backtime", now, 30, 4500) == 0, "casts that cost more than they return are left alone");
+
+	check(smmClubProblem("club.backtime", $location[The Dire Warren]) == "log in first", "logged out, nothing starts");
+	SmmIRWork work; work.kind = "club.measured"; work.counter = "club.backtime"; work.option = 5; work.zone = $location[The Dire Warren];
+	check(!smmIRClubDispatch(work), "the route's measured action refuses while logged out");
+
+	if (failures == 0) print("PASS smmMeasureClubTest: " + checks + " checks");
+	else print("FAILED smmMeasureClubTest: " + failures + " of " + checks);
+}
