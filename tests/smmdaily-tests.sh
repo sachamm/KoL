@@ -542,7 +542,7 @@ ASH_TESTS=(
 	smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest
 	smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest
 	smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest
-	smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
+	smmSausageGrinderTest smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
 	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyCrimboTailTest smmDailyOrderTest
 )
 
