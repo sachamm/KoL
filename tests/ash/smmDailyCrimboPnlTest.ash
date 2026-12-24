@@ -211,13 +211,13 @@ void main() {
 		+ "buy 29 drum machine for 3250 each from shop #1733788 on 20261223\n"
 		+ "Preference autoBuyPriceLimit changed from 9008 to 20000\n"
 		+ "\n[684] Apriling Band Quad Tom\nEncounter: giant sandworm\nYou gain 100 Meat\nYou acquire an item: drum machine\n"
-		+ "\nbuy 3 bag of park garbage for 100 each from shop #1 on 20261223\nYou acquire bag of park garbage (4)\n"
+		+ "\nbuy 1 bag of park garbage for 100 each from shop #1 on 20261223\nbuy 2 bag of park garbage for 100 each from shop #2 on 20261223\nYou acquire bag of park garbage (4)\n"
 		+ "\n > smmDaily garbo END 20261223:231:1|garbo|66\n";
 	SmmDCPnlGarbo fb = smmDCPnlGarboFrom(realBuys, "20261223:231:1")["garbo"];
 	check(fb.spent == 5 * 1590 + 29 * 3250 + 300, "buy lines with no delivery line are spend in full: " + fb.spent);
 	check(fb.items["pulled blue taffy"] == 1, "using the 5 bought taffies draws on the purchase and keeps the farmed one: " + fb.items["pulled blue taffy"]);
 	check(fb.items["drum machine"] == 1 && fb.items["bag of park garbage"] == 1 && fb.itemCount == 3,
-		"a drop after the next encounter is a gain; an echo covers only the bought copies: " + fb.items["drum machine"] + "/" + fb.items["bag of park garbage"] + "/" + fb.itemCount);
+		"a drop after the next encounter is a gain; an echo covers only the bought copies (a buy split over two shops included): " + fb.items["drum machine"] + "/" + fb.items["bag of park garbage"] + "/" + fb.itemCount);
 
 	// Pre-review 2: cross-task consumption (garbo -> garbo.final) offsets garbo's gain
 	// transactionally on END, while an unfinished consuming segment does not.

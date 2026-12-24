@@ -285,7 +285,7 @@ SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 			seg.spent += bQty * smmDCPnlInt(buy.group(3));
 			availBought[bName] += bQty;
 			seg.boughtAdded[bName] += bQty;
-			boughtEcho[bName] = bQty;
+			boughtEcho[bName] += bQty; // a purchase split over shops may echo as one line
 			continue;
 		}
 		matcher used = create_matcher("^(use|eat|drink|chew|overdrink) ([0-9,]+) (.+?)\\s*$", line);

@@ -408,6 +408,7 @@ void main() {
 		print("SMM_REPLAY_INCOMPLETE:" + ppMissing);
 		clear(smmDCLMapCache);
 		smmDCLMapLoaded = false;
+		clear(smmDTestProps);
 		smmDTestMode = false;
 		return;
 	}
