@@ -2167,9 +2167,12 @@ and #537:
 > drunkula's wineglass
 
 **The wineglass slot.** smmUtils' `overdrunkSinks()` (KoLUtils) values the
-wineglass sink at `smm.WineglassTurnValue` when set, else at garbo's
-`valueOfAdventure` (a whole farming turn: the off-hand is not taken off), else
-at 90% of `smm.TurnValue`. The diet corrects it (`smmDietCorrectSinks`):
+wineglass sink at `smm.WineglassTurnValue` when set, else at a farming turn
+(`valueOfAdventure`, else `smm.TurnValue`) less `smm.WineglassSlotValue` or its
+own estimate of the off-hand from Item Drop, Meat Drop and Familiar Weight
+(sachamm/KoLUtils#109; before that, a whole `valueOfAdventure`). The diet does
+not subtract from that figure but replaces it (`smmDietCorrectSinks`), so the
+off-hand is taken off once with either KoLUtils (#569):
 without `smm.WineglassTurnValue`, a wineglass turn is worth `valueOfAdventure`
 (else `smm.TurnValue`) less the slot cost, the turn value of the best owned
 off-hand it displaces: its valued modifiers (`smmDietEffectModifiers`, Meat Drop,
@@ -2227,8 +2230,10 @@ Agents changed no setting on the account.
 **Limits.** The diet values the sink with the wineglass even on a day the burn's
 garbo sink will be skipped by the ticket guard (no Dinsey access, under
 `crimboGarboMinTurns`); the burn then uses the Beach Comb. The burn's order of
-sinks is `overdrunkSinks()`'s, without the slot correction (the wineglass is
-first unless the off-hand is worth more than 3,500 a turn). A last-call finish
+sinks is `overdrunkSinks()`'s, whose estimate of the off-hand counts fewer
+modifiers than the diet's and does not see `wineslot=N`; at the default rates
+the two differ by at most a tenth of a farming turn. Before
+sachamm/KoLUtils#109 the burn did not take the off-hand off at all. A last-call finish
 counts no `good_night_adv` turns (fax, Time-Spinner, locket, Daycare); when they
 run before the burn they leave less to burn. Tested offline only.
 
