@@ -42,7 +42,7 @@ record SmmMeasureStats {
 int kSmmMeasureTabs = 11; // the key and 11 fields
 int kSmmMeasureKeepDays = 120;
 int kSmmMeasureMinUses = 5;
-float kSmmMeasureSpread = 2.8; // 95% two-sided t value for five uses (4 degrees of freedom)
+float kSmmMeasureSpread = 2.8; // 95% two-sided t value for five uses; cautious for more
 
 string smmMeasureFileOverride; // offline tests only
 boolean smmMeasureTestMode;    // offline tests only: prices come from the map below
@@ -241,6 +241,20 @@ SmmMeasureUse [string] smmMeasureParse(string log, string day, int at) {
 // Noon of the KoL day, never later than now: a log line carries no time.
 int smmMeasureDayTime(string day, int now) {
 	return min(now, date_to_timestamp("yyyyMMdd", day) / 1000 + 43200);
+}
+
+// Every use in the logs of `days` days ending with `today`, one log in memory
+// at a time. A count of 0 asks session_logs for that day only; 1 would add the
+// day after it (RuntimeLibrary.session_logs; smmMeasureTest checks it).
+SmmMeasureUse [string] smmMeasureScan(string player, string today, int days, int now) {
+	SmmMeasureUse [string] uses;
+	int noon = date_to_timestamp("yyyyMMdd", today) + 43200000;
+	for back from 0 to days - 1 {
+		string day = timestamp_to_date(noon - back * 86400000, "yyyyMMdd");
+		foreach i, log in session_logs(player, day, 0)
+			foreach key, use in smmMeasureParse(log, day, smmMeasureDayTime(day, now)) uses[key] = use;
+	}
+	return uses;
 }
 
 // The day close calls this. A failure is reported and never stops the day.

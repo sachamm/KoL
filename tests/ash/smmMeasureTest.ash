@@ -52,6 +52,13 @@ void main() {
 	check(several.items.contains_text($item[Milk Studs].to_int() + "=2") && several.items.contains_text($item[seal tooth].to_int() + "=3") && several.meat == -40,
 		"several copies, plurals and lost Meat are read: " + several.items);
 
+	// tests/fixtures/sessions holds logs for December 13 and 15 only.
+	SmmMeasureUse [string] scanned = smmMeasureScan("SmmMeasure", "20261215", 3, now);
+	check(count(scanned) == 3 && scanned contains "mobius.20261215.1" && scanned contains "mobius.20261213.1" && scanned contains "mobius.20261213.2",
+		"a scan reads each day's own log once, under its own date: " + count(scanned));
+	check(count(smmMeasureScan("SmmMeasure", "20261215", 2, now)) == 1 && count(smmMeasureScan("SmmMeasure", "20261214", 1, now)) == 0,
+		"a scan stops at its first day and never reads the day after");
+
 	check(smmMeasureAdd(uses, now) == 4 && smmMeasureAdd(uses, now) == 0 && count(smmMeasureLoad()) == 4, "reading the same log twice adds nothing");
 	string saved = file_to_buffer(smmMeasureFile()).to_string();
 	writeText(smmMeasureFile(), saved.substring(0, saved.length() - 5));

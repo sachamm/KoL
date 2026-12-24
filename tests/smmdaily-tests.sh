@@ -142,7 +142,7 @@ cleanup_on_signal() {
 trap cleanup_workers EXIT
 trap cleanup_on_signal INT TERM
 
-mkdir -p "$STAGE_DIR/scripts" "$STAGE_DIR/data" "$STAGE_DIR/relay" \
+mkdir -p "$STAGE_DIR/scripts" "$STAGE_DIR/data" "$STAGE_DIR/relay" "$STAGE_DIR/sessions" \
 	"$WORK_ROOT/batches" "$WORK_ROOT/cases" "$WORK_ROOT/logs" \
 	|| { echo "Could not initialize work directory '$WORK_ROOT'."; exit 2; }
 SCHEDULED_TESTS_FILE="$WORK_ROOT/scheduled-tests.txt"
@@ -179,6 +179,7 @@ copy_files "$STAGE_DIR/relay" "$RUNTIME"/ext/Choice-Override/relay/*
 copy_files "$STAGE_DIR/data" "$RUNTIME"/ext/Bastille/data/*
 # The Crimbo replay fixtures (tests/fixtures/crimbo-replay, #393) as data files.
 copy_files "$STAGE_DIR/data" "$REPO"/tests/fixtures/crimbo-replay/smm-replay-*.txt
+copy_files "$STAGE_DIR/sessions" "$REPO"/tests/fixtures/sessions/*.txt
 for f in "$REPO"/data/*; do
 	[ -e "$f" ] || continue
 	rm -rf "$STAGE_DIR/data/$(basename "$f")"
@@ -349,7 +350,8 @@ prepare_worker_dir() {
 	mkdir -p "$wdir" && \
 		cp -R "$STAGE_DIR/scripts" "$wdir/scripts" && \
 		cp -R "$STAGE_DIR/data" "$wdir/data" && \
-		cp -R "$STAGE_DIR/relay" "$wdir/relay"
+		cp -R "$STAGE_DIR/relay" "$wdir/relay" && \
+		cp -R "$STAGE_DIR/sessions" "$wdir/sessions"
 }
 
 supports_wait_n() {
@@ -615,7 +617,8 @@ extract_pass_verdict() { # extract_pass_verdict <file> <test_name> -> sets PASS_
 VERIFY_ENTRIES=(
 	smmdaily.ash smmDailyMetrics.ash GodLobster.ash apriling.ash pr.ash
 	smmHallo.ash fr.ash gbc.ash smmRecovery.ash smmUnrestricted.ash dc.ash
-	targets.ash iotmroute.ash measure.ash diet.ash smmConsult.ash resources.ash
+	targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash smmLearnSkills.ash
+	measure.ash
 )
 for entry in "${VERIFY_ENTRIES[@]}"; do
 	batch_add verify "verify_$entry" "try; verify $entry"
@@ -641,7 +644,7 @@ ASH_TESTS=(
 	smmSausageGrinderTest smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
 	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyCrimboTailTest smmDailyCrimboWatchTest smmDailyCrimboYieldTest smmDailyOrderTest
 	smmDailyCrimboPickaxeTest smmDailyCrimboTammyTest smmDailyCrimboTowerTest smmDailySafeFinishTest smmDailyStoreAfterLabTest
-	smmDailyCrimboCloseTest smmDailyEudoraTest
+	smmDailyCrimboCloseTest smmLearnSkillsTest smmDailyEudoraTest
 )
 
 TEST_SHARDS="$MAX_JOBS"

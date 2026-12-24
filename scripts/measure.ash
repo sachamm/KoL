@@ -36,14 +36,7 @@ void measureStatus() {
 void measureScan(int days) {
 	if (my_id().to_int() < 1) abort("Log in first: the logs and the ledger belong to a player.");
 	int now = now_to_int() / 1000;
-	SmmMeasureUse [string] uses;
-	// One log at a time, so only one is ever in memory.
-	int today = date_to_timestamp("yyyyMMdd", smmGameDate());
-	for back from 0 to days - 1 {
-		string day = timestamp_to_date(today + 43200000 - back * 86400000, "yyyyMMdd");
-		foreach i, log in session_logs(my_name(), day, 0)
-			foreach key, use in smmMeasureParse(log, day, smmMeasureDayTime(day, now)) uses[key] = use;
-	}
+	SmmMeasureUse [string] uses = smmMeasureScan(my_name(), smmGameDate(), days, now);
 	int added = smmMeasureAdd(uses, now);
 	if (added < 0) abort("The ledger was not changed.");
 	print("measure: found " + count(uses) + " uses in " + days + " days of logs, " + added + " of them new.", "blue");

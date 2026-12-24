@@ -14,7 +14,7 @@ The rule: a row is an observed use, with its source, day and number of uses. An 
 
 `status` and `scan` use no turns or Meat and do not change the character. They may ask Pricegun for the price of the few items involved.
 
-A value counts as **enough** with at least five uses in the last 30 days and a 95% range that is all above zero, or all at or below it. Items are priced when the ledger is read, at 90% of Pricegun's average sale. Effects are listed but given no Meat value. Rows are deleted after 120 days.
+A value counts as **enough** with at least five uses in the last 30 days and a 95% range that is all above zero, or all at or below it. Items are priced when the ledger is read, at 90% of Pricegun's average sale. An item without a price counts as 0, so when Pricegun is down the choosers fall back to doing nothing. Effects are listed but given no Meat value. Rows are deleted after 120 days.
 
 ## Where each chooser stands
 
