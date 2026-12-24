@@ -80,6 +80,15 @@
 //                  freed drunkenness now (not only at finish)
 //   yes            answer "yes" to the question before buying (for smmdaily,
 //                  which runs unattended); budgets and price caps still apply
+//   lastcall       with finish, after last call (smmdaily adds it): no turn
+//                  follows, so it plans with overdrunk=0 and no sink, and
+//                  drinks the nightcap whenever the adventures held plus the
+//                  rollover gain are at most 198, in place of the two refusals
+//                  above (plan v5 2.7, #516)
+//   tailx=N        on a Crimbo day (smmdaily adds it): X, the value of a turn
+//                  in the labyrinth's tail. A spice melange is then bought
+//                  only if X is above 5,900 and (its price + the fill it makes
+//                  room for) / those adventures is under 0.85 x X
 //   (execute, turngen and finish handle helpers, effects, Ode to Booze and gear, then
 //   restore your outfit and familiar)
 //
@@ -106,7 +115,7 @@ float smmDietAbs(float x) { return x < 0 ? -x : x; }
 
 string [string] smmDietParseArgs(string args) {
 	string [string] opts;
-	foreach i, part in split_string(args, "\\s+(?=\\w+=|noRefresh\\b|execute\\b|turngen\\b|finish\\b|nightcap\\b|fillBase\\b|sweat\\b|yes\\b)") {
+	foreach i, part in split_string(args, "\\s+(?=\\w+=|noRefresh\\b|execute\\b|turngen\\b|finish\\b|nightcap\\b|fillBase\\b|sweat\\b|lastcall\\b|yes\\b)") {
 		string p = smmDietTrim(part);
 		if (p == "") continue;
 		int eq = index_of(p, "=");
@@ -539,12 +548,21 @@ void smmDietLoadMuseumSpare(boolean [item] candidates) {
 	}
 }
 
+// Plan v5 2.7 with Sacha's decision D8 (#516, 2026-12-23): turns before
+// casing. One distention pill and one synthetic dog hair pill a day come from
+// stock, and an owned spice melange and cuppa Sobrie tea are used, even while
+// the Museum still wants every copy; crimbo.store cases the rest at the close.
+// Each has a once-a-day use flag (smmDietExtenders), so one copy is enough.
+boolean [item] smmDietD8Stock = $items[distention pill, synthetic dog hair pill, spice melange, cuppa Sobrie tea];
+int smmDietD8Copies(item it, int have) { return (smmDietD8Stock contains it) ? min(max(0, have), 1) : 0; }
+
 // Owned copies the diet may use up.
 int smmDietSpareCopies(item it) {
 	int have = available_amount(it);
 	if (have <= 0 || !is_displayable(it)) return have;
-	if (!smmDietMuseumKnown || !(smmDietMuseumSpare contains it)) return 0;
-	return min(have, smmDietMuseumSpare[it].spare);
+	int d8 = smmDietD8Copies(it, have);
+	if (!smmDietMuseumKnown || !(smmDietMuseumSpare contains it)) return d8;
+	return max(d8, min(have, smmDietMuseumSpare[it].spare));
 }
 
 // Owned copies the Museum still needs: never consumed.
@@ -704,6 +722,20 @@ string smmDietAverageRule(float price, float average, int spare) {
 	return spare > 0 ? "owned" : "drop";
 }
 
+// D8 (#516): milk of magnesium is bought at up to 2,000 Meat a copy whatever
+// its average sale price says (5 adventures each). Every other item keeps the
+// price cap, and an unknown average still cannot buy it.
+int kSmmDietMilkCap = 2000;
+boolean smmDietFixedCap(item it) { return it == $item[milk of magnesium]; }
+int smmDietItemPriceCap(item it, float average) { return smmDietFixedCap(it) ? kSmmDietMilkCap : smmPriceCap(average); }
+string smmDietAverageRule(item it, float price, float average, int spare) {
+	if (!smmDietFixedCap(it)) return smmDietAverageRule(price, average, spare);
+	if (price > 0 && price <= kSmmDietMilkCap) return "buy";
+	return spare > 0 ? "owned" : "drop";
+}
+// No Pricegun request for an item whose cap does not depend on its average.
+float smmDietAverageFor(item it) { return smmDietFixedCap(it) ? 0.0 : smmDietAverageSalePrice(it); }
+
 // The most the diet may pay for one copy: the planned price with its slack,
 // never more than the price cap (average sale price plus 10%), and never more
 // than an equal share of the Meat left in the budget (left, for n copies;
@@ -712,6 +744,12 @@ int smmDietBuyCap(float planned, float average, float left, int n) {
 	int cap = ceil(planned * kSmmDietPriceSlack);
 	if (average <= 0) return 0;
  cap = min(cap, smmPriceCap(average));
+	if (n > 0 && left < kSmmDietHuge) cap = min(cap, floor(left / n));
+	return max(0, cap);
+}
+int smmDietBuyCap(item it, float planned, float average, float left, int n) {
+	if (!smmDietFixedCap(it)) return smmDietBuyCap(planned, average, left, n);
+	int cap = kSmmDietMilkCap;
 	if (n > 0 && left < kSmmDietHuge) cap = min(cap, floor(left / n));
 	return max(0, cap);
 }
@@ -2178,7 +2216,7 @@ boolean smmDietCanHoldRolloverEffect(boolean trimmed, int stopAt) {
 	return !trimmed && stopAt >= kSmmDietThreeSheetsBonus;
 }
 
-DietPlan smmDietPlanDay(DietSettings settings, boolean finish) {
+DietPlan smmDietPlanDayBase(DietSettings settings, boolean finish) {
 	DietPlan plan = smmDietPlanDayCore(settings, finish);
 	if (!smmDietRolloverEffectUncounted(plan, settings)) return plan;
 	if (smmDietCanHoldRolloverEffect(plan.trimmed, plan.stopAt)) {
@@ -2236,6 +2274,54 @@ int [string] smmDietPlanUnitsForPhase(DietPlan plan, int lastPhase) {
 
 int [string] smmDietPlanUnits(DietPlan plan) {
 	return smmDietPlanUnitsForPhase(plan, kSmmDietLastPhase);
+}
+
+// Plan v5 2.7 (#516): on a Crimbo day smmdaily passes tailx=N, X read from the
+// labyrinth's tail (the value of a turn there, up to a day old because the
+// diet runs before the day's gem price search; 0 when none is known). A spice
+// melange is then bought only when X is above 5,900 and (its price + the fill
+// it makes room for) / the adventures that fill gives is under 0.85 x X. An
+// owned melange (D8) is used as before. Without tailx the diet is unchanged.
+float kSmmDietMelangeXFloor = 5900.0;
+float kSmmDietMelangeXShare = 0.85;
+float smmDietTailX = -1.0;  // -1: no tailx, no melange rule
+string smmDietMelangeNoted = "";
+boolean smmDietMelangeBuyOk(float cost, float adventures, float x) {
+	return x > kSmmDietMelangeXFloor && adventures > 0.0 && cost / adventures < kSmmDietMelangeXShare * x;
+}
+float smmDietPlanSum(DietPlan plan, boolean turns) {
+	float total = 0.0;
+	foreach j, r in plan.rows {
+		int units = 0; for (int ph = 1; ph <= kSmmDietLastPhase; ph++) units += plan.parts[j, ph];
+		if (units > 0 && r.amount > 0) total += (turns ? r.turns : r.price) * units / r.amount;
+	}
+	return total;
+}
+// Owned melange copies the plan may use: a test can stand in for the account.
+string smmDietMelangeSpareFn = "";
+int smmDietMelangeSpare() {
+	if (smmDietMelangeSpareFn != "") return call int smmDietMelangeSpareFn("spice melange");
+	return smmDietSpareCopies($item[spice melange]);
+}
+
+DietPlan smmDietPlanDay(DietSettings settings, boolean finish) {
+	DietPlan plan = smmDietPlanDayBase(settings, finish);
+	string name = "spice melange";
+	if (smmDietTailX < 0.0 || settings.excluded[name]) return plan;
+	int [string] units = smmDietPlanUnits(plan);
+	if (units[name] <= smmDietMelangeSpare()) return plan;  // not planned, or an owned copy
+	DietPlan without;
+	settings.excluded[name] = true;
+	try { without = smmDietPlanDayBase(settings, finish); }
+	finally { remove settings.excluded[name]; }
+	float cost = smmDietPlanSum(plan, false) - smmDietPlanSum(without, false);
+	float adv = smmDietPlanSum(plan, true) - smmDietPlanSum(without, true);
+	boolean ok = smmDietMelangeBuyOk(cost, adv, smmDietTailX);
+	string note = (ok ? "Buying" : "Not buying") + " a spice melange: " + smmDietFmt(cost) + " Meat for " + smmDietFmt(adv)
+		+ " more adventures against 0.85 x X (" + smmDietFmt(kSmmDietMelangeXShare * smmDietTailX) + " at X=" + smmDietFmt(smmDietTailX) + ")" + (smmDietTailX > kSmmDietMelangeXFloor ? "" : ", and X is not above " + smmDietFmt(kSmmDietMelangeXFloor)) + ".";
+	if (note != smmDietMelangeNoted) print(note, ok ? "blue" : "orange");
+	smmDietMelangeNoted = note;
+	return ok ? plan : without;
 }
 
 int smmDietProjectedRolloverLoss(int held, float late, float spread, int overdrunkTurns, boolean hasSink, int rolloverGain) {
@@ -2626,11 +2712,11 @@ string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastP
 			if (!smmDietStage2TestMode){SmmDietStoreGem sg=smmDietStoreGemInfoNow(it,false);if (sg.ok){gQ[it]=qty;gB[it]=sg.gem;gP[it]=sg.per;gA[sg.gem]=(gA contains sg.gem)?min(gA[sg.gem],sg.avail):sg.avail;if (!(gF contains sg.gem)) gF[sg.gem]=it.name;}}
 			continue;
 		}
-		float avg = smmDietParseAverage(cacheOnly ? smmPricegunCachedResponse(it) : smmPricegunResponse(it), to_int(it));
-		if (avg <= 0.0) return "unverified_price:" + it.name;
+		float avg = smmDietFixedCap(it) ? 0.0 : smmDietParseAverage(cacheOnly ? smmPricegunCachedResponse(it) : smmPricegunResponse(it), to_int(it));
+		if (avg <= 0.0 && !smmDietFixedCap(it)) return "unverified_price:" + it.name;
 		int live = mall_price(it);
 		if (live <= 0) return "no_mall_price:" + it.name;
-		if (live > smmPriceCap(avg)) return "over_cap:" + it.name;
+		if (live > smmDietItemPriceCap(it, avg)) return "over_cap:" + it.name;
 		totalCost += qty * live;
 	}
 	if (count(gQ)>0){item sg0=smmDietStoreShortGemFrom(gQ,gB,gP,gA);if (sg0!=$item[none]) return "store_unavailable:"+gF[sg0];}
@@ -3180,14 +3266,14 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 			if (!live.owned && !(smmDietStoreOnly contains it) && smmDietSyncCandyPrice(e.name, live.price)) syncedSynthPriceIncreased = true;
 			continue;  // not a mall purchase
 		}
-		float average = smmDietAverageSalePrice(it);
+		float average = smmDietAverageFor(it);
 		int spare = smmDietUsesOwnedSpares(e) ? max(0, smmDietSpareCopies(it)) : 0;  // helpers are bought or left out
-		string rule = smmDietAverageRule(live.price, average, spare);
+		string rule = smmDietAverageRule(it, live.price, average, spare);
 		if (rule == "buy") {
 			if (smmDietSyncCandyPrice(e.name, live.price)) syncedSynthPriceIncreased = true;
 			continue;
 		}
-		print("Not buying " + e.name + ": the mall price is " + smmDietFmt(live.price) + ", verified average sale price " + smmDietFmt(floor(average))
+		print("Not buying " + e.name + ": the mall price is " + smmDietFmt(live.price) + (smmDietFixedCap(it) ? ", over its fixed cap of " + smmDietFmt(kSmmDietMilkCap) : ", verified average sale price " + smmDietFmt(floor(average)))
 			+ (rule == "owned" ? "; only the " + spare + " spare owned are used" : ""), "orange");
 		if (rule == "owned") {
 			e.limit = e.limit != 0 ? min(e.limit, spare) : spare;
@@ -3601,12 +3687,12 @@ boolean smmDietAcquire(string name, int n, float plannedOverride) {
 	if (!fenced && is_tradeable(it) && can_interact()) {
 		// never above the price cap (average plus 10%), whatever the plan says
 		float planned = plannedOverride > 0 ? plannedOverride : smmDietPlannedPrice(name);
-		float avg = (npc > 0 && npc <= planned) ? npc.to_float() : smmDietAverageSalePrice(it);
-		int cap = smmDietBuyCap(planned, avg, smmDietBudgetLeftNow(), n - have);
+		float avg = (npc > 0 && npc <= planned) ? npc.to_float() : smmDietAverageFor(it);
+		int cap = smmDietBuyCap(it, planned, avg, smmDietBudgetLeftNow(), n - have);
 		int meatBefore = my_meat();
 		if (cap > 0) {
 			int bought = buy(n - have, it, cap);
-		} else if (planned > 0 && avg <= 0) {
+		} else if (planned > 0 && avg <= 0 && !smmDietFixedCap(it)) {
 			print("Not buying " + name + ": unknown verified average sale price (Pricegun unavailable or unverified).", "orange");
 		} else if (planned > 0) {
 			print("Not buying " + name + ": the diet's budget for today has " + smmDietFmt(max(0.0, smmDietBudgetLeftNow())) + " meat left.", "orange");
@@ -4190,7 +4276,7 @@ int smmDietS2TotalOwned(item it) { return smmDietStage2TestMode ? smmDietStage2T
 int smmDietS2Inv(item it) { return smmDietStage2TestMode ? smmDietStage2TestInv[it] : item_amount(it); }
 int smmDietS2Avail(item it) { return smmDietStage2TestMode ? smmDietStage2TestAvail[it] : available_amount(it); }
 int smmDietS2Reserved(item it) { return smmDietStage2TestMode ? smmDietStage2TestReserved[it] : smmDietReservedCopies(it); }
-float smmDietS2Avg(item it) { return smmDietStage2TestMode ? smmDietStage2TestAvg[it] : smmDietAverageSalePrice(it); }
+float smmDietS2Avg(item it) { return smmDietStage2TestMode ? smmDietStage2TestAvg[it] : smmDietAverageFor(it); }
 int smmDietS2Mall(item it) { return smmDietStage2TestMode ? smmDietStage2TestMall[it] : mall_price(it); }
 int smmDietS2Npc(item it) { return smmDietStage2TestMode ? smmDietStage2TestNpc[it] : npc_price(it); }
 int smmDietS2FreshCredit(string ep, item it) { return !smmDietStage2TestMode ? smmDietPersistedFreshCreditOf(it) : smmDietParseEpochIntMap(smmDietS2Prop(kSmmDietFreshCreditsKey), ep)[it.to_int()]; }
@@ -4308,8 +4394,8 @@ SmmDietStage2Result smmDietStage2Preflight(DietPlan plan, DietSettings settings,
 		float avg = smmDietS2Avg(it);
 		float planned = smmDietPlannedPrice(it.name);
 		if (planned <= 0) planned = smmDietS2Mall(it).to_float();
-		int cap = smmDietBuyCap(planned, avg, smmDietBudgetLeftFrom(smmDietBudgetRoom, smmDietMeatAtStart, smmDietS2MeatNow()), reqQty);
-		if (cap <= 0) { res.error = (avg <= 0 ? "unverified_price:" : "budget_exhausted:") + it.name; return res; }
+		int cap = smmDietBuyCap(it, planned, avg, smmDietBudgetLeftFrom(smmDietBudgetRoom, smmDietMeatAtStart, smmDietS2MeatNow()), reqQty);
+		if (cap <= 0) { res.error = (avg <= 0 && !smmDietFixedCap(it) ? "unverified_price:" : "budget_exhausted:") + it.name; return res; }
 		if (!smmDietStage2AcquireOne(it, reqQty, cap, epoch, res)) return res;
 	}
 	foreach it, reqQty in needNpc {
@@ -4914,8 +5000,49 @@ DietSettings smmDietInitSettings(string [string] opts, boolean overdrunkNow) {
 	return s;
 }
 
+// Plan v5 2.7 (#516): last call. smmdaily adds the word lastcall to the finish
+// only once rollover is too close to spend the adventures above the stop
+// point (or when garbo would not pay for them). No turn is spent after it, so
+// the finish plans with no overdrunk turns and no sink, and in place of its
+// usual exits (the stop point and the rollover loss) it drinks the nightcap
+// whenever the adventures held plus what rollover adds leave at least two of
+// the finish's adventures under the cap: held + gain <= 198. Those two count
+// with any leftover fill the finish consumes before the overdrink; the rest of
+// the nightcap may pass the cap and is not trimmed (plan v5 2.7 accepts that). The gain is the
+// projected one smmDietProjectedRolloverLoss uses. A plain finish is unchanged.
+int kSmmDietLastCallRoom = 2;
+boolean smmDietLastCallOk(int held, int rolloverGain) {
+	return max(0, held) + max(0, rolloverGain) <= kSmmDietCap - kSmmDietLastCallRoom;
+}
+boolean smmDietLastCall(string [string] opts) { return smmDietOpt(opts, "finish") && smmDietOpt(opts, "lastcall"); }
+void smmDietLastCallOpts(string [string] opts) {
+	if (!smmDietLastCall(opts)) return;
+	opts["overdrunk"] = "0";
+	opts["sinkvalue"] = "0";
+}
+// The finish's read-only preflight: "ok" (buy and consume), "need_spend_down"
+// or "failed:rollover_loss". Last call replaces the three usual exits with
+// smmDietLastCallOk, counted with no overdrunk turns and no sink.
+string smmDietFinishPreflightFrom(boolean lastCall, int held, int stopAt, int plannedHeld, float late, float spread,
+		int overdrunkTurns, boolean hasSink, int rolloverGain) {
+	if (lastCall) return smmDietLastCallOk(held, rolloverGain) ? "ok" : "need_spend_down";
+	if (smmDietProjectedRolloverLoss(plannedHeld, late, spread, overdrunkTurns, hasSink, rolloverGain) > 0) return "failed:rollover_loss";
+	if (held - stopAt > 0) return "need_spend_down";
+	if (smmDietProjectedRolloverLoss(held, late, spread, overdrunkTurns, hasSink, rolloverGain) > 0) return "failed:rollover_loss";
+	return "ok";
+}
+int smmDietGridRolloverLoss(boolean finish, boolean lastCall, int projectedLoss) { return (finish && !lastCall) ? projectedLoss : 0; }
+// After last call nothing is spent down: every adventure held stays held.
+SmmDietSpendDown smmDietFinishSpendDownFor(boolean lastCall, int held, int stopAt, boolean finish, float hallowFloor, int maxBlocks) {
+	return lastCall && finish ? new SmmDietSpendDown(max(0, held), 0, 0) : smmDietFinishSpendDown(held, stopAt, finish, hallowFloor, maxBlocks);
+}
+
 void smmDietMainBody(string [string] opts) {
 	boolean finish = smmDietOpt(opts, "finish");
+	boolean lastCall = smmDietLastCall(opts);
+	smmDietLastCallOpts(opts);
+	smmDietTailX = (opts contains "tailx") ? max(0.0, smmDietNumber(opts["tailx"])) : -1.0;
+	smmDietMelangeNoted = "";
 	smmDietAutoYes = smmDietOpt(opts, "yes");
 	boolean overdrunkNow = my_inebriety() > inebriety_limit();
 	dietSemirareValue = mall_price($item[11-leaf clover]);
@@ -5025,7 +5152,7 @@ void smmDietMainBody(string [string] opts) {
 				SmmDietFit gFit = smmDietFitPlan(gPlan, gSet, finish, room, "smmDietRefreshPlanPricesCacheOnly", "smmDietSpareLive");
 				gPlan = gFit.plan;
 				string gErr = smmDietVerifyPlanTerminal(gPlan, gSet, targetPhase, room, true, "smmDietSpareLive");
-				SmmDietSpendDown gSd = smmDietFinishSpendDown(gPlan.held, gPlan.stopAt, finish, finishHallowFloor, finishHallowBlocks);
+				SmmDietSpendDown gSd = smmDietFinishSpendDownFor(lastCall, gPlan.held, gPlan.stopAt, finish, finishHallowFloor, finishHallowBlocks);
 				float gTodayTurns = smmDietPlanTodayTurns(gPlan);
 				float gLateTurns = max(0.0, smmDietPlanTotalTurns(gPlan, kSmmDietLastPhase) - gTodayTurns);
 				float gRollTurns = max(0.0, gLateTurns - smmDietPlanOverflowTurns(gPlan, gLateTurns));
@@ -5041,7 +5168,7 @@ void smmDietMainBody(string [string] opts) {
 				float gBenefit = smmDietPlanNonAdvBenefit(gPlan, kSmmDietLastPhase, consistentRates, gSet.pvpValue, dietSemirareValue, finish ? rolloverFallback : todayFallback)
 					+ smmDietPlanSinkBenefit(gSinkTurns, gSet);
 				if (g == 0) b0Benefit = gBenefit;
-				int gPostSpendLoss = finish ? smmDietProjectedRolloverLoss(gSd.retained, gPlan.late, gPlan.spread, gSet.overdrunkTurns, gSet.hasSink, gSet.rolloverGain) : 0;
+				int gPostSpendLoss = smmDietGridRolloverLoss(finish, lastCall, finish ? smmDietProjectedRolloverLoss(gSd.retained, gPlan.late, gPlan.spread, gSet.overdrunkTurns, gSet.hasSink, gSet.rolloverGain) : 0);
 				boolean gOk = smmDietGridCandidateValid(finish, gPlan.hasOverdrink, gFit.over, gErr, gPostSpendLoss);
 				cands[g] = new SmmDietGridCandidate(labels[g], gridVs[g], gCandToday, gRollTurns, gCash, gOwnedOpp, g == 0 ? 0.0 : (b0Benefit - gBenefit), gOk, gRollBase, to_float(gSd.labTurns), gHallowTurns, gRollGain);
 				candSets[g] = gSet; candFullVals[g] = gFullVal; candPlans[g] = gPlan; candFits[g] = gFit; candErrs[g] = gErr;
@@ -5101,7 +5228,8 @@ void smmDietMainBody(string [string] opts) {
 	smmDietPrintPlan(plan, settings, finish);
 	// smmdaily's garbo.final stops at this many adventures before the nightcap.
 	// fillBase omits phase 3 gear and phase 4 overdrink, so it leaves stopAt alone.
-	if ((!settings.fillBase || finish) && execBlock == "" && termErr == "") set_property("_smm.diet.stopAt", to_string(max(0, plan.stopAt)));
+	// A last-call finish plans with no overdrunk turns: its stop point is not the day's.
+	if ((!settings.fillBase || finish) && !lastCall && execBlock == "" && termErr == "") set_property("_smm.diet.stopAt", to_string(max(0, plan.stopAt)));
 	if (smmDietMuseumCreditError != "" && !executing) {
 		print("Warning: persisted Museum credit reconciliation failed (" + smmDietMuseumCreditError + "); planning only.", "orange");
 	}
@@ -5117,23 +5245,27 @@ void smmDietMainBody(string [string] opts) {
 		// Validate post-spend-down rollover outcome at planned post-spend-down
 		// adventures so a currently excessive adventure count emits need_spend_down.
 		int plannedHeld = smmDietFinishSpendDown(plan.held, plan.stopAt, true, finishHallowFloor, finishHallowBlocks).retained;
-		int lostPostSpend = smmDietProjectedRolloverLoss(plannedHeld, plan.late, plan.spread, settings.overdrunkTurns, settings.hasSink, settings.rolloverGain);
-		if (lostPostSpend > 0) {
-			print("Not finishing: this plan would lose " + lostPostSpend + " adventures at rollover even after spending down.", "red");
-			smmDietEmitFinishStatus("failed:rollover_loss");
-			return;
-		}
-		int excess = plan.held - plan.stopAt;
-		if (excess > 0) {
-			print("Not finishing: you hold " + plan.held + " adventures, " + excess + " more than the stop point (" + plan.stopAt
+		string preflight = smmDietFinishPreflightFrom(lastCall, plan.held, plan.stopAt, plannedHeld, plan.late, plan.spread, settings.overdrunkTurns, settings.hasSink, settings.rolloverGain);
+		if (lastCall) {
+			if (preflight != "ok") {
+				print("Not finishing after last call: you hold " + plan.held + " adventures and rollover adds " + settings.rolloverGain
+					+ ", " + (plan.held + settings.rolloverGain) + " in all, over the " + (kSmmDietCap - kSmmDietLastCallRoom)
+					+ " that leaves two of the nightcap's adventures under the cap. Nothing is bought or consumed.", "red");
+				smmDietEmitFinishStatus(preflight);
+				return;
+			}
+			int lcLost = max(0, plan.held + settings.rolloverGain + round(plan.late) - kSmmDietCap);
+			print("Last call: " + plan.held + " adventures held and " + settings.rolloverGain + " from rollover leave room for the nightcap"
+				+ (lcLost > 0 ? " (about " + lcLost + " of its adventures pass the cap)" : "") + ".", "blue");
+		} else if (preflight != "ok") {
+			int lostPostSpend = smmDietProjectedRolloverLoss(plannedHeld, plan.late, plan.spread, settings.overdrunkTurns, settings.hasSink, settings.rolloverGain);
+			int excess = plan.held - plan.stopAt;
+			int lost = smmDietProjectedRolloverLoss(plan.held, plan.late, plan.spread, settings.overdrunkTurns, settings.hasSink, settings.rolloverGain);
+			if (lostPostSpend > 0) print("Not finishing: this plan would lose " + lostPostSpend + " adventures at rollover even after spending down.", "red");
+			else if (excess > 0) print("Not finishing: you hold " + plan.held + " adventures, " + excess + " more than the stop point (" + plan.stopAt
 				+ "), so the nightcap would lose " + excess + " at rollover. Spend " + excess + " more (call diet.ash turngen first if phase 2 is left), then run finish again.", "red");
-			smmDietEmitFinishStatus("need_spend_down");
-			return;
-		}
-		int lost = smmDietProjectedRolloverLoss(plan.held, plan.late, plan.spread, settings.overdrunkTurns, settings.hasSink, settings.rolloverGain);
-		if (lost > 0) {
-			print("Not finishing: this plan would lose " + lost + " adventures at rollover.", "red");
-			smmDietEmitFinishStatus("failed:rollover_loss");
+			else print("Not finishing: this plan would lose " + lost + " adventures at rollover.", "red");
+			smmDietEmitFinishStatus(preflight);
 			return;
 		}
 	} else if (execBlock != "") {

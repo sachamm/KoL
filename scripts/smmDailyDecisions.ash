@@ -200,6 +200,17 @@ void smmDDecStore() {
 	smmDDecLine("store pricing against P(e) and arbitrage: not built yet (lane B, #392)");
 }
 
+// Plan v5 (#471): the labyrinth's report-only lines from the last run today (vein yield, Giant Vein
+// looter rank) and crimbo.store's closeted-chisel plan.
+void smmDDecLabReports() {
+	smmDDecHead("Labyrinth reports (plan v5 2.1, 2.3, vein yield): the last run today");
+	string lab = smmDGet(kSmmDCLLabReportsKey);
+	if (lab == "") smmDDecLine("no crimbo.labyrinth run today");
+	else foreach i, line in split_string(lab, "\\|") smmDDecLine(line);
+	string chisel = smmDGet(kSmmDCChiselPlanKey);
+	smmDDecLine(chisel != "" ? chisel : "infernal chisel: none in the closet at the last store run today, or no store run yet");
+}
+
 void smmDDecPickaxe() {
 	smmDDecHead("Pickaxe ladder (crimbo.pickaxe, plan v5 3.1): stored state only");
 	foreach i, line in smmDCPDecisionLines() smmDDecLine(line);
@@ -207,6 +218,11 @@ void smmDDecPickaxe() {
 
 void smmDDecTower() {
 	smmDDecHead("Guard towers and their drops (crimbo.tower, crimbo.towerbuy; plan v5 2.6, D5): no request");
+	foreach i, line in smmDGTDecisionLines() smmDDecLine(line);
+}
+
+void smmDDecTammy() {
+	smmDDecHead("Tammy (crimbo.tammy, plan v5 3.4): stored state only");
 	foreach i, line in smmDCTDecisionLines() smmDDecLine(line);
 }
 
@@ -257,6 +273,8 @@ void smmDDecisionsBody() {
 	smmDDecStore();
 	smmDDecPickaxe();
 	smmDDecTower();
+	smmDDecLabReports();
+	smmDDecTammy();
 	smmDDecGarbo();
 	smmDDecSwitches();
 }

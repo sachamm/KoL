@@ -670,3 +670,42 @@ turns	120	30	10	false	T	0	k	0	garboStop	40	labyrinthStop	120
 turns	447	0	0	true	T	447	k	447	garboStop	0	labyrinthStop	0
 extras	40000	0	0	40000
 ticket	120000	0	0	unpriced
+gn	0	r0.60	0	r0.09	0	r0.00	0
+gn	5	r0.60	-92500	r0.09	-100150	r0.00	-101500
+gn	10	r0.60	-36000	r0.09	-51300	r0.00	-54000
+gn	16	r0.60	1800	r0.09	-22680	r0.00	-27000
+gn	23	r0.60	45900	r0.09	10710	r0.00	4500
+gn	115	r0.60	625500	r0.09	449550	r0.00	418500
+gn	117	r0.60	637500	r0.09	459090	r0.00	427500
+gn	167	r0.60	862500	r0.09	697590	r0.00	652500
+gn	300	r0.60	1461000	r0.09	1332000	r0.00	1251000
+split	p6r0.60	T	447	k	447	garbo	0	O	5828	objective	11657700	X	0	X5	0	ties	3	garboProfitable	false
+splitfloor	p6r0.60	5828	override6000	6000	overrides	true
+splitstate	p6r0.60	20261220:1:1	labyrinth	447	447	5827	0	0	149000	50000	0	11657700	3	ok	true	k	447	O	5827
+split	p6r0.60access	T	447	k	437	garbo	10	O	6440	objective	11709617	X	6440	X5	6356	ties	3	garboProfitable	true
+splitfloor	p6r0.60access	6440	override6000	6440	overrides	false
+splitstate	p6r0.60access	20261220:1:1	labyrinth	447	437	6440	6440	6356	0	50000	0	11709617	3	ok	true	k	437	O	6440
+split	p6r0.60defn	T	4	k	4	garbo	0	O	3000	objective	63000	X	0	X5	0	ties	1	garboProfitable	false
+splitfloor	p6r0.60defn	3000	override6000	6000	overrides	true
+splitstate	p6r0.60defn	20261220:1:1	labyrinth	4	4	3000	0	0	149000	50000	0	63000	1	ok	true	k	4	O	3000
+interim	p6r0.60	T	447	split	447	interim	447	garbo	false	same	true
+split	p6r0.09	T	447	k	447	garbo	0	O	5828	objective	11657700	X	0	X5	0	ties	3	garboProfitable	false
+splitfloor	p6r0.09	5828	override6000	6000	overrides	true
+splitstate	p6r0.09	20261220:1:1	labyrinth	447	447	5827	0	0	149000	50000	0	11657700	3	ok	true	k	447	O	5827
+split	p6r0.09access	T	447	k	437	garbo	10	O	6440	objective	11694317	X	6440	X5	6272	ties	3	garboProfitable	true
+splitfloor	p6r0.09access	6440	override6000	6440	overrides	false
+splitstate	p6r0.09access	20261220:1:1	labyrinth	447	437	6440	6440	6272	0	50000	0	11694317	3	ok	true	k	437	O	6440
+split	p6r0.09defn	T	4	k	4	garbo	0	O	3000	objective	63000	X	0	X5	0	ties	1	garboProfitable	false
+splitfloor	p6r0.09defn	3000	override6000	6000	overrides	true
+splitstate	p6r0.09defn	20261220:1:1	labyrinth	4	4	3000	0	0	149000	50000	0	63000	1	ok	true	k	4	O	3000
+interim	p6r0.09	T	447	split	447	interim	447	garbo	false	same	true
+split	p6r0.00	T	447	k	447	garbo	0	O	5828	objective	11657700	X	0	X5	0	ties	3	garboProfitable	false
+splitfloor	p6r0.00	5828	override6000	6000	overrides	true
+splitstate	p6r0.00	20261220:1:1	labyrinth	447	447	5827	0	0	149000	50000	0	11657700	3	ok	true	k	447	O	5827
+split	p6r0.00access	T	447	k	437	garbo	10	O	6440	objective	11691617	X	6440	X5	6272	ties	3	garboProfitable	true
+splitfloor	p6r0.00access	6440	override6000	6440	overrides	false
+splitstate	p6r0.00access	20261220:1:1	labyrinth	447	437	6440	6440	6272	0	50000	0	11691617	3	ok	true	k	437	O	6440
+split	p6r0.00defn	T	4	k	4	garbo	0	O	3000	objective	63000	X	0	X5	0	ties	1	garboProfitable	false
+splitfloor	p6r0.00defn	3000	override6000	6000	overrides	true
+splitstate	p6r0.00defn	20261220:1:1	labyrinth	4	4	3000	0	0	149000	50000	0	63000	1	ok	true	k	4	O	3000
+interim	p6r0.00	T	447	split	447	interim	447	garbo	false	same	true

@@ -575,7 +575,9 @@ boolean smmDGarboPending() { return smmDTaskPending("garbo"); }
 
 int smmDMuseumTurnsUsed() { return smmDGet("_smm.daily.museumTurnsUsed").to_int(); }
 
+int smmDTestSecondsToRollover = -1; // tests only: stands in for the clock when >= 0
 int smmDSecondsToRollover() {
+	if (smmDTestMode && smmDTestSecondsToRollover >= 0) return smmDTestSecondsToRollover;
 	int at = rollover();
 	if (at <= 0) return 86400; // unknown (logged out): don't block on it
 	return at - (now_to_int() / 1000);

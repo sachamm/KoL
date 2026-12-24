@@ -1,9 +1,9 @@
-20261222:1:1|100|70,80	skip	70,80		cold			0	none	0	1000	1000	106.3	pile	52		9500.0	0.0	0	9.5	unknown
-20261222:1:1|101|55,-30	pile	55,-30		stench		Hell emerald:60	0	none	0	1000	1000	62.65	pile	40		30000.0	0.0	30	30.0	collected
-20261222:1:1|102|50,60	skip	50,60		hot			0	none	0	1000	1000	78.1	pile	48		138720.0	0.0	51	51.0	resistance_short
-20261222:1:1|102|50,60|2	pile	50,60		hot		Hell ruby:102	0	none	0	1000	1000	78.1	pile	51		138720.0	0.0	51	51.0	collected
-20261222:1:1|103|30,40	skip	30,40		physical			0	none	0	1000	1000	50.0	vein	0		6280.0	0.0	0	2.0	unknown
-20261222:1:1|104|31,41	vein	31,41		physical		Hell diamond:4	0	none	0	1000	1000	51.4	vein	0		6280.0	0.0	0	2.0	collected
-20261222:1:1|104|70,80|dead	dead	70,80		cold		3 days unknown at 51+ resistance	0		0	0	0	0.0		52		0.0	0.0	0	0.0	dead
-20261222:1:1|105|-400,300	pile	-400,300		physical		Hell diamond:700	0	none	0	1000	1000	500.0	giant	0		1099000.0	0.0	0	350.0	collected
-20261222:1:1|106|600,-320	pile	600,-320		sleaze		Hell amethyst:86	0	none	0	1000	1000	680.0	pile	45		43000.0	0.0	43	43.0	collected
+20261222:1:1|100|70,80	skip	70,80		cold			0	none	0	1000	1000	106.3	pile	52		9500.0	0.0	0	9.5	unknown		
+20261222:1:1|101|55,-30	pile	55,-30		stench		Hell emerald:60	0	none	0	1000	1000	62.65	pile	40		30000.0	0.0	30	30.0	collected		
+20261222:1:1|102|50,60	skip	50,60		hot			0	none	0	1000	1000	78.1	pile	48		138720.0	0.0	51	51.0	resistance_short		
+20261222:1:1|102|50,60|2	pile	50,60		hot		Hell ruby:102	0	none	0	1000	1000	78.1	pile	51		138720.0	0.0	51	51.0	collected		
+20261222:1:1|103|30,40	skip	30,40		physical			0	none	0	1000	1000	50.0	vein	0		6280.0	0.0	0	2.0	unknown		
+20261222:1:1|104|31,41	vein	31,41		physical		Hell diamond:4	0	none	0	1000	1000	51.4	vein	0		6280.0	0.0	0	2.0	collected		
+20261222:1:1|104|70,80|dead	dead	70,80		cold		3 days unknown at 51+ resistance	0		0	0	0	0.0		52		0.0	0.0	0	0.0	dead		
+20261222:1:1|105|-400,300	pile	-400,300		physical		Hell diamond:700	0	none	0	1000	1000	500.0	giant	0		1099000.0	0.0	0	350.0	collected		
+20261222:1:1|106|600,-320	pile	600,-320		sleaze		Hell amethyst:86	0	none	0	1000	1000	680.0	pile	45		43000.0	0.0	43	43.0	collected		

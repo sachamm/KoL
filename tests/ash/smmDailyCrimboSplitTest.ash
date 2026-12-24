@@ -54,6 +54,84 @@ string [int] rPE(SmmDCLPile [int] d,int t,SmmDCLPile [int] bp,SmmDCLOutside o,fl
 boolean pEl(string e){return smmDCLPotElemSelectedNow(e,false,0);}
 void te(string e,int n){smmDCLTEff[e]=n;}
 int pR(SmmDCLRoomCand [int] c,int [string] r,int [string] n,int o,boolean s){return smmDCLPickRoomFrom(c,r,n,o,4700,4700,s);}
+
+// Plan v5 2.4 (#526): the Definitions' G(n), r and the split's choices at b = 3,000.
+float [int] p6Tail(int piles,float pileV,int veins,float veinV){float [int] o;for (int i=0;i<piles;i++) o[count(o)]=pileV;for (int i=0;i<veins;i++) o[count(o)]=veinV;return o;}
+// The interim (2.2 with 1.12(f)): every pile and vein at or above VOA, best first, no turns kept for garbo;
+// garbo gets the rest only with Dinsey access or at least crimboGarboMinTurns (40) turns.
+int p6InterimK(float [int] r,int t,float voa){int n=0;foreach i,v in r if (v>=voa) n+=1;return min(t,n);}
+boolean p6InterimGarbo(int rest,boolean access){return rest>0&&(access||rest>=40);}
+SmmDCSplit p6Split(float [int] r,int t,float rate,float ticket){
+smmDCSGarboNow=smmDCSGarboModelFrom(3000.0,rate,0,0);SmmDCSplit s=smmDCSTurnSplitFrom(r,t,4500.0,50000.0,ticket);smmDCSGarboNow=new SmmDCSGarboModel();return s;
+}
+void p6Same(float [int] c,int t,float rt,string tag){
+SmmDCSplit s=p6Split(c,t,rt,149000);int ki=p6InterimK(c,t,4500);
+ck(s.k==ki&&s.k==t&&!p6InterimGarbo(t - ki,false),"split = interim: T "+t+" r "+rt+" "+tag+": k "+s.k+" vs "+ki);
+}
+void p6Tests(){
+smmDCSGarboNow=new SmmDCSGarboModel(); // earlier live-path checks set it
+// G(n): n x VOA + e(n) + b x min(r n, room) - ticket, e(n) linear to the extras at 10 turns.
+ck(smmDCSGarboValueFrom(0,4500,50000,149000,3000,0.6,100,10)==0&&nr(smmDCSGarboValueFrom(5,4500,50000,0,0,0,100,10),47500)
+&&nr(smmDCSGarboValueFrom(10,4500,50000,0,0,0,100,10),95000)&&nr(smmDCSGarboValueFrom(20,4500,50000,0,0,0,100,10),140000)
+&&nr(smmDCSExtrasAtFrom(3,50000,10),15000)&&nr(smmDCSExtrasAtFrom(30,50000,10),50000)&&nr(smmDCSExtrasAtFrom(3,50000,0),50000)&&smmDCSExtrasAtFrom(0,50000,10)==0,"G(n) and e(n): ten turns earn 95k before bones");
+// 115 turns, Skeleton (r 0.60), 149k ticket: 517,500 + 50,000 + 3,000 x 69 - 149,000 = 625,500 (5,439 a turn, plan 2.4's 5,400)
+ck(nr(smmDCSGarboValueFrom(115,4500,50000,149000,3000,0.6,100,10),625500)&&nr(smmDCSGarboValueFrom(200,4500,50000,149000,3000,0.6,100,10),1101000)
+&&nr(smmDCSGarboValueFrom(200,4500,50000,149000,3000,0.6,40,10),921000)&&nr(smmDCSBoneTermFrom(10,3000,0.6,100),18000)&&nr(smmDCSBoneTermFrom(10,3000,0.6,3),9000)
+&&smmDCSBoneTermFrom(0,3000,0.6,100)==0&&smmDCSBoneTermFrom(10,-5,0.6,100)==0&&smmDCSBoneRoomFrom(30,0)==70&&smmDCSBoneRoomFrom(120,0)==0&&smmDCSBoneRoomFrom(30,80)==0&&smmDCSBoneRoomFrom(-4,0)==100,"bone term capped by the day's 100");
+// 1.12(f)'s break-even: above 0 from 16 turns at a 149k ticket with the Skeleton (r 0.60), from 23 with no bones
+ck(smmDCSGarboValueFrom(15,4500,50000,149000,3000,0.6,100,10)<0&&smmDCSGarboValueFrom(16,4500,50000,149000,3000,0.6,100,10)>0
+&&smmDCSGarboValueFrom(22,4500,50000,149000,3000,0.0,100,10)<=0&&smmDCSGarboValueFrom(23,4500,50000,149000,3000,0.0,100,10)>0,"G(n) break-even turns");
+// The four-argument form the split calls: the pre-P6 value until the labyrinth sets the model
+SmmDCSGarboModel m=smmDCSGarboModelFrom(3000,0.6,30,0);
+ck(!smmDCSGarboNow.on&&nr(smmDCSGarboValueFrom(2,4500,40000,120000),-71000)&&m.on&&m.room==70&&m.ramp==10&&nr(m.rate,0.6)&&nr(m.bone,3000)&&smmDCSBoneTermNow(10)==0,"model unset: pre-P6 G");
+smmDCSGarboNow=smmDCSGarboModelFrom(3000,0.6,0,0);
+float g115=smmDCSGarboValueFrom(115,4500,50000,149000);float g2=smmDCSGarboValueFrom(2,4500,40000,120000);float bt=smmDCSBoneTermNow(10);
+smmDCSGarboNow=new SmmDCSGarboModel();
+ck(nr(g115,625500)&&nr(g2,9000+8000+3600-120000)&&nr(bt,18000)&&!smmDCSGarboNow.on,"model set: the split's G is the Definitions' G");
+// The split's choices at b = 3,000 without Dinsey access (149k ticket), with 2.2 and 1.12(f) live: the same turns
+// as the interim while the best vein beats garbo's best average (about 5,700 a turn with the Skeleton out).
+// (When the veins run out before T, garbo runs anyway and its Skeleton turns at 6,300 a turn rightly take the last
+// 6,100 veins' place; the interim does not see that. Not the plan's case: the map has thousands of veins.)
+float [int] post=p6Tail(150,20000,400,6100),dec23=p6Tail(0,0,600,7400),ruby=p6Tail(80,15000,500,5800),few=p6Tail(0,0,450,6100);
+int [int] ts={0:300,1:447,2:120,3:30};float [int] rs={0:0.6,1:0.09,2:0.0};
+foreach ti,t in ts foreach ri,rt in rs {p6Same(post,t,rt,"150 piles + 6,100 veins");p6Same(dec23,t,rt,"7,400 diamond veins");p6Same(ruby,t,rt,"80 piles + 5,800 ruby veins");p6Same(few,t,rt,"6,100 veins only");}
+// Where they part (plan 2.4's swap test): a best vein of 5,000 against garbo with the Skeleton out. The split gives
+// garbo the turns up to the day's 100 bones (167 at r 0.60) and more; the interim keeps mining veins over VOA.
+float [int] low=p6Tail(0,0,600,5000);SmmDCSplit sl=p6Split(low,300,0.6,149000);SmmDCSplit sl0=p6Split(low,300,0.0,149000);
+ck(p6InterimK(low,300,4500)==300&&sl.k<300 - 160&&sl0.k==300,"best vein 5,000: split gives garbo "+(300 - sl.k)+" turns with bones, none without");
+// The ticket guard's case: 10 turns left, plenty of veins -> no garbo turns in either
+SmmDCSplit s10=p6Split(few,10,0.6,149000);
+ck(s10.k==10&&!p6InterimGarbo(10 - p6InterimK(few,10,4500),false)&&!smmDCSGarboProfitableFrom(0,s10),"10 turns: all to veins, no ticket");
+// r: the last garbo.final of 30 turns or more
+SmmDCSGarboBones gb=smmDCSParseGarboBonesFrom("20261222|40|24|Skeleton of Crimbo Past");SmmDCSGarboBones gs=smmDCSParseGarboBonesFrom("20261222|29|24|x");
+ck(gb.ok&&gb.turns==40&&gb.bones==24&&gb.familiar=="Skeleton of Crimbo Past"&&nr(smmDCSBoneRateFrom(gb)*100,60)&&!gs.ok&&smmDCSBoneRateFrom(gs)==0
+&&!smmDCSParseGarboBonesFrom("").ok&&!smmDCSParseGarboBonesFrom("20261222|x|1|f").ok&&!smmDCSParseGarboBonesFrom("20261222|40|1").ok
+&&smmDCSFormatGarboBones("20261222",40,24,"a|b")=="20261222|40|24|a/b"&&smmDCSBoneRateDueFrom("garbo.final","garbo -40 nodiet",30)
+&&!smmDCSBoneRateDueFrom("garbo.final","garbo -40 nodiet",29)&&!smmDCSBoneRateDueFrom("garbo.final","garbo nobarf",80)&&!smmDCSBoneRateDueFrom("diet.finish","garbo -40",80),"r stored and read");
+// The live model and the note, through the property seam
+smmDTestMode=true;clear(smmDTestProps);
+SmmDCSGarboModel lm0=smmDCLGarboModelNow();
+spT(kSmmDCLGarboBonesKey,"20261222|40|24|Skeleton of Crimbo Past");spT("_knuckleboneDrops","30");spP("crimboBoneValue","5000");
+SmmDCSGarboModel lm=smmDCLGarboModelNow();
+ck(smmDSetting("crimboBoneValue")=="5000"&&lm0.on&&nr(lm0.bone,3000)&&lm0.rate==0&&lm0.room==100&&lm.on&&nr(lm.bone,5000)&&nr(lm.rate*100,60)&&lm.room==70,"live model: crimboBoneValue (3,000 by default), r, _knuckleboneDrops");
+spT("_knuckleboneDrops","54");smmDCLNoteGarboBonesNow("garbo.final","garbo -40 nodiet",40,30);string stored=smmDGet(kSmmDCLGarboBonesKey);
+smmDCLNoteGarboBonesNow("garbo.final","garbo nobarf",80,0);smmDCLNoteGarboBonesNow("diet.finish","garbo -40",80,0);smmDCLNoteGarboBonesNow("garbo.final","garbo",12,0);
+SmmDCSGarboBones nb=smmDCSParseGarboBonesFrom(smmDGet(kSmmDCLGarboBonesKey));
+spT("_knuckleboneDrops","100");smmDCLNoteGarboBonesNow("garbo.final","garbo -60 nodiet",60,100);
+ck(stored==smmDGet(kSmmDCLGarboBonesKey)&&nb.ok&&nb.turns==40&&nb.bones==24&&nb.familiar!=""&&nb.day==split_string(smmDEpoch(),":")[0],"garbo.final of 40 turns stores r; nobarf, diet.finish, short calls and a call begun at the day's 100 do not: "+stored);
+// The split line's supply: live piles only (not spent, not the Giant Vein, not excluded today)
+smmDCLMapLoaded=true;clear(smmDCLMapCache);mp("1,1","hot",10);mp("2,2","cold",20);smmDCLMapCache["3,3"]=mr(1,3,3,"hot",true,30);
+SmmDCLMapRow gvr=mr(1,4,4,"physical",false,40);gvr.poiKey="gembonanza";gvr.poiTitle="Giant Vein";smmDCLMapCache["4,4"]=gvr;mU("5,5","hot",50,10);
+int sup=smmDCLPileSupplyNow();smmDCLMapLoaded=false;int sup0=smmDCLPileSupplyNow();clear(smmDCLMapCache);
+ck(sup==2&&sup0==0,"pile supply: "+sup+" live of 5 rows, "+sup0+" without a map");
+// The split line's 2.4 fields
+SmmDCSplit ls=p6Split(post,300,0.6,149000);ls.k=290;
+string lg=smmDCSSplitBoneLogFrom(150,ls,lm,gb);string ln=smmDCSSplitBoneLogFrom(500,ls,new SmmDCSGarboModel(),new SmmDCSGarboBones());
+ck(lg==" supply=150 tail=150 b=5000 r=0.60 (garbo.final 20261222: 24 bones in 40 turns) garbo=10 bones=30000 room=70 familiar=Skeleton of Crimbo Past"
+&&ln==" supply=500 tail=0 b=0 r=0.00 (no bone model: garbo runs nobarf or the split is not solved) garbo=10 bones=0 room=0 familiar=unknown"
+&&smmDCSSplitBoneLogFrom(0,ls,smmDCSGarboModelFrom(3000,0,0,0),new SmmDCSGarboBones()).contains_text(" r=0.00 (no garbo.final of 30+ turns stored) garbo=10 bones=0 room=100 "),lg+" / "+ln);
+clear(smmDTestProps);smmDTestMode=false;smmDCSGarboNow=new SmmDCSGarboModel();
+}
 void main(){
 string kE="20261221:1:1",kH="hot",kC="cold",kL="hall",kP="physical",kLb="labyrinth",k1="e:1:1",eN=smmDEpoch(),kD="2026-12-21",k6="60000",kN="nobarf",kS=kSmmDCSwitchTurnSplit;
 int c4=4500,c1=10000,c2=20000,cX=40000,c5=50000,c6=60000,cT=120000,c9=9000,c3=3000,c8=6000,c7=5000,cF=4000,cL=5175,cM=100000;
@@ -564,6 +642,7 @@ ck(s0.k==1&&nr(x50*5,7000)&&rfOk&&smmDCSRefreshNeededFrom(r14,0,0,true)&&s2.k==0
 	check(fracRk[kSmmDCLVeinCode] < fracRk[0] && near(fracVals[kSmmDCLVeinCode], 4000.0) && near(fracVals[0], 3600.0), "4-gem vein beats 3.6-gem pile in lexicographic order");
 	check(smmDCSMakeWantFrom(3, 1, 2, 0, 0) == 1 && smmDCSMakeWantFrom(3, 1, 3, 1, 0) == 0 && smmDCSMakeWantFrom(4, 3, 2, 1, 0) == 2 && smmDCSMakeWantFrom(4, 3, 0, 0, 0) == 3, "Museum copies do not consume sales allowance on resume");
 smmDCLTPItem=$item[none];clrT();smmDCLMapLoaded=false;smmDCLPileTurnsCache=-1;smmDTestMode=false;
+p6Tests();
 if (failures==0) print("PASS smmDailyCrimboSplitTest: "+checks+" checks");
 else print("FAILED smmDailyCrimboSplitTest: "+failures+" of "+checks);
 }
