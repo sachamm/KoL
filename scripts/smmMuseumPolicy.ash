@@ -27,6 +27,7 @@ boolean smmMuseumSetCacheOnly(boolean on) {
 boolean smmMuseumTestMode = false;
 int [item] smmMuseumTestDisplay;
 int [item] smmMuseumTestHeld; // inventory + closet + storage
+string [int] smmMuseumTestPause; // smm.IR.museumPause.<item ID>: settings do not exist logged out
 
 int smmMuseumDisplay(item it) { return smmMuseumTestMode ? smmMuseumTestDisplay[it] : display_amount(it); }
 
@@ -99,6 +100,24 @@ int smmMuseumKeep(item it) {
     if (explicit!="") return smmMuseumKeepFrom(explicit,smmRunReserve(it),0);
     if (!(smmMuseumKeeps contains it)) smmMuseumKeeps[it]=smmMuseumKeepFrom("",smmRunReserve(it),saveAmount(it));
     return smmMuseumKeeps[it];
+}
+
+// Per-item Museum pause (#579, #590): smm.IR.museumPause.<item ID>. The level
+// "buy" keeps smmSpend from buying the item; owned copies still count and are
+// still deposited. Until #590 builds the levels that also stop deposits, any
+// other value counts as "buy", so a typo never buys. "off" lifts a default.
+// The Black and White Apron Meal Kit is paused by default: its first place is
+// over 45,000 copies past second, with no place in between.
+int kSmmMuseumApronKit = 11472;
+string smmMuseumPauseDefault(int id) { return id == kSmmMuseumApronKit ? "buy" : ""; }
+string smmMuseumPauseFrom(string explicit, string byDefault) {
+    string level=explicit.to_lower_case();
+    if (level=="") return byDefault;
+    return level=="off" ? "" : level;
+}
+string smmMuseumPause(item it) {
+    int id=it.to_int();
+    return smmMuseumPauseFrom(smmMuseumTestMode ? smmMuseumTestPause[id] : get_property("smm.IR.museumPause."+id),smmMuseumPauseDefault(id));
 }
 
 int smmMuseumStock(item it) {

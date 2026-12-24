@@ -34,8 +34,7 @@ void same(string got, string want, string what) {
 
 // --- #416: the overdrunk excess burn's garbo sink ---------------------------
 // burnOverdrunkExcess ran every sink with a bare cli_execute. Its garbo sink
-// now goes through smmDTGarboRunFor: fenced, under the chosen worker, with the
-// protected preferences. The fake command below records what garbo would see.
+// now goes through smmDTGarboRunFor: fenced, with the protected preferences. The fake command below records what garbo would see.
 int sinkRuns;
 string sinkCommandSeen;
 int sinkInventorySeen;
@@ -55,7 +54,7 @@ boolean sinkHook(string command) {
  return sinkFinishes;
 }
 
-void sinkFixture(boolean fenceOn, boolean guarded) {
+void sinkFixture(boolean fenceOn) {
  freshFence();
  smmSpendOperatingTestMode = true;
  clear(smmSpendOperatingTestProperties);
@@ -65,7 +64,6 @@ void sinkFixture(boolean fenceOn, boolean guarded) {
  smmDJournalLoaded = true;
  smmDJournalWrite();
  smmDSet("smm.daily.garboFence", fenceOn ? "true" : "false");
- smmDSet("smm.daily.garboGuarded", guarded ? "true" : "false");
  smmDSet("autoSatisfyWithCloset", "true");
  smmDSet("_stenchAirportToday", "true"); // Dinsey access: the ticket guard (plan v5 1.12 f, smmDailySafeFinishTest) lets the sink run
  smmDFenceTestInventory[$item[drum machine]] = 10;
@@ -102,30 +100,28 @@ void testExcessSink() {
  check(smmDTIsGarboSinkCommand("garbo nodiet turns=17") && smmDTIsGarboSinkCommand("garbo") && !smmDTIsGarboSinkCommand("combo 28")
   && !smmDTIsGarboSinkCommand("call smmHallo.ash 3") && !smmDTIsGarboSinkCommand("garbology 5") && !smmDTIsGarboSinkCommand(""),
   "only the garbo sink's command is taken for garbo");
- same(smmDTGarboSinkCommand("smmDailyGarbo", "garbo nodiet turns=17"), "smmDailyGarbo nodiet turns=17", "the guarded worker keeps the sink's own turn count and nodiet");
- same(smmDTGarboSinkCommand("garbo", "garbo nodiet turns=17"), "garbo nodiet turns=17", "plain garbo runs the sink's command as it is");
 
- // both entry points, with the fence on, guarded and unguarded
- foreach task in $strings[goodnight.adv.excess, goodnight] foreach guarded in $booleans[false, true] {
-  string label = task + (guarded ? ", guarded" : ", unguarded") + ": ";
-  sinkFixture(true, guarded);
+ // both entry points, with the fence on
+ foreach task in $strings[goodnight.adv.excess, goodnight] {
+  string label = task + ": ";
+  sinkFixture(true);
   smmDLExcessTask = task;
   boolean ran = burnOverdrunkSinkRun("Drunkula's wineglass (garbo)", "garbo nodiet turns=17");
   check(ran && sinkRuns == 1, label + "the garbo sink ran once and reported success");
-  same(sinkCommandSeen, guarded ? "smmDailyGarbo nodiet turns=17" : "garbo nodiet turns=17", label + "the chosen worker with the explicit overdrunk turn count");
+  same(sinkCommandSeen, "garbo nodiet turns=17", label + "plain garbo with the explicit overdrunk turn count");
   check(sinkInventorySeen == 0 && sinkClosetSeen == 14, label + "the fenced items are in the closet while garbo runs");
   check(smmDFenceTestInventory[it] == 10 && smmDFenceTestCloset[it] == 4 && smmDFenceCurrent.fenced == "", label + "and exactly those copies come back afterwards");
   same(sinkClosetPrefSeen, "false", label + "closet sourcing is off while garbo runs");
   same(smmDGet("autoSatisfyWithCloset"), "true", label + "and restored afterwards");
-  same(sinkUnguardedSeen, guarded ? "" : smmDEpoch(), label + "the unguarded marker is set only for plain garbo");
-  same(sinkBuyAdapterSeen, guarded ? "sinkFixtureBuyAdapter" : "", label + "the buy guard stays on for the guarded worker and off for plain garbo");
-  same(smmAcquisitionBuyAdapter, "sinkFixtureBuyAdapter", label + "the buy guard is restored afterwards");
+  same(sinkUnguardedSeen, smmDEpoch(), label + "the unguarded marker is set while garbo runs");
+  same(sinkBuyAdapterSeen, "", label + "the cooperative buy adapter is off while garbo runs");
+  same(smmAcquisitionBuyAdapter, "sinkFixtureBuyAdapter", label + "and restored afterwards");
   check(sinkJournalNotes(task, "nodiet turns=17; fenced") == 1 && sinkJournalNotes(task, "garbo bought") == 1, label + "the journal carries the garbo start and its purchases under the running task");
   check(smmDStopRun == "" && smmDTaskProblem == "", label + "a finished sink leaves no stop and no problem");
  }
 
  // a sink that does not finish falls to the next sink: no stop, no task problem
- sinkFixture(true, false);
+ sinkFixture(true);
  smmDLExcessTask = "goodnight";
  sinkFinishes = false;
  smmDTaskProblem = "an earlier problem";
@@ -135,20 +131,20 @@ void testExcessSink() {
  check(smmDFenceTestInventory[it] == 10 && smmDFenceTestCloset[it] == 4, "the fenced items come back after an unfinished sink too");
 
  // the day's own garbo tasks keep their stop
- sinkFixture(true, false);
+ sinkFixture(true);
  sinkFinishes = false;
  smmDTGarboRun("garbo.final", "garbo -5 nodiet");
  check(smmDStopRun.contains_text("garbo did not finish") && smmDTaskProblem.contains_text("command failed"), "an unfinished garbo.final still stops the run with its problem recorded");
 
- // with the fence off (the default) the worker choice and preference protection still apply
- sinkFixture(false, true);
+ // with the fence off the preference protection still applies
+ sinkFixture(false);
  smmDLExcessTask = "goodnight.adv.excess";
  check(burnOverdrunkSinkRun("Drunkula's wineglass (garbo)", "garbo nodiet turns=9") && sinkInventorySeen == 10, "with smm.daily.garboFence off nothing is closeted");
- same(sinkCommandSeen, "smmDailyGarbo nodiet turns=9", "but the guarded worker is still used");
+ same(sinkCommandSeen, "garbo nodiet turns=9", "but garbo still runs the sink's own command");
  same(sinkClosetPrefSeen, "false", "and closet sourcing is still off while it runs");
 
  // fenced items that did not come back stop every later sink (pre-review P2)
- sinkFixture(true, false);
+ sinkFixture(true);
  smmDStopRun = "fenced items remain unreconciled; resolve them before continuing";
  check(!burnOverdrunkSinkRun("Drunkula's wineglass (garbo)", "garbo nodiet turns=17") && sinkRuns == 0 && smmDFenceTestMoves == 0,
   "an unreconciled fence refuses a further garbo sink");
@@ -157,9 +153,9 @@ void testExcessSink() {
  smmDStopRun = "";
 
  // every other sink runs as before
- sinkFixture(true, false);
+ sinkFixture(true);
  check(burnOverdrunkSinkRun("Beach Comb", "ash print(\"smmDailyFenceTest: a plain sink command\")") && sinkRuns == 0
-  && smmDFenceTestMoves == 0 && sinkJournalNotes("goodnight", "fenced") == 0, "a sink that is not garbo runs its own command: no fence, no garbo worker");
+  && smmDFenceTestMoves == 0 && sinkJournalNotes("goodnight", "fenced") == 0, "a sink that is not garbo runs its own command: no fence, no garbo run");
  gOverdrunkSinkRunner = "";
  check(burnOverdrunkSinkRun("Drunkula's wineglass (garbo)", "ash print(\"smmDailyFenceTest: run by hand\")") && sinkRuns == 0, "without smmdaily's runner (good_night by hand) the command is run as it is");
  gOverdrunkSinkRunner = "smmDTOverdrunkSinkRun";

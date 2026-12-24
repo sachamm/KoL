@@ -61,9 +61,9 @@ void testHelpers() {
 		"the first turn needs 200 seconds of setup and 9.2 seconds");
 	check(smmDTLastCallGarboBufferFrom(25) == 20 && smmDTLastCallGarboBufferFrom(5) == 0 && smmDTLastCallGarboBufferFrom(0) == 0,
 		"garbo_rolloverBuffer for the call is crimboLastCallMin - 5");
-	same(smmDTGarboTurnsCommand("garbo", 10, "", true), "garbo 10 nodiet", "last call runs garbo <n> nodiet");
-	same(smmDTGarboTurnsCommand("smmDailyGarbo", 3, "nodiet", true), "smmDailyGarbo 3 nodiet", "nodiet is not doubled");
-	same(smmDTGarboTurnsCommand("garbo", 0, "", false), "garbo 1", "never garbo 0, which means no limit");
+	same(smmDTGarboTurnsCommand(10, "", true), "garbo 10 nodiet", "last call runs garbo <n> nodiet");
+	same(smmDTGarboTurnsCommand(3, "nodiet", true), "garbo 3 nodiet", "nodiet is not doubled");
+	same(smmDTGarboTurnsCommand(0, "", false), "garbo 1", "never garbo 0, which means no limit");
 	// (b) garbo's own rollover stop
 	check(smmDTGarboEepFrom(false, 296, 5), "an unfinished garbo 296 seconds before rollover stopped at its own 5-minute guard (2026-12-22)");
 	check(smmDTGarboEepFrom(false, 1190, 20), "and at the last-call guard of 20 minutes");
@@ -299,17 +299,13 @@ void testRunner() {
 	check(smmDTFinishGarboRunAt("garbo.final", 144, 100, "", false), "garbo ran");
 	same(hookBufferSeen, "25", "garbo_rolloverBuffer is the cutoff in force less 5 (pre-review P3)");
 
-	// a paid-farming hold fails garbo.final as well (pre-review P2)
+	// a garbo.final that finishes clears an earlier failure of the day
 	runnerFixture();
 	smmDMarkLabyrinthDay();
-	smmDSet("smm.daily.garboGuarded", "true"); // only the guarded worker keeps a hold
-	smmDSet("_smm.daily.garboPaidHold", "fixture hold");
-	smmDTGarboRunFor("garbo.final", "smmDailyGarbo 40 nodiet", false, 0);
-	check(smmDTaskProblem.contains_text("paid farming remains held") && smmDTGarboFinalFailedToday(), "a garbo.final held from paid farming is recorded as failed, so diet.finish runs no garbo after it");
-	smmDSet("_smm.daily.garboPaidHold", "");
-	smmDTaskProblem = "";
-	smmDTGarboRunFor("garbo.final", "smmDailyGarbo 40 nodiet", false, 0);
-	check(!smmDTGarboFinalFailedToday(), "and one that finishes clears it");
+	smmDSet(kSmmDTGarboFinalFailedKey, smmDEpoch());
+	check(smmDTGarboFinalFailedToday(), "an earlier garbo.final failure of the day stands until one finishes");
+	smmDTGarboRunFor("garbo.final", "garbo 40 nodiet", false, 0);
+	check(!smmDTGarboFinalFailedToday(), "and a garbo.final that finishes clears it");
 
 	runnerFixture();
 	smmDMarkLabyrinthDay();

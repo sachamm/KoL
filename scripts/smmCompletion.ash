@@ -1036,6 +1036,52 @@ buffer smmCReadSkills() {
 	return smmCSkillReport(sorted, teachers, copies);
 }
 
+// ---------------------------------------------------------------------------
+// New-You Club (#581). VIP points are kept for good; KoLmafia does not store
+// them. The correspondent task (#578) records the total a New-You message
+// states in this preference.
+
+string kSmmCNewYouPointsKey = "smm.eudora.newYouPoints";
+int kSmmCNewYouDone = 30; // later levels only repeat the custom title
+
+int [int] kSmmCNewYouLevels = { 1: 1, 2: 7, 3: 14, 4: 21, 5: 30 };
+string [int] kSmmCNewYouRewards = {
+	1: "an Affirmation Cookie after each finished quest",
+	2: "a free cookie on each ascension",
+	3: "the New-You tattoo",
+	4: "the Incredible Self-Esteem skill",
+	5: "a custom title"
+};
+
+record SmmCNewYou {
+	string state;
+	string next;
+};
+
+// "recorded" is the total last read from a message, blank until one is read.
+SmmCNewYou smmCNewYouRow(string recorded, boolean knowsSkill) {
+	SmmCNewYou row;
+	boolean read = create_matcher("^[0-9]{1,6}$", recorded).find();
+	int points = read ? recorded.to_int() : 0;
+	if (read && points < kSmmCNewYouDone) {
+		int level = 0;
+		foreach n, needed in kSmmCNewYouLevels if (points >= needed) level = n;
+		row.state = points + " VIP points, level " + level + " of 5";
+		row.next = "level " + (level + 1) + " at " + kSmmCNewYouLevels[level + 1] + " points: " + kSmmCNewYouRewards[level + 1]
+			+ "; done at " + kSmmCNewYouDone + ". The old session logs show more than " + kSmmCNewYouDone + ", so check the message, then reopen #580";
+		return row;
+	}
+	row.state = read ? points + " VIP points, all 5 levels reached"
+		: "done: the 2017 to 2019 session logs show more than " + kSmmCNewYouDone + " VIP points; no message total recorded yet";
+	if (!knowsSkill) row.next = "Incredible Self-Esteem is not known this ascension: it comes back with the next New-You message";
+	return row;
+}
+
+void smmCReadNewYou() {
+	SmmCNewYou row = smmCNewYouRow(get_property(kSmmCNewYouPointsKey), have_skill($skill[Incredible Self-Esteem]));
+	smmCRow("New-You Club", row.state, row.next);
+}
+
 void smmCReadHeartstone(boolean [monster] missing) {
 	string allLocked = smmHAllLocked();
 	string activeLocked = smmHLocked();
@@ -1272,6 +1318,7 @@ void smmDCompletionRead() {
 		}
 	}
 	report.append(smmCReadSkills());
+	smmCReadNewYou();
 	if (!buffer_to_file(report, smmCLiveFile())) print("smmDaily: could not write data/" + smmCLiveFile(), "orange");
 	if (smmCHasHeartstone()) smmCReadHeartstone(missing);
 	if (available_amount($item[Leprecondo]) > 0) smmCReadLeprecondo();

@@ -332,6 +332,16 @@ Use persistent control for long blocks and short-duration banishes for grinds th
 | Heartstone banish, once unlocked | Price actual turn cost, duration and competing powers. Do not count locked uses.                                                                                |
 | Ice house                        | Change its persistent target only after checking all routines that rely on the existing banish, including copy-chain setup.                                     |
 
+### What the banishers were worth in December 2026
+
+Measured for [#557](https://github.com/sachamm/KoL/issues/557) from the session logs of November 23 to December 23, 2026. The full review is on that issue.
+
+- **No banish pays in the two zones that matter.** Barf Mountain's tourists carry `NOBANISH`, and consecutive angry and garbage tourist fights differ by only 3 to 13 Meat. Shadow Rift monsters keep appearing while banished. The advice to banish in Barf in [the November council paper](daily-script-council/claude-2-kol-expert.md) (section 4.1) is withdrawn.
+- **Their value today is as free escapes for garbo.** garbo never wins a Pyramid Rift fight: on a shadow slab it steals two shadow bricks ("Hugs and Kisses" and "Swoop Like a Bat"), then escapes. One escape is worth about 2,400 Meat (slab share 31%, two bricks at about 3,825). From December 5 to 23 garbo cast 289 banishes, 270 of them as Rift escapes: Snokebomb, Feel Hatred, KGB dart and Reflex Hammer about 2.8 of 3 a day each, latte throw 1.9, middle finger ring 0.95.
+- **Escapes, not steals, limit garbo.** It used 4.5 of 11 hugs and 4.5 of 11 swoops a day. Using the rest would take about 20 more free escapes a day, up to about 50,000 Meat gross, and no supply that size exists. Bought escapes cost more than one is worth (5,900 to 16,885 Meat), and garbo's Rift fights accept only escapes that cost nothing. See [#606](https://github.com/sachamm/KoL/issues/606).
+- **Rufus quest bosses waste escapes.** Our code left a boss quest active when garbo entered the Rift. In 19 days that cost 17 free escapes, 6 turns and 6 aborted garbo runs, about 3,600 Meat a day. See [#604](https://github.com/sachamm/KoL/issues/604).
+- **Unused in the month:** Monodent lightning, Heartstone GONE, Monkey Slap, Patriotic Screech, hot jelly, anchor bomb, restraining orders and licorice rope cast no banish. Spring Kick was last cast on December 4, and Bowl a Curveball once.
+
 ## Copies, replacements and tracking
 
 | Resource                            | Recommended allocation and tradeoff                                                                                                                                                      |
