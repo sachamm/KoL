@@ -23,6 +23,7 @@ Further documents in `docs/`:
 - [slot-plans/correspondence.md](docs/slot-plans/correspondence.md): which correspondent (Eudora) to keep active, what each is worth, and when to switch.
 - [slot-plans/workshed.md](docs/slot-plans/workshed.md): which workshed to keep installed, when to visit another, and what each is worth.
 - [iotm-route.md](docs/iotm-route.md): the daily IoTM route.
+- [measured-values.md](docs/measured-values.md): what each measured chooser (workshed, Möbius, Mayam, Fiesta, Monodent, club) knows, its evidence, and the `measure` command that records the rest.
 - [resource-planner.md](docs/resource-planner.md): the shared resource planner.
 - [shared-settings.md](docs/shared-settings.md): preferences, combat script and moods shared between machines.
 - [daily-script.md](docs/daily-script.md): `smmdaily`, the daily run: commands, settings, tasks, what is built and what is not, and its offline tests.
