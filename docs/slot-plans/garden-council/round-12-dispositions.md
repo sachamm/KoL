@@ -11,3 +11,17 @@ The findings below were applied after the round and not scored again. None chang
 | Museum 1: unsold gravel may no longer reach top ten | Accepted | F7 question 1 |
 | KoL 1: loam trial on the mushroom level | Accepted | F3, section 6 |
 | Mafia notes: reading the page, storing the test night's result | Accepted | 5.1, F1 |
+
+## Pre-review of the plan (2026-12-24)
+
+An independent pre-review (agy) of `6825cd2` found six P2s. All were checked against the plan.
+
+| Finding | Disposition |
+|---|---|
+| The README lists reviewer papers that are not in the diff | No change. The papers are in three separate pull requests, because one would exceed the review size limit. They merge first |
+| "Untradeable is always a keep" would deposit the immense mushrooms kept for breakdowns | Fixed: section 7, F7, test |
+| Step 1 would harvest one patch of grass before the rose every morning | Fixed: 5.1 steps 1 and 5, F1 test |
+| With breakdowns off, a crop on an open size was grown past it | Fixed: 5.2, F1 test |
+| Bowlet missing from the pause table | Fixed |
+| A colossal listed in our shop did not count as held | Fixed: 5.2, 5.2.1, F1 test |
+| P3: the eight shop items, the six other rocks, mushroom filet | Fixed: pause table; the filet's keep is left alone |
