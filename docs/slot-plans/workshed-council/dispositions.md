@@ -4,6 +4,7 @@
 |---|---|---|---|---|---|---|
 | 1 | 7.6 | 7.6 | 7.3 | 7.2 | 7.8 | **7.50** |
 | 2 | 9.1 | 8.6 | 8.8 | 8.1 | 8.9 | **8.70** |
+| 3 | 9.4 | 9.2 | 9.4 | 8.8 | 8.9 | **9.14** |
 
 ## Round 1
 
@@ -55,3 +56,21 @@
 | 15 | Staged Breathitin and the pizza cube need their sums (KoL) | Added (3.2, 3.3) |
 | 16 | The pet rock cannot be bought at the average price (IoTM) | Corrected. Using a cased copy was declined: the scripts never take copies out of the case |
 | 17 | Finery cost, register line, cheap gaps, Choir singles, latest-sale sum (Museum, IoTM, efficiency) | All corrected or added (6.1, 6.2, 6.4) |
+
+## Round 3
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | OnlyFax does list the vibrating demon (IoTM) | Confirmed in the stored list; 6.3, 6.4, sources and follow-up 6 corrected |
+| 2 | Evening steps after the nightcap are untested (KoL) | Rule row, risk and fallback added (2, 8) |
+| 3 | An open workshed choice blocks the run before the return; a failed visit would mark the day incomplete (KoLmafia) | Both settled (4.1) |
+| 4 | The keep rule rests on a value that swings from 2,050 to 1.79M (Museum) | A fixed 700,000 line until a 14-day median replaces it, with today's kept and sold goods (6.2) |
+| 5 | Other stored goods, cheap gaps, missing lookups and Finery ranks have no owner (Museum) | Added to 6.2 and follow-up 1 |
+| 6 | The payment check cannot fail (efficiency) | 1.4% over about 2,000 fights each way (9) |
+| 7 | The sunglasses rate is not a payback rate, and rests on one price (efficiency, IoTM) | Table with both rates at two prices (6.4) |
+| 8 | A 1,200-turn trigger can leave uncovered days (efficiency) | 2,200 (4.1) |
+| 9 | The Treasury is only 85% combat (KoL, KoLmafia) | The Dire Warren, free kills off (5) |
+| 10 | Crimbo cost at the labyrinth's stop value (efficiency) | 105,000 to 160,000 (3.4, 5) |
+| 11 | Day B must also hold scheduled runs; missed fights counted from the install (KoLmafia) | Done (5, 9) |
+| 12 | Choir: free fights, natural monsters only, Museum price of the box, a case place meanwhile, buy-one and #1 rules (KoL, Museum, IoTM) | Done (6.2, 6.4) |
+| 13 | Uncited section 6 figures; pet rock and zap notes; "only untradeable" wording; longer cabinet visits (IoTM, Museum, KoL, efficiency) | Done (sources, 6.1, 6.2, 3.2, follow-up 5) |

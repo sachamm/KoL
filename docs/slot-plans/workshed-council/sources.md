@@ -207,6 +207,10 @@ Value is pricegun's time-weighted average (3-day half-life, volume damped). Volu
 
 Breathitin sold 8 to 101 copies a day from 12-11 to 12-24 (740 and 201 on 12-21 and 12-22), at daily means of 43,100 to 50,400. Extrovermectin sold 23 to 400 a day at 9,680 to 9,870, apart from a dip to 6,167–7,980 on 12-17 to 12-19.
 
+Golden pet rock: five sales at about 30,650 from 12-15 to 12-24, and a run at 100 on 12-15. Black sunglasses case: sales from 14 to 85 million in two weeks (council). A Mr. Accessory sold for about 59.4 million; older boxed workshed items sell for about 80 million (TakerSpace), 97 million (cabinet) and 192 million (train set) (council, pricegun).
+
+Anti-creep cream averages 16,759 (council).
+
 The Choir's prices are falling. Latest sales: steak Tartarus 17,966, Sheolive bread 12,000, Discuit 17,000, Hades Bee's Knees 5,000, Manhabbadon 18,000, Vesperebus 8,000–10,000.
 
 Doc's Special Reserve Wine sold once at 15,000 on 12-23, after two bulk purchases at 26,900 on 12-22.
@@ -270,6 +274,7 @@ The log's paid `adventure.php` fights were replayed against the pill rule.
 The case has grown since: on 2026-12-23 it held 182 Breathitin (stored leader 171), 51 anchor bombs (leader 111), 124 parrots and 73 Fleshazole.
 
 - **TakerSpace products:** parrot #2, Goldschlepper #1, groggles #1, harpoon #3, luxury garment #4, pet rock #4, pirate drawers #4, anchor bomb #5. Outside the top ten: currrse #11, spiced rum #17, tamale #17, cutlass (none held).
+- **`smm.museum.placePrice`** (half of it is the milestone value): 4,100 on 12-14, 141,716 on 12-16, 2.76M on 12-21, 3.58M on 12-23.
 - **Cabinet products:** Breathitin #2, Fleshazole #2, tofu pop #3, most others in the top ten. Outside it: Limbering Wine #11, star pop #13, Medical-Grade Wine #15.
 - **Choir products:** only two of 16 looked up. The Sheolive bread leader has 4 and the Manhabbadon leaders 1.
 - The governor's daughter's three items are untradeable but come out of the tradeable luxury garment; 31 garments are in the case.
@@ -277,7 +282,7 @@ The case has grown since: on 2026-12-23 it held 182 Breathitin (stored leader 17
 ### Combat lover's locket
 
 - 1,279 monsters held, 205 missing (2026-12-23). All seven Choir demons (2547–2553) are among the missing.
-- `monsters.txt` marks only the vibrating demon `NOWISH`. The other six can be wished for. No faxbot list on disk has any of the seven.
+- `monsters.txt` marks only the vibrating demon `NOWISH`. The other six can be wished for. The OnlyFax bot lists the vibrating demon (category "Unwishable", list of 2026-12-23). No faxbot list on disk has the other six.
 
 ### Other measured values
 
