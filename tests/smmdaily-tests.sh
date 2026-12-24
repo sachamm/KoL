@@ -193,6 +193,15 @@ done
 } > "$STAGE_DIR/scripts/smmRedirectMoodUnderTest.ash" \
 	|| { echo "Could not generate smmRedirectMoodUnderTest.ash."; exit 2; }
 
+# The production redirect choice, with its preferences, effects and outfit
+# changes answered by the fixture (smmRedirectCastTest, #562).
+{ printf 'import <smmRedirectCastFake.ash>\n'
+  for fn in 'boolean forcedNcPending' 'boolean forcedNcCastArmed' 'location realAdvLocation'; do
+    sed -n "/^$fn(/,/^}/p" "$REPO/scripts/smmAutomation.ash"
+  done | sed -e 's/get_property(/fixtureProperty(/g' -e 's/have_effect(/fixtureEffect(/g' -e 's/set_location(/fixtureSetLocation(/g'
+} > "$STAGE_DIR/scripts/smmRedirectCastUnderTest.ash" \
+	|| { echo "Could not generate smmRedirectCastUnderTest.ash."; exit 2; }
+
 # Exercise the configured hook's production main with a native destination and
 # no daily run or wrapper context. Stub the game actions while logged out.
 {
@@ -540,7 +549,7 @@ ASH_TESTS=(
 	smmDailyGarboCraftTest smmDailyGarboPhasesTest smmDailyGarboDietTest
 	smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest
 	smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmDailyBreakfastTest
-	smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest
+	smmDailyMappingTest smmDailyHealingTest smmDressupTest smmRedirectCastTest smmDietTest
 	smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest
 	smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest
 	smmSausageGrinderTest smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
