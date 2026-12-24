@@ -1427,6 +1427,28 @@ int smmDTCrimboSplitProtectNow(boolean f){return f?smmDTMuseumTurnsRemainingNow(
 int smmDTCrimboSplitTurnsNow(boolean f){return smmDCSTurnsFrom(my_adventures(),smmDTStopPoint(get_property("_smm.diet.stopAt")),smmDTCrimboSplitProtectNow(f),my_inebriety()<=inebriety_limit());}
 void smmDTCrimboLabyrinthSolveNow(int t){if (smmDCLSplitOn()) smmDCLSolveSplitNow("crimbo.labyrinth","labyrinth",t);}
 void smmDTCrimboLabyrinth(){smmDMarkLabyrinthDay();smmDTCrimboLabyrinthSolveNow(smmDTCrimboSplitTurnsNow(false));smmDCLabyrinth();}
+
+// Plan v5 1.12(d) (#524): crimbo.store, with 3.2's conversion, also runs right
+// after crimbo.labyrinth, so the night's gems are converted and listed hours
+// before the close. Once a day, on a labyrinth day, once the labyrinth is
+// finished or failed for the day. The close's crimbo.shop.close and crimbo.store
+// still run; the second pass is safe (smmDCShopRows, smmDCStoreAs).
+string smmDTStoreAfterLabReadyFrom(string storeWhy, boolean labyrinthDay, boolean labyrinthPending) {
+	if (storeWhy != "") return storeWhy;
+	if (!labyrinthDay) return "not a labyrinth day";
+	if (labyrinthPending) return "crimbo.labyrinth has not finished today";
+	return "";
+}
+string smmDTStoreAfterLabReady() {
+	return smmDTStoreAfterLabReadyFrom(smmDCStoreReady(), smmDLabyrinthDayMarked(), smmDTaskPending("crimbo.labyrinth"));
+}
+void smmDTStoreAfterLab() {
+	string task = "crimbo.store.lab";
+	string shopWhy = smmDCShopReady();
+	if (shopWhy == "") smmDCShopRows(task, false); // owned spare gems only: no mall buying before the finish
+	else smmDLog(task, "NOTE", "no conversion before listing: " + shopWhy);
+	smmDCStoreAs(task);
+}
 void smmDTGarboFinal() {
 	smmDSet(kSmmDTGarboFinalFailedKey, ""); // (c): set again only if this attempt's garbo fails
 	int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
@@ -2342,6 +2364,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
 	smmDTAdd(5, "crimbo.labyrinth", "Crimbo 2026: spend the adventures garbo left (smm.daily.crimboTurns plus one a gem pile worth a turn) in the Endless Hell Labyrinth: gem piles and the Giant Vein, then veins, then rooms worth more than smm.daily.crimboStopValue (O with smm.daily.crimboTurnSplit); stops softly", "smmDTCrimboReady", "smmDCLDone", "smmDTCrimboLabyrinth", "", "turns", "off", "on");
 	smmDTAdd(5, "halloween", "on Halloween: freecandy spends on trick-or-treat blocks all the adventures garbo left (it keeps smm.daily.halloweenGarboTurns), when a block beats the turn value", "smmDTHalloweenReady", "smmDHDone", "smmDHalloween", "", "turns", "off", "on");
+	smmDTAdd(5, "crimbo.store.lab", "Crimbo 2026 (plan v5 1.12 d): right after the labyrinth (halloween, between them, runs only on Halloween), 3.2's conversion from owned spare gems, then crimbo.store's deposits and listings within the day's caps; the close runs both again", "smmDTStoreAfterLabReady", "", "smmDTStoreAfterLab", "", "nobuy", "off", "on");
 	// 6 nightcap
 	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "smmDNBeforeOverdrunk", "smmDLBeforeOverdrunk", "turns", "legacy", "on");
 	smmDTAdd(6, "diet.turngen", "diet.ash: chocolates, sausages and other turn generation", "smmDTSoberAfterGarboReady", "", "smmDTDietTurngen", "", "", "on", "on");

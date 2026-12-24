@@ -95,6 +95,7 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `garbo` | Fence, `garbo -N`, unfence | on | on |
 | | `crimbo.labyrinth` | Crimbo 2026: spends the adventures garbo left for it in the Endless Hell Labyrinth. It takes gem piles and the Giant Vein (on their own turn allowance), then veins and rooms from the live map up to `smm.daily.crimboTurns` (50), with no cap on a Crimbo-first day. Rooms must be worth at least `smm.daily.crimboStopValue` a fight. `smm.daily.crimboVeins` and `smm.daily.crimboRooms` are used only when there is no valid live map today. Stops softly | off | on |
 | | `halloween` | Halloween only: garbo keeps `smm.daily.halloweenGarboTurns` (75) adventures for its own work and leaves the rest, then `freecandy <blocks>` spends them on trick-or-treat blocks. Runs only when a block beats the turn value. See **Halloween** below | off | on |
+| | `crimbo.store.lab` | Crimbo 2026, plan v5 1.12(d) (#524): once a labyrinth day, as soon as `crimbo.labyrinth` is finished or failed for the day, 3.2's conversion (the `crimbo.shop.close` rows, from owned spare gems only) and then `crimbo.store`'s deposits and listings, so the night's gems sell from the afternoon. The close runs both again within the same day's caps. `crimbo.store`'s switch turns it off too. See **Crimbo 2026 safe finish** | off | on |
 | nightcap | `nightcap.before` | `beforeOverdrunkGoodNight` | legacy | on |
 | | `diet.turngen` | `call diet.ash turngen sweat yes`: catches newly ground sausages and newly built sweat after garbo, and sets `_smm.diet.stopAt` before `garbo.final` | on | on |
 | | `garbo.final` | Fence, garbo down to the diet's stop point (`_smm.diet.stopAt`, all adventures when it is 0), unfence | on | on |
@@ -426,6 +427,7 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 - chicken vapor is taken the cheapest way that costs less than its 5 adventures, a sin grimoire is read only from spare copies for a skill not yet known, and both Crimbo tasks are free actions right after `deeds`; the grimoire needs a yes from `ask.crimbo`; the market rule, sales caps and listing price; room coordinates, place words, T/Q/U counts, the room model, garbo's leave and the day's budget, the macro guard, and the task order (`tests/ash/smmDailyCrimboTest.ash`). `tools/crimbo26_extract.py` is checked against `tests/fixtures/crimbo26-session-sample.txt`.
 - the Tammy visit sends one request, Tammy's URL, and never one that names the chrysalis. A lost shard, the chrysalis text, a fight or a choice stops later visits. The task runs in phase 2 with no turns and no buying. Crimbo 2026 tiny plastics are kept out of the portfolio's surplus listing and out of `crimbo.store`'s list (`tests/ash/smmDailyCrimboTammyTest.ash`). No script line outside a comment names the chrysalis action.
 - a labyrinth day's end is safe: last call, garbo's soft rollover stop, the outfit, gem shop and store after last call or a failed `garbo.final`, the labyrinth after a critical exhaustion and the ticket guard (`tests/ash/smmDailySafeFinishTest.ash`, plan v5 1.12).
+- on a labyrinth day the conversion and the store also run right after the labyrinth, once. A second store run the same day lists and converts nothing beyond the day's caps and keeps the same-day gem sales as accrued (`tests/ash/smmDailyStoreAfterLabTest.ash`, plan v5 1.12 d).
 
 The tests cannot log in, so nothing that touches the game is exercised by them: the free MP restores, the fence moves, garbo and every legacy task are untested until the first live run. Start with `smmdaily plan` and `smmdaily dry`.
 
@@ -2082,7 +2084,7 @@ On 2026-12-22 a long labyrinth left garbo too little time: garbo hit its own
 rollover stop, `garbo.final` failed, about 45 turns went unspent, and the
 rollover outfit, the shop close and the listing of 26,529 gems were skipped. Plan
 v5 1.12 makes the end of a labyrinth day safe. Clause (d), `crimbo.store` straight
-after the labyrinth, is #524.
+after the labyrinth, came with #524 (below).
 
 **A labyrinth day** is marked (`_smm.daily.labyrinthDay`) when garbo runs
 `nobarf` for the labyrinth (or because the map is down on an event day), when
@@ -2164,3 +2166,29 @@ plan 1.12's four tests on the engine with stub tasks and a fixture clock:
 nightcap, outfit on, `crimbo.store END`), the same at the stop point (nightcap,
 `goodnight`'s outfit, store), `garbo` failing twice (`crimbo.labyrinth BEGIN`
 follows), and 10 turns without Dinsey access (no garbo call, no ticket).
+
+**(d) The store after the labyrinth (#524).** `crimbo.store.lab` (phase 5) runs
+once a labyrinth day, as soon as `crimbo.labyrinth` is finished or failed for the
+day. It runs 3.2's conversion, the 1-, 10- and 100-gem rows of `crimbo.shop.close`
+from owned spare gems only (no mall gem is bought before the finish). Then it runs
+`crimbo.store`'s deposits and listings. It is registered after `halloween`, which
+runs only on Halloween, so in December it follows the labyrinth. On a Crimbo-order
+day the grinds moved behind the labyrinth run first. It never runs outside a
+labyrinth day, and `smm.daily.crimboStore = false` turns it off with the store. It
+is part of the finish after a critical exhaustion (e) and is allowed under the
+capacity lock. The close's `crimbo.shop.close` and `crimbo.store` still run, and
+the second run is safe:
+- **Conversion.** The day's make target is fixed at its first computation, and
+  every copy made counts against it, so the close makes only what is left.
+- **Listing.** Copies listed by either run count against the day's cap
+  (`_smm.daily.crimboListed.*`).
+- **Gem sales.** Gems sold between the two runs are kept as `accrued` for the
+  next day's own-sales measurement (#404).
+- **Chisel.** Only one is listed a game day.
+- **Once-a-day reports.** The closed-store note and the reserve report are
+  written once a day.
+
+Tests: `tests/ash/smmDailyStoreAfterLabTest.ash` covers the readiness rule, the
+real task table and the second-run rules. `smmDailySafeFinishTest`'s engine
+scenarios check that `crimbo.store.lab` follows `crimbo.labyrinth` on every
+labyrinth day, runs once a day, and waits outside one.
