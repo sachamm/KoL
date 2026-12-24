@@ -1344,7 +1344,9 @@ float smmDCLPileGems(float distance) {
 
 // Unspent executable piles (and today's Giant Vein unless tried), filtered by
 // the shared invalid/deferred/unknown policy, worth-most first.
-SmmDCLPile [int] smmDCLPilesFrom(SmmDCLMapRow [string] rows, boolean giantTried, float [string] gemValues,
+// giantValues, when it holds the element, prices a Giant Vein's gems (plan v5: 620 x P(e), whose (a)
+// is the searched ask); a gem pile, and a Giant Vein without one, is priced at gemValues.
+SmmDCLPile [int] smmDCLPilesFrom(SmmDCLMapRow [string] rows, boolean giantTried, float [string] gemValues, float [string] giantValues,
 		boolean [string] invalid, string [string] deferred, SmmDCLUnknownEntry [string] unknowns, int curRev) {
 	SmmDCLPile [int] piles;
 	int [string] capCache;
@@ -1356,7 +1358,7 @@ SmmDCLPile [int] smmDCLPilesFrom(SmmDCLMapRow [string] rows, boolean giantTried,
 		string elem = giant ? row.element : (row.poiKey == "trial" ? smmDCLPileElement(row.poiTitle) : "");
 		if (elem == "" || !(gemValues contains elem)) continue;
 		float gems = giant ? smmDCLGiantVeinGems() : smmDCLPileGems(pos, row.distance);
-		float value = smmDCLPileValue(gems, gemValues[elem], 0, 0);
+		float value = smmDCLPileValue(gems, (giant && (giantValues contains elem)) ? giantValues[elem] : gemValues[elem], 0, 0);
 		piles[count(piles)] = new SmmDCLPile(pos, elem, row.distance, giant, value, gems);
 	}
 	// equal value: a pile nearer first (less resistance); a Giant Vein newest
@@ -1368,6 +1370,11 @@ SmmDCLPile [int] smmDCLPilesFrom(SmmDCLMapRow [string] rows, boolean giantTried,
 	return piles;
 }
 
+SmmDCLPile [int] smmDCLPilesFrom(SmmDCLMapRow [string] rows, boolean giantTried, float [string] gemValues,
+		boolean [string] invalid, string [string] deferred, SmmDCLUnknownEntry [string] unknowns, int curRev) {
+	float [string] noGiantValues;
+	return smmDCLPilesFrom(rows, giantTried, gemValues, noGiantValues, invalid, deferred, unknowns, curRev);
+}
 SmmDCLPile [int] smmDCLPilesFrom(SmmDCLMapRow [string] rows, boolean giantTried, float [string] gemValues) {
 	boolean [string] noInvalid;
 	string [string] noDeferred;
@@ -1496,9 +1503,79 @@ return smmDCSGemAskFrom(mi.pgDay,mi.mall,ask,hc);
 }
 float smmDCLGemAskNow(string e,boolean cO,boolean uF){return smmDCLGemAskNow(e,cO,uF,false);}
 float smmDCLGemAskNow(string e,boolean cO){return smmDCLGemAskNow(e,cO,true);}
-// Plan v5 Definitions, P(e) (a) (#471): the raw ask, the lowest of the day average, the mall price and
-// the own lot's ask, with no own-stock haircut (this character is 0.2-1.8% of each gem's volume).
-float smmDCLGemRawAskNow(string e){return smmDCLGemAskNow(e,false,false,true);}
+// Plan v5 Definitions, P(e) (a) (#471): from one search a gem at the start of crimbo.labyrinth, 3.3's
+// ask (mall - 1, smmDCGemAskSearchNow). The day's searched asks are kept as epoch|elem=ask,...; an ask
+// of 0 means 3.3 would list nothing for that gem. Where there is no searched ask this game day (the
+// diet and ask.crimbo run before the labyrinth), 3.3 would list nothing, or crimboGemAskMall is false,
+// (a) is today's rule (smmDCSGemAskFrom). A gem is never valued at 0 because a search failed.
+string kSmmDCLPeAskKey = "_smm.daily.crimboPeAsk";
+float [string] smmDCLPeAsksFrom(string raw, string epoch) {
+	float [string] out;
+	string [int] p = split_string(raw, "\\|");
+	if (count(p) != 2 || p[0] != epoch || epoch == "") return out;
+	foreach i, kv in split_string(p[1], ",") {
+		string [int] e = split_string(kv, "=");
+		if (count(e) == 2 && smmDCLElementGem(e[0]) != "" && e[1].is_integer()) out[e[0]] = max(0, e[1].to_int()).to_float();
+	}
+	return out;
+}
+string smmDCLPeFormatFrom(string epoch, float [string] asks) {
+	buffer b;
+	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] if (asks contains elem) {
+		if (length(b) > 0) b.append(",");
+		b.append(elem + "=" + round(max(0.0, asks[elem])));
+	}
+	return epoch + "|" + b.to_string();
+}
+// The searched ask when there is one above 0 and the setting is on; otherwise today's rule.
+boolean smmDCLPeSearchedFrom(boolean askMall, float [string] searched, string elem) {
+	return askMall && (searched contains elem) && searched[elem] > 0.0;
+}
+float smmDCLPeAskFrom(boolean askMall, float [string] searched, string elem, float todayRule) {
+	return smmDCLPeSearchedFrom(askMall, searched, elem) ? searched[elem] : max(0.0, todayRule);
+}
+float [string] smmDCLPeAsksNow() { return smmDCLPeAsksFrom(smmDGet(kSmmDCLPeAskKey), smmDEpoch()); }
+// Today's rule: the lowest of the day average, the mall price and the own lot's ask, with no
+// own-stock haircut (this character is 0.2-1.8% of each gem's volume).
+float smmDCLGemTodayAskNow(string e){return smmDCLGemAskNow(e,false,false,true);}
+float smmDCLGemRawAskNow(string e){
+	float [string] s = smmDCLPeAsksNow();
+	boolean on = smmDCGemAskMallOn();
+	if (smmDCLPeSearchedFrom(on, s, e)) return s[e];
+	return smmDCLPeAskFrom(on, s, e, smmDCLGemTodayAskNow(e));
+}
+// The journal's word for where a gem's (a) came from.
+string smmDCLPeSourceFrom(boolean askMall, float [string] searched, string elem, string block) {
+	if (!askMall) return "today's rule (crimboGemAskMall is false)";
+	if (smmDCLPeSearchedFrom(askMall, searched, elem)) return "searched";
+	if (!(searched contains elem)) return "today's rule (no search this game day)";
+	return "today's rule (3.3 would list nothing" + (block != "" ? ": " + block : "") + ")";
+}
+// The start of crimbo.labyrinth: refresh_shop() once, then one search a gem (six requests), one
+// journal line for all six. Nothing is searched with crimboGemAskMall false, logged out or offline.
+void smmDCLPeSearchNow(string task) {
+	boolean on = smmDCGemAskMallOn();
+	if (!on) { smmDLog(task, "NOTE", "P(e) (a): crimboGemAskMall is false, so the gems are valued by today's rule and not searched"); return; }
+	if (smmDTestMode || smmDReadOnly || my_id().to_int() < 1) return;
+	if (!refresh_shop()) smmDLog(task, "NOTE", "P(e) (a): the shop did not refresh; own-lot sizes may be old");
+	float [string] asks;
+	string [string] blocks;
+	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] {
+		item gem = smmDCItem(smmDCLElementGem(elem));
+		if (gem == $item[none] || !gem.tradeable) continue;
+		SmmDCGemAsk a = smmDCGemAskSearchNow(gem);
+		asks[elem] = max(0, a.ask).to_float();
+		blocks[elem] = a.block;
+	}
+	smmDSet(kSmmDCLPeAskKey, smmDCLPeFormatFrom(smmDEpoch(), asks));
+	buffer b;
+	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] {
+		if (length(b) > 0) b.append("; ");
+		boolean s = smmDCLPeSearchedFrom(on, asks, elem);
+		b.append(elem + " " + round(s ? asks[elem] : smmDCLGemTodayAskNow(elem)) + " " + smmDCLPeSourceFrom(on, asks, elem, (blocks contains elem) ? blocks[elem] : ""));
+	}
+	smmDLog(task, "NOTE", "P(e) (a) for veins and the Giant Vein: " + b.to_string());
+}
 // Plan v5 2.2 (#471): whether the floor kept a vein of this pass from being mined: a priced vein in
 // veins under the floor. Only this pass's veins count, never another entry in vals (#504 review).
 boolean smmDCLVeinFloorHeldFrom(string [int] veins,float [string] vals,float floor){
@@ -2198,7 +2275,17 @@ SmmDCLPile [int] smmDCLRawExecutablePiles(float [string] gemValues) {
 	if (!any) return none;
 	boolean atShadow = smmDCLSplitOn();
 	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] gemValues[elem] = atShadow ? smmDCLGemAskNow(elem, false) : smmDCLGemValue(elem);
-	SmmDCLPile [int] piles = smmDCLPilesFrom(smmDCLMapRows(), giantTried, gemValues, invalid, deferred, unknowns, curRev);
+	// Plan v5 2.1 (#471): with the split off, a Giant Vein is 620 x P(e) (a), the day's searched ask
+	// (today's rule without one). With the split on it keeps the shadow price, which the split owns (P6).
+	float [string] giantValues;
+	if (!atShadow && smmDCLGiantNewOn() && !giantTried)
+		foreach pos, row in smmDCLMapRows() {
+			string ge = row.element.to_lower_case();
+			if (row.poiKey != "gembonanza" || row.spent || (giantValues contains ge) || smmDCLElementGem(ge) == "") continue;
+			float pe = smmDCLGemRawAskNow(ge);
+			if (pe > 0.0) giantValues[ge] = pe;
+		}
+	SmmDCLPile [int] piles = smmDCLPilesFrom(smmDCLMapRows(), giantTried, gemValues, giantValues, invalid, deferred, unknowns, curRev);
 	if (smmDCLSwitch(kSmmDCSwitchResistBoost)) piles = smmDCLPrFilterFrom(piles, smmDCLPrSkipNow(smmDCLMapRows()), smmDCLResCeilings());
 	return piles;
 }
@@ -4832,6 +4919,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
 	smmDCLRunReset(); // #392 2.3: this run's visits and unknowns
 	smmDCLUnknownSeenHold(); // plan v5 1.13: written once, when the run ends
+	if (!bounded && smmDCLHasLiveMap()) smmDCLPeSearchNow(task); // plan v5 Definitions, P(e) (a); a spend-down reuses the day's asks
 	if (smmDCLSwitch(kSmmDCSwitchResistBoost)) smmDCLDeferSeenShortNow();
 	// gem piles and the Giant Vein first, worth-most first, while each beats a
 	// turn (#374); the live map only
