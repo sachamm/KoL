@@ -10,6 +10,7 @@ The rule: a row is an observed use, with its source, day and number of uses. An 
 
 - **Passive.** At the close of a normal `smmdaily` run, `close.report` reads the day's session log and adds every Möbius choice and Mayam combination, whoever made it. Garbo makes nearly all of them. Reading a log twice adds nothing.
 - **From past logs.** `measure scan 30` reads the last 30 days of session logs (up to 120).
+- **Older ledger.** A `smm-measure-v1-` file is no longer read and can be deleted: `measure scan 30` rebuilds its rows from the logs.
 - **Status.** `measure status` prints, for each option, the number of uses, the mean and its 95% range, the age, and whether that is enough.
 
 `status` and `scan` use no turns or Meat and do not change the character. They may ask Pricegun for the price of the few items involved.
@@ -96,5 +97,5 @@ Add a number to cast fewer: `measure across run 1`.
 
 **Afterwards** the command prints the mean, its range and whether that is enough. Five casts are one day's limit, and can be enough.
 
-- If the casts are a clear gain, the IoTM route makes them each day from then on (action `2026-01.club.backtime.measured` or `2026-01.club.across.measured`). It uses the same code, puts the measured familiar and gear on first and restores yours afterwards. Every cast adds a row, so the value stays fresh. Across is counted after the value of its turn, and also waits until the item and Meat bonuses are at least 90% of the measured ones.
+- If the casts are a clear gain, the IoTM route makes them each day from then on (action `2026-01.club.backtime.measured` or `2026-01.club.across.measured`). It uses the same code, puts the measured familiar and gear on first and restores yours afterwards. Every cast adds a row, so the value stays fresh. Across is counted after the value of its turn, and also waits until the item and Meat bonuses are within 10% of the average of the recent casts.
 - If they are not, or the rows are older than 30 days, the route leaves the skill alone.

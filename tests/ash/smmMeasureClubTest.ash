@@ -76,7 +76,12 @@ void main() {
 	rows["r5"].setup = other + "|100|500";
 	check(smmClubForecast(rows, "club.backtime", kGear, now, 30, 4500) == 0 && count(smmClubGears(rows, "club.backtime")) == 2, "casts in different gear are not added together");
 	rows["r5"].setup = kGear + "|100|500";
-	check(smmClubBonusesHold(rows, 95, 460) && !smmClubBonusesHold(rows, 80, 500) && !smmClubBonusesHold(rows, 100, 400), "bonuses well below the measured ones do not hold");
+	check(smmClubBonusesHold(rows, now, 30, 95, 460) && !smmClubBonusesHold(rows, now, 30, 80, 500) && !smmClubBonusesHold(rows, now, 30, 100, 400), "bonuses well below the measured ones do not hold");
+	rows["old"] = cast(now - 31 * 86400, 800, 0); rows["old"].setup = kGear + "|0|0";
+	rows["r5"].setup = kGear + "|50|250";
+	check(!smmClubBonusesHold(rows, now, 30, 50, 250) && smmClubBonusesHold(rows, now, 30, 82, 410), "neither an expired cast nor one weak one lowers the bar: the recent mean sets it");
+	check(!smmClubBonusesHold(rows, now + 31 * 86400, 30, 900, 900), "without recent casts there is nothing to hold");
+	remove rows["old"]; rows["r5"].setup = kGear + "|100|500";
 	for i from 1 to 5 rows["r" + i].turns = 1;
 	check(smmClubForecast(rows, "club.backtime", kGear, now, 30, 4500) == 0, "casts that cost more than they return are left alone");
 
@@ -84,6 +89,13 @@ void main() {
 	check(smmClubProblem("club.backtime", $location[The Dire Warren]) == "log in first", "logged out, nothing starts");
 	check(count(smmClubGearNow().split_string(",")) == 11 && smmClubGear(smmClubSetupNow()) == smmClubGearNow() && smmClubCanWear(smmClubGearNow()), "the gear worn now is recorded in full and can be worn");
 	check(!smmClubCanWear(kGear) && !smmClubCanWear("1,2") && !smmClubCanWear(""), "gear that is not owned, or a cut-off record, is refused");
+	item a = $item[ring of conflict]; item b = $item[astral mask]; item c = $item[seal tooth]; item nothing = $item[none];
+	item [slot] worn = item [slot] {$slot[acc1]: b, $slot[acc2]: a, $slot[acc3]: nothing};
+	check(count(smmClubAccessorySwaps(worn, item [int] {nothing, a, b})) == 0, "accessories that only changed places stay where they are");
+	item [slot] swaps = smmClubAccessorySwaps(worn, item [int] {a, a, c});
+	check(count(swaps) == 2 && !(swaps contains $slot[acc2]) && ((swaps[$slot[acc1]] == a && swaps[$slot[acc3]] == c) || (swaps[$slot[acc1]] == c && swaps[$slot[acc3]] == a)), "only what is missing is put on, copies included");
+	swaps = smmClubAccessorySwaps(worn, item [int] {nothing, nothing, a});
+	check(count(swaps) == 1 && (swaps contains $slot[acc1]) && swaps[$slot[acc1]] == nothing, "an accessory that was not worn comes off");
 	SmmIRWork work; work.kind = "club.measured"; work.counter = "club.backtime"; work.option = 5; work.zone = $location[The Dire Warren];
 	check(!smmIRClubDispatch(work), "the route's measured action refuses while logged out");
 

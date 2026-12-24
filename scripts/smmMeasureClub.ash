@@ -27,7 +27,7 @@ int smmClubLeft(string kind) { return max(0, kSmmClubDaily - get_property(smmClu
 
 // The option number of the form that offers this monster, or 0.
 int smmClubOption(string page, monster foe) {
-	if (foe == $monster[none]) return 0;
+	if (foe.to_int() < 1) return 0;
 	matcher forms = create_matcher("(?is)<form\\b.*?</form>", page);
 	while (forms.find()) {
 		string form = forms.group(0);
@@ -101,13 +101,20 @@ string smmClubChoose(monster wanted, monster [int] chosen) {
 // Much of what a cast returns comes from the familiar and the gear, so each
 // row keeps them, and the route wears the same set again. A setup is
 // "familiar,hat,...,familiar item|item drop|Meat drop"; the part before the
-// first bar is the gear.
+// first bar is the gear. Accessories are listed by id: their slots do not matter.
 
 slot [int] kSmmClubSlots = {$slot[hat], $slot[weapon], $slot[off-hand], $slot[shirt], $slot[pants], $slot[back], $slot[acc1], $slot[acc2], $slot[acc3], $slot[familiar]};
 
 string smmClubGearNow() {
 	string gear = my_familiar().to_int();
-	foreach i, sl in kSmmClubSlots gear += "," + equipped_item(sl).to_int();
+	int [int] accessories;
+	foreach sl in $slots[acc1, acc2, acc3] accessories[count(accessories)] = equipped_item(sl).to_int();
+	sort accessories by value;
+	int next;
+	foreach i, sl in kSmmClubSlots {
+		if ($slots[acc1, acc2, acc3] contains sl) { gear += "," + accessories[next]; next += 1; }
+		else gear += "," + equipped_item(sl).to_int();
+	}
 	return gear;
 }
 string smmClubSetupNow() { return smmClubGearNow() + "|" + round(item_drop_modifier()) + "|" + round(meat_drop_modifier()); }
@@ -127,31 +134,68 @@ boolean smmClubCanWear(string gear) {
 	if (companion != $familiar[none] && !have_familiar(companion)) return false;
 	int [item] needed;
 	foreach i, id in ids if (i > 0 && id.to_int() > 0) needed[id.to_int().to_item()] += 1;
-	foreach it, copies in needed if (available_amount(it) + (equipped_item($slot[familiar]) == it ? 1 : 0) < copies || (it.to_slot() != $slot[familiar] && !can_equip(it))) return false;
+	foreach it, copies in needed if (available_amount(it) < copies || (it.to_slot() != $slot[familiar] && !can_equip(it))) return false;
 	return true;
+}
+
+// The accessory slots to change, and to what, so that `wanted` ends up worn.
+// What is already on stays in its slot.
+item [slot] smmClubAccessorySwaps(item [slot] worn, item [int] wanted) {
+	int [item] missing;
+	foreach i, it in wanted if (it != $item[none]) missing[it] += 1;
+	boolean [slot] open;
+	foreach sl in $slots[acc1, acc2, acc3] {
+		if (missing[worn[sl]] > 0) missing[worn[sl]] -= 1;
+		else open[sl] = true;
+	}
+	item [slot] swaps;
+	foreach sl in open {
+		item next = $item[none];
+		foreach it, copies in missing if (next == $item[none] && copies > 0) next = it;
+		if (next != $item[none]) missing[next] -= 1;
+		if (worn[sl] != next) swaps[sl] = next;
+	}
+	return swaps;
+}
+
+boolean smmClubPut(slot sl, item it) {
+	if (equipped_item(sl) == it) return true;
+	return (it == $item[none] || smmIROwnedRetrieve(1, it)) && equip(sl, it);
 }
 
 // Puts the recorded gear on, from what is owned. The caller restores the old outfit.
 boolean smmClubWear(string gear) {
 	if (!smmClubCanWear(gear)) return false;
 	string [int] ids = gear.split_string(",");
-	use_familiar(ids[0].to_int().to_familiar());
+	familiar companion = ids[0].to_int().to_familiar();
+	item [slot] target; item [int] accessories; item [slot] worn; boolean [item] needed;
 	foreach i, sl in kSmmClubSlots {
 		item it = ids[i + 1].to_int().to_item();
-		if (equipped_item(sl) == it) continue;
-		if (it == $item[none]) equip(sl, it);
-		else if (smmIROwnedRetrieve(1, it)) equip(sl, it);
+		if (it != $item[none]) needed[it] = true;
+		if ($slots[acc1, acc2, acc3] contains sl) { accessories[count(accessories)] = it; worn[sl] = equipped_item(sl); }
+		else target[sl] = it;
 	}
+	// Free what has to move to another slot, or off the familiar that leaves.
+	foreach sl, it in target {
+		if ((needed contains equipped_item(sl)) && (equipped_item(sl) != it || (sl == $slot[familiar] && my_familiar() != companion))) equip(sl, $item[none]);
+	}
+	if (my_familiar() != companion) use_familiar(companion);
+	foreach sl, it in target smmClubPut(sl, it);
+	foreach sl, it in smmClubAccessorySwaps(worn, accessories) smmClubPut(sl, it);
 	return smmClubGearNow() == gear;
 }
 
-// Whether the bonuses are at least 90% of those behind some recorded cast.
-boolean smmClubBonusesHold(SmmMeasureUse [string] rows, float itemDrop, float meatDrop) {
+// Whether the bonuses are within 10% of the mean of the casts recent enough to count.
+boolean smmClubBonusesHold(SmmMeasureUse [string] rows, int now, int ageDays, float itemDrop, float meatDrop) {
+	int n; float items; float meat;
 	foreach key, use in rows {
 		string [int] parts = use.setup.split_string("\\|");
-		if (count(parts) == 3 && itemDrop >= parts[1].to_float() * 0.9 && meatDrop >= parts[2].to_float() * 0.9) return true;
+		if (now - use.at > ageDays * 86400 || count(parts) != 3) continue;
+		n += 1; items += parts[1].to_float(); meat += parts[2].to_float();
 	}
-	return false;
+	if (n < 1) return false;
+	items /= n; meat /= n;
+	return itemDrop >= items - max(items, -items) * 0.1 && meatDrop >= meat - max(meat, -meat) * 0.1;
 }
 
 // ---------------------------------------------------------------------------
@@ -276,9 +320,10 @@ SmmClubCast smmClubCastOnce(string kind, location zone, monster wanted, string s
 }
 
 // Up to `casts` casts, in the present outfit when `gear` is "". Given the gear of
-// earlier casts, it wears that and, for Across, wants about the same bonuses.
+// earlier casts, it wears that and, for Across, wants about the same bonuses as
+// those of the last `ageDays` days.
 // The caller saves and restores the outfit and auto-attack. Returns why it stopped early, or "" when all were cast.
-string smmClubCasts(string kind, int casts, location zone, monster wanted, string gear, string source) {
+string smmClubCasts(string kind, int casts, location zone, monster wanted, string gear, int ageDays, string source) {
 	int turns = my_turncount(); int meat = my_meat();
 	int turnCap = kind == "club.across" ? casts : 0;
 	int done; int entries;
@@ -286,7 +331,7 @@ string smmClubCasts(string kind, int casts, location zone, monster wanted, strin
 		string early = smmClubProblem(kind, zone);
 		if (early != "") return early;
 		if (!smmClubWear(gear)) return "the outfit the casts were measured in is not at hand";
-		if (kind == "club.across" && !smmClubBonusesHold(smmClubRows(smmMeasureLoad(), kind, gear), item_drop_modifier(), meat_drop_modifier()))
+		if (kind == "club.across" && !smmClubBonusesHold(smmClubRows(smmMeasureLoad(), kind, gear), now_to_int() / 1000, ageDays, item_drop_modifier(), meat_drop_modifier()))
 			return "the item or Meat bonus is well below the measured one";
 	}
 	while (done < casts) {

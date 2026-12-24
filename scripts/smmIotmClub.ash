@@ -192,7 +192,7 @@ void smmIRGenerateClub() {
 boolean smmIRClubDispatch(SmmIRWork work) {
  if (my_id()<1 || work.batch!=0) return false;
  if (work.kind=="club.measured") {
-  string stopped=smmClubCasts(work.counter,work.option,work.zone,$monster[none],work.parameters,"IoTM route");
+  string stopped=smmClubCasts(work.counter,work.option,work.zone,$monster[none],work.parameters,smmIRClubMaxAge(),"IoTM route");
   if (stopped!="") print("Measured club: stopped early: "+stopped+".","orange");
   return stopped=="";
  }

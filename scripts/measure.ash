@@ -76,7 +76,7 @@ void measureClub(string kind, boolean run, int wanted) {
 	set_property("smm.IR.savedSettings", "routeAutoAttack=" + get_auto_attack());
 	try {
 		smmIRSetAutoAttack(0);
-		stopped = smmClubCasts(kind, casts, zone, $monster[none], "", "measure run");
+		stopped = smmClubCasts(kind, casts, zone, $monster[none], "", smmIRClubMaxAge(), "measure run");
 		if (equipped_item($slot[weapon]) == $item[legendary seal-clubbing club]) gear = smmClubGearNow();
 	} finally {
 		smmIRAccountTurns(my_turncount() - turns);
