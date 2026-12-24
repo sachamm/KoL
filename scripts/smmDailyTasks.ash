@@ -653,6 +653,20 @@ boolean smmDTYachtzeeAccessDone() {
 	return smmDGet("sleazeAirportAlways") == "true" || smmDGet("_sleazeAirportToday") == "true";
 }
 
+// Why the day's garbo runs nobarf, for the Yachtzee plan (smmDLYachtzeeNobarfGate,
+// #174, #177): every way smmDTGarbo comes to it. A labyrinth day; the map down on
+// one (smmDCLMapHoldNow, when smmDCLabyrinthDay has no targets to count); or nobarf
+// in smm.daily.garboArgs, as on 2026-12-19.
+boolean smmDTTestYachtzeeLabyrinthDay; // tests only: stands in for smmDCLabyrinthDay
+boolean smmDTTestYachtzeeMapHold; // tests only: stands in for smmDCLMapHoldNow
+string smmDTYachtzeeNobarfWhy() {
+	boolean labyrinth = smmDTestMode ? (smmDTTestYachtzeeLabyrinthDay || smmDTTestYachtzeeMapHold)
+		: (smmDCLabyrinthDay() || smmDCLMapHoldNow());
+	if (labyrinth) return kSmmDLYachtzeeLabyrinthWhy;
+	return smmDCSHasNoBarfFrom(smmDSetting("garboArgs")) ? kSmmDLYachtzeeArgsWhy : "";
+}
+boolean smmDTYachtzeeNobarfHook = smmDLYachtzeeSetNobarfFn("smmDTYachtzeeNobarfWhy");
+
 // KoL starts no fight, free or not, with 0 adventures, and preAdventureChecks
 // aborts the run there (2026-12-17, after the day's turns were spent by hand
 // in the Crimbo labyrinth). Wait for adventures instead.
@@ -2407,6 +2421,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "crimbo.pickaxe", "Crimbo 2026: the pickaxe ladder at Uncle P's Antiques (smm.daily.crimboPickaxeResale: off, report or act): unsold pickaxes to the ask, then one purchase at a time while the price shown is at most 0.87 x the market, within smm.daily.crimboPickaxeFloat", "smmDCPReady", "", "smmDCPRun", "", "repeat", "off", "on");
 	smmDTAdd(5, "diet.pregarbo", "diet.ash: fill remaining base organs, ready sweat and phase 2 turngen before garbo", "smmDTDietPreGarboReady", "", "smmDTDietPreGarbo", "", "", "on", "on");
 	smmDTAdd(5, "crimbo.freekills", "Crimbo 2026: strictly 0-turn free kills (26-monster A-Z locket sweep first, then post-locket only if EV > garbo baseline)", "smmDCFreeKillsReady", "smmDCFreeKillsDone", "smmDCFreeKills", "", "nobuy", "off", "on");
+	smmDTAdd(5, "completion.fax", "for a monster the locket lacks and no reachable zone has: ask (dialog, then clan chat) to change the clan fax to it and fight it at once (1 completion turn), before garbo fetches its own fax copy target", "smmDCompletionFaxReady", "", "smmDCompletionFax", "", "turns nobuy", "on", "on");
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
 	smmDTAdd(5, "crimbo.labyrinth", "Crimbo 2026: spend the adventures garbo left (smm.daily.crimboTurns plus one a gem pile worth a turn) in the Endless Hell Labyrinth: gem piles and the Giant Vein, then veins, then rooms worth more than smm.daily.crimboStopValue (O with smm.daily.crimboTurnSplit); stops softly", "smmDTCrimboReady", "smmDCLDone", "smmDTCrimboLabyrinth", "", "turns", "off", "on");
 	smmDTAdd(5, "halloween", "on Halloween: freecandy spends on trick-or-treat blocks all the adventures garbo left (it keeps smm.daily.halloweenGarboTurns), when a block beats the turn value", "smmDTHalloweenReady", "smmDHDone", "smmDHalloween", "", "turns", "off", "on");
@@ -2421,7 +2436,6 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(6, "garbo.final", "fence, garbo down to the diet's stop point, unfence", "smmDTGarboFinalReady", "smmDTGarboFinalDone", "smmDTGarboFinal", "", "turns", "on", "on");
 	smmDTAdd(6, "diet.finish", "diet.ash: the rest of the diet and the nightcap drink", "smmDTSoberAfterGarboReady", "smmDTOverdrunk", "smmDTDietFinish", "", "", "on", "on");
 	smmDTAdd(6, "goodnight.adv", "good_night_adv: the overdrunk turns", "smmDTOverdrunkTurnsReady", "", "smmDNGoodNightAdv", "smmDLGoodNightAdv", "", "legacy", "on");
-	smmDTAdd(6, "completion.fax", "for a monster the locket lacks and no reachable zone has: ask (dialog, then clan chat) to change the clan fax to it; goodnight.adv.fax fights it", "smmDCompletionFaxReady", "", "smmDCompletionFax", "", "nobuy", "on", "on");
  smmDTAdd(6, "goodnight.adv.fax", "overdrunk fax fight", "smmDTOverdrunkTurnsReady", "smmDNFaxDone", "smmDNGoodNightFax", "smmDLGoodNightFax", "", "legacy", "on");
  smmDTAdd(6, "goodnight.adv.spinner", "overdrunk Time-Spinner fights", "smmDTOverdrunkTurnsReady", "smmDTSpinnerDone", "smmDNGoodNightSpinner", "smmDLGoodNightSpinner", "", "legacy", "on");
  smmDTAdd(6, "goodnight.adv.locket", "overdrunk locket fights", "smmDTOverdrunkTurnsReady", "smmDTLocketDone", "smmDNGoodNightLocket", "smmDLGoodNightLocket", "", "legacy", "on");

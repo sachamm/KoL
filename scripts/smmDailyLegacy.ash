@@ -418,6 +418,39 @@ int smmDLYachtzeeTurnBudgetNow() {
 	return smmDLYachtzeeTurnBudgetNow(smmDLYachtzeeInterveningTurnsNow(5));
 }
 
+// A garbo that runs nobarf turns Yachtzee off (#174, #177): it never reaches its
+// end-of-day non-Barf turns, where its Yachtzee quest lives. On a Crimbo labyrinth
+// day the labyrinth split also decides what garbo.final gets. On December 22 and 23
+// yachtzee.access bought a ticket (138,998 and 134,000 Meat) and forced.nc
+// deferred its forced noncombats, yet garbo met no Yachtzee on either day.
+// nodiet does not matter: garbo's Yachtzee quest runs with it.
+string kSmmDLYachtzeeLabyrinthWhy = "Crimbo labyrinth day: garbo runs nobarf, so its Yachtzee never runs";
+string kSmmDLYachtzeeArgsWhy = "nobarf in smm.daily.garboArgs: garbo runs nobarf, so its Yachtzee never runs";
+
+// nobarfWhy: why the day's garbo runs nobarf, "" when it does not.
+SmmDLYachtzeePlan smmDLYachtzeeNobarfGate(SmmDLYachtzeePlan plan, string nobarfWhy) {
+	if (!plan.active || nobarfWhy == "") return plan;
+	plan.active = false;
+	plan.needTicket = false;
+	plan.ticketCost = 0.0;
+	plan.netGain = 0.0;
+	plan.reason = nobarfWhy;
+	return plan;
+}
+
+// The labyrinth's own tests live in smmDailyCrimboLabyrinth.ash, which this file
+// cannot import; smmDailyTasks.ash names a function that asks them here.
+string smmDLYachtzeeNobarfFn = "";
+boolean smmDLYachtzeeSetNobarfFn(string fn) {
+	smmDLYachtzeeNobarfFn = fn;
+	return true;
+}
+
+string smmDLYachtzeeNobarfWhyNow() {
+	if (smmDLabyrinthDayMarked()) return kSmmDLYachtzeeLabyrinthWhy;
+	return smmDLYachtzeeNobarfFn == "" ? "" : smmDCallString(smmDLYachtzeeNobarfFn);
+}
+
 SmmDLYachtzeePlan smmDLYachtzeePlanNow(int fromPhase) {
 	boolean enabled = smmDSettingBool("yachtzee");
 	boolean garboPending = smmDGarboPending();
@@ -441,8 +474,10 @@ SmmDLYachtzeePlan smmDLYachtzeePlanNow(int fromPhase) {
 		price = to_float(mall_price(ticket));
 		avg = smmSpendAveragePrice(ticket);
 	}
-	return smmDLYachtzeeEvaluate(enabled, garboPending, accessPending, hasCharter, hasToday, directForces, combatForces, fishy,
+	SmmDLYachtzeePlan plan = smmDLYachtzeeEvaluate(enabled, garboPending, accessPending, hasCharter, hasToday, directForces, combatForces, fishy,
 		turnBudget, breatheTurns, spares, buyAllowed, spendBudget, price, avg, smmDSettingInt("yachtzeeTicketCap"), to_float(smmDSettingInt("yachtzeeValue")), forcedNcRiftValue());
+	// Asked only of an active plan: the labyrinth's test values the whole map.
+	return smmDLYachtzeeNobarfGate(plan, plan.active ? smmDLYachtzeeNobarfWhyNow() : "");
 }
 
 SmmDLYachtzeePlan smmDLYachtzeePlanNow() {

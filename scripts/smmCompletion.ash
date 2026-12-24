@@ -11,8 +11,11 @@ import <smmTrophies.ash>
 // completion.locket      spends what is left of the day's completion turns in
 //                        the zone with the most monsters the combat lover's
 //                        locket still lacks.
+// completion.fax         (phase 5, just before garbo) faxes in a monster the
+//                        locket lacks that no zone it may enter has, after
+//                        asking clan chat, and fights it at once: one turn.
 //
-// All three wear the locket and the Heartstone, so every fight of the phase
+// All four wear the locket and the Heartstone, so every fight of the phase
 // can add a locket monster and a Heartstone letter. They share one daily cap,
 // smm.daily.completionTurns.
 //
@@ -204,6 +207,7 @@ string smmCModeFromTask(string task) {
 	if (task == "completion.leprecondo") return "leprecondo";
 	if (task == "completion.heartstone") return "heartstone";
 	if (task == "completion.locket") return "locket";
+	if (task == "completion.fax") return "locket"; // its one fight is a locket turn (#166)
 	return "";
 }
 
@@ -1661,10 +1665,14 @@ void smmDCompletionLeprecondo() { smmCSweep("leprecondo"); }
 // fax machine is shared, and the clan's rule is to ask in clan chat before
 // changing it. So a dialog first asks whether to ask (no answer in a minute is
 // "no", which is every unattended run), then the question goes to clan chat,
-// and the fax changes only if nobody objects within a minute. No turn is
-// spent here: goodnight.adv.fax, the next task, fights the new photocopy with
-// the locket on. It sits in phase 6, after garbo, so garbo's own use of the
-// fax (if any) comes first and the change is fought at once.
+// and the fax changes only if nobody objects within a minute. The photocopy
+// is then fought at once, wearing the locket: one paid completion turn.
+// It sits in phase 5, just before garbo (#166). Garbo fetches its own copy
+// target from a faxbot every day ("Discard Fax", then "Faxbot copytarget":
+// it sends back any photocopy held first), so in phase 6, after garbo, the
+// fax was always used (Dec 12-23, 2026), and a photocopy merely held before
+// garbo would be sent back. Fought here, _photocopyUsed is set and garbo
+// leaves the fax alone.
 
 record SmmCCrimboMapRow {
 	int index;
@@ -1708,8 +1716,8 @@ boolean [string] smmCCrimboMapLetters(SmmCCrimboMapRow [string] rows, string all
 	return smmCCrimboMapLetters(rows, allowedElements, smmDGet("_smm.crimbo.mapInvalid"), smmDEpoch());
 }
 
-// Multi-day invariant: Phase 5 (crimbo.freekills) runs before Phase 6
-// (completion.fax) every day and sets _smm.daily.crimboFreeKillsDone on normal
+// Multi-day invariant: crimbo.freekills runs before completion.fax (both in
+// phase 5, before garbo) every day and sets _smm.daily.crimboFreeKillsDone on normal
 // completion. Intentionally does NOT check Done, so completion.fax never wastes
 // the daily clan fax on live Crimbo monsters that tomorrow's 0-turn free-kill
 // sweep will collect for free; only disabling the task, a stop/failure, or an
@@ -1764,7 +1772,10 @@ monster smmCFaxTarget(boolean [monster] missing) {
 	return $monster[none];
 }
 
-string smmDCompletionFaxReady() {
+// What ask.fax (phase 0) and completion.fax share. The turn the fight takes is
+// checked by completion.fax alone: at the start of the run the diet has not
+// yet given the day's adventures.
+string smmCFaxBaseReady() {
 	if (!smmCHasLocket()) return "no combat lover's locket";
 	if (!smmDSettingBool("completionLocketFax")) return "smm.daily.completionLocketFax is false";
 	if (smmCLocketDailyLeft() < 1) return "today's " + smmDSettingInt("completionLocketDaily") + " new locket monsters are in (smm.daily.completionLocketDaily)";
@@ -1776,6 +1787,21 @@ string smmDCompletionFaxReady() {
 	if (is_headless()) return "this KoLmafia has no window to ask in; run smmdaily run completion.fax from the GUI";
 	if (!(get_clan_lounge() contains $item[deluxe fax machine])) return "no clan fax machine";
 	return "";
+}
+
+// The fight's turn, its HP and the completion budget, from the values given.
+// "" when completion.fax may fight now.
+string smmCFaxTurnBlock(string shared, int budgetLeft, int turnValue, int hp, int maxHp, boolean beatenUp) {
+	if (shared != "") return shared;
+	if (budgetLeft < turnValue) return "the completion dailyBudget left (" + budgetLeft + " Meat) is below the fight's turn (" + turnValue + ")";
+	if (hp < maxHp / 3 || beatenUp) return "HP is low or Beaten Up, so the photocopy would not be fought";
+	return "";
+}
+
+string smmDCompletionFaxReady() {
+	string base = smmCFaxBaseReady();
+	if (base != "") return base;
+	return smmCFaxTurnBlock(smmCSharedReady(), smmCBudgetRemainingNow(), smmCTurnValueNow(), my_hp(), my_maxhp(), have_effect($effect[Beaten Up]) > 0);
 }
 
 // Watches clan chat for a minute after asking. Returns smmCFaxVerdict's answer.
@@ -1833,7 +1859,7 @@ monster smmCFaxTargetNow(boolean report) {
 
 string smmDAskFaxReady() {
 	if (smmDGet(kSmmCFaxAllowedKey) != "") return "already asked today: " + smmDGet(kSmmCFaxAllowedKey);
-	return smmDCompletionFaxReady();
+	return smmCFaxBaseReady();
 }
 
 void smmDAskFax() {
@@ -1849,14 +1875,56 @@ void smmDAskFax() {
 	smmCFaxAsk(target);
 }
 
+// Fights the photocopy held now, wearing the locket, as one paid completion
+// turn (the locket sweep's turn, Meat budget and in-flight marker, so an
+// aborted fight is reconciled like a sweep turn). Returns the new locket
+// monsters it added. The accessories go back afterwards.
+int smmCFaxFight(monster foe, int held) {
+	string epoch = smmDEpoch();
+	item [slot] worn;
+	foreach acc in $slots[acc1, acc2, acc3] worn[acc] = equipped_item(acc);
+	int turnValue = smmCTurnValueNow();
+	int startTurns = total_turns_played();
+	int startPhase = smmDGet(kSmmCTurnsKey).to_int();
+	int startMode = smmDGet(kSmmCLocketTurnsKey).to_int();
+	int startBudget = smmCBudgetSpentNow();
+	boolean fought = false;
+	smmDSet(kSmmCActiveKey, smmCFormatActive(false, "locket", startTurns, startPhase, startMode, 1, startBudget, true, turnValue));
+	try {
+		if (!smmCWear("locket")) print("smmDaily: completion.fax could not put the combat lover's locket on, so " + foe + " was not fought.", "orange");
+		else if (get_property("_photocopyUsed").to_boolean()) print("smmDaily: completion.fax: the fax is already used today, so " + foe + " was not fought.", "orange");
+		else {
+			use(1, $item[photocopied monster]);
+			if (current_round() > 0) run_combat();
+			fought = get_property("_photocopyUsed").to_boolean();
+		}
+	} finally {
+		// Charges the fight's turn (at most 1) and settles the marker.
+		smmCSettleSweep("locket", epoch, startTurns, startPhase, startMode, 1, startBudget, true, turnValue, total_turns_played());
+		if (current_round() == 0 && !handling_choice())
+			foreach acc in $slots[acc1, acc2, acc3]
+				if (equipped_item(acc) != worn[acc] && !equip(acc, worn[acc]))
+					print("smmDaily: completion.fax could not put " + worn[acc] + " back on " + acc + ".", "orange");
+	}
+	if (fought && total_turns_played() == startTurns) smmDSet(kSmmCFreeFightsKey, (smmDGet(kSmmCFreeFightsKey).to_int() + 1).to_string());
+	int gained = held > 0 ? max(0, count(smmCLocket()) - held) : 0;
+	if (gained > 0) smmDSet(kSmmCNewKey, (smmDGet(kSmmCNewKey).to_int() + gained).to_string());
+	print("smmDaily: completion.fax " + (fought ? "fought " + foe + " (" + (total_turns_played() - startTurns) + " turn)" : "did not fight " + foe)
+		+ ": " + gained + " new locket monster" + (gained == 1 ? "" : "s") + ".", gained > 0 ? "blue" : "orange");
+	smmDLog("completion.fax", "NOTE", "fax fight " + foe + " fought=" + fought + " turns=" + (total_turns_played() - startTurns) + " locket=" + gained);
+	return gained;
+}
+
 void smmDCompletionFax() {
 	boolean [monster] have = smmCLocket();
 	if (count(have) == 0) { print("smmDaily: completion.fax could not read the locket.", "orange"); return; }
 	boolean [monster] missing = smmCMissing(have);
 	monster held = item_amount($item[photocopied monster]) > 0 ? get_property("photocopyMonster").to_monster() : $monster[none];
 	if (held != $monster[none] && (missing contains held)) {
-		print("smmDaily: completion.fax: the photocopy held (" + held + ") is one the locket lacks; goodnight.adv.fax fights it.", "blue");
+		// Garbo would send it back for its own copy target, so it is fought now.
+		print("smmDaily: completion.fax: the photocopy held (" + held + ") is one the locket lacks; fighting it now, before garbo.", "blue");
 		smmDSet(kSmmCFaxKey, "held " + held);
+		smmCFaxFight(held, count(have));
 		return;
 	}
 	monster target = smmCFaxTarget(missing);
@@ -1883,8 +1951,8 @@ void smmDCompletionFax() {
 		return;
 	}
 	// faxbot() needs empty hands, so the copy held goes into the machine. It is
-	// usually the machine's own fax (goodnight.adv.fax gets one each night), but
-	// that is not checked, so a failure below says what the machine now holds.
+	// usually one left from an earlier day, but that is not checked, so a
+	// failure below says what the machine now holds.
 	monster putBack = $monster[none];
 	if (item_amount($item[photocopied monster]) > 0) {
 		putBack = get_property("photocopyMonster").to_monster();
@@ -1903,6 +1971,7 @@ void smmDCompletionFax() {
 		return;
 	}
 	chat_clan("Thanks, the fax is now " + target + ".");
-	print("smmDaily: completion.fax: the clan fax is now " + target + "; goodnight.adv.fax fights it with the locket on.", "blue");
+	print("smmDaily: completion.fax: the clan fax is now " + target + "; fighting it now with the locket on.", "blue");
 	smmDSet(kSmmCFaxKey, "faxed " + target);
+	smmCFaxFight(target, count(have));
 }

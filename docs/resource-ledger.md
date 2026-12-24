@@ -40,7 +40,7 @@ of TODO.md. The combined economic suite passes 25 offline checks in r29462.
 - **The nine cheap #1 purchases were reported completed on November 24.** Refresh and defend their ranks rather than repeating the old purchase quantities.
 - **MP needs recovery before spending.** The negative `burnMP` argument was a reserve, not 17,797 MP spent. Breakfast summons, disabled recovery and mood ordering caused the stall; excessive buff extension was a separate waste. Reserve campsite rests for useful Cinch recovery.
 - **Banishes need a complete, per-source model.** Uses, active slots, duration, scope and turn cost matter. Monodent lightning has one active banish, not eleven simultaneous all-day banishes.
-- **Snojo and CyberRealm need access/readiness checks.** They are not twenty confirmed unused fights. Garbo already supports them when available; CyberRealm also needs its relevant skill and combat setup.
+- **Snojo and CyberRealm need access/readiness checks.** They are not twenty confirmed unused fights. Garbo already supports them when available; CyberRealm also needs its relevant skill and combat setup. The December 13–23 evidence settles both: Snojo is not owned, and CyberRealm is open but its free fights wait on OVERCLOCK(10). See [Unlock availability](#unlock-availability-december-1323-2026).
 
 ## Value and spending rules
 
@@ -283,6 +283,24 @@ Reserve forces before other routines spend their supporting rests, Cinch or cast
 | Stench jelly            | Spend a spare/new copy only when the choice beats jelly price, spleen displacement and paid-turn costs. Display Case copies remain protected.                                             |
 
 **Measured Rift value (2026-12-03).** The `forced.nc` task's window in the session logs (from its start to garbo's) used 4 spikes, 3 Avalanches and one Fiesta Exit on each of 2026-12-01 and 2026-12-03, with 26 Shadow Rift combats each day. Items gained, at KoLmafia's cached mall prices: 135,603 Meat on 2026-12-01 (not counting two pocket wishes, 96,000, of unclear source) and 117,893 on 2026-12-03, almost all shadow items; Meat gained was negligible. That is about 15,000 to 17,000 Meat a force, the whole Rufus sequence included. `smm.forcedNC.riftValue` defaults to 15,000, and the forced-noncombat chooser uses a candidate target only when it beats that.
+
+**Measured carrier costs, 2026-12-12 to 2026-12-23 (#176).** These come from the archived session logs, the runner logs and the daily journals (`smm-daily-*`). No account action was taken to measure them.
+
+| Chain | Days | Forces and carriers | Turns | Setup and other costs |
+| ----- | ---- | ------------------- | ----- | --------------------- |
+| Free carriers, the normal day | Dec 12, 13, 15, 17 (2nd attempt), 18, 20, 21 | 13 forces (14 on Dec 17): glitch season reward 1 spike, God Lobster 3 spikes, Molehill Mountain, Cat Day and Tooth Fairy Day 1 Avalanche each, and 6 Fiesta Exits (7 on Dec 17) on 17 campsite rests (29 on Dec 17). The pending-force flag was set and cleared once per force. | 0 | Rift supplies. Dec 12 and 13 bought 3,700 and 4,250 Meat of gas cans and double-ice shards inside the task. From Dec 15 the task itself bought nothing: the stock came from `reserve.stock` and from 100 gas cans (48,438 Meat) and 33 shards (3,300) bought by hand on Dec 14. |
+| Paid Shadow Rift carrier | Dec 14 retry, Dec 19, 22, 23 | Launched when no free fight is left. | 1 per paid fight. The forced boss and the lodestone take none. A launch costs 0 when a free fight (a sausage goblin in Noob Cave) comes up instead, as on Dec 19, 22 and 23. | The turn, at `smm.TurnValue` (4,500). `smm.forcedNC.paidTurnsPerForce` now defaults to 1 (#276). |
+| Garbo's Yachtzee instead of the Rift | Dec 22, 23 | No Yachtzee either day: garbo ran `nobarf`, and its Yachtzee quest is part of its Barf turns. With the Cincho out of the fence, garbo spent the Cinch on Projectile Piñata (86 casts a day) and all 31 free rests, so no Fiesta Exit was cast. The 16 spikes and Avalanches went to the Rift afterwards: 5 in free fights, 2 in a sausage goblin met on a paid launch, 9 in paid fights. | 9 over both days | Two tickets, 138,998 and 134,000 Meat. A labyrinth day now turns the plan off (#174). |
+
+Failed attempts:
+
+- **Dec 14, twice.** Each attempt cast a spike and then stopped before the Rift, because `stockShadowOrreryItems` found 1 gas can (the Museum step had displayed 2 that day) and a Rufus boss could come next. Both forces stayed pending and were used at the Rift later, so the cost was the stopped day, not the carriers: garbo ran only after a manual restart. The run reserves (#329) now stock gas cans and keep them out of the case, and the stop has not come back.
+- **Dec 17, first attempt.** It started with 0 adventures and stopped without a cast. `forced.nc` now waits for adventures.
+- **Dec 19.** It started at MP 3, could not heal to the HP the fight needs, and stopped before a carrier. `nightcap.before` spent the forces later, some on paid fights.
+- **Dec 22, `nightcap.before`.** A noncombat in another zone (Bath Time) came up instead of the paid carrier fight, so the spike was not cast. It cost no turn and no spike, and the launch check stopped the task as designed.
+- **Dec 16.** `forced.nc` never ran, so the day is not a sample.
+
+So the free carriers take no turns, and their supplies cost a few thousand Meat a day at most, against about 15,000 a force. A paid fight costs one turn. Letting the forces wait for a garbo that cannot use them is the expensive case. The proceeds of each separate carrier were not measured: the value per force is still the 2026-12-03 measurement above.
 
 The 2026-11-24 audit counted 26 campsite free rests, which could support six Fiesta Exits under the recorded Cinch schedule. The first five rests each restore 30, then 25, 20, 15, 10, and five per later rest; an Exit costs 60. Recalculate with actual remaining rests/Cinch. Bat-wing upside-down rests are separate and remain an MP source.
 
@@ -638,6 +656,27 @@ Measured on 2026-11-29 from the session logs of six farming days with `tools/mea
 - **What a turn costs is not measured.** The Meat comes with buffs and potions garbo pays for; the logs do not split that by turn.
 
 So a turn is worth somewhere between 3,800 and 4,950 Meat, and 4,500 sits in the middle of it. The setting stays at 4,500 and is no longer provisional. Measure again when the farming setup changes: `python3 tools/measure_turn_value.py <session logs>`.
+
+## Unlock availability, December 13–23, 2026
+
+The December 2 snapshot recorded what KoLmafia had observed. It did not prove every unlock (#174). The table below combines three read-only sources: the archived session logs (`sessions/Tquilla_202612DD.txt`), the daily journals (`data/smm-daily-2771003-202612DD-231-2771003.txt`) and KoLmafia's preferences as of the end of December 23. No turns were spent and no setting was changed to collect it. Every adapter re-checks access when it runs, so the table records what the checks found. It is not a new gate.
+
+| Adapter or zone | Access | Evidence, December 13–23 |
+|---|---|---|
+| Barf Mountain (garbo) | One-day Dinseylandfill ticket. There is no charter. | `stenchAirportAlways=false`, `_stenchAirportToday=true`. Barf Mountain turns appear on 8 of the 10 days from December 14 (8 to 539 a day). |
+| Spring Break Beach (`yachtzee.access`) | One-day ticket. There is no charter. | `sleazeAirportAlways=false`. The tickets bought on December 22 and 23 produced no Yachtzee, so the plan is now off on Crimbo labyrinth days (see [daily-script.md](daily-script.md)). On December 17–21 the task skipped because the ticket price was above its cap. |
+| Other elemental airports | Not owned | `spooky`, `hot` and `coldAirportAlways` are all false, and no adapter buys their day passes. |
+| CyberRealm (`cyber.free`) | Zone open (`crAlways=true`) | Skipped on every day with "OVERCLOCK(10) is not learned" (31 journal rows), or "requires sober aftercore" after the nightcap. The free fights wait on learning that skill, not on access. |
+| Snojo | Not owned | `snojoAvailable=false`. The free-fight pool report leaves it out. |
+| The Drip (`drip`, `drip.prep`) | Not tested | Held back every day by `smm.dailyGrind.drip`, a control setting. `drippyJuice=0`. |
+| FantasyRealm, PirateRealm, Neverending Party | Permanent | `frAlways`, `prAlways` and `neverendingPartyAlways` are all true. The session logs show Neverending Party encounters on all 11 days, and FantasyRealm and PirateRealm encounters on every day except December 17. |
+| Tunnel of L.O.V.E., Boxing Daycare, Speakeasy, voting booth, Getaway Campsite | Permanent | 10 L.O.V.E. encounters and 5 Daycare encounters on each day from December 14. Speakeasy fights on 10 of the 11 days. `voteAlways`, `ownsSpeakeasy`, `daycareOpen` and `getawayCampsiteUnlocked` are all true. |
+| Gingerbread City | Permanent, with its retail district and sewers | `gingerbreadCityAvailable=true`. Civic Center turns on 9 of the 10 days from December 14. The task's skips are leaderboard policy, not access. |
+| Shadow Rifts | Open | 45 to 57 Rift encounters a day on 9 of the 10 days from December 14. Ingress is at the 8-Bit Realm. |
+| Sea zones | All five maps bought | The Marinara Trench was visited on December 13 and 23. `completion.seamaps` reports that all five maps are bought. |
+| Spacegate | Permanent | `spacegateAlways=true`, and the daily vaccine was taken. No Spacegate adventures were run in this window. |
+| Chateau, telegraph office, Horsery | Not owned | `chateauAvailable`, `telegraphOfficeAvailable` and `horseryAvailable` are all false. |
+| Leprecondo zones (`completion.leprecondo`) | Checked per zone with `can_adventure` | It spent turns searching on December 13 (6) and 23 (5), both days with Marinara Trench visits, and finished with 0 turns spent on six other days. On December 17 it skipped for lack of adventures, and December 16 and 19 have no row for it. The unreachable pieces are #165. |
 
 ## What still needs current evidence
 

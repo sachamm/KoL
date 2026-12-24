@@ -5,6 +5,9 @@ int refuseCastCalls;
 int refuseBuyCalls;
 boolean smmTestRefuseCast(skill sk) { refuseCastCalls += 1; return false; }
 int smmTestRefuseBuy(int quantity, item it, int requested) { refuseBuyCalls += 1; return 0; }
+int ownedDailyUses;
+item lastOwnedDailyUse;
+boolean smmTestOwnedDailyUse(item it) { ownedDailyUses += 1; lastOwnedDailyUse = it; return true; }
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
  check(smmSynthesisWithinCost(30,1,300,0,10),"a complete thirty-turn cast can exactly meet its cost ceiling");
@@ -51,14 +54,24 @@ void main() {
   smmRPCastAdapter = savedCastAdapter;
  }
  string savedBuyAdapter = smmAcquisitionBuyAdapter;
+ string savedOwnedDailyUseHook = smmOwnedDailyUseHook;
  refuseBuyCalls = 0;
  try {
   smmAcquisitionBuyAdapter = "smmTestRefuseBuy";
   check(!smmUseOwnedDailyItem($item[portable steam unit], false) && refuseBuyCalls == 0, "unowned portable steam unit never triggers acquisition buy");
   check(!smmUseOwnedDailyItem($item[lodestone], false) && refuseBuyCalls == 0, "unowned lodestone never triggers acquisition buy");
   check(!smmUseOwnedDailyItem($item[portable steam unit], true) && refuseBuyCalls == 0, "already-used daily item is skipped without buying");
+  // #168: an owned copy is used directly. Before, museumSafeUse took the
+  // single-use-flagged steam unit as spending its Museum copy and bought a
+  // ~1M Meat replacement through the adapter first.
+  smmOwnedDailyUseHook = "smmTestOwnedDailyUse";
+  ownedDailyUses = 0;
+  check(smmUseOwnedDailyItem($item[portable steam unit], false, 1) && ownedDailyUses == 1 && lastOwnedDailyUse == $item[portable steam unit] && refuseBuyCalls == 0, "an owned portable steam unit is used without any acquisition or Museum replacement buy");
+  check(smmUseOwnedDailyItem($item[lodestone], false, 1) && ownedDailyUses == 2 && lastOwnedDailyUse == $item[lodestone] && refuseBuyCalls == 0, "an owned lodestone is used without any acquisition");
+  check(!smmUseOwnedDailyItem($item[portable steam unit], true, 1) && !smmUseOwnedDailyItem($item[portable steam unit], false, 0) && ownedDailyUses == 2 && refuseBuyCalls == 0, "a used or unowned daily item reaches neither the use nor a buy");
  } finally {
   smmAcquisitionBuyAdapter = savedBuyAdapter;
+  smmOwnedDailyUseHook = savedOwnedDailyUseHook;
  }
  if (failures==0) print("PASS smmDailyBuffsTest: "+checks+" checks");
  else print("FAILED smmDailyBuffsTest: "+failures+" of "+checks);
