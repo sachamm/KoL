@@ -87,6 +87,21 @@ void main() {
  check(smmMuseumKeepFrom("5",0,3)==5 && smmMuseumKeepFrom("5",0,1)==5,"smm.IR.keepItem.<id> raises the copies held back from the Display Case");
  check(smmMuseumKeepFrom("0",0,3)==0,"an explicit zero overrides the equipment category reserve");
  check(smmMuseumKeepFrom("0",10,3)==10 && smmMuseumKeepFrom("-4",0,3)==0,"no override lowers the hold-back under the run reserve or below zero");
+ // #579: owned items with no stored ranking are listed, never looked up.
+ smmMuseumStoreLoaded=true;
+ SmmMuseumEntry ranked; ranked.checked=smmMuseumNow(); ranked.holders=1; ranked.list="-";
+ smmMuseumStore[$item[helmet turtle].to_int()]=ranked;
+ int [item] inventory; int [item] closet; int [item] storage; boolean [item] rotation;
+ inventory[$item[seal tooth]]=4; closet[$item[seal tooth]]=5; storage[$item[seal tooth]]=6;
+ inventory[$item[helmet turtle]]=900; storage[$item[spices]]=954; inventory[$item[ketchup]]=1; rotation[$item[ketchup]]=true;
+ int lookups=smmMuseumLookupsUsed();
+ int [item] unranked=dcUnrankedOwned(inventory,closet,storage,rotation);
+ check(count(unranked)==2 && unranked[$item[seal tooth]]==15 && unranked[$item[spices]]==954,"owned items with no stored ranking are listed with inventory, closet and Hagnk's copies; ranked and rotated ones are not");
+ string [int] lines=dcUnrankedLines(unranked,1);
+ check(count(lines)==2 && lines[0]=="954 spices ["+$item[spices].to_int()+"]" && lines[1].starts_with("15 seal tooth"),"most copies come first, with the item id");
+ check(count(dcUnrankedLines(unranked,20))==1 && dcUnrankedLines(unranked,20)[0].contains_text(", 15 seal tooth"),"many share a line");
+ check(smmMuseumLookupsUsed()==lookups && !smmMuseumStored($item[spices]),"listing them asks the Museum nothing and stores nothing");
+ remove smmMuseumStore[$item[helmet turtle].to_int()];
  if (failures==0) print("PASS smmDcTransferTest: "+checks+" checks");
  else print("FAILED smmDcTransferTest: "+failures+" of "+checks);
 }

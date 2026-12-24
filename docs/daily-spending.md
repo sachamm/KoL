@@ -48,6 +48,10 @@ Every purchase rechecks the current gap and the remaining collection budget. A w
 
 An item whose quote leads to no purchase and no listing is not quoted again for `smm.spend.rankRetryDays` days (default 3, kept in `smm.spend.portfolioMiss`). That covers no usable average, too few sales, a quote over the ceiling, too little budget, short supply and a glut in our shop. Any purchase or listing clears the miss, so a partly filled gap is quoted again on the next run. When Pricegun does not answer, nothing is recorded. On 2026-11-24 nine gaps (about 2.5M Meat for nine #1 places) were bought by hand; that is historical evidence, not a corrected unattended run.
 
+Some items are never bought here (`smmSpendBuyBlock`), whichever step asks. A surplus of them can still be listed:
+- **Paused items:** `smm.IR.museumPause.<item ID>` set to `buy`, and the Black and White Apron Meal Kit by default ([Museum settings](collection-objective.md)).
+- **The Crimbonium pickaxe, while KoLmafia lists Uncle P's offer** ([#588](https://github.com/sachamm/KoL/issues/588)). The mall search shows that offer as millions of copies at one price, but the price rises with each one bought that day. The pickaxe ladder buys with its own request and is not affected. The block ends by itself when KoLmafia drops the offer from its store list, which can be a little after Uncle P stops selling it; until then the mall search would still show copies that are not there.
+
 Every purchase is sized by the most it may pay per copy, so the budget cannot be exceeded. In a dry run nothing is bought or listed, no cursor moves and no miss is saved. The pass does nothing at all when KoLmafia cannot refresh our shop's stock.
 
 Each run prints `Spending: portfolio sale checks <made> of at most <cap>, <n> with copies on sale; <n> surplus items not listed (…)`, and each listing prints the shop's stock, its target and the expected sales a day.

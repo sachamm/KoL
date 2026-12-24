@@ -133,7 +133,7 @@ Only the New-You Club has permanent progress: VIP points, one for each finished 
 
 Why more than 30, although no log states the total:
 
-- **At least 21 by 2017-08-22.** Ascension 44 started that day knowing Incredible Self-Esteem (`TQuilla_20170822.txt:8806`), which comes only from the level at 21 points.
+- **At least 21 by 2017-08-22.** Ascension 44 started that day knowing Incredible Self-Esteem (`TQuilla_20170822.txt:8806`), which comes only from the level at 21 points. It was still cast on 2021-08-01 (`TQuilla_20210801.txt:3020`).
 - **At least 12 more in May 2019.** Between `TQuilla_20190512.txt:12963` and `TQuilla_20190528.txt:4818` the Affirmation Cookies in inventory went from 3 to 15, with storage and the Display Case unchanged. No purchase is logged, and both days are in ascension 114. A cookie comes from a finished quest, from the first message of an ascension, or from another player.
 - **The totals agree.** From the form's first day to 2019-02-09 at least 294 cookies arrived without a logged purchase: 220 held (`TQuilla_20190209.txt:17333`) and 75 eaten or turned into fuel, less one bought. The 86 ascensions in that time explain at most 86 of them.
 
