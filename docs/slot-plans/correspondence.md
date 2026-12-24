@@ -10,7 +10,7 @@
 One correspondent is active at a time and sends one delivery a day.
 
 1. **Make the New-You Club the default.** Its daily item is worth about 16,100 Meat, against about 9,100 for Our Daily Candles and about 150 for the Black and White Apron, the last one seen active. It is also the only owned one that can still add permanent progress, including a skill we lack.
-2. **Leave it there for now.** Switching to Candles on days when its best candle is predicted might add about 1,800 Meat a day. The prediction is untested, so [follow-up 5](#10-follow-up-issues) checks it first. Until then Candles is a one-day manual override.
+2. **Leave it there for now.** Switching to Candles on days when its best candle is predicted might add about 2,250 Meat a day. [The prediction rule holds for the equipment candle](item-drop-value-and-candle-days.md), but not yet for the premium one that matters. Until one trial delivery settles that, Candles is a one-day manual override.
 3. **Put the banked Apron meal kits in the Display Case, once the spending step can be told not to buy more.** There were 954 on 2026-12-05, and none are in the case. They would rank #5 at once. [Follow-up 2](#10-follow-up-issues) does both.
 4. **Buy no missing correspondent.** The best one would take decades to pay for itself.
 
@@ -187,16 +187,19 @@ This table is quoted from the wiki ([source notes](correspondence-council/source
 
 **Ascending under restrictions.** Standard excludes New-You's 2017 items and Candles' 2021 items, and will exclude the Apron's from the start of 2027. Hardcore allows no pulls, so banked kits help only in Softcore. Choose the correspondent with the rest of the run's plan; the [ascension checklist](../ascension-checklist.md) needs an entry for it.
 
-### Why item-farming days are not a trigger yet
+### Why item-farming days are not a trigger
 
 Three of the five equipment candles are one-handed weapons with +25% items. The best one-handed weapon we own for items gives +13%, so the gain is +12%, on three days in five.
 
-| Value of +1% items | Turns a day needed to cover New-You's lead |
-|---|---:|
-| 2 Meat (configured, set for Barf Mountain) | about 490 |
-| 9 Meat (the diet code's fallback) | about 110 |
+The test is: item-farming fights × 0.6 × 12 × value of +1% items must exceed 7,088. [Measured in 554 days of logs](item-drop-value-and-candle-days.md) (#582):
 
-Neither rate was measured in a collection zone, and most turns are at Barf Mountain with a better weapon. So this stays off until a real block is measured. The test is: item-farming turns × 0.6 × 12 × measured value of +1% items must exceed 7,088.
+| Value of +1% items | Fights a day needed to cover New-You's lead |
+|---|---:|
+| 1.2 Meat (measured, all zones but Barf Mountain) | about 820 |
+| 2 Meat (configured, set for Barf Mountain) | about 490 |
+| 2.5 Meat (measured, the Oasis) | about 390 |
+
+**It fails.** We fight about 258 times a day outside Barf Mountain, and the test gives 2,148 Meat a day. No day of the last month reached 7,088. The configured 2 Meat is reasonable and stays.
 
 ## 6. Switching rules and costs
 
@@ -284,7 +287,10 @@ Filed after the council approved the plan, in this order:
    - Then make `dc refresh` list owned items with no stored ranking, without looking them up, because each stored ranking lets `smmSpend` buy that item. Built. Before, it covered only the case and rankings already stored. That is why nearly a thousand kits went unnoticed, and other items may be hidden the same way.
 3. **New-You quests** ([#580](https://github.com/sachamm/KoL/issues/580)). Load the quest log, then read the quest from KoLmafia's preferences before the grinds start (an empty skill or monster means no quest), cast through `smmConsult.ash`, ride along in our own grinds, and add `completion.newyou` ahead of `completion.locket` with the rules in section 4, counting expected turns. Start only if the first message shows fewer than 30 points.
 4. **Correct the records** ([#581](https://github.com/sachamm/KoL/issues/581)). The audit's ownership rows, a New-You row in the audit and in `completion.read` (points known, next level, done at 30), Incredible Self-Esteem in the skill list of [#567](https://github.com/sachamm/KoL/issues/567), a correspondent entry in the ascension checklist, and Pen Pal's 22 products in `scripts/smmIotmItems.ash`, which lists none.
-5. **Optional: test the Candles days** ([#582](https://github.com/sachamm/KoL/issues/582)). Measure what +1% items is worth in a collection block. Candles picks are reported to be predictable, so also test switching for Smoldering Clover days: 25,281 against 16,147, or about 1,800 a day (667,000 a year) on average at best. Each such day also gives up a New-You quest.
+5. **Optional: test the Candles days** ([#582](https://github.com/sachamm/KoL/issues/582)). [Results](item-drop-value-and-candle-days.md):
+   - **Item value: done.** It does not justify Candles (section 5).
+   - **Prediction: partly done.** The published rule predicted the equipment candle on 590 of 591 logged days. The premium candle is unconfirmed.
+   - **Left:** one trial delivery on a predicted Smoldering Clover day, worth about 2,250 a day at best if it works. Each such day also gives up a New-You quest.
 
 ## 11. Sources
 
