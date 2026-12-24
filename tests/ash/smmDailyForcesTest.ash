@@ -337,6 +337,20 @@ void main() {
  check(!smmDLYachtzeeEvaluate(false, true, true, true, false, 14, 15, 0, 0, 0, 300000, 45000, 15000).active, "yachtzee=false disables");
  check(!smmDLYachtzeeEvaluate(true, false, true, true, false, 14, 15, 0, 0, 0, 300000, 45000, 15000).active, "garbo off disables");
  check(!smmDLYachtzeeEvaluate(true, true, false, false, false, 14, 15, 4, 200000, 200000, 300000, 45000, 15000).active, "closed beach with access off refuses");
+ // #176: garbo must actually run the chain (2026-12-22/23: "garbo nodiet", no garbo_yachtzeechain, two tickets, no Yacht visit).
+ check(smmDLYachtzeeGarboChainProblem("", "", true).contains_text("nodiet"), "garboNoDiet blocks the garbo Yachtzee chain");
+ check(smmDLYachtzeeGarboChainProblem("true", "", true).contains_text("nodiet"), "garbo_yachtzeechain=true does not survive nodiet");
+ check(smmDLYachtzeeGarboChainProblem("true", "NoDiet", false).contains_text("nodiet"), "nodiet in garboArgs blocks the chain");
+ check(smmDLYachtzeeGarboChainProblem("", "", false).contains_text("garbo_yachtzeechain"), "unset garbo_yachtzeechain blocks the chain");
+ check(smmDLYachtzeeGarboChainProblem("false", "", false).contains_text("garbo_yachtzeechain"), "garbo_yachtzeechain=false blocks the chain");
+ check(smmDLYachtzeeGarboChainProblem("true", "", false) == "" && smmDLYachtzeeGarboChainProblem("TRUE", "", false) == "", "garbo_yachtzeechain=true without nodiet allows the chain");
+ check(smmDLYachtzeeGarboChainProblem("", "yachtzeechain", false) == "" && smmDLYachtzeeGarboChainProblem("", "nobarf yachtzeechain=true", false) == "", "yachtzeechain argument allows the chain");
+ check(smmDLYachtzeeGarboChainProblem("true", "yachtzeechain=false", false) != "" && smmDLYachtzeeGarboChainProblem("true", "!yachtzeechain", false) != "", "a negated yachtzeechain argument blocks the chain");
+ SmmDLYachtzeePlan yNoChain = smmDLYachtzeeEvaluate(true, true, smmDLYachtzeeGarboChainProblem("", "", true), true, false, false, 0, 8, 20, 16, 10000, 0, true, -1, 134000, 150000, 300000, 45000, 15000);
+ check(!yNoChain.active && !yNoChain.needTicket && yNoChain.ticketCost == 0.0 && yNoChain.reason.contains_text("nodiet"), "Dec 23 shape: no ticket and no deferral when garbo will not chain");
+ SmmDLYachtzeePlan yChain = smmDLYachtzeeEvaluate(true, true, smmDLYachtzeeGarboChainProblem("true", "", false), true, false, false, 0, 8, 20, 16, 10000, 0, true, -1, 134000, 150000, 300000, 45000, 15000);
+ check(yChain.active && yChain.needTicket, "the same day activates once garbo will chain");
+ check(!smmDLYachtzeeEvaluate(true, false, "garbo runs with nodiet", true, false, false, 0, 8, 20, 16, 10000, 0, true, -1, 134000, 150000, 300000, 45000, 15000).reason.contains_text("nodiet"), "garbo not pending is reported before the chain check");
 
  check(smmDLYachtzeeReservesFishy(true, 14, 10), "reserves Fishy when other Fishy < forces");
  check(!smmDLYachtzeeReservesFishy(true, 14, 40), "allows fishing when other Fishy covers forces");
@@ -408,6 +422,16 @@ void main() {
  SmmDLYachtzeePlan yDryGarbo = smmDLYachtzeePlanNow();
  check(!yDryGarbo.active && yDryGarbo.reason.contains_text("not pending"),
   "garbo=dry evaluates Yachtzee inactive so tickets are never bought and forced.nc is never deferred");
+
+ // #176: the live plan reads smm.daily.garboNoDiet before pricing a ticket
+ fresh();
+ smmDSet("smm.daily.mode", "plan");
+ smmDSet("smm.daily.task.garbo", "on");
+ smmDSet("smm.daily.garboNoDiet", "true");
+ check(smmDGarboPending(), "garbo=on is pending in the fixture");
+ SmmDLYachtzeePlan yNoDietNow = smmDLYachtzeePlanNow();
+ check(!yNoDietNow.active && yNoDietNow.reason.contains_text("nodiet"),
+  "garboNoDiet evaluates Yachtzee inactive so no ticket is bought and forced.nc is not deferred");
 
  // Structural checks: guarded ticket buy, explicit closet/storage withdrawal, and TakerSpace choice check
  string tasksSrc = file_to_buffer("scripts/smmDailyTasks.ash").to_string();

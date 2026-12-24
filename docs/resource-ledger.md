@@ -284,6 +284,24 @@ Reserve forces before other routines spend their supporting rests, Cinch or cast
 
 **Measured Rift value (2026-12-03).** The `forced.nc` task's window in the session logs (from its start to garbo's) used 4 spikes, 3 Avalanches and one Fiesta Exit on each of 2026-12-01 and 2026-12-03, with 26 Shadow Rift combats each day. Items gained, at KoLmafia's cached mall prices: 135,603 Meat on 2026-12-01 (not counting two pocket wishes, 96,000, of unclear source) and 117,893 on 2026-12-03, almost all shadow items; Meat gained was negligible. That is about 15,000 to 17,000 Meat a force, the whole Rufus sequence included. `smm.forcedNC.riftValue` defaults to 15,000, and the forced-noncombat chooser uses a candidate target only when it beats that.
 
+**Measured carrier costs, 2026-12-12 to 2026-12-23 (#176).** These come from the session logs, the runner logs and the daily journals (`smm-daily-*`). Each `forced.nc` window runs from its start to the next task. No account action was taken to measure them.
+
+| Chain | Days | Forces and carriers | Turns | Setup and other costs |
+| ----- | ---- | ------------------- | ----- | --------------------- |
+| Free carriers, the normal day | Dec 12, 13, 15, 17 (2nd attempt), 18, 20, 21 | 13 forces (14 on Dec 17): glitch season reward 1 spike, God Lobster 3 spikes, Molehill Mountain, Cat Day and Tooth Fairy Day 1 Avalanche each, and 6 Fiesta Exits (7 on Dec 17) on 17 CampAway rests (29 on Dec 17). The noncombat flag set and cleared 13 times a day, so every force was used. | 0 (journal `turns 0`) | Rift supplies: 63 shards of double-ice for 6,300 Meat over Dec 15–23, and no gas cans after Dec 14. `reserve.stock` (#329) keeps both stocked. HP comes from Cannelloni Cocoon on MP from free sources. |
+| Paid Shadow Rift carrier | Dec 14 retry, Dec 22, Dec 23 | Used only after the free fights were gone (`no free fight left: using a paid Shadow Rift fight`). | at most 1 per force (Dec 14: 3 forces, 3 turns; Dec 22 `forced.nc`: 5 forces, 4 turns, one spike landing on a free sausage goblin) | Each turn costs `smm.TurnValue` (4,500). `smm.forcedNC.paidTurnsPerForce` assumes 3, so the paid gate is conservative. |
+| Garbo Yachtzee instead of the Rift | Dec 22, Dec 23 | 0 Yachtzees: garbo ran `garbo nodiet` and printed "We should not be yachtzee chaining". With the Cincho out of the fence, garbo spent all the free rests and Cinch on Projectile Piñata, so no Fiesta Exit was cast. The 16 spikes and Avalanches went to the Rift afterwards, 11 of them on paid fights. | about 9 | Two tickets, 138,998 and 134,000 Meat. Fixed in #176: the plan now needs garbo to actually chain (see [daily-script.md](daily-script.md)). |
+
+Failed attempts:
+
+- **Dec 14, two attempts.** The Museum step had put 2 gas cans in the Display Case. Each attempt then cast a spike (glitch season reward, then God Lobster) and stopped in `stockShadowOrreryItems` (1 shard, 1 gas can; a Rufus boss could come next). The force stayed pending, and garbo used it at the Rift later. The second stop marked `forced.nc` failed, and the day's critical path skipped garbo until a manual retry at 18:33 (3 paid turns). Before that retry, 100 gas cans and 33 shards were bought by hand (about 51,700 Meat). #329 (`7a54838`, merged that evening) fixed it: a run reserve for gas cans and shards, and no displaying below it. No orrery stop has happened since.
+- **Dec 17, first attempt.** It started with 0 adventures and was interrupted without casting. `smmDTForcedAdventureBlock` now waits for adventures.
+- **Dec 19.** It started at MP 3, could not heal to the fight's HP floor (`combat preparation needs 62925 HP`) and stopped before any carrier. `nightcap.before` spent the forces later.
+- **Dec 22, `nightcap.before`.** One paid spike was not confirmed (`counter 3 -> 3`). It spent a turn and no spike, and the launch boundary stopped as designed.
+- **Dec 16.** `forced.nc` never ran: the day was overdrunk before it. This is not a carrier sample.
+
+So the free carriers are free, apart from about 700 Meat a day of Rift supplies. A paid carrier costs at most one turn per force. The Yachtzee replacement chain cost 272,998 Meat of tickets, every Fiesta Exit of two days and about 9 turns for no Yachtzee. Item proceeds per force are still the 2026-12-03 measurement above.
+
 The 2026-11-24 audit counted 26 campsite free rests, which could support six Fiesta Exits under the recorded Cinch schedule. The first five rests each restore 30, then 25, 20, 15, 10, and five per later rest; an Exit costs 60. Recalculate with actual remaining rests/Cinch. Bat-wing upside-down rests are separate and remain an MP source.
 
 ## Banishes and escapes
