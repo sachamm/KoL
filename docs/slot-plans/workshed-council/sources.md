@@ -309,3 +309,6 @@ The case has grown since: on 2026-12-23 it held 182 Breathitin (stored leader 17
   The three single-stat wines (Fortifying, Smartifying, Limbering) cost 2.5 to 9.7 million to #1. Base booze, rolls and toast are beyond the line at both milestones or already in the top ten.
 - **Outside the case on 2026-12-05 (council round 9):** 343 linoleum, 309 asbestos, 285 chrome and 89 teflon ore in Hagnk's; 847 piles of candy.
 - **Pretentious Artist's paint:** "after speaking to the Pretentious Artist, as a one-time adventure" (wiki, from a search excerpt, council round 9).
+- **Train items without horseradish (council round 10):** 44 diner passes copied jumping horseradish on days when garbo fought Witchess Knights, 24,000 of the 203,000 Meat listed. Without them items are worth about 89 Meat a step, or 63,000 a day. On such days garbo values the diner at the horseradish price.
+- **Choir equipment (council round 10):** each piece sells about 8 to 12 copies a day. The four Cenobite pieces sold for about 7,900 together on 12-24.
+- **Candies in inventory on 2026-12-05 (council round 10):** 3,442 Senior Mints, 2,738 Daffy Taffy, 1,586 Mr. Mediocrebar.

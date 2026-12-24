@@ -11,6 +11,7 @@
 | 7 | 9.7 | 9.7 | 9.5 | 9.2 | 9.6 | **9.54** |
 | 8 | 9.5 | 9.8 | 9.7 | 9.3 | 9.6 | **9.58** |
 | 9 | 9.6 | 9.8 | 9.6 | 9.3 | 9.7 | **9.60** |
+| 10 | 9.7 | 9.9 | 9.7 | 9.5 | 9.6 | **9.68** |
 
 ## Round 1
 
@@ -175,3 +176,18 @@ By the new rule the anchor bombs (started) and anti-freeze creams have a verdict
 | 8 | A Choir food held at diet time gets its rank stored (KoLmafia) | Place each copy at once (6.2) |
 
 The full list of purchases drew most of the findings of rounds 7 to 9, and belongs to the spending step rather than to the workshed slot. The author corrected it and moved it to the [Display Case snapshot](display-case-snapshot.md). The plan keeps the rule, the verdicts for goods held and made by the slot, and the limits those need.
+
+## Round 10
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | Ranks get stored by themselves, so "do not store" cannot hold (KoLmafia, Museum) | Those items go on the #579 list, and their placement waits for it (6.2) |
+| 2 | The do-not-buy list is ambiguous and lacks anti-freeze cream (Museum) | Items named (6.2) |
+| 3 | Anti-goosebump cream fails only at a quote nobody may pay (efficiency) | The rule prices gaps no higher than the ceiling; it now passes and waits (6.2, snapshot) |
+| 4 | The wishes may supply the 16 Choir products (IoTM) | Added as untested; the overdressed demon first; singles bought afterwards (6.2, 6.3) |
+| 5 | A held photocopy may be sent back (KoLmafia, IoTM) | Fight it by hand at once (6.3) |
+| 6 | Two approvals instead of one; two buyers for the Cenobite set; its price (efficiency, IoTM) | Done (1, 6.1, follow-ups 1 and 6) |
+| 7 | The Choir's equipment income is missing (efficiency) | Added; the conclusion stands (6.4) |
+| 8 | The train's item figure includes a drop of Witchess Knight days (efficiency) | 63,000 (3) |
+| 9 | Three candies have no verdict (Museum) | Sell, last (6.2) |
+| 10 | The evening cold fight needs Drunkula's wineglass (KoL) | Follow-up 5 |
