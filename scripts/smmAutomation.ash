@@ -2841,11 +2841,22 @@ boolean smmSynthesizeWithinCost(effect buff,int targetTurns,int ceiling) {
 	return true;
 }
 
-// Use a daily reusable item only if a copy is already in inventory. Never let
-// museumSafeUse trigger Mall/NPC acquisition for an unowned or vaulted copy (issue #293).
+// Use a daily reusable item only if a copy is already in inventory, so an
+// unowned or vaulted copy is never bought (#293). The item is used once a day
+// and never consumed, so the Museum guard is never asked to spend a copy
+// either. KoLmafia marks the portable steam unit single-use ("usable"), so
+// museumSafeUse took each use as spending the protected Display Case copy, and
+// with the purchase adapter attached (nep) it bought a "replacement" first:
+// about 1,000,000 Meat on each of 2026-12-18 to 12-21 (#168). A native use with
+// the copy in inventory acquires nothing.
+string smmOwnedDailyUseHook; // offline tests replace the native use
+boolean smmUseOwnedDailyItem(item it, boolean alreadyUsed, int inInventory) {
+	if (it == $item[none] || alreadyUsed || inInventory < 1 || !smmRPMayConsume(1, it)) return false;
+	if (smmOwnedDailyUseHook != "") return call boolean smmOwnedDailyUseHook(it);
+	return use(1, it);
+}
 boolean smmUseOwnedDailyItem(item it, boolean alreadyUsed) {
-	if (it == $item[none] || alreadyUsed || item_amount(it) < 1) return false;
-	return museumSafeUse(it);
+	return smmUseOwnedDailyItem(it, alreadyUsed, item_amount(it));
 }
 
 // burn all buffs to maximize meat drop
