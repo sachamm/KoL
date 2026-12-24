@@ -4059,6 +4059,16 @@ float smmJellyMPCost(SmmJellyPlan plan,int extract,int glove,int meteor,int fini
  return plan.extracts*extract.to_float()+plan.glove*max(0,glove).to_float()+plan.meteor*max(0,meteor).to_float()+finish;
 }
 
+// Encounters a redirect or a wandering monster may take before the deed gives
+// up. They are due anyway and say nothing about the jelly zone (#507).
+int kSmmJellyMaxDetours = 8;
+
+// Whether the jelly deed may start another encounter: tries counts the ones
+// met in the jelly zone itself, detours the ones that went elsewhere.
+boolean smmJellyMayTry(int tries, int detours) {
+	return tries < 3 && detours < kSmmJellyMaxDetours;
+}
+
 void grindJellyWithEnemyReplacement(boolean usePowerglove, boolean useMacro, item jellyType, boolean zeroTurns) {
 	print("grindJellyWithEnemyReplacement", "green");
 
@@ -4109,8 +4119,9 @@ void grindJellyWithEnemyReplacement(boolean usePowerglove, boolean useMacro, ite
 
 	smmDRequestDebuffCleanup();
 
-	int tries = 3;
-	while ((jelliesDropped < kMinimumGoalJellies || gloveUsesAvailable > 0) && tries > 0) {
+	int tries = 0;
+	int detours = 0;
+	while ((jelliesDropped < kMinimumGoalJellies || gloveUsesAvailable > 0) && smmJellyMayTry(tries, detours)) {
 		if (zeroTurns) {
 			// A wandering encounter or an earlier kill may have spent a one-use
 			// source. Never reuse the stale selection or fall through to attacks.
@@ -4124,21 +4135,27 @@ void grindJellyWithEnemyReplacement(boolean usePowerglove, boolean useMacro, ite
 		assert(plan.glove==0 || willRedirect(gotoLo) || equipped_amount($item[powerful glove]) >= 1, "BEFORE: we should be wearing the powerful glove at this point");
 		string page = advURLWithWanderingMonsterRedirect(gotoLo);
 		assert(plan.glove==0 || my_location() != gotoLo || equipped_amount($item[powerful glove]) >= 1, "AFTER: we should be wearing the powerful glove at this point");
+		boolean detour = my_location() != gotoLo;
 
 		if (handling_choice())
 			run_choice(-1);
-		else if (!contains_monster(gotoLo, last_monster())) // wandering monster
+		else if (!contains_monster(gotoLo, last_monster())) { // wandering monster
+			detour = true;
 			run_combat();
+		}
 		else {
 			executeScript(plan.setup);
 			executeScript(plan.finish);
 		}
 
-		tries--;
+		if (detour) detours++;
+		else tries++;
 		jelliesDropped = to_int(get_property("_spaceJellyfishDrops"));
 		macroUsesAvailable = 10 - to_int(get_property("_macrometeoriteUses"));
 		gloveUsesAvailable = usePowerglove && available_amount($item[Powerful Glove])>0 ? max(0,10 - ceil(to_int(get_property("_powerfulGloveBatteryPowerUsed")) / 10.0)) : 0;
 	}
+	if (jelliesDropped < kMinimumGoalJellies)
+		print("Jelly extraction ended with " + jelliesDropped + " jellies after " + tries + " encounters in " + gotoLo + " and " + detours + " elsewhere.", "orange");
 }
 
 void grindJellyWithEnemyReplacement() {

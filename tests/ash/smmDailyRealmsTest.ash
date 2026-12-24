@@ -29,6 +29,9 @@ void main() {
  jelly=smmJellyPlan("",10,10,$skill[Shattering Punch],true);
  check(jelly.glove==10 && jelly.meteor==3 && jelly.extracts==14,"combined replacement chains retain the thirteen-replacement combat-round bound");
  check(smmJellyMPCost(jelly,10,20,0,5)==345,"MP is reserved for all extractions, replacements and the final kill before starting");
+ check(smmJellyMayTry(0,3) && smmJellyMayTry(2,7),"redirected encounters do not use up the jelly zone's tries (#507)");
+ check(!smmJellyMayTry(3,0),"three encounters in the jelly zone end the deed");
+ check(!smmJellyMayTry(0,kSmmJellyMaxDetours),"endless redirects still end the deed");
  jelly=smmJellyPlan("",0,10,$skill[Shattering Punch],true);
  check(jelly.meteor==10 && jelly.glove==0,"disabling the glove does not artificially limit meteor replacements to three");
  check(smmJellyMPCost(jelly,1,-1,0,0)==11 && smmJellyMPCost(jelly,-1,0,0,0)<0,"unknown required MP refuses while unused source costs do not constrain the plan");
