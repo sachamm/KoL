@@ -287,6 +287,9 @@ void main() {
  check(!forcedNcPaidFightAllowed("false", 10, 10, 14, 10, false, 15000.0, 3, 4500.0, "", "", "", now, 30), "smm.forcedNC.paidTurns=false refuses even before first Shadow Affinity");
  check(!forcedNcPaidFightAllowed("", 10, 15, 14, 10, true, 15000.0, 3, 4500.0, "", "", "", now, 30), "overdrunk character refuses paid carrier");
  check(!forcedNcPaidFightAllowed("", 2, 10, 14, 10, true, 15000.0, 3, 4500.0, "", "", "", now, 30), "fewer adventures than paidTurns refuses paid carrier");
+ check(!forcedNcPaidFightAllowed("", 1, 10, 14, 10, true, 15000.0, 1, 4500.0, "", "", "", now, 30), "one adventure left refuses a 1-turn paid carrier: the free boss and lodestone need an adventure to enter the Rift");
+ check(forcedNcPaidFightAllowed("", 2, 10, 14, 10, true, 15000.0, 1, 4500.0, "", "", "", now, 30), "two adventures left allow a 1-turn paid carrier");
+ check(!forcedNcPaidFightAllowed("", 3, 10, 14, 10, true, 15000.0, 3, 4500.0, "", "", "", now, 30), "adventures equal to paidTurns refuse a paid carrier");
  check(!forcedNcPaidFightAllowed("", 10, 10, 14, 2, true, 15000.0, 3, 4500.0, "", "", "", now, 30), "resource planner turns.paid below paidTurns refuses paid carrier");
  check(!forcedNcPaidFightAllowed("", 10, 10, 14, 0, false, 15000.0, 3, 4500.0, "", "", "", now, 30), "turns.paid gate still applies before first Shadow Affinity");
 

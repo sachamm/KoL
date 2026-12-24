@@ -5419,7 +5419,8 @@ float forcedNcPaidCarrierNetValue(boolean shadowAffinityToday, float forceValue,
 // (kForcedNcPaidTurns, default 1; the forced boss and lodestone are free), and
 // only the day's first Rufus quest (_shadowAffinityToday == false) grants Shadow
 // Affinity's ~11 free Rift fights. Gate paid carriers on smm.forcedNC.paidTurns,
-// sobriety, enough adventures and smmRPSpendable("turns.paid"), and positive
+// sobriety, more adventures than paidTurns (the free follow-ups need one),
+// smmRPSpendable("turns.paid"), and positive
 // net value (from a fresh measured smm.forcedNC.<source>.paid.* profile when
 // configured, otherwise forceValue - paidTurns * turnValue; an unmeasured
 // carryover quest with !_shadowAffinityToday is also allowed once).
@@ -5427,7 +5428,9 @@ boolean forcedNcPaidFightAllowed(string paidTurnsPref, int adventures, int inebr
 		int spendablePaidTurns, boolean shadowAffinityToday, float forceValue, int paidTurns, float turnValue,
 		string measuredValueRaw, string measuredAtRaw, string measuredEvidence, int now, int maxAgeDays) {
 	if (paidTurnsPref == "false") return false;
-	if (paidTurns <= 0 || adventures < paidTurns || inebriety > inebrietyLimit) return false;
+	// The forced boss and lodestone take no turn but still need an adventure
+	// left to enter the Rift, so keep one beyond the paid carrier fight(s).
+	if (paidTurns <= 0 || adventures <= paidTurns || inebriety > inebrietyLimit) return false;
 	if (spendablePaidTurns < paidTurns) return false;
 	boolean hasFreshMeasured = forcedNcSignedNumber(measuredValueRaw)
 		&& smmForcedNcFresh(smmForcedNcTimestamp(measuredAtRaw), now, maxAgeDays, measuredEvidence);
