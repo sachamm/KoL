@@ -99,6 +99,14 @@ boolean smmMeasureRead(string fileName, SmmMeasureUse [string] out) {
 	return true;
 }
 
+// The copies that hold something unreadable; "" when none does.
+string smmMeasureDamaged() {
+	SmmMeasureUse [string] rows; string damaged;
+	foreach i, fileName in string [int] {smmMeasureFile(), smmMeasureBackupFile()}
+		if (file_to_buffer(fileName).length() > 0 && !smmMeasureRead(fileName, rows)) damaged += (damaged == "" ? "" : " and ") + fileName;
+	return damaged;
+}
+
 // Both copies together: a write cut short between them loses nothing.
 SmmMeasureUse [string] smmMeasureLoad() {
 	SmmMeasureUse [string] rows;
@@ -120,9 +128,8 @@ int smmMeasureAdd(SmmMeasureUse [string] fresh, int now) {
 	SmmMeasureUse [string] backup;
 	boolean primaryOk = smmMeasureRead(smmMeasureFile(), primary);
 	boolean backupOk = smmMeasureRead(smmMeasureBackupFile(), backup);
-	if (!primaryOk && !backupOk
-			&& (file_to_buffer(smmMeasureFile()).length() > 0 || file_to_buffer(smmMeasureBackupFile()).length() > 0)) {
-		print("measure: " + smmMeasureFile() + " and its backup are unreadable; nothing was written over them.", "orange");
+	if (!primaryOk && !backupOk && smmMeasureDamaged() != "") {
+		print("measure: " + smmMeasureDamaged() + " cannot be read; nothing was written over it.", "orange");
 		return -1;
 	}
 	SmmMeasureUse [string] rows = smmMeasureLoad();
@@ -326,10 +333,10 @@ SmmMeasureStats smmMeasureStatsFor(SmmMeasureUse [string] rows, string kind, str
 }
 
 // The one reward text every matching use shares; "?" when they differ.
-string smmMeasureSame(SmmMeasureUse [string] rows, string kind, string option, int now, int ageDays, boolean effects) {
+string smmMeasureSame(SmmMeasureUse [string] rows, string kind, string option, int now, int ageDays, string field) {
 	string shared; boolean any;
 	foreach key, use in rows if (smmMeasureMatches(use, kind, option, "", now, ageDays)) {
-		string text = effects ? use.effects : use.items;
+		string text = field == "effects" ? use.effects : field == "items" ? use.items : use.turns + "," + use.meat;
 		if (any && text != shared) return "?";
 		shared = text; any = true;
 	}

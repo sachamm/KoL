@@ -111,6 +111,15 @@ void main() {
 	values[kNap].net = 7;
 	smmMobiusMeasured(values, offered, mobius, 4, 90, "ctx", now, 30);
 	check(values[kNap].net == 7, "a row from the values file is kept");
+	foreach key, row in mobius if (row.option == kAlarm) row.meat = 100;
+	clear(values); smmMobiusMeasured(values, offered, mobius, 4, 90, "ctx", now, 30);
+	offered[3] = kAlarm; smmMobiusMeasured(values, offered, mobius, 4, 90, "ctx", now, 30);
+	check(values[kAlarm].meat == 100 && values[kNap].meat == 0, "Meat that every alarm paid is what the handler expects");
+	mobius["a2"].meat = 0;
+	clear(values); smmMobiusMeasured(values, offered, mobius, 4, 90, "ctx", now, 30);
+	check(!(values contains kAlarm) && values contains kNap, "an alarm whose Meat varies gives no row to check against");
+	remove offered[3];
+	foreach key, row in mobius row.meat = 0;
 	clear(values); remove mobius["a5"];
 	smmMobiusMeasured(values, offered, mobius, 4, 90, "ctx", now, 30);
 	check(count(values) == 0, "four uses give no row");

@@ -66,12 +66,15 @@ void smmMobiusMeasured(SmmMobiusValue [string] values,string [int] offered,SmmMe
         SmmMeasureStats later=smmMeasureStatsFor(uses,"mobius",partner,"",now,age,0);
         if (own.n<kSmmMeasureMinUses || later.n<kSmmMeasureMinUses || own.low+later.low/2<=0) continue;
         int [int] items; int [int] effects;
-        // Only a reward every use shared can be checked after the choice.
-        if (!smmMeasureAmounts(smmMeasureSame(uses,"mobius",label,now,age,false),items)
-            || !smmMeasureAmounts(smmMeasureSame(uses,"mobius",label,now,age,true),effects) || count(items)>1 || count(effects)>1) continue;
+        // Only a reward every use shared can be checked after the choice; so
+        // too for Meat ("turns,Meat"), and the choice is always free.
+        string [int] paid=split_string(smmMeasureSame(uses,"mobius",label,now,age,"cost"),",");
+        if (!smmMeasureAmounts(smmMeasureSame(uses,"mobius",label,now,age,"items"),items)
+            || !smmMeasureAmounts(smmMeasureSame(uses,"mobius",label,now,age,"effects"),effects) || count(items)>1 || count(effects)>1
+            || count(paid)!=2 || paid[0]!="0" || paid[1].to_int()<0) continue;
         SmmMobiusValue row;
         row.before=paradox; row.after=-1; row.horizon=horizon; row.context=context;
-        row.net=own.mean+later.mean/2; row.measured=min(own.oldest,later.oldest);
+        row.net=own.mean+later.mean/2; row.measured=min(own.oldest,later.oldest); row.meat=paid[1].to_int();
         row.evidence="smmMeasure: "+own.n+" uses, and "+later.n+" of the option it opens";
         foreach id, quantity in items { row.product=id.to_item(); row.quantity=quantity; }
         foreach id, turns in effects { row.buff=id.to_effect(); row.duration=turns; }
@@ -90,6 +93,7 @@ boolean smmMobiusHandle() {
     SmmMobiusValue [string] values;
     string file=get_property("smm.IR.mobiusValuesFile");
     if (file!="") file_to_map(file,values);
+    foreach label, row in values if (row.after<0) remove values[label]; // a hand-written row has to say where it leads
     int age=get_property("smm.IR.mobiusMaxAgeDays")=="" ? 30 : max(1,get_property("smm.IR.mobiusMaxAgeDays").to_int());
     int now=now_to_int()/1000; string context=smmMobiusContext();
     smmMobiusMeasured(values,options,smmMeasureLoad(),paradox,adv,context,now,age);
