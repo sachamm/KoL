@@ -137,6 +137,32 @@ void checkGoodNightRollover() {
  gnCheck(dlNeedsRedressPos > dlBurnPos, "smmDLGoodNight() should check smmDLGoodNightNeedsRedress() after burnOverdrunkExcess()");
  gnCheck(dlRedressPos > dlNeedsRedressPos, "smmDLGoodNight() should call smmGoodNightDressRollover() after checking smmDLGoodNightNeedsRedress()");
 
+ // #417: a failed last rollover dress-up is a task problem, never a finished goodnight.
+ // Logged out, KoLmafia ignores property writes, so the recording is checked in the source.
+ gnCheck(smmGoodNightRecordDress(true) && !smmGoodNightRecordDress(false), "recording a rollover dressup should return its result");
+ string recordBody = gnStripLineComments(gnExtractFunctionBody(src, "boolean smmGoodNightRecordDress(boolean dressed)"));
+ gnCheck(contains_text(recordBody, "set_property(kSmmGoodNightDressedKey, dressed.to_string());"), "every rollover dressup result should be written to " + kSmmGoodNightDressedKey + ", replacing an earlier one");
+ gnCheck(smmDLGoodNightDressProblem("true") == "", "a recorded successful last dressup is no problem");
+ gnCheck(smmDLGoodNightDressProblem("false") != "", "a recorded failed last dressup is a goodnight problem");
+ gnCheck(smmDLGoodNightDressProblem("") != "", "no recorded dressup at all is a goodnight problem too");
+ string dressBody = gnStripLineComments(gnExtractFunctionBody(src, "boolean smmGoodNightDressRollover()"));
+ gnCheck(dressBody != "", "smmGoodNightDressRollover() definition should be readable from scripts/smmUnrestricted.ash");
+ int recordedReturns = count(split_string(dressBody, "return smmGoodNightRecordDress\\(")) - 1;
+ int allReturns = count(split_string(dressBody, "return ")) - 1;
+ gnCheck(recordedReturns == 2 && allReturns == 2, "every return of smmGoodNightDressRollover() should record its result (skipped for an open encounter, and the maximize result)");
+ int dlResetPos = index_of(dlBody, "set_property(kSmmGoodNightDressedKey, \"\")");
+ int dlProblemPos = index_of(dlBody, "smmDLGoodNightDressProblem(get_property(kSmmGoodNightDressedKey))");
+ gnCheck(dlResetPos >= 0 && dlResetPos < dlGoodNightPos, "smmDLGoodNight() should forget an earlier attempt's dressup result before good_night()");
+ gnCheck(dlProblemPos > dlRedressPos, "smmDLGoodNight() should read the last dressup result after its final redress");
+ gnCheck(index_of(dlBody, "smmDTaskProblem = dressProblem") > dlProblemPos, "smmDLGoodNight() should turn a failed last dressup into a task problem");
+ int dlFenceBlockPos = index_of(dlBody, "smmDLExcessFenceBlocked()");
+ gnCheck(dlFenceBlockPos > dlNeedsRedressPos && dlFenceBlockPos < dlRedressPos && index_of(dlBody, "smmGoodNightRecordDress(false)", dlFenceBlockPos) > dlFenceBlockPos,
+  "smmDLGoodNight() should leave the gear alone and record a failed dressup while fenced items remain unreconciled after the excess burn");
+ int dlBufferReturn = index_of(dlBody, "return;", index_of(dlBody, "rolloverBufferMin"));
+ gnCheck(dlBufferReturn < 0, "the rollover-buffer branch of smmDLGoodNight() must not return before the dressup result is checked");
+ SmmDTask gnTask = smmDNewTask("goodnight", 6, "fixture");
+ gnCheck(smmDIsCriticalTask(gnTask) && smmDIsTeardownTask(gnTask), "goodnight stays a teardown task: its problem blocks only itself, and the closing tasks still run");
+
  string newSrc = gnStripLineComments(file_to_buffer("scripts/smmDailyNew.ash").to_string());
  gnCheck(contains_text(newSrc, "void smmDNGoodNight() { smmDLGoodNight(); }"), "plan-mode smmDNGoodNight() should delegate to smmDLGoodNight()");
 

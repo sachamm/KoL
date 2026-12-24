@@ -4,8 +4,13 @@
 #
 # Tab-separated: mode	item	quantity
 #   buy  = smmdaily's reserve.stock step buys up to the quantity before any
-#          task uses it, at most 2x the current mall price or a lower hard
-#          item cap. These purchases are exempt from the average-price cap.
+#          task uses it. One copy costs at most the lowest of 2x the current
+#          mall price, 2x Pricegun's average sale price and the item cap
+#          (smmRunReserveItemCap; Sacha, 2026-12-23, #424). A mall price
+#          above that is refused and the row reported short. With no
+#          Pricegun average, only a row with an item cap is bought, at no
+#          more than that cap. These purchases are exempt from the
+#          average-plus-10% cap (#335). There is no per-run Meat total.
 #   keep = kept out of the Display Case only. Its user buys it under its own
 #          caps: diet.ash (diet budget), garbo (never held back), smmSpend's
 #          buy map. Pre-buying at 2x would bypass those caps.
