@@ -178,6 +178,8 @@ void testStopRuleAndPick() {
 	check(smmWorkshedStopFrom(rows, "20261230", "") == "all", "two stop all visits");
 	check(smmWorkshedStopFrom(rows, "20270108", "") == "asdon" && smmWorkshedStopFrom(rows, "20270111", "") == "", "a lost day counts for 14 days");
 	check(smmWorkshedStopFrom(rows, "20261230", "20261225") == "asdon" && smmWorkshedStopFrom(rows, "20261230", "20261228") == "", "a cleared cause stops counting");
+	check(smmWorkshedStopFrom(rows, "20261230", " 20261228 ") == "", "the clearing day is trimmed");
+	check(smmWorkshedStopFrom(rows, "20261230", "2026122x") == "all" && smmWorkshedStopFrom(rows, "20261230", "yesterday") == "all", "a malformed clearing day clears nothing");
 	rows[2] = new SmmWorkshedVisit("20261229", taker.to_int(), "returned", "", "", 20000, 0, 10, "20261230");
 	check(smmWorkshedStopFrom(rows, "20261230", "20261228") == "", "returned visits are not lost days");
 
@@ -286,6 +288,35 @@ void testReturn() {
 	rollover("20261226");
 	fxWorkshed = train.to_int(); fxUsed = true;
 	check(smmWorkshedReturn("test") == "" && lastRow().status == "returned" && fxProps[kSmmWorkshedOpenProp] == "", "a visit returned by hand is closed");
+
+	// a visit that never reached its evening harvest is not a measurement
+	fresh("20261225");
+	fxProps[kSmmWorkshedOpenProp] = smmWorkshedOpenText(taker.to_int(), "20261225", "installing");
+	rollover("20261226");
+	check(smmWorkshedReturn("test") == "" && lastRow().status == "failed" && lastRow().steps.contains_text("not confirmed") && fxProps[kSmmWorkshedOpenProp] == "",
+		"an unconfirmed install with the keeper still in is closed as failed");
+	fresh("20261225");
+	fxWorkshed = taker.to_int(); fxUsed = true;
+	fxProps[kSmmWorkshedOpenProp] = smmWorkshedOpenText(taker.to_int(), "20261225", "installed");
+	fxProps[kSmmWorkshedLockProp] = taker.to_int().to_string();
+	rollover("20261226");
+	fxWorkshed = train.to_int(); fxUsed = true;
+	check(smmWorkshedReturn("test") == "" && lastRow().status == "partial" && lastRow().steps.contains_text("no evening harvest"), "a visit put back by hand before its harvest is partial");
+	fresh("20261225");
+	fxWorkshed = taker.to_int(); fxUsed = true;
+	fxProps[kSmmWorkshedOpenProp] = smmWorkshedOpenText(taker.to_int(), "20261225", "installed");
+	fxProps[kSmmWorkshedLockProp] = taker.to_int().to_string();
+	rollover("20261226");
+	check(smmWorkshedReturn("run start") == "returned" && lastRow().status == "partial" && fxWorkshed == train.to_int(), "an interrupted visit is returned, but recorded as partial");
+	check(smmWorkshedPickVisitor(train, "auto", "").visitor == cabinet && smmWorkshedPickVisitor(train, "", "").why.contains_text("first cabinet"),
+		"a partial visit does not count as a measurement");
+
+	// the keeper went in although the install reported false
+	fresh("20261225");
+	smmWorkshedVisitInstall(taker, "test");
+	rollover("20261226");
+	fxInstallUnconfirmed = true;
+	check(smmWorkshedReturn("run start") == "returned" && lastRow().status == "returned" && fxProps[kSmmWorkshedLockProp] == "", "an unconfirmed keeper install that is in counts as returned");
 }
 
 void testCabinet() {
@@ -364,6 +395,11 @@ void testEvening() {
 	fresh("20261225");
 	SmmWorkshedChoiceOf pick = smmWorkshedPickVisitor(train, "auto", "");
 	check(pick.visitor == cabinet, "auto picks the cabinet first");
+	pick = smmWorkshedPickVisitor(train, "TakerSpace letter of Marqe", "");
+	check(pick.visitor == $item[none] && pick.why.contains_text("not an allowed visitor: TakerSpace letter of Marqe"), "a misspelt forced visitor is reported, never replaced by auto");
+	pick = smmWorkshedPickVisitor(train, "model train set", "");
+	check(pick.visitor == $item[none] && pick.why.contains_text("not an allowed visitor"), "the keeper cannot be forced as a visitor");
+	check(smmWorkshedPickVisitor(train, " Auto ", "").visitor == cabinet, "auto in any case");
 	smmWorkshedVisitInstall(cabinet, "test");
 	rollover("20261226"); smmWorkshedReturn("test");
 	rollover("20261227");
@@ -411,7 +447,8 @@ void testDaily() {
 	check(fxWorkshed == cabinet.to_int() && smmDWVDone(), "act installs the chosen visitor and the task is done");
 	smmDTestProps["smm.daily.workshedVisit"] = "";
 
-	// the run-start return
+	// the run-start return, on the runner (anywhere else a run is dry)
+	smmDTestProps["smm.daily.runner"] = "true";
 	rollover("20261226");
 	smmDWVRunStart();
 	check(fxWorkshed == train.to_int(), "the run start puts the keeper back");
@@ -420,7 +457,16 @@ void testDaily() {
 	smmDTestProps["smm.daily.task.workshed"] = "off";
 	smmDWVRunStart();
 	check(fxWorkshed == taker.to_int(), "the workshed task's off also turns off the run-start return");
+	smmDTestProps["smm.daily.task.workshed"] = "dry";
+	smmDWVRunStart();
+	check(fxWorkshed == taker.to_int() && !called("install"), "and so does its dry");
 	smmDTestProps["smm.daily.task.workshed"] = "";
+	smmDTestProps["smm.daily.runner"] = "false";
+	smmDWVRunStart();
+	check(fxWorkshed == taker.to_int() && !called("install"), "a dry run leaves the visitor in");
+	smmDTestProps["smm.daily.runner"] = "true";
+	smmDWVRunStart();
+	check(fxWorkshed == train.to_int(), "the runner's run puts it back");
 
 	// walking away from a workshed choice before the run starts
 	smmDTestInEncounter = true; smmDTestChoice = 1537; smmDTestCanWalk = true; clear(smmDTestChoiceTaken);
@@ -430,13 +476,17 @@ void testDaily() {
 	smmDTestInEncounter = true; smmDTestChoice = 1643; smmDTestCanWalk = true; clear(smmDTestChoiceTaken);
 	check(!smmDLeaveKnownChoice("test"), "the Choir's choice waits for its follow-up (#647)");
 	smmDTestInEncounter = false; smmDTestCanWalk = true;
+	remove smmDTestProps["smm.daily.runner"];
 }
 
 // --- the source no longer drives or aborts ----------------------------------------
 void testSources() {
 	string shed = file_to_buffer("scripts/smmWorksheds.ash").to_string();
 	check(!shed.contains_text("fueled_asdonmartin") && !shed.contains_text("asdonTurns"), "no workshed switch drives the Asdon");
-	check(!shed.contains_text("abort(\"smmWorkshed") || shed.contains_text("unknown operation"), "the return has no abort of its own");
+	int aborts = 0;
+	matcher m = create_matcher("abort\\(", shed);
+	while (m.find()) aborts += 1;
+	check(aborts == 1 && shed.contains_text("abort(\"smmWorkshedIo: unknown operation \"+op);"), "the only abort is the IO stand-in's programming error: " + aborts);
 	string unrestricted = file_to_buffer("scripts/smmUnrestricted.ash").to_string();
 	check(!unrestricted.contains_text("assert(smmWorkshedSwitch()"), "smmUnrestricted no longer aborts on a workshed switch");
 	string tasks = file_to_buffer("scripts/smmDailyTasks.ash").to_string();

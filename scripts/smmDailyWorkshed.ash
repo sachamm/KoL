@@ -30,9 +30,12 @@ string smmDWVModeFrom(string raw) {
 }
 string smmDWVMode() { return smmDWVModeFrom(smmDSetting("workshedVisit")); }
 
-// The workshed task's mode also governs the return at run start.
+// The workshed task's mode also governs the return at run start: off and dry
+// (the task's own mode or a dry run) leave the installed workshed alone.
 boolean smmDWVWorkshedTaskOn() {
-	return !(smmDTaskIndex contains "workshed") || smmDConfiguredMode(smmDTasks[smmDTaskIndex["workshed"]]) != "off";
+	if (!(smmDTaskIndex contains "workshed")) return !smmDIsDryRun();
+	string mode = smmDMode(smmDTasks[smmDTaskIndex["workshed"]]);
+	return mode != "off" && mode != "dry";
 }
 // Logged out in the offline tests, unless a test stands in for the game.
 boolean smmDWVLive() { return !smmDTestMode || smmWorkshedTestIo != ""; }

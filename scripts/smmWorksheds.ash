@@ -392,6 +392,14 @@ SmmWorkshedHarvest smmWorkshedHarvest(item visitor) {
     return h;
 }
 
+// How a returned visit is closed: "returned" (a full visit, which counts as a
+// measurement) only after its evening harvest; "partial" when the install was
+// confirmed but the evening step never ran; "failed" when the install never
+// happened.
+string smmWorkshedClosedStatus(SmmWorkshedOpen o) {
+    return o.step=="harvested" ? "returned" : o.step=="installing" ? "failed" : "partial";
+}
+
 void smmWorkshedClearOpen() { smmWorkshedSet(kSmmWorkshedOpenProp, ""); smmWorkshedSet(kSmmWorkshedLockProp, ""); }
 
 // The safe return. "" when there is nothing to put back, "returned" once the
@@ -403,7 +411,10 @@ string smmWorkshedReturn(string caller) {
     SmmWorkshedOpen o=smmWorkshedOpenNow();
     SmmWorkshedHarvest none;
     if (keeper!=$item[none] && current==keeper) {
-        if (o.visitor>0) smmWorkshedLedgerNote(o, "returned", "the keeper was already back ("+caller+")", none);
+        // A visit that never reached its evening harvest is not a measurement:
+        // the install never happened, or the visitor was taken out first.
+        if (o.visitor>0) smmWorkshedLedgerNote(o, smmWorkshedClosedStatus(o), "the keeper was already back ("+caller+")"
+            +(o.step=="installing" ? "; the install was not confirmed" : o.step!="harvested" ? "; no evening harvest" : ""), none);
         if (o.visitor>0 || smmWorkshedIo("get", kSmmWorkshedLockProp)!="") smmWorkshedClearOpen();
         return "";
     }
@@ -419,7 +430,7 @@ string smmWorkshedReturn(string caller) {
     }
     SmmWorkshedHarvest h=smmWorkshedHarvest(current);
     smmWorkshedLeaveChoice();
-    if (smmWorkshedIo("install", keeper.to_int().to_string())!="true") {
+    if (smmWorkshedIo("install", keeper.to_int().to_string())!="true" && smmWorkshedInstalled()!=keeper) {
         if (scheduled) {
             smmWorkshedSet(kSmmWorkshedLockProp, current.to_int().to_string());
             smmWorkshedLedgerNote(o, "", smmWorkshedJoin("return failed ("+caller+"): the keeper was not installed", h.problem), h);
@@ -428,7 +439,7 @@ string smmWorkshedReturn(string caller) {
             +(h.problem=="" ? "" : " ("+h.problem+")"));
     }
     if (scheduled) {
-        smmWorkshedLedgerNote(o, "returned", smmWorkshedJoin("returned ("+caller+")", h.problem), h);
+        smmWorkshedLedgerNote(o, smmWorkshedClosedStatus(o), smmWorkshedJoin("returned ("+caller+")"+(o.step=="harvested" ? "" : "; no evening harvest"), h.problem), h);
         smmWorkshedClearOpen();
     } else if (o.visitor>0) {
         // an open record for a visitor that is no longer installed
@@ -454,11 +465,13 @@ string smmWorkshedEveningGateFrom(boolean usedToday, item current, item keeper, 
 // The stop rule (4.2): one lost day in 14 stops visits other than the Asdon,
 // two stop all. A lost day counts until Sacha marks the cause fixed by
 // setting the clearing day (yyyyMMdd) on or after it.
-string smmWorkshedStopFrom(SmmWorkshedVisit [int] rows, string today, string cleared) {
+string smmWorkshedStopFrom(SmmWorkshedVisit [int] rows, string today, string clearedRaw) {
+    string cleared=smmWorkshedTrim(clearedRaw);
+    if (length(cleared)!=8 || !is_integer(cleared)) cleared=""; // a typo clears nothing
     int lost=0;
     foreach i, r in rows {
         if (r.status!="lost") continue;
-        if (length(cleared)==8 && r.day<=cleared) continue;
+        if (cleared!="" && r.day<=cleared) continue;
         int age=smmWorkshedDaysBetween(r.day, today);
         if (age>=0 && age<kSmmWorkshedStopWindowDays) lost+=1;
     }
@@ -500,6 +513,11 @@ item smmWorkshedForcedFrom(string raw, item keeper) {
 }
 
 SmmWorkshedChoiceOf smmWorkshedPickVisitor(item keeper, string forcedRaw, string cleared) {
+    string forcedName=smmWorkshedTrim(forcedRaw);
+    item forced=smmWorkshedForcedFrom(forcedRaw, keeper);
+    // a typo or the keeper never falls back to the measured choice
+    if (forced==$item[none] && forcedName!="" && to_lower_case(forcedName)!="auto")
+        return new SmmWorkshedChoiceOf($item[none], "smm.daily.workshedVisitor is not an allowed visitor: "+forcedName);
     SmmWorkshedVisit [int] rows=smmWorkshedLedger();
     boolean [item] available; int [item] measured; float [item] total; float [item] meanValue;
     foreach it in kSmmWorkshedAllowed if (it!=keeper) available[it]=smmWorkshedIo("copies", it.to_int().to_string()).to_int()>0;
@@ -510,7 +528,7 @@ SmmWorkshedChoiceOf smmWorkshedPickVisitor(item keeper, string forcedRaw, string
     }
     foreach it, n in measured meanValue[it]=total[it]/n;
     string asdonDue=available[$item[Asdon Martin keyfob (on ring)]] ? smmWorkshedIo("asdon", "due") : "the Asdon is not held";
-    return smmWorkshedPickVisitorFrom(smmWorkshedStopFrom(rows, smmWorkshedIo("today", ""), cleared), asdonDue, available, measured, meanValue, smmWorkshedForcedFrom(forcedRaw, keeper));
+    return smmWorkshedPickVisitorFrom(smmWorkshedStopFrom(rows, smmWorkshedIo("today", ""), cleared), asdonDue, available, measured, meanValue, forced);
 }
 
 // Finishes the open visit's evening step on the day of its install: the
