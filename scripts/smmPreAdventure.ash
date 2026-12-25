@@ -17,6 +17,10 @@ void main() {
 	if (get_property("smm.nativeItemFoe") != "")
 		smmDPrepareMonster(get_property("smm.nativeItemFoe").to_int().to_monster(), get_property("smm.nativeItemMP").to_int());
 	else smmDCombatPrepare(loc);
+	// For the Asdon payment check (#612, tools/asdon-payment-check.cjs): the
+	// bonus the next tourist pays at. garbo clears this hook, so its fights have none.
+	if (loc == $location[Barf Mountain])
+		logprint("smmAsdon bonus " + meat_drop_modifier() + " observantly " + have_effect($effect[Driving Observantly]));
 }
 
 

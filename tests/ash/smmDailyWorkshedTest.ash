@@ -45,6 +45,7 @@ boolean fxSilenceStuck;  // hellsbells none does not change the bells
 boolean fxChoirStuck;    // choice 1643 cannot be left
 boolean fxHarvestAborts;
 int fxWanted;
+string fxAsdonResult;
 string [int] fxCalls;
 string [int] fxSaid;
 
@@ -98,7 +99,7 @@ string fxIo(string op, string arg) {
 		case "supplies": return fxSupplies;
 		case "craft": return fxCraft;
 		case "say": fxSaid[count(fxSaid)] = arg; return "true";
-		case "asdon": return arg == "due" ? fxAsdonDue : fxAsdonLoad;
+		case "asdon": return arg == "due" ? fxAsdonDue : arg == "result" ? fxAsdonResult : fxAsdonLoad;
 	}
 	abort("fxIo: unknown operation " + op);
 	return "";
@@ -124,7 +125,7 @@ void fresh(string today) {
 	fxWorkshed = train.to_int(); fxUsed = false; fxToday = today; fxFight = false; fxChoice = 0; fxCanWalk = true;
 	fxTurns = 1000; fxInstallRefuse = false; fxInstallUnconfirmed = false; fxDelivered = false; fxCollectFails = false;
 	fxDrunk = true; fxOffers = ""; fxTakeFails = ""; fxSupplies = "0,0,0,0,0,0"; fxNoDelivery = false; fxCraft = $item[anchor bomb].to_int() + ":1:9000|";
-	fxAsdonDue = "not due"; fxAsdonLoad = "";
+	fxAsdonDue = "not due"; fxAsdonLoad = ""; fxAsdonResult = "";
 	foreach it in $items[TakerSpace letter of Marque, Asdon Martin keyfob (on ring), cold medicine cabinet, diabolic pizza cube] fxCopies[it.to_int()] = 1;
 	fxPrice[$item[anchor bomb].to_int()] = 10000;
 	fxPrice[$item[Extrovermectin].to_int()] = 10000;
@@ -484,16 +485,21 @@ void testEvening() {
 	r = smmWorkshedVisitInstall(asdon, "test");
 	check(r.starts_with("visited") && called("asdon:load") && lastRow().products.contains_text("Asdon load"), "the Asdon visit runs its load");
 	fresh("20261225");
-	fxAsdonLoad = "fuel ran short";
+	fxAsdonLoad = "fuel ran short"; fxAsdonResult = "2000|+30 turns";
 	r = smmWorkshedVisitInstall(asdon, "test");
 	check(smmWorkshedOpenNow().step == "harvested" && lastRow().steps.contains_text("fuel ran short") && said("fuel ran short"),
 		"a failed load is a ledger note and a warning, and the visit goes on to its return");
+	check(lastRow().value == 2000 && lastRow().products.contains_text("+30 turns"), "a load that stopped part way still records what it added");
 	check(fxProps[kSmmWorkshedLockProp] == asdon.to_int().to_string(), "the loaded Asdon is guarded afterwards");
 
 	// with no #612 hook the Asdon is never chosen
 	string savedIo = smmWorkshedTestIo;
+	string savedHook = smmWorkshedAsdonHook;
+	check(savedHook == "smmALHook", "smmdaily imports the Asdon loader");
+	smmWorkshedAsdonHook = "";
 	smmWorkshedTestIo = "";
 	check(smmWorkshedIo("asdon", "due").contains_text("#612"), "without its loader the Asdon load is never due");
+	smmWorkshedAsdonHook = savedHook;
 	smmWorkshedTestIo = savedIo;
 
 	// the choice of visitor reads the ledger

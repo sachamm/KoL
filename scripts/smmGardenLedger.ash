@@ -21,7 +21,8 @@
 // last fight stays unsettled: only the next adventure's number shows its cost); the
 // mushroom visit (action, page level, preference before and after, or why it
 // was skipped); rose fights offered (the census), fought and photographed, and
-// the maze's points and age; the test night; c* at the end of the day, gap
+// the maze's points, age and chests (rose.source=pass for a day pass), what
+// an opened chest held; a loam trial's growth; the test night; c* at the end of the day, gap
 // purchases and whether a whole gap was bought; berries and Mu; and for each
 // garden output, copies deposited and used from the log, copies a Museum pause
 // holds back at the close, copies sold and Meat
@@ -209,7 +210,11 @@ string [string] smmGardenLedgerParse(string log) {
                 string [string] c;
                 foreach i, part in split_string(smmGLAfter(rest,"census "),";") { int eq=index_of(part,"="); if (eq>0) c[substring(part,0,eq)]=substring(part,eq+1); }
                 row["rose.offered"]=c["open"]; row["rose.points"]=c["points"]; row["rose.age"]=c["age"];
+                row["rose.chests"]=c["chests"]; if (c["source"]!="") row["rose.source"]=c["source"];
                 break;
+            case "chest": row["rose.chest"]=(row["rose.chest"]=="" ? "" : row["rose.chest"]+",")+f["contents"]; break;
+            case "pass": row["rose.pass"]=f["used"]; break;
+            case "loam": row["loam"]=f["crop"]+":"+f["before"]+">"+f["after"]; break;
             case "mushroom":
                 journaled=true;
                 row["mushroom.action"]=f["action"]; row["mushroom.page"]=f["page"];

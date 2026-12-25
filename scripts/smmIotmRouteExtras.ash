@@ -138,6 +138,20 @@ int smmIRMissingThorns() {
     return missing;
 }
 
+// What a chest is worth to the collection: Sacha's outfit premium while a
+// piece is missing, plus the pieces' Museum progress. Which of the five results
+// (four pieces, a pressed rose) a chest gives is not documented: equal odds are
+// an ASSUMPTION (garden.md 5.4) until the trial has opened some. A chest still
+// loses its key's price, so nothing opens without smm.IR.collectionBudget.
+float smmIRThornChestValue(int missing, float outfit, float progress) {
+    return (missing>0 ? max(0,outfit) : 0)+max(0,progress)/5.0;
+}
+float smmIRThornProgress() {
+    float total;
+    foreach it in $items[black thorn crown,black thorn whip,black thorn sarong,black thorn necklace] total+=smmMuseumProgress(it,1);
+    return total;
+}
+
 void smmIRGenerateMoreGarden() {
     if (smmIRChosenGarden!="" && smmIRChosenGarden!=my_garden_type()) return;
     foreach i, point in smmIRGarden if (!point.done && point.reachable) {
@@ -147,9 +161,7 @@ void smmIRGenerateMoreGarden() {
         if (point.kind=="chest") {
             if (!smmIRMayConsume($item[black thorn key],1)) continue;
             int missing=smmIRMissingThorns();
-            float premium=missing>0 ? max(0,smmIRSetting("thornOutfitValue",0)) : 0;
-            // The reward distribution is not documented. No invented average
-            // value or guarantee that a missing piece will be selected.
+            float premium=smmIRThornChestValue(missing,smmIRSetting("thornOutfitValue",0),smmIRThornProgress());
             if (premium<=0) continue;
             work.product=$item[black thorn key]; work.counter="chest";
             smmIRAdd(id,"Open a keyed chest for missing Black Thorn outfit pieces",work,0,smmIRInputValue(work.product),"route.item."+work.product.to_int(),1);

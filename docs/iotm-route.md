@@ -105,7 +105,11 @@ set smm.IR.gardenPatchValue = 3900                    one tall grass patch witho
 set smm.IR.gardenMasquerade = claimed|declined        the Mushroom Masquerade tattoo is settled
 set smm.IR.gardenSlabTopTen = true|false              F7 question 1 keeps or gives up the slab's top ten (unset: none is deposited)
 set smm.IR.gardenSlabsSell = false                    slabs no longer sell
+set smm.IR.gardenRosePasses = <n>                     day passes approved in all (default none, ten at most)
+set smm.IR.gardenLoamTrial = rock                     one homeowner's loam on fresh rock, once (default none)
 ```
+
+**The grown rose maze** (garden.md 5.4, #597). A pressed black garden rose opens a rose maze beside whatever is planted. The schedule and the route both see it through `_blackRoseGardenToday`. While a pass is active `garden.open` plants no rose, tells garbo its rose tasks are done, records the maze in `smm.IR.gardenPassHistory` (`<date>:<age>:<points>:<fights>:<items>:<chests>`; a missed day restarts the age) and works its items and fights. A held rose is worked the same way before any other planting. **Nothing buys a pass, a loam or a key.** A pass on hand is used only while `gardenRosePasses` allows more than `gardenRosePassesUsed`, with `smm.IR.museumPause.12327=all` set, one a day and before anything is harvested. From day 5 a maze with four fights and no chest ends the passes. A chest is opened there only while passes are approved or `thornOutfitValue` is positive, and a key may be spent (`keepItem.12331=0`, `museumPause.12331=all`); this does not draw on `collectionBudget`. `smm.IR.gardenChests` keeps what each chest held. The loam trial records the plots' growth before and after in `smm.IR.gardenLoamResult` and clears its setting.
 
 `smm.IR.gardenTestNight`, `smm.IR.gardenMushroomSize`, `smm.IR.gardenMushroomGap`, `smm.IR.gardenColossalAsk` and `smm.IR.gardenFertilizer` are the schedule's own state, kept across rollover. Its daily state is in `_smm.garden.*`, and it prints `SMM_GARDEN` lines for the garden ledger (#594). `iotmroute status` shows whether today's harvest is done, the schedule's swaps and why garden work stopped, if it did.
 
@@ -113,7 +117,7 @@ set smm.IR.gardenSlabsSell = false                    slabs no longer sell
 
 Default zero collection spending preserves sellable keys and does not invent resale values for unique equipment or buffs. To fund a goal, set a positive **daily** `collectionBudget` and a larger utility premium for that goal:
 
-- `thornOutfitValue`: value of an attempt at a missing Black Thorn outfit piece. A chest consumes a real key and may give another reward; no missing-piece guarantee is assumed.
+- `thornOutfitValue`: value of an attempt at a missing Black Thorn outfit piece. The pieces' Museum progress is added to it, a fifth of the four pieces' total, on the unmeasured assumption that the five chest results are equally likely. A chest consumes a real key and may give another reward; no missing-piece guarantee is assumed.
 - `gardenBuffValue.<effect ID>`: value of the fountain's 1-Meat HP/MP-capacity buff or 1,000-Meat initiative buff. Fountain options are read from actual offered labels.
 - `blessingValue.Physical/Hot/Cold/Spooky/Stench/Sleaze`: non-Meat value of a 50-turn blessing. Known native free fights compete with their ordinary familiar/Sword alternatives for the same encounter.
 - `maidenSongValue`: value of the song's +ML while Maiden is active; its 50 MP is a cost.

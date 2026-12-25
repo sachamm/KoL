@@ -23,6 +23,7 @@ import <smmDailyCrimboPickaxe.ash>
 import <smmDailyCrimboTower.ash>
 import <smmDailyCrimboTammy.ash>
 import <smmDailyCrimboClose.ash>
+import <smmAsdonLoad.ash>
 
 boolean smmDTPricegunSettings =
 	smmDDeclare("pricegunAuditReserve", "3", "minimum live Pricegun requests held for close.report's purchase audit (default 3)");
