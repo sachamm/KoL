@@ -401,7 +401,9 @@ float smmSpendDailyRate(item it) {
 // Why smmSpend must not buy an item, "" when it may. Every buying path here
 // asks: smmSpendBuy (all passes and the KoLUtils acquisition adapter),
 // smmSpendGuardedBuy's direct buy and the NPC resale loop.
-//   - smm.IR.museumPause.<item ID> (smmMuseumPause, #579);
+//   - smm.IR.museumPause.<item ID> set to "buy" or an unknown value
+//     (smmMuseumPause, #579). "all" and "top10" stop only the Display Case
+//     portfolio (smmSpendPausedGapFrom, #590);
 //   - the Crimbonium pickaxe while KoLmafia lists Uncle P's offer (#588). The
 //     mall search shows that offer as 2^24 - 1 copies at one price, but each
 //     one bought that day raises the next one's price, and the purchase log
@@ -409,7 +411,7 @@ float smmSpendDailyRate(item it) {
 //     it is not affected. The block ends when KoLmafia drops the offer.
 int kSmmSpendPickaxe = 12415;
 string smmSpendBuyBlockFrom(string pause, int id, boolean npcOffer) {
-	if (pause != "") return "Museum pause " + pause;
+	if (smmMuseumPauseBlocksBuy(pause)) return "Museum pause " + pause;
 	if (id == kSmmSpendPickaxe && npcOffer) return "Uncle P sells it at a rising price";
 	return "";
 }
@@ -419,6 +421,14 @@ string smmSpendBuyBlock(item it) {
 }
 // Missing copies smmSpend may buy: none of a blocked item.
 int smmSpendBuyableGap(int missing, string block) { return block == "" ? missing : 0; }
+// What a Museum pause leaves of a portfolio gap (#590): all of it with no
+// pause or "buy" (smmSpendBuyBlock decides those), none for "all", and for
+// "top10" no more than the gap to the top ten, never a step toward first place.
+int smmSpendPausedGapFrom(string pause, int gap, int tenGap) {
+	if (!smmMuseumPauseStopsDeposits(pause)) return gap;
+	return pause == "top10" ? min(gap, max(0, tenGap)) : 0;
+}
+int smmSpendPausedGap(item it, int gap, int tenGap) { return smmSpendPausedGapFrom(smmMuseumPause(it), gap, tenGap); }
 
 // Buys up to offer.quantity at no more than offer.limit each, within the
 // remaining budget. Returns the Meat actually spent, measured, not estimated.
@@ -1473,6 +1483,11 @@ boolean smmSpendCrimboTinyPlasticFrom(string itemName, int id) {
 boolean smmSpendCrimboSellBlocked(item it) {
 	return smmSpendCrimboSellBlockedFrom(it.name) || smmSpendCrimboTinyPlasticFrom(it.name, it.to_int());
 }
+// Surplus the portfolio must not list: the held Crimbo items above, and an
+// item whose Museum pause holds (#590). A copy can still be listed by hand.
+boolean smmSpendListBlocked(item it, SmmMuseumGoal goal) {
+	return smmSpendCrimboSellBlocked(it) || smmMuseumPauseHolds(it, goal);
+}
 
 // One quote pool and one cash allocation for both collection purchases and
 // inventory surplus listings. No purchase probes precede the comparison.
@@ -1494,10 +1509,10 @@ void smmSpendPortfolio() {
   if (!smmSpendRankDue(misses[it.to_int()],today,retryDays)) continue;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (!goal.known) continue;
-  int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmSpendSurplus(it,goal.first,true);
-  int missing=smmSpendBuyableGap(smmMuseumMissing(it,goal),smmSpendBuyBlock(it));
-  if (!smmSpendPortfolioCandidate(surplus,missing,canBuy)) continue;
+  int surplus=smmSpendListBlocked(it,goal) ? 0 : smmSpendSurplus(it,goal.first,true);
   int tenGap=smmSpendTenGap(it,goal);
+  int missing=smmSpendBuyableGap(smmSpendPausedGap(it,smmMuseumMissing(it,goal),tenGap),smmSpendBuyBlock(it));
+  if (!smmSpendPortfolioCandidate(surplus,missing,canBuy)) continue;
   SmmSpendGap candidate;
   candidate.it=it;
   candidate.toTen=surplus<=0 && tenGap>0;
@@ -1522,7 +1537,7 @@ void smmSpendPortfolio() {
   misses[look.id]=today; // cleared below if its action goes through (smmSpendSettleMiss)
   if (average<=0) continue;
   SmmMuseumGoal goal=smmMuseumGoal(it);
-  int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmSpendSurplus(it,goal.first,true);
+  int surplus=smmSpendListBlocked(it,goal) ? 0 : smmSpendSurplus(it,goal.first,true);
   if (surplus>0) {
    dailyRate[it]=smmSpendDailyRate(it);
    int quantity=smmListingQuantity(surplus,dailyRate[it],shop_amount(it));
@@ -1539,8 +1554,9 @@ void smmSpendPortfolio() {
   if (smmSpendSalesVolume(it)<smmSpendMinSales()) continue;
   SmmSpendQuote quote;
   quote.it=it; quote.average=average;
-  quote.toTen=smmSpendTenGap(it,goal)>0;
-  quote.gap=smmSpendBuyableGap(quote.toTen ? smmSpendTenGap(it,goal) : smmMuseumMissing(it,goal),smmSpendBuyBlock(it));
+  int tenGap=smmSpendTenGap(it,goal);
+  quote.toTen=tenGap>0;
+  quote.gap=smmSpendBuyableGap(smmSpendPausedGap(it,quote.toTen ? tenGap : smmMuseumMissing(it,goal),tenGap),smmSpendBuyBlock(it));
   if (quote.gap<=0) continue;
   quote.price=mall_price(it);
   if (quote.price>0) quotes[count(quotes)]=quote;
@@ -1576,7 +1592,7 @@ void smmSpendPortfolio() {
   item it=choice.it;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (choice.sell) {
-   int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmSpendSurplus(it,goal.first,goal.known);
+   int surplus=smmSpendListBlocked(it,goal) ? 0 : smmSpendSurplus(it,goal.first,goal.known);
    int inShop=shop_amount(it);
    int quantity=min(choice.quantity,smmListingQuantity(surplus,dailyRate[it],inShop));
    if (quantity<=0) continue;
@@ -1594,7 +1610,7 @@ void smmSpendPortfolio() {
    smmSpendSettleMiss(misses,it,listed);
    continue;
   }
-  int missing=choice.toTen ? smmSpendTenGap(it) : smmMuseumMissing(it,goal);
+  int missing=smmSpendPausedGap(it,choice.toTen ? smmSpendTenGap(it) : smmMuseumMissing(it,goal),smmSpendTenGap(it));
   if (missing<=0 || (choice.whole && missing>choice.quantity)) continue;
   SmmSpendOffer buyOffer;
   buyOffer.it=it; buyOffer.limit=choice.limit; buyOffer.quantity=min(choice.quantity,missing);
