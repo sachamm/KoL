@@ -59,7 +59,7 @@ The cited facts behind the [#628](https://github.com/sachamm/KoL/issues/628) ame
 
 | Item | Average | Latest sales |
 |---|---|---|
-| boxed Hell's Bell Choir | 58,499,845 | 58,999,999 and 59,000,000 (12-24); 13 sold 12-22 to 12-24, 57M to 59M |
+| boxed Hell's Bell Choir | 58,499,845 | 58,999,999 and 59,000,000 (12-24); 13 sold 12-22 to 12-24, 56M to 59M |
 | steak Tartarus / Sheolive bread / Discuit | 16,418 / 19,195 / 26,372 | 17,966 / 12,000 / 17,000 |
 | Hades Bee's Knees / Manhabbadon / Vesperebus | 15,196 / 26,871 / 20,672 | 5,000 / 18,000 / 10,000 |
 | gimp mask / harness / chaps / face-knife | 879 / 3,792 / 1,806 / 4,615 | 512 / 1,999 / 394 / 2,995 to 4,660 |

@@ -33,6 +33,9 @@ The amendment for [#628](https://github.com/sachamm/KoL/issues/628) (Hell's Bell
 | 27 | 9.9 | 9.9 | 9.8 | 9.9 | 9.8 | **9.86** |
 | 28 | 9.6 | 9.8 | 9.8 | 9.7 | 9.8 | **9.74** |
 | 29 | 9.8 | 10 | 9.7 | 9.7 | 9.9 | **9.82** |
+| 30 | 9.8 | 10 | 9.8 | 9.8 | 9.9 | **9.86** |
+| 31 | 9.7 | 9.9 | 9.8 | 9.8 | 9.9 | **9.82** |
+| 32 | 9.9 | 10 | 9.9 | 9.9 | 9.8 | **9.90** |
 
 ## Round 1
 
@@ -518,3 +521,51 @@ Before applying this round, origin/main (with #654, #659 and #661) was merged in
 | 5 | Declining in `smmWorkshedSwitch` alone makes `unrestricted` abort at its assert (M2) | The decline goes in `smmWorkshedReady` |
 | 6 | "About 6,000 to 11,000 more" is one set, not two (Mu3) | 12,000 to 22,000 |
 | 7 | 6.1's first question still says to place the set (I2) | The copies beyond one wearable set |
+
+## Round 30
+
+Before applying this round, origin/main (with #662) was merged into the branch.
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | The box and the case should be paused at `all` in code, not `buy` plus per-machine keeps (Mu1) | Sections 1, 3.4, 6.2 and follow-up 1: `all` for 12396 and 12453, added to `kSmmMuseumPauseDefaults` under follow-up 1 (#609 is still open), by hand until then; the keeps stay as a second guard |
+| 2 | "Anything but `off` pauses" is wrong for the block's check: `top10` still buys and `all` stops deposits (M1) | The product pauses must read blank or `buy` |
+| 3 | Follow-up 8 lacks the knife-faced demon's no +monster level rule (M2) | `monster_level_adjustment()` checked, else gear off, `mcd 0` or stop |
+| 4 | The locket-purchase threshold still uses a bought wish (E1) | About 33,000 |
+| 5 | #648's last comment still says `none` (I1) | Section 10's closing paragraph adds a correcting comment on #648 |
+| 6 | The box's 90% figure is rounded two ways (E2); the two-copy total leaves out the third Cenobite set (E3); "52 goods and the 16 products" counts the products twice (Mu2) | 52.6 million; about 228,000 / 350,000; 36 goods and the 16 products |
+| 7 | `repeatable` is justified with a `buyable` reason (Mu3) | Reworded, with a warning that a case fails the 700,000 rule |
+| 8 | Pricegun's wish average is pulled down by 100-Meat sales (Mu4) | 3.4 adds the daily-average basis, about 230,000 better |
+| 9 | The branch is behind main (#662) (Mu5) | Merged |
+
+## Round 31
+
+Before applying this round, origin/main (with #663) was merged into the branch.
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | Round 30's insertion made the wish route's cost read as the block's advantage; the sales clause sits in the wrong place (E1) | 3.4 *Against the wishes* rewritten: about 200,000 better at pricegun's average, 230,000 at the daily averages, 228,000 to 264,000 if wishes were bought |
+| 2 | 6.2 still says "the pause alone stops buying, not deposits", wrong under `all`, and asks for `keepItem.12453` twice; the real reason for the keeps is that the `dc` commands ignore the pause (E2, M1, Mu1, I1) | Reworded: the keeps guard against `dc` commands such as `dc iotmtop10` |
+| 3 | `all` stops only the portfolio's buying (M1, Mu2) | Said |
+| 4 | Follow-up 1's new defaults break the count check in `smmMuseumPolicyTest.ash` (M2) | Follow-up 1 updates it |
+| 5 | "Clear it first" would undo a deliberate `off` (M3) | A deliberate setting is kept |
+| 6 | Section 1 item 5 prices only the wish, not the fax's turn (E3) | About 48,000 |
+| 7 | The sunglasses line states the 700,000 note twice (E4, Mu4) | Once |
+| 8 | A one-copy tie for #1 shows second, ties being ordered by name (Mu3) | 6.1 says so for the sunglasses and the case |
+| 9 | "Clear its exclusion" for the vibrating demon reads like `none` (I2) | Follow-up 7's four-demon setting leaves it out |
+| 10 | "Turns off buying and rests" is ambiguous (K1) | Allows neither buying nor resting |
+
+## Round 32
+
+The mean reached 9.90, the threshold of the council brief, so the rounds end here. All findings were still applied. Before applying them, origin/main (with #664) was merged into the branch, and #664's changes were checked in the code (`smmDWalkAwayChoice`, `kSmmWorkshedAllowed`, the warning at `smmUnrestricted.ash` line 8470). The repository's independent pre-review then checks the final text.
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | #664 (follow-up 3, #611) merged, making six statements stale: the run-start return, the walk-away choices, the `unrestricted` assert, and follow-ups 3, 8 and 9 (I1) | Section 1 item 3, 4.1 (the return's path and the walk-away choices), 6.4's interim reason, follow-up 3 (merged), follow-up 8 (after #647 only) and follow-up 9 (keeper list, storage and Mayo Clinic done; the `unrestricted` call now warns) |
+| 2 | `dc iotmtop10` reaches the opened Choir and the case, not the box (M1) | 6.2 reworded |
+| 3 | `hells_bells_demon_replacement` reads only the left bells, so it does not show an active demon (M2) | 4.3 says so |
+| 4 | 6.2 still says "this plan keeps `buy`" without the `all` exception (Mu1) | For the 16 products; `all` for the box and the case |
+| 5 | Section 1 item 2 leaves out the two keeps (Mu2) | Added |
+| 6 | Four, not five, of the six foods and drinks last sold on 12-22 or 12-23 (E2, Mu3) | Corrected |
+| 7 | At the daily averages the block is about 235,000 to 240,000 better (E1) | Corrected |
+| 8 | The box row in amendment-sources.md says 57M (E3) | 56M to 59M |
