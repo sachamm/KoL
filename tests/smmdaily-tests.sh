@@ -694,6 +694,8 @@ batch_add misc plan 'try; smmdaily plan'
 batch_add misc decisions 'try; smmdaily decisions'
 # Alone in its own KoLmafia, so every file written after its marker is its own.
 batch_add readonly decisions_ro 'try; smmDailyDecisionsReadOnlyTest'; record_test smmDailyDecisionsReadOnlyTest
+# Alone in its own KoLmafia: it adds test items and fills the Eternity Codpiece's gem slots (#642).
+batch_add codpiece codpiece_test 'try; smmCodpieceTest'; record_test smmCodpieceTest
 batch_add misc diet_verify 'try; verify diet.ash'
 batch_add misc diet_plan 'try; call diet.ash rollover=40 overdrunk=0 sinkvalue=0 noRefresh'
 batch_add misc crimbo_replay 'try; smmCrimboReplayTest'; record_test smmCrimboReplayTest
@@ -709,7 +711,7 @@ POST_VERIFY_WORKERS=()
 for ((s = 0; s < TEST_SHARDS; s++)); do
 	POST_VERIFY_WORKERS+=("tests_$s")
 done
-POST_VERIFY_WORKERS+=(aborts misc tz cmdfile readonly)
+POST_VERIFY_WORKERS+=(aborts misc tz cmdfile readonly codpiece)
 
 launch_post_worker() {
 	local w="$1"
@@ -1059,6 +1061,11 @@ fi
 if case_done decisions_ro && grep -q "^PASS smmDailyDecisionsReadOnlyTest" "$cf" && [ -z "$ro_written" ]; then
 	pass "smmdaily decisions changes no preference and writes no file"
 else fail "smmdaily decisions is not read-only (files written: ${ro_written:-none})"; show_case_tail decisions_ro readonly 25; fi
+
+finish_worker codpiece
+cf="$WORK_ROOT/cases/codpiece_test.txt"
+if case_done codpiece_test && extract_pass_verdict "$cf" smmCodpieceTest; then pass "$PASS_VERDICT"
+else fail "smmCodpieceTest"; show_case_tail codpiece_test codpiece 25; fi
 
 # --- the Crimbo 2026 session-log extractor (tools/crimbo26_extract.py) ------
 
