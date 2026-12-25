@@ -216,6 +216,12 @@ emit_cmd() {
 			fi
 			printf 'SMM_REPLAY_DONE\n'
 			;;
+		'smmDailyChoirAbortTest garbo')
+			printf 'CHOIR_ABORT_KIND garbo [INVARIANT]\nthe demon bells are not confirmed silent\n'
+			;;
+		'smmDailyChoirAbortTest route')
+			printf 'CHOIR_ABORT_KIND route []\nthe demon bells are not confirmed silent\n'
+			;;
 		'smmDailyChoiceCleanupAbortTest')
 			printf 'CHOICE_CLEANUP_ACTIVE_DURING [20261221:0:0]\nchoice-cleanup fixture: leaving the choice aborted\nCHOICE_CLEANUP_RUNEND\nCHOICE_CLEANUP_ACTIVE []\nCHOICE_CLEANUP_EPOCH []\n'
 			;;
