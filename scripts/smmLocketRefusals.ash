@@ -122,4 +122,4 @@ boolean [monster] smmLRChoirWanted(boolean [monster] have, string [monster] refu
 }
 
 // The report's text for a presumed refusal (workshed plan, follow-up 10).
-string kSmmLRPresumedText = "presumed not copyable, untested: a test needs one Choir morning, about 13,800 of turns plus about 32,000 for the visit, and Sacha's yes";
+string kSmmLRPresumedText = "presumed not copyable, untested: a test needs one Choir morning, about 13,800 Meat of turns plus about 32,000 Meat for the visit, and Sacha's yes";

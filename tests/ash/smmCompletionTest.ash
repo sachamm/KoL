@@ -897,6 +897,8 @@ void main() {
 	check(count(skipDemons) == 6 && (skipDemons contains $monster[fluffy bunny]) && (skipDemons contains $monster[collector demon]) && (skipDemons contains $monster[vibrating demon]), "left alone: the excluded monsters and every refusal");
 	boolean [monster] workable = smmCWorkable(demonsMissing, skipDemons);
 	check(!(workable contains $monster[fluffy bunny]) && !(workable contains $monster[collector demon]) && (workable contains $monster[knife-faced demon]) && count(workable) == count(demonsMissing) - 4, "the sweep's monsters leave out the excluded and the refused");
+	float [monster] bunnyZone; bunnyZone[$monster[fluffy bunny]] = 100.0;
+	check(smmCZoneScore(bunnyZone, demonsMissing) > 0.0 && smmCZoneScore(bunnyZone, workable) == 0.0, "a zone whose only missing monster is left alone is worth nothing to the sweep or to completion.read's next zone");
 
 	boolean [monster] faxWant;
 	foreach foe in $monsters[sewer gator, buzzard, vibrating demon, collector demon] faxWant[foe] = true;
