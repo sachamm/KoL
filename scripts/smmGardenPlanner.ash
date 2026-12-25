@@ -361,7 +361,15 @@ boolean smmIRMushroomVisitDispatch(SmmIRWork work) {
             if (!smmIRMushroomChoiceOwed(get_property("_mushroomGardenVisited").to_boolean(),get_property("_mushroomGardenFights").to_int(),smmIRTurns()-turns,
                 current_round()==0 && !handling_choice() && !smmIRNewDefeat(beaten,have_effect($effect[Beaten Up])))) return false;
         }
-        string page=smmIRVisit(garden.to_url());
+        // A wandering fight or the Möbius ring can take this visit: finish it,
+        // then look again, twice at most.
+        string page;
+        for look from 1 to 3 {
+            page=smmIRVisit(garden.to_url());
+            if (current_round()>0) run_combat();
+            else if (!(handling_choice() && last_choice()==1562 && smmMobiusHandle())) break;
+            if (current_round()>0 || handling_choice() || smmIRNewDefeat(beaten,have_effect($effect[Beaten Up]))) return false;
+        }
         if (!handling_choice() || last_choice()!=1410) return false;
         smmIRMushroomLast.page=smmIRMushroomPageLevel(page);
         smmIRMushroomLast.preference=get_property("mushroomGardenCropLevel").to_int();

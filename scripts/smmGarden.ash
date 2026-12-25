@@ -89,6 +89,7 @@ int smmGardenFakeSpade;            // spade digs left
 string [int] smmGardenFakeLog;     // what the executor did
 int smmGardenFakeFertilizer;       // Poké-Gro fertilizer held
 string smmGardenFakeHeal = "";     // the heal that will work, "" when none
+string smmGardenFakeNextHeal = ""; // a second heal needed after it
 boolean smmGardenTestGate = true;  // the visit's gate passes (a heal that works makes it pass)
 
 void smmGardenFakeDid(string what) { smmGardenFakeLog[count(smmGardenFakeLog)]=what; }
@@ -249,7 +250,8 @@ string smmGardenAbsenceCrop(int days) {
 
 // The test night is run once, at level 2 or 3 after today's visit.
 boolean smmGardenTestNightTonight(string state, boolean visited, int size) {
-    return state=="" && visited && (size==2 || size==3);
+    // A test night already begun tonight still is one when garden.close runs again.
+    return (state=="" || state.starts_with("pending:"+smmGardenToday()+":")) && visited && (size==2 || size==3);
 }
 
 // Next morning: the same size or larger, rock stays overnight from then on;
@@ -296,14 +298,15 @@ string smmGardenHealSource(int hp, int maxhp, boolean beaten, int mp, int cocoon
 
 string smmGardenHealNow() {
     if (smmGardenTestMode) return smmGardenFakeHeal;
-    return smmGardenHealSource(my_hp(),my_maxhp(),have_effect($effect[Beaten Up])>0,smmIRMPAvailable(),
+    return smmGardenHealSource(my_hp(),my_maxhp(),have_effect($effect[Beaten Up])>0,
+        min(smmIRMPAvailable(),my_mp()-30), // the visit itself needs 30 MP
         have_skill($skill[Cannelloni Cocoon]) ? mp_cost($skill[Cannelloni Cocoon]) : -1,
         have_skill($skill[Tongue of the Walrus]) ? mp_cost($skill[Tongue of the Walrus]) : -1,
         available_amount($item[bat wings])>0,get_property("_batWingsRestUsed").to_int());
 }
 
 boolean smmGardenHeal(string source) {
-    if (smmGardenTestMode) { smmGardenFakeDid("heal "+source); smmGardenFakeHeal=""; if (source!="") smmGardenTestGate=true; return source!=""; }
+    if (smmGardenTestMode) { smmGardenFakeDid("heal "+source); smmGardenFakeHeal=smmGardenFakeNextHeal; smmGardenFakeNextHeal=""; if (source!="" && smmGardenFakeHeal=="") smmGardenTestGate=true; return source!=""; }
     if (source=="bat wings") {
         item back=equipped_item($slot[back]);
         boolean ok=back==$item[bat wings] || equip($slot[back],$item[bat wings]);
@@ -481,7 +484,8 @@ int smmGardenSizeToday() {
 int smmGardenFertilizerLeft() {
     if (!smmGardenGrassUseApproved()) return 0;
     string [int] parts=split_string(smmGardenGet("smm.IR.gardenFertilizer"),":");
-    if (count(parts)<2 || parts[0]>=smmGardenToday()) return 0;
+    // Only yesterday's: an older record means garden.close was missed since.
+    if (count(parts)<2 || smmGardenDaysBetween(parts[0],smmGardenToday())!=1) return 0;
     int held=smmGardenTestMode ? smmGardenFakeFertilizer : item_amount(to_item(kSmmGardenFertilizer));
     return max(0,min(held,parts[1].to_int()-max(0,smmGardenGet("_smm.garden.fertilizerUsed").to_int())));
 }
@@ -489,6 +493,8 @@ int smmGardenFertilizerLeft() {
 boolean smmGardenVisited() {
     return smmGardenTestMode ? smmGardenFlag("_mushroomGardenVisited") : get_property("_mushroomGardenVisited").to_boolean();
 }
+
+boolean smmGardenOverdrunk() { return smmGardenTestMode ? smmGardenTestOverdrunk : my_inebriety()>inebriety_limit(); }
 
 SmmGardenState smmGardenObserve(string mode) {
     SmmGardenState s;
@@ -506,7 +512,7 @@ SmmGardenState smmGardenObserve(string mode) {
     s.dailyCrop=smmGardenDailyCrop(rock,grass,thanks,s.seeds["rock"],s.seeds["grass"],s.seeds["thanksgarden"]);
     s.fresh=s.dailyCrop=="grass" ? grass : s.dailyCrop=="" ? 0 : smmGardenFreshWorth(s.dailyCrop);
     s.standing=smmGardenHarvestable(s.current) ? smmGardenStandingWorth(s.current) : 0;
-    s.overdrunk=smmGardenTestMode ? smmGardenTestOverdrunk : my_inebriety()>inebriety_limit();
+    s.overdrunk=smmGardenOverdrunk();
     s.roseDone=smmGardenFlag("_smm.garden.roseDone");
     s.dayPass=smmGardenTestMode ? smmGardenFlag("_blackRoseGardenToday") : get_property("_blackRoseGardenToday").to_boolean();
     s.rockDone=smmGardenFlag("_smm.garden.rockDone");
@@ -525,13 +531,14 @@ SmmGardenState smmGardenObserve(string mode) {
             && to_location(get_property("lastAdventure"))==$location[Your Mushroom Garden];
     }
     if (smmGardenFlag("_smm.garden.spadeSkipped")) s.spade=false;
-    if (smmGardenFlag("_smm.garden.healTried")) s.heal="";
+    // Each heal is tried once: Beaten Up may need the Walrus first, then HP.
+    foreach i, tried in split_string(smmGardenGet("_smm.garden.healTried"),",") if (tried==s.heal) s.heal="";
     s.fertilizer=smmGardenFertilizerLeft();
     if (mode=="close") {
         s.closed=smmGardenFlag("_smm.garden.closed");
         s.closeReady=smmGardenTestMode ? smmGardenTestCloseReady : true; // the task's ready test decides in production
         string testNight=smmGardenGet("smm.IR.gardenTestNight");
-        boolean tonight=smmGardenTestNightTonight(testNight,smmGardenVisited(),smmGardenSizeToday());
+        boolean tonight=s.seeds["rock"] && smmGardenTestNightTonight(testNight,smmGardenVisited(),smmGardenSizeToday());
         s.nightCrop=smmGardenNightCrop(smmGardenAbsenceNight(),testNight,tonight,s.dailyCrop);
     }
     return s;
@@ -589,6 +596,8 @@ boolean smmGardenPlant(string crop, SmmGardenState s) {
         return false;
     }
     smmGardenSet("_smm.garden.swaps",(s.swaps+1).to_string());
+    // A rerun after garden.close took tonight's crop out: close plants it again.
+    if (s.mode!="close") smmGardenSet("_smm.garden.closed","");
     smmGardenJournal("plant crop="+crop+" from="+before);
     return true;
 }
@@ -617,7 +626,8 @@ boolean smmGardenHarvest(string crop) {
     int requests=crop=="grass" && before<8 ? before : 1;
     for n from 1 to requests smmGardenHarvestRequest(crop,0);
     if (!smmGardenTestMode) smmIRVisit("campground.php");
-    return smmGardenAge(crop)<before;
+    int left=smmGardenAge(crop);
+    return crop=="grass" ? left==0 : left<before; // every patch, or the whole crop
 }
 
 // One fresh tall grass patch, or one fertilizer and the patch it grows.
@@ -796,7 +806,7 @@ boolean smmGardenDo(SmmGardenStep step, SmmGardenState s) {
         smmGardenSet("_smm.garden.rockDone","true");
         return true;
     case "heal":
-        smmGardenSet("_smm.garden.healTried","true");
+        smmGardenSet("_smm.garden.healTried",smmGardenGet("_smm.garden.healTried")+","+step.why);
         smmGardenHeal(step.why);
         return true;
     case "skipMushroom":
@@ -827,7 +837,6 @@ boolean smmGardenDo(SmmGardenStep step, SmmGardenState s) {
 
 // Runs one pass in `mode` (open, ensure, close). Returns the last step's reason.
 string smmGardenRun(string mode) {
-    clear(smmGardenNotes);
     string why;
     for guard from 1 to 40 {
         SmmGardenState s=smmGardenObserve(mode);
@@ -836,6 +845,10 @@ string smmGardenRun(string mode) {
         if (step.action=="done") break;
         print("Garden ("+mode+"): "+step.action+(step.crop!="" ? " "+step.crop : "")+" - "+step.why,"blue");
         if (!smmGardenDo(step,s)) break;
+        if (!smmGardenTestMode && (handling_choice() || current_round()>0)) {
+            smmGardenNote("an encounter is still open: the garden pass ends here");
+            break;
+        }
     }
     return why;
 }
@@ -851,6 +864,7 @@ boolean smmGardenEnabled() {
 // Task garden.open: steps 1 to 5. Its fights run inside the shared combat
 // setup; a route lock from today means no fights, and a note.
 string smmGardenOpen() {
+    clear(smmGardenNotes);
     if (!smmGardenEnabled()) return "the IoTM route is off, or this is not unrestricted aftercore";
     string why;
     if (smmGardenTestMode) why=smmGardenRun("open");
@@ -865,14 +879,17 @@ string smmGardenOpen() {
             smmGardenFightsAllowed=false;
         }
     }
+    if (smmGardenOverdrunk()) return why; // nothing was done; smmGardenOpenDone tells
     if (smmGardenGet("_smm.garden.stopped")!="" || smmGardenType()=="grass" || !smmGardenHasSeed("grass")) smmGardenSet("_smm.garden.openDone","true");
     return why;
 }
 
 // garden.open is done when the harvest is settled and tall grass is planted,
-// or garden work has stopped for the day.
+// or garden work has stopped for the day; and when the schedule has nothing it
+// may do: the route is off, no unrestricted aftercore, or overdrunk.
 boolean smmGardenOpenDone() {
-    return smmGardenFlag("_smm.garden.openDone") || smmGardenGet("_smm.garden.stopped")!="";
+    if (!smmGardenTestMode && (!smmIREnabled() || inRonin() || my_path()!=$path[none])) return true;
+    return smmGardenOverdrunk() || smmGardenFlag("_smm.garden.openDone") || smmGardenGet("_smm.garden.stopped")!="";
 }
 
 // nightcap.before: a mushroom visit still owed is retried once the gate
@@ -886,12 +903,14 @@ void smmGardenRetryMushroom() {
 
 // Before route.paid, every garbo start and crimbo.labyrinth. No fights.
 string smmGardenEnsureGrass() {
+    clear(smmGardenNotes);
     if (!smmGardenEnabled()) return "";
     return smmGardenRun("ensure");
 }
 
 // Task garden.close: tonight's crop, once the day's fighting is over.
 string smmGardenClose() {
+    clear(smmGardenNotes);
     if (!smmGardenEnabled()) return "";
     return smmGardenRun("close");
 }
