@@ -864,6 +864,15 @@ void testAuditTable() {
 	check(smmDTPoolUnitValue(smmDTParsePool("n|_x|10|"), 15000.0, poolPrice) < 0, "no value given: unvalued");
 	check(smmDTPoolProblem(smmDTParsePool("x|_x|1||price:no such item zzz")) != "", "a value naming no item is reported");
 	check(smmDTPoolUsed("true") == 1 && smmDTPoolUsed("false") == 0 && smmDTPoolUsed("") == 0 && smmDTPoolUsed("7") == 7, "use counts from number and true/false preferences");
+	// The report's line of steals and throws garbo left unused (#606).
+	same(smmDTRiftStealLine(true, 6, true, 5, true, 2), "unused today: Hugs and Kisses 5 of 11, Swoop like a Bat 6 of 11, latte throws 2 of 4", "unused steals and throws are named with their limits");
+	same(smmDTRiftStealLine(false, 0, true, 12, true, 5), "unused today: Swoop like a Bat 0 of 11, latte throws 0 of 4", "a source not owned is left out and nothing goes below 0");
+	same(smmDTRiftStealLine(true, 0, false, 0, true, -1), "unused today: Hugs and Kisses 11 of 11, latte throws unknown (no session log)", "without a session log the throws are unknown, not unused");
+	same(smmDTRiftStealLine(false, 0, false, 0, false, 0), "", "no line when none of the three is owned");
+	check(smmDTLatteThrown("") == -1, "no session log: throws unknown");
+	check(smmDTLatteThrown("Round 0: Tester casts SNOKEBOMB!\n") == 0, "other escapes are not latte throws");
+	check(smmDTLatteThrown("Round 0: Tester casts THROW LATTE ON OPPONENT!\nPreference _latteBanishUsed changed from true to false\nRound 2: Tester casts THROW LATTE ON OPPONENT!\n") == 2,
+		"each throw in the session log counts, across refills");
 }
 
 void testRegistry() {
