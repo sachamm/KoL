@@ -58,6 +58,7 @@ void main() {
  SmmMuseumGoal keyGoal; keyGoal.known=true; keyGoal.first=12; keyGoal.first_minimum=2; keyGoal.tenth=2;
  smmMuseumGoals[key]=keyGoal;
  smmMuseumTestDisplay[key]=0; smmMuseumTestHeld[key]=1;
+ smmMuseumTestPause[key.to_int()]="off"; // the key is paused by default (#596)
  try {
   check(smmMuseumNeedsCopy(key),"unpaused, the one key is wanted for the case");
   smmMuseumTestPause[key.to_int()]="all";

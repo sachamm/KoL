@@ -46,7 +46,12 @@ void fresh() {
     smmGardenFakeSpade=0; smmGardenFakeFertilizer=0; smmGardenFakeHeal="";
     smmGardenFakeChoiceFails=false; smmGardenFakeSpadeFails=false; smmGardenTestFights=true;
     smmGardenTestGate=true; smmGardenTestOverdrunk=false; smmGardenTestCloseReady=false;
+    clear(smmGardenTestLocket); clear(smmGardenLocket);
+    smmGardenFakePhotoFails=false; smmGardenFakeNoPhoto=false; smmGardenFakeNoSpell=false;
     smmGardenTestMushroom=new SmmIRMushroomPlan();
+    smmGardenTestStock=false; smmGardenFakeBreak="ok"; smmGardenFakeRankAge=0; smmGardenFakeFetchFails=false; smmGardenFakeNextHeal="";
+    clear(smmGardenFakeLoose); clear(smmGardenFakeCase); clear(smmGardenFakeShop); clear(smmGardenTestGoals);
+    smmGardenFakeShopFails=false; smmGardenShopKnown=false; smmGardenFakeShopPrice=0; smmGardenFakeAverage=0; smmGardenFakeSales=0; smmGardenFakeMall=0;
     clear(smmGardenTestPrices);
     foreach it in $items[groveling gravel, milestone, whet stone] smmGardenTestPrices[it]=100;
     foreach it in $items[fruity pebble, bolder boulder, hard rock] smmGardenTestPrices[it]=1000;
@@ -110,6 +115,92 @@ void scheduleTests() {
     fresh(); own("rock,grass"); planted("rock",1); visited();
     smmGardenOpen();
     check(did()==kRockHarvest+"|plant grass","no rose on hand: the rose step is skipped ("+did()+")");
+}
+
+void maze(int id, string foe, boolean reachable) {
+    SmmIRGardenPoint p; p.id=id; p.kind="monster"; p.label="Fight "+foe; p.reachable=reachable;
+    smmGardenTestMaze[id]=p;
+}
+// The locket already holds one of the statues, as the account's does.
+void locketDay() {
+    fresh(); everything(); planted("rock",1); visited();
+    smmGardenTestLocket[$monster[giant flamingo statue]]=true;
+}
+
+// Step 2's locket fights (#596).
+void photoTests() {
+    string rest="|plant rock|"+kRockHarvest+"|plant grass";
+    locketDay(); maze(0,"rose golem",true); maze(3,"giant flamingo statue",true);
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|photo rose golem"+rest,"a missing monster is fought right after the census, the held one is not ("+did()+")");
+    check(prop("_garbo_blackRoseFightsDone")=="" && (smmGardenLocket contains $monster[rose golem]),"garbo keeps the other fight; the locket is read again");
+    locketDay(); maze(1,"rose golem",true); maze(3,"rose garden ghost",true);
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|photo rose golem|photo rose garden ghost"+rest,"both missing: both are fought ("+did()+")");
+    check(prop("_garbo_blackRoseFightsDone")=="true","no fight left: garbo is told");
+    // Nothing missing, or nothing known.
+    locketDay(); maze(3,"giant flamingo statue",true);
+    smmGardenOpen();
+    check(did()=="plant black_rose|census"+rest,"nothing missing: every fight is garbo's");
+    locketDay(); clear(smmGardenTestLocket); maze(1,"rose golem",true);
+    smmGardenOpen();
+    check(did()=="plant black_rose|census"+rest,"an unread locket (or none) is never taken as empty");
+    // Refusals and the exclusion setting.
+    string [string] leftAlone={"smm.completion.locketRefused":"2541=presumed","smm.daily.completionLocketExclude":"rose golem"};
+    foreach key, value in leftAlone {
+        locketDay(); maze(1,"rose golem",true); setp(key,value);
+        smmGardenOpen();
+        check(did()=="plant black_rose|census"+rest,key+" leaves the golem to garbo ("+did()+")");
+    }
+    // A blocked monster: what may stand in its way is fought first.
+    locketDay(); maze(1,"giant flamingo statue",true); maze(2,"rose garden gnome",false);
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|photo giant flamingo statue|photo rose garden gnome"+rest,"a blocked gnome is reached through the statue ("+did()+")");
+    foreach key, value in leftAlone {
+        locketDay(); maze(1,"rose golem",true); maze(2,"rose garden gnome",false); setp(key,value);
+        smmGardenOpen();
+        check(did()=="plant black_rose|census"+rest,key+": the golem is not fought as a blocker either ("+did()+")");
+    }
+    // The ghost needs a spell.
+    check($monster[rose garden ghost].physical_resistance==100,"the ghost is immune to physical damage");
+    locketDay(); maze(1,"rose garden ghost",true); maze(2,"rose garden gnome",true); smmGardenFakeNoSpell=true;
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|photo rose garden gnome"+rest,"no affordable spell: the ghost is left alone, the gnome is not ("+did()+")");
+    // The gate, a heal, a route lock.
+    locketDay(); maze(1,"rose golem",true); smmGardenTestGate=false;
+    smmGardenOpen();
+    check(did()=="plant black_rose|census"+rest && noted("locket fight's gate failed") && smmGardenOpenDone(),"gate failed: a note, and the day goes on ("+did()+")");
+    locketDay(); maze(1,"rose golem",true); smmGardenTestGate=false; smmGardenFakeHeal="Cannelloni Cocoon";
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|heal Cannelloni Cocoon|photo rose golem"+rest,"a free heal, then the fight ("+did()+")");
+    check(prop("_smm.garden.healTried")=="","the heal may be tried again for the mushroom visit");
+    locketDay(); maze(1,"rose garden ghost",true); smmGardenTestGate=false; smmGardenFakeHeal="Cannelloni Cocoon";
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|heal Cannelloni Cocoon|photo rose garden ghost"+rest,"too hurt for the ghost: healed first, then fought ("+did()+")");
+    locketDay(); maze(1,"rose golem",true); smmGardenTestFights=false;
+    smmGardenOpen();
+    check(did()=="plant black_rose|census"+rest,"a route lock from today: no locket fight ("+did()+")");
+    // A fight that does not finish, and a win without a photograph.
+    locketDay(); maze(1,"rose golem",true); maze(2,"rose garden gnome",true); smmGardenFakePhotoFails=true;
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|photo rose golem"+rest && noted("did not finish"),"a failed fight ends the locket fights, not the schedule ("+did()+")");
+    locketDay(); maze(1,"rose golem",true); smmGardenFakeNoPhoto=true;
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|photo rose golem"+rest && noted("locket does not show the rose golem"),"a win is not a photograph: it is reported, and not fought twice ("+did()+")");
+    // A held rose: before it gives way to another crop.
+    locketDay(); planted("black_rose",0); setp("smm.IR.gardenHeld","black_rose|campaign|20270110"); maze(1,"rose golem",true);
+    smmGardenOpen();
+    check(did().starts_with("census|photo rose golem|"),"a held rose: its missing monster is fought before any other planting ("+did()+")");
+    string planner=file_to_buffer("scripts/smmGardenPlanner.ash").to_string();
+    check(planner.contains_text("if (!smmIREquip(locket) || equipped_amount(locket)<1) return false;"),"no fight without the locket on");
+    // KoLmafia's data names the wrong key.
+    boolean stale;
+    foreach i, drop in item_drops_array($monster[rose golem]) if (drop.drop==$item[black rose key]) stale=true;
+    check(stale,"KoLmafia still lists the black rose key for the golem; when this fails, smmIRDropItem can go");
+    SmmIRWork golem; golem.kind="garden"; golem.foe=$monster[rose golem];
+    boolean [item] out=smmIRExpectedOutputs(golem);
+    check((out contains $item[black thorn key]) && !(out contains $item[black rose key]),"the rose golem drops the black thorn key");
+    check(smmIRDropItem($monster[rose garden ghost],$item[black rose pentacle])==$item[black rose pentacle] && smmIRDropItem($monster[fluffy bunny],$item[black rose key])==$item[black rose key],"other drops are as listed");
 }
 
 void gateTests() {
@@ -207,7 +298,7 @@ void reviewTests() {
     // Very tall grass as the daily crop, worth no more than a fresh patch.
     fresh(); everything(); planted("grass",8); visited(); roseDone(); setp("smm.IR.museumSpend.9761","true");
     SmmGardenState tall=smmGardenObserve("open");
-    tall.standing=tall.fresh; tall.rockDone=true;
+    tall.standing=tall.fresh; tall.rockDone=true; tall.stockDone=true;
     check(tall.dailyCrop=="grass" && smmGardenOpenStep(tall).action=="harvest","very tall grass left to step 5 is harvested, not patched ("+smmGardenOpenStep(tall).action+")");
     // garden.open missed: a held crop is harvested even when a fresh one is worth more.
     fresh(); everything(); own("thanksgarden"); planted("thanksgarden",1); setp("smm.IR.gardenHeld","thanksgarden|absence|20270110");
@@ -366,6 +457,182 @@ void mushroomRuleTests() {
     check(!smmIRTearawayFight($monster[piranha plant],true,1) && !smmIRTearawayFight($monster[fluffy bunny],true,0),"only until today's adventure has come, only against plants");
 }
 
+// ---- the mushroom stock (#595)
+item kFree = $item[free-range mushroom]; item kPlump = $item[plump free-range mushroom]; item kBulky = $item[bulky free-range mushroom];
+item kGiant = $item[giant free-range mushroom]; item kImmense = $item[immense free-range mushroom]; item kColossal = $item[colossal free-range mushroom];
+item kSlab = $item[mushroom slab]; item kHouse = $item[house-sized mushroom]; item kFilet = $item[mushroom filet];
+
+void goal(item it, int tenth, int first, int display) {
+    SmmMuseumGoal g; g.known=true; g.tenth=tenth; g.first_minimum=first; g.first=first+10; g.keep=g.first;
+    smmGardenTestGoals[it]=g; smmGardenFakeCase[it]=display;
+}
+void approve() {
+    setp("smm.IR.mushroomBreakdown","true");
+    foreach id in $ints[10484, 10485, 10486, 10487, 10488] setp("smm.IR.museumSpend."+id,"true");
+}
+void slabsSettled() { setp("smm.IR.gardenMasquerade","claimed"); goal(kSlab,5,20,5); }
+// Every top ten held, bulky's first place too; slabs short (tattoo open, none displayed).
+void stockDay() {
+    fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestStock=true;
+    goal(kFree,33,1207,33); goal(kPlump,6,323,6); goal(kBulky,5,17,17); goal(kGiant,4,42,4);
+    goal(kImmense,3,129,3); goal(kColossal,3,200,3); goal(kSlab,5,20,0); goal(kHouse,4,30,4);
+    setp("smm.IR.gardenMushroomGap","11");
+}
+void stockOnly() { smmGardenDo(smmGardenStep("stock","",""),smmGardenObserve("open")); }
+int left(item it) { return smmGardenFakeLoose[it]; }
+
+void stockTests() {
+    // The table: one use of each size.
+    check(smmIRMushroomYield(11)[kHouse]==1 && smmIRMushroomYield(11)[kImmense]==1 && smmIRMushroomYield(5)[kSlab]==1 && smmIRMushroomYield(5)[kGiant]==1
+        && smmIRMushroomYield(4)[kSlab]==1 && smmIRMushroomYield(4)[kBulky]==1 && smmIRMushroomYield(3)[kFilet]==3 && smmIRMushroomYield(3)[kPlump]==1
+        && smmIRMushroomYield(1)[kFilet]==3 && count(smmIRMushroomYield(6))==0,"R7's breakdown table");
+    // Where a breakdown stops.
+    SmmIRMushroomPlan p=plan(true,5); p.missing[4]=1; p.missing[3]=1;
+    check(smmIRMushroomStop(p,5,true)==3,"giant and bulky open, slabs wanted: an immense stops at bulky");
+    p.slabsCovered=true;
+    check(smmIRMushroomStop(p,5,true)==4,"giant and bulky open, slabs covered: it stops at giant");
+    p=plan(true,5); p.bulkyFirst=2;
+    check(smmIRMushroomStop(p,5,true)==3 && smmIRMushroomStop(p,5,false)==3,"no gap: bulky while bulky's #1 is open");
+    p.slabsCovered=true;
+    check(smmIRMushroomStop(p,5,true)==3,"the same with the slabs covered");
+    p.bulkyFirst=0; p.slabsLoose=true;
+    check(smmIRMushroomStop(p,5,true)==5 && smmIRMushroomStop(p,5,false)==0,"nothing open: a held immense is kept, a surplus pick goes all the way while slabs sell");
+    p.slabsSell=false;
+    check(smmIRMushroomStop(p,5,false)==5,"slabs covered and unsold: the pick is kept");
+    p=plan(true,4); p.missing[2]=1;
+    check(smmIRMushroomStop(p,4,false)==2 && smmIRMushroomStop(p,2,false)==2 && smmIRMushroomStop(p,1,false)==1,"a giant picked above a plump gap goes down to plump, a plump stays");
+    // Colossals and slabs.
+    check(smmIRColossalsToBreak(1,0,0,false)==0 && smmIRColossalsToBreak(1,1,0,false)==1 && smmIRColossalsToBreak(1,1,0,true)==0 && smmIRColossalsToBreak(2,1,0,true)==1,"one colossal for sale, a spare once the slabs are covered, shop copies counted");
+    check(smmIRColossalsToBreak(2,0,2,false)==0 && smmIRColossalsToBreak(0,5,0,false)==0,"copies the case needs, or in the shop, are never broken down");
+    check(smmIRSlabsForCase(8,4,false,0,5)==0 && smmIRSlabsForCase(9,4,false,0,5)==5 && smmIRSlabsForCase(5,0,false,0,5)==5 && smmIRSlabsForCase(9,4,true,0,5)==0,"slabs: four for the tattoo first, then the whole top ten, unless given up");
+    // The colossal's listing.
+    SmmIRColossalListing l=smmIRColossalListing(1,0,0,0,1000000,2,1050000,181000);
+    check(l.list==1 && l.price==1000000 && l.why=="","two sales in 14 days: a colossal is listed at the recent sale price ("+l.price+", "+l.why+")");
+    check(smmIRColossalListing(1,0,0,0,1000000,2,900000,181000).price==900000 && smmIRColossalListing(1,0,0,0,1000000,2,2000000,181000).price==1800000,"never above a lower mall price, never more than 10% under the market");
+    check(smmIRColossalListing(1,0,0,0,1000000,1,1000000,181000).list==1,"one recorded sale is enough");
+    check(smmIRColossalListing(1,0,0,0,1000000,0,1000000,181000).list==0 && smmIRColossalListing(1,0,0,0,0,2,1000000,181000).list==0 && smmIRColossalListing(1,0,0,0,1000000,2,0,181000).list==0
+        && smmIRColossalListing(1,0,0,0,150000,2,150000,181000).list==0,"no sale, no price or a price under the breakdown's worth: nothing listed");
+    l=smmIRColossalListing(1,1,1500000,1500000,1000000,2,1000000,181000);
+    check(l.list==0 && l.reprice && l.price==1000000,"one is listed already: no second, our own ask follows the price down");
+    check(!smmIRColossalListing(1,1,1500000,1400000,1000000,2,1000000,181000).reprice && !smmIRColossalListing(1,1,900000,900000,1000000,2,1000000,181000).reprice,"a price set by hand stays, and none is raised");
+    // Rankings before each new gap.
+    check(smmIRMushroomRefreshDue("",11,0) && smmIRMushroomRefreshDue("4",11,0) && smmIRMushroomRefreshDue("11",11,7) && smmIRMushroomRefreshDue("11",11,-1) && !smmIRMushroomRefreshDue("11",11,6),"rankings are renewed for a new gap, weekly, and when never looked up");
+
+    // Before question 3 is approved nothing is broken down, whatever is held.
+    foreach how in $strings[neither, switch only, approval only, one size missing] {
+        stockDay(); goal(kGiant,4,42,3); smmGardenFakeLoose[kImmense]=2; smmGardenFakeLoose[kColossal]=3; visited();
+        if (how!="neither") approve();
+        if (how=="switch only") foreach id in $ints[10484, 10485, 10486, 10487, 10488] setp("smm.IR.museumSpend."+id,"");
+        if (how=="approval only") setp("smm.IR.mushroomBreakdown","");
+        if (how=="one size missing") setp("smm.IR.museumSpend.10486","");
+        smmGardenOpen();
+        check(!did().contains_text("break ") && left(kImmense)==2 && left(kColossal)==3 && !smmGardenMushroomPlan().breakdowns,"nothing is broken down before question 3 is approved: "+how+" ("+did()+")");
+        if (how=="one size missing") check(noted("museumSpend.10486"),"the note names the missing approval");
+    }
+    // Held immense mushrooms fill gaps before the visit, and the case gets the copy.
+    stockDay(); approve(); goal(kGiant,4,42,3); goal(kBulky,5,17,4); smmGardenFakeLoose[kImmense]=1; visited();
+    smmGardenOpen();
+    check(did().contains_text("break immense free-range mushroom|break giant free-range mushroom|deposit 1 bulky free-range mushroom") && left(kSlab)==2 && !did().contains_text("break bulky"),"slabs wanted: the held immense stops at bulky, which is deposited ("+did()+")");
+    stockDay(); approve(); slabsSettled(); goal(kGiant,4,42,3); goal(kBulky,5,17,4); smmGardenFakeLoose[kImmense]=1; visited();
+    smmGardenOpen();
+    check(did().contains_text("break immense free-range mushroom|deposit 1 giant free-range mushroom") && left(kSlab)==1 && !did().contains_text("break giant"),"slabs covered: it stops at giant ("+did()+")");
+    stockDay(); approve(); slabsSettled(); goal(kBulky,5,17,10); smmGardenFakeLoose[kImmense]=9; visited();
+    smmGardenOpen();
+    check(left(kImmense)==2 && left(kBulky)==7 && left(kPlump)==0,"no gap: held ones stop at bulky, only until bulky's #1 is covered ("+left(kImmense)+", "+left(kBulky)+")");
+    stockDay(); approve(); goal(kImmense,3,129,1); goal(kGiant,4,42,3); smmGardenFakeLoose[kImmense]=2; visited();
+    smmGardenOpen();
+    check(left(kImmense)==2 && !did().contains_text("break "),"copies immense's own top ten needs are never used");
+    stockDay(); approve(); remove smmGardenTestGoals[kImmense]; goal(kGiant,4,42,3); smmGardenFakeLoose[kImmense]=2; visited();
+    smmGardenOpen();
+    check(left(kImmense)==2,"an unknown ranking keeps them all");
+    // A backlog of held ones is broken down until the loose slabs are enough.
+    int [int] backlog={6:0, 2:7};
+    foreach held, loose in backlog {
+        stockDay(); approve(); smmGardenFakeLoose[kImmense]=held; smmGardenFakeLoose[kSlab]=loose; visited();
+        smmGardenOpen();
+        check(left(kSlab)==(held==6 ? 10 : 9) && left(kImmense)==1,"no gap, "+held+" immense and "+loose+" slabs held: broken down until nine are loose ("+left(kSlab)+", "+left(kImmense)+")");
+    }
+    // Copies the immense's own top ten needs are no slab supply.
+    stockDay(); approve(); slabsSettled(); goal(kSlab,5,20,0); goal(kImmense,3,129,0); smmGardenFakeLoose[kImmense]=3;
+    check(!smmGardenMushroomPlan().slabsCovered,"reserved immense mushrooms do not cover the slabs");
+    goal(kImmense,3,129,3);
+    check(smmGardenMushroomPlan().slabsCovered && !smmGardenMushroomPlan().slabsLoose,"free ones do");
+    // Our shop is read before a colossal is broken down.
+    stockDay(); approve(); smmGardenFakeLoose[kColossal]=1; smmGardenFakeShop[kColossal]=1; visited(); smmGardenFakeShopFails=true;
+    smmGardenOpen();
+    check(left(kColossal)==1 && noted("could not be read"),"an unread shop: the only loose colossal is never broken down");
+    stockDay(); approve(); smmGardenFakeLoose[kColossal]=1; smmGardenFakeShop[kColossal]=1; visited();
+    smmGardenOpen();
+    check(left(kColossal)==0 && smmGardenFakeShop[kColossal]==1,"a shop read again: the listed one counts, the loose one is broken down");
+    stockDay(); setp("smm.IR.museumSell.10488","true"); setp("smm.IR.gardenColossalAsk","1500000"); smmGardenFakeShop[kColossal]=1; smmGardenFakeShopPrice=1500000;
+    smmGardenFakeAverage=1000000; smmGardenFakeSales=2; smmGardenFakeMall=1000000; stockOnly();
+    check(did()=="reprice colossal at 1000000","none loose, one listed: our ask still follows the price ("+did()+")");
+    // Today's pick goes to the size chosen before it was picked.
+    stockDay(); approve(); goal(kPlump,6,323,5); smmGardenFakePage=5; setp("mushroomGardenCropLevel","5"); setp("smm.IR.gardenMushroomGap","2");
+    smmGardenOpen();
+    check(did().contains_text("mushroom visit|break immense free-range mushroom|break giant free-range mushroom|break bulky free-range mushroom|deposit 1 plump free-range mushroom|plant grass"),"slabs short: today's immense goes down to the plump gap, right after the pick ("+did()+")");
+    stockDay(); approve(); slabsSettled(); goal(kGiant,4,42,3); smmGardenFakePage=4; setp("mushroomGardenCropLevel","4"); setp("smm.IR.gardenMushroomGap","4");
+    smmGardenOpen();
+    check(!did().contains_text("break ") && did().contains_text("deposit 1 giant free-range mushroom"),"a giant picked for its own gap stays whole ("+did()+")");
+    stockDay(); approve(); goal(kPlump,6,323,6); smmGardenFakeShop[kColossal]=1; smmGardenFakePage=5; setp("mushroomGardenCropLevel","5"); setp("smm.IR.gardenMushroomGap","5");
+    smmGardenOpen();
+    check(did().contains_text("break plump free-range mushroom") && left(kFree)==1 && !did().contains_text("break free-range"),"nothing open: all the way down, but free-range needs its own approval ("+did()+")");
+    // A colossal pick: the first is kept for sale, the next is broken down.
+    stockDay(); approve(); smmGardenFakePage=11; setp("mushroomGardenCropLevel","11");
+    smmGardenOpen();
+    check(left(kColossal)==1 && !did().contains_text("break "),"the only colossal is kept for sale ("+did()+")");
+    stockDay(); approve(); goal(kBulky,5,17,10); smmGardenFakeShop[kColossal]=1; smmGardenFakePage=11; setp("mushroomGardenCropLevel","11"); setp("smm.IR.gardenMushroomGap","5");
+    smmGardenOpen();
+    check(did().contains_text("mushroom visit|break colossal free-range mushroom|break immense free-range mushroom|break giant free-range mushroom") && left(kHouse)==1 && left(kColossal)==0 && left(kBulky)==1,"one listed, slabs short: the next colossal is broken down, and its immense to bulky ("+did()+")");
+    // An unexpected result stops the worker for good; no result, for the day.
+    stockDay(); approve(); goal(kGiant,4,42,2); smmGardenFakeLoose[kImmense]=3; visited(); smmGardenFakeBreak="odd";
+    smmGardenOpen();
+    check(left(kImmense)==2 && prop("smm.IR.mushroomBreakdown")=="false" && noted("something unexpected") && smmGardenOpenDone(),"an unexpected result stops the worker and switches it off ("+did()+")");
+    stockDay(); approve(); goal(kGiant,4,42,2); smmGardenFakeLoose[kImmense]=3; visited(); smmGardenFakeBreak="nothing";
+    smmGardenOpen();
+    string once=did(); stockOnly();
+    check(left(kImmense)==3 && prop("smm.IR.mushroomBreakdown")=="true" && did()==once && noted("changed nothing"),"a use that changes nothing stops breakdowns for the day only ("+did()+")");
+    // Deposits: stored copies that reach a place, never part of one; slabs in order.
+    stockDay(); goal(kPlump,6,323,2); smmGardenFakeLoose[kPlump]=3; goal(kGiant,4,42,1); smmGardenFakeLoose[kGiant]=5; visited();
+    smmGardenOpen();
+    check(did().contains_text("deposit 3 giant") && !did().contains_text("deposit 3 plump") && left(kGiant)==2 && left(kPlump)==3,"stock that reaches a top ten goes in, exactly ("+did()+")");
+    stockDay(); smmGardenFakeLoose[kSlab]=8; visited(); setp("smm.IR.gardenSlabTopTen","true"); smmGardenOpen();
+    check(!did().contains_text("deposit"),"eight slabs: the tattoo's four leave too few for the top ten");
+    stockDay(); smmGardenFakeLoose[kSlab]=9; visited(); smmGardenOpen();
+    check(!did().contains_text("deposit"),"nine slabs before F7 question 1 is answered: none is deposited");
+    stockDay(); smmGardenFakeLoose[kSlab]=9; visited(); setp("smm.IR.gardenSlabTopTen","true"); smmGardenOpen();
+    check(did().contains_text("deposit 5 mushroom slab") && left(kSlab)==4,"nine slabs: five for the case, four stay for the tattoo");
+    // The listing waits for F7's answer.
+    stockDay(); smmGardenFakeLoose[kColossal]=2; smmGardenFakeAverage=1000000; smmGardenFakeSales=2; smmGardenFakeMall=1000000; visited();
+    smmGardenOpen();
+    check(!did().contains_text("colossal at"),"no colossal is listed before F7 is answered");
+    clear(smmGardenFakeLog); setp("smm.IR.museumSell.10488","true"); stockOnly(); stockOnly();
+    check(did()=="list colossal at 1000000" && smmGardenFakeShop[kColossal]==1 && left(kColossal)==1 && prop("smm.IR.gardenColossalAsk")=="1000000","then one is listed, once ("+did()+")");
+    stockDay(); goal(kColossal,3,200,2); smmGardenFakeLoose[kColossal]=1; smmGardenFakeAverage=1000000; smmGardenFakeSales=2; smmGardenFakeMall=1000000; setp("smm.IR.museumSell.10488","true"); stockOnly();
+    check(did()=="","the copy the top ten needs is not listed");
+    // Rankings: once for a new gap, not again the same day, and again after a failure.
+    stockDay(); setp("smm.IR.gardenMushroomGap","4");
+    smmGardenOpen();
+    check(did().contains_text("plant mushroom|refresh rankings|mushroom visit") && prop("smm.IR.gardenMushroomGap")=="11","a new gap renews the rankings first ("+did()+")");
+    stockDay(); smmGardenOpen();
+    check(!did().contains_text("refresh"),"the same gap does not");
+    stockDay(); setp("smm.IR.gardenMushroomGap","4"); smmGardenFakeFetchFails=true; smmGardenOpen();
+    check(prop("smm.IR.gardenMushroomGap")=="4" && did().contains_text("mushroom visit") && noted("could not be renewed"),"a failed lookup is a note, and tomorrow asks again");
+    stockDay(); approve(); smmGardenFakeShop[kColossal]=1; smmGardenOpen();
+    check(did().contains_text("refresh rankings") && prop("smm.IR.gardenMushroomGap")=="5","the only colossal is in our shop: the crop changes from colossal to immense, a new gap ("+prop("smm.IR.gardenMushroomGap")+")");
+    stockDay(); approve(); smmGardenFakeShop[kColossal]=1; setp("smm.IR.gardenMushroomGap","5"); smmGardenOpen();
+    check(!did().contains_text("refresh") && prop("smm.IR.gardenMushroomGap")=="5","and it is no new gap the next day");
+    // A late retry of the visit runs the stock step again.
+    stockDay(); approve(); goal(kPlump,6,323,5); smmGardenFakePage=5; setp("mushroomGardenCropLevel","5"); setp("smm.IR.gardenMushroomGap","2"); smmGardenTestGate=false;
+    smmGardenOpen();
+    check(prop("_smm.garden.stockDone")=="true" && !did().contains_text("mushroom visit"),"a failed gate still handles the stock");
+    smmGardenTestGate=true; smmGardenRetryMushroom();
+    check(did().contains_text("mushroom visit|break immense") && did().contains_text("deposit 1 plump"),"the retried visit's pick is broken down too ("+did()+")");
+    // The approval reaches the shared Museum guard, and no Meat is spent.
+    string src=file_to_buffer("scripts/smmGarden.ash").to_string();
+    check(src.contains_text("museumSafeUse(1,it)") && src.contains_text("smmSpendCloseCase(it,false)") && !create_matcher("\\bbuy\\s*\\(",src).find(),"breakdowns use the Museum guard, deposits the shared helper, nothing is bought");
+}
+
 void nightTests() {
     check(smmGardenTestNightTonight("",true,2) && smmGardenTestNightTonight("",true,3),"the test night runs at level 2 or 3 after the visit");
     check(!smmGardenTestNightTonight("",true,4) && !smmGardenTestNightTonight("",false,2) && !smmGardenTestNightTonight("passed",true,2),"not at other levels, without a visit, or twice");
@@ -463,12 +730,14 @@ void repairTests() {
 void main() {
     smmDTestMode=true;
     scheduleTests();
+    photoTests();
     gateTests();
     reviewTests();
     swapTests();
     grassTests();
     heldTests();
     mushroomRuleTests();
+    stockTests();
     nightTests();
     wiringTests();
     repairTests();
