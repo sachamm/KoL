@@ -1,4 +1,5 @@
 import <smmUtils.ash>
+import <smmWorkshedGoods.ash>
 
 record SmmWorkshedValue {
     int horizon;
@@ -181,7 +182,7 @@ record SmmWorkshedVisit {
     string status;     // open, returned, partial, failed or lost
     string steps;      // what was done, in order
     string products;   // what the harvests gave
-    int value;         // estimated Meat value of the products (recent average price less 10%)
+    int value;         // Meat value of the products (recent completed sales less 10%, smmWorkshedCopyValueFrom)
     int installTurns;  // turns played at the install
     int returnTurns;   // and at the return; -1 until then
     string returnDay;  // game day of the return
@@ -207,32 +208,6 @@ record SmmWorkshedChoiceOf {
 string smmWorkshedTestIo;   // tests only: string fn(string op, string arg)
 string smmWorkshedAsdonHook; // #612: string fn(string op); op "due" -> "" when a load is due, else why not; op "load" -> "" when loaded, else the problem
 
-int smmWorkshedPriceNow(item it) { return it==$item[none] ? 0 : max(0, historical_price(it)); }
-
-// A ready cabinet consult, taken as KoLUtils takes it (the dearest offer).
-// "<item id>|<the offers>" when one was taken, "" when none was ready, and
-// "failed: <why>" when a ready one was not taken.
-string smmWorkshedConsultNow() {
-    if (!canConsultColdMedicineCabinet()) return "";
-    int before=get_property("_coldMedicineConsults").to_int();
-    ChoiceRecord [] offers=coldMedicineCabinet(false);
-    string seen="";
-    item best=$item[none];
-    int [item] held;
-    foreach i, cr in offers {
-        item it=cr.choiceString.to_item();
-        if (it!=$item[none]) held[it]=item_amount(it);
-        seen+=(seen=="" ? "" : ", ")+cr.choiceString;
-        if (it!=$item[none] && (best==$item[none] || mall_price(it)>mall_price(best))) best=it;
-    }
-    if (best==$item[none]) return "failed: its offers were not read";
-    getColdMedicineCabinetMedication();
-    if (handling_choice() && last_choice()==1455 && can_walk_from_choice()) visit_url("main.php");
-    if (get_property("_coldMedicineConsults").to_int()<=before) return "failed: it was not counted";
-    foreach it, n in held if (item_amount(it)>n) best=it; // what was really taken
-    return best.to_int()+"|"+seen;
-}
-
 string smmWorkshedIo(string op, string arg) {
     if (smmWorkshedTestIo != "") return call string smmWorkshedTestIo(op, arg);
     switch (op) {
@@ -257,8 +232,13 @@ string smmWorkshedIo(string op, string arg) {
         case "install": return smmWorkshedInstallOwned(arg.to_int().to_item()).to_string();
         case "delivered": return get_property("_takerSpaceSuppliesDelivered").to_boolean().to_string();
         case "collect": return smmWorkshedCollectTakerSpace().to_string();
-        case "consult": return smmWorkshedConsultNow();
-        case "price": return smmWorkshedPriceNow(arg.to_int().to_item()).to_string();
+        // cabinet and TakerSpace products (#613, smmWorkshedGoods.ash)
+        case "drunk": return (my_inebriety()>inebriety_limit()).to_string();
+        case "worth": return smmWorkshedWorthNow(arg.to_int().to_item());
+        case "cabinet": return smmCabinetStateNow();
+        case "take": return smmCabinetTakeNow(arg.to_int().to_item());
+        case "supplies": return smmTakerSuppliesNow();
+        case "craft": return smmTakerCraftNow();
         case "say": print("smmWorkshed: "+arg, "orange"); return "true";
         case "asdon": return smmWorkshedAsdonHook=="" ? "the Asdon load is not built yet (#612)" : call string smmWorkshedAsdonHook(arg);
     }
@@ -365,38 +345,100 @@ boolean smmWorkshedLeaveChoice() {
     return smmWorkshedIo("choice", "").to_int()==0;
 }
 
-int smmWorkshedSaleValue(item it, int copies) {
-    return copies<1 ? 0 : to_int(0.9*smmWorkshedIo("price", it.to_int().to_string()).to_int()*copies);
+// Keeps what the visitor showed: the evidence for the plan's untested rules.
+void smmWorkshedRecord(item visitor, string state, string taken) {
+    SmmWorkshedReading r;
+    r.day=smmWorkshedIo("today", ""); r.visitor=visitor.to_int();
+    r.half=smmWorkshedIo("used", "")=="true" ? "evening" : "morning";
+    r.turns=smmWorkshedIo("turns", "").to_int(); r.drunk=smmWorkshedIo("drunk", "")=="true";
+    r.state=state; r.taken=taken;
+    if (!smmWorkshedReadingAdd(r)) smmWorkshedSay("could not write the readings file "+smmWorkshedReadingsFile);
 }
 
-// Harvests what takes no turn: the TakerSpace delivery and a ready cabinet
-// consult. The Asdon has nothing to harvest (its load is the evening's), and
-// crafting TakerSpace supplies is follow-up 5's (#613). The scheduler's own
-// harvest is not automatic, so the KoLUtils guard is lifted for it and put back
-// even when the harvest aborts.
+// The TakerSpace's half (#613): the delivery, then the best use of the
+// supplies. Crafted in both halves, because it is untested whether supplies
+// survive the removal. Only what was made has a value.
+SmmWorkshedHarvest smmWorkshedHarvestTaker(item visitor) {
+    SmmWorkshedHarvest h;
+    string before=smmWorkshedIo("supplies", "");
+    boolean already=smmWorkshedIo("delivered", "")=="true";
+    boolean collected=!already && smmWorkshedIo("collect", "")=="true";
+    string delivered=smmWorkshedIo("supplies", "");
+    string crafted;
+    if (already) h.products="no TakerSpace delivery (already collected today)";
+    else if (collected) h.products="TakerSpace delivery";
+    else h.problem="the TakerSpace delivery was not collected";
+    if (already || collected) {
+        string got=smmWorkshedIo("craft", "");
+        int bar=index_of(got, "|");
+        string made=bar<0 ? got : substring(got, 0, bar);
+        string problem=bar<0 ? "" : substring(got, bar+1);
+        foreach i, part in split_string(made, ",") {
+            string [int] f=split_string(part, ":");
+            if (count(f)!=3) continue;
+            h.products+=", "+f[1]+" "+f[0].to_int().to_item();
+            h.value+=f[1].to_int()*f[2].to_int();
+            crafted+=(crafted=="" ? "" : ",")+f[0]+":"+f[1];
+        }
+        if (problem!="") h.problem="TakerSpace craft: "+problem;
+    }
+    smmWorkshedRecord(visitor, "before="+before+";collected="+collected+";delivered="+delivered+";left="+smmWorkshedIo("supplies", ""), crafted);
+    return h;
+}
+
+// The cabinet's half (#613): all five offers with what decides them, then the
+// one worth most at recent sales.
+SmmWorkshedHarvest smmWorkshedHarvestCabinet(item visitor) {
+    SmmWorkshedHarvest h;
+    string state=smmWorkshedIo("cabinet", "");
+    string offers=smmWorkshedField(state, "offers");
+    string taken;
+    smmWorkshedLeaveChoice(); // the offers are priced with no choice open
+    if (smmWorkshedField(state, "ready")!="true") h.products="no cabinet consult was ready";
+    else if (offers=="") h.problem="the cabinet consult failed: its offers were not read";
+    else {
+        float [int] worth; string seen;
+        foreach i, part in split_string(offers, ",") {
+            int id=part.to_int();
+            worth[id]=0;
+            if (id>=10819) worth[id]=split_string(smmWorkshedIo("worth", part), "\\|")[0].to_float();
+            seen+=(seen=="" ? "" : ", ")+id.to_item()+" "+to_int(worth[id]);
+        }
+        string got=smmWorkshedIo("take", smmCabinetBestFrom(offers, worth));
+        if (got.starts_with("failed")) h.problem="the cabinet consult "+got+" (offers: "+seen+")";
+        else {
+            taken=got;
+            h.products=got.to_int().to_item()+" (offers: "+seen+")";
+            h.value=to_int(worth[got.to_int()]);
+        }
+    }
+    smmWorkshedRecord(visitor, state, taken);
+    return h;
+}
+
+// Reads the cabinet by hand (workshed offers), taking nothing. As in the
+// harvest, the KoLUtils guard is lifted for it, or a scheduled visitor's
+// consult would read as not due.
+string smmWorkshedCabinetLook() {
+    string state;
+    string guard=smmWorkshedIo("get", kSmmWorkshedLockProp);
+    smmWorkshedSet(kSmmWorkshedLockProp, "");
+    try { state=smmWorkshedIo("cabinet", ""); }
+    finally { smmWorkshedSet(kSmmWorkshedLockProp, guard); }
+    return state;
+}
+
+// Harvests what takes no turn: the TakerSpace delivery and its crafts, or a
+// ready cabinet consult. The Asdon has nothing to harvest (its load is the
+// evening's). The scheduler's own harvest is not automatic, so the KoLUtils
+// guard is lifted for it and put back even when the harvest aborts.
 SmmWorkshedHarvest smmWorkshedHarvest(item visitor) {
     SmmWorkshedHarvest h;
     string guard=smmWorkshedIo("get", kSmmWorkshedLockProp);
     smmWorkshedSet(kSmmWorkshedLockProp, "");
     try {
-    if (visitor==$item[TakerSpace letter of Marque]) {
-        if (smmWorkshedIo("delivered", "")=="true") h.products="no TakerSpace delivery (already collected today)";
-        else if (smmWorkshedIo("collect", "")=="true") {
-            h.products="TakerSpace delivery";
-            // the plan values a delivery at about one anchor bomb (section 3)
-            h.value=smmWorkshedSaleValue($item[anchor bomb], 1);
-        } else h.problem="the TakerSpace delivery was not collected";
-    } else if (visitor==$item[cold medicine cabinet]) {
-        string got=smmWorkshedIo("consult", "");
-        if (got=="") h.products="no cabinet consult was ready";
-        else if (got.starts_with("failed")) h.problem="the cabinet consult "+got;
-        else {
-            int bar=index_of(got, "|");
-            item it=(bar<0 ? got : substring(got, 0, bar)).to_int().to_item();
-            h.products=it+" (offers: "+(bar<0 ? "" : substring(got, bar+1))+")";
-            h.value=smmWorkshedSaleValue(it, 1);
-        }
-    }
+        if (visitor==$item[TakerSpace letter of Marque]) h=smmWorkshedHarvestTaker(visitor);
+        else if (visitor==$item[cold medicine cabinet]) h=smmWorkshedHarvestCabinet(visitor);
     } finally { smmWorkshedSet(kSmmWorkshedLockProp, guard); }
     return h;
 }
@@ -534,12 +576,13 @@ SmmWorkshedChoiceOf smmWorkshedPickVisitor(item keeper, string forcedRaw, string
     if (forced==$item[none] && forcedName!="" && to_lower_case(forcedName)!="auto")
         return new SmmWorkshedChoiceOf($item[none], "smm.daily.workshedVisitor is not an allowed visitor: "+forcedName);
     SmmWorkshedVisit [int] rows=smmWorkshedLedger();
+    SmmWorkshedReading [int] notes=smmWorkshedReadings();
     boolean [item] available; int [item] measured; float [item] total; float [item] meanValue;
     foreach it in kSmmWorkshedAllowed if (it!=keeper) available[it]=smmWorkshedIo("copies", it.to_int().to_string()).to_int()>0;
     foreach i, r in rows {
         if (r.status!="returned") continue;
         item it=r.visitor.to_item();
-        measured[it]+=1; total[it]+=r.value;
+        measured[it]+=1; total[it]+=smmWorkshedNetFrom(r.value, r.installTurns, r.returnTurns, smmWorkshedCostFrom(notes, r.visitor, r.day));
     }
     foreach it, n in measured meanValue[it]=total[it]/n;
     string asdonDue=available[$item[Asdon Martin keyfob (on ring)]] ? smmWorkshedIo("asdon", "due") : "the Asdon is not held";
@@ -654,4 +697,16 @@ boolean smmWorkshedSwitch() {
     }
     if (smmWorkshedReady()!="" || smmWorkshedTarget(target)!=target) return false;
     return smmWorkshedInstallOwned(target);
+}
+
+// Section 9's comparison, from the ledger's full visits.
+string smmWorkshedCompare() {
+    SmmWorkshedReading [int] notes=smmWorkshedReadings();
+    int [int] visits; float [int] net;
+    foreach i, r in smmWorkshedLedger() if (r.status=="returned") {
+        visits[r.visitor]+=1;
+        net[r.visitor]+=smmWorkshedNetFrom(r.value, r.installTurns, r.returnTurns, smmWorkshedCostFrom(notes, r.visitor, r.day));
+    }
+    int c=$item[cold medicine cabinet].to_int(); int t=$item[TakerSpace letter of Marque].to_int();
+    return smmWorkshedCompareFrom(visits[c], visits[t], visits[c]>0 ? net[c]/visits[c] : 0, visits[t]>0 ? net[t]/visits[t] : 0);
 }

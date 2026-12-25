@@ -28,7 +28,12 @@ boolean fxInstallRefuse;
 boolean fxInstallUnconfirmed; // installs, but reports false
 boolean fxDelivered;
 boolean fxCollectFails;
-string fxConsult;
+boolean fxDrunk;
+string fxOffers;    // the cabinet's offers, item ids; "" when no consult is ready
+string fxTakeFails; // why taking one fails
+string fxSupplies;
+boolean fxNoDelivery; // the flag is set, but no supplies come
+string fxCraft;
 int [int] fxPrice;
 string fxAsdonDue;
 string fxAsdonLoad;
@@ -59,9 +64,22 @@ string fxIo(string op, string arg) {
 			return (!fxInstallUnconfirmed).to_string();
 		}
 		case "delivered": return fxDelivered.to_string();
-		case "collect": if (fxCollectFails) return "false"; fxDelivered = true; return "true";
-		case "consult": return fxConsult;
-		case "price": return ((fxPrice contains arg.to_int()) ? fxPrice[arg.to_int()] : 0).to_string();
+		case "collect": {
+			if (fxCollectFails) return "false";
+			fxDelivered = true;
+			if (!fxNoDelivery) {
+				string out;
+				foreach i, n in smmTakerNumbers(fxSupplies) out += (i == 0 ? "" : ",") + (n + (i < 4 ? 3 : 1));
+				fxSupplies = out;
+			}
+			return "true";
+		}
+		case "drunk": return fxDrunk.to_string();
+		case "worth": return (fxChoice != 0 ? 0 : 1) * to_int(0.9 * ((fxPrice contains arg.to_int()) ? fxPrice[arg.to_int()] : 0)) + "|9";
+		case "cabinet": if (fxProps[kSmmWorkshedLockProp] != "") return "ready=false;offers="; if (fxOffers != "") fxChoice = 1455; return "ready=" + (fxOffers != "") + ";offers=" + (fxOffers == "unread" ? "" : fxOffers) + ";consults=0;next=0;env=iiii;mus=3;mys=2;mox=1;damage=";
+		case "take": fxChoice = 1455; return fxTakeFails == "" ? arg : "failed: " + fxTakeFails;
+		case "supplies": return fxSupplies;
+		case "craft": return fxCraft;
 		case "say": fxSaid[count(fxSaid)] = arg; return "true";
 		case "asdon": return arg == "due" ? fxAsdonDue : fxAsdonLoad;
 	}
@@ -88,11 +106,13 @@ void fresh(string today) {
 	fxProps["smm.workshed.target"] = "model train set";
 	fxWorkshed = train.to_int(); fxUsed = false; fxToday = today; fxFight = false; fxChoice = 0; fxCanWalk = true;
 	fxTurns = 1000; fxInstallRefuse = false; fxInstallUnconfirmed = false; fxDelivered = false; fxCollectFails = false;
-	fxConsult = ""; fxAsdonDue = "not due"; fxAsdonLoad = "";
+	fxDrunk = true; fxOffers = ""; fxTakeFails = ""; fxSupplies = "0,0,0,0,0,0"; fxNoDelivery = false; fxCraft = $item[anchor bomb].to_int() + ":1:9000|";
+	fxAsdonDue = "not due"; fxAsdonLoad = "";
 	foreach it in $items[TakerSpace letter of Marque, Asdon Martin keyfob (on ring), cold medicine cabinet, diabolic pizza cube] fxCopies[it.to_int()] = 1;
 	fxPrice[$item[anchor bomb].to_int()] = 10000;
 	fxPrice[$item[Extrovermectin].to_int()] = 10000;
 	emptyLedger();
+	SmmWorkshedReading [int] noReadings; map_to_file(noReadings, smmWorkshedReadingsFile);
 }
 // Rollover: a new game day, a new change, nothing open in the game.
 void rollover(string today) {
@@ -237,7 +257,7 @@ void testReturn() {
 	fresh("20261225");
 	fxWorkshed = asdon.to_int();
 	check(smmWorkshedReturn("workshed") == "returned" && fxWorkshed == train.to_int(), "the Asdon is put back");
-	check(!called("asdon") && !called("collect") && !called("consult"), "nothing is driven or harvested for the Asdon");
+	check(!called("asdon") && !called("collect") && !called("cabinet"), "nothing is driven or harvested for the Asdon");
 	check(rowCount() == 0, "a visitor installed by hand writes no ledger row");
 
 	// a blank target leaves a TakerSpace installed by hand, as before
@@ -331,24 +351,73 @@ void testReturn() {
 
 void testCabinet() {
 	fresh("20261225");
-	fxConsult = $item[Extrovermectin].to_int() + "|Extrovermectin, Homebodyl, Breathitin, Fleshazole, Special Reserve Wine";
+	fxOffers = "10816,10819,10829,10833,10824"; // equipment, food, Extrovermectin, anti-freeze cream, wine
 	check(smmWorkshedVisitInstall(cabinet, "test").starts_with("visited"), "a cabinet visit");
 	SmmWorkshedVisit row = lastRow();
-	check(row.products.contains_text($item[Extrovermectin] + " (offers: Extrovermectin, Homebodyl") && row.value == 9000, "the consult and all its offers are recorded: " + row.products + " = " + row.value);
+	check(row.products.contains_text($item[Extrovermectin] + " (offers: ice crown 0, frozen tofu pop 0, ") && row.value == 9000, "the consult and all its offers are recorded: " + row.products + " = " + row.value);
 	int lockClears = 0;
 	foreach i, c in fxCalls if (c == "set:" + kSmmWorkshedLockProp + "=") lockClears += 1;
+	SmmWorkshedReading reading = smmWorkshedReadings()[0];
+	check(reading.half == "evening" && reading.drunk && reading.turns == 1000 && reading.taken == "10829" && smmWorkshedField(reading.state, "offers") == "10816,10819,10829,10833,10824"
+		&& smmWorkshedField(reading.state, "mus") == "3", "all five offers and what decides them are kept in the readings file");
+	check(fxChoice == 0, "the cabinet's choice is left");
+	check(smmWorkshedField(smmWorkshedCabinetLook(), "offers") == fxOffers && fxProps[kSmmWorkshedLockProp] == cabinet.to_int().to_string(), "a look by hand lifts the guard of a scheduled visit and puts it back");
+	fxChoice = 0;
+	check(called("take:10829") && calls("worth") == 4, "the offer worth most is taken; equipment, gone at rollover, is not priced");
 	check(lockClears >= 1, "the KoLUtils guard is lifted for the scheduler's own consult");
 	rollover("20261226");
-	fxConsult = "";
+	fxOffers = "";
 	check(smmWorkshedReturn("test") == "returned", "the morning return without a ready consult");
 	check(lastRow().products.contains_text("no cabinet consult was ready") && lastRow().status == "returned", "a consult that was not ready is recorded, not a failure");
 	fresh("20261225");
-	fxConsult = "failed: it was not counted";
+	fxOffers = "10829,10828"; fxTakeFails = "it was not counted";
 	smmWorkshedVisitInstall(cabinet, "test");
 	check(lastRow().steps.contains_text("consult failed: it was not counted") && said("not counted") && lastRow().value == 0, "a ready consult that was not taken is a reported problem");
+	check(fxChoice == 0, "and its choice is left all the same");
+	fresh("20261225");
+	fxOffers = "unread";
+	smmWorkshedVisitInstall(cabinet, "test");
+	check(lastRow().steps.contains_text("offers were not read") && !called("take") && fxChoice == 0, "a due consult whose screen was not read takes nothing");
 	check(smmWorkshedScheduledId() == cabinet.to_int().to_string(), "the scheduled visitor is known");
 	fxProps[kSmmWorkshedLockProp] = "";
 	check(smmWorkshedScheduledId() == cabinet.to_int().to_string(), "from the open visit too, when an abort lost the guard");
+}
+
+// The TakerSpace's two halves (#613), and the comparison.
+void testTaker() {
+	fresh("20261225");
+	fxSupplies = "3,4,2,0,0,0";
+	smmWorkshedVisitInstall(taker, "test");
+	SmmWorkshedReading r = smmWorkshedReadings()[0];
+	check(r.half == "evening" && r.taken == "11706:1" && smmWorkshedField(r.state, "before") == "3,4,2,0,0,0" && smmWorkshedField(r.state, "delivered") == "6,7,5,3,1,1",
+		"the supplies before and after the delivery and the crafts are kept: " + r.state);
+	check(lastRow().products.contains_text("TakerSpace delivery, 1 anchor bomb") && lastRow().value == 9000, "only what was made has a value");
+	rollover("20261226");
+	fxDelivered = true; // the route collected it already
+	fxCraft = "11706:1:9000,11705:2:500|";
+	check(smmWorkshedReturn("test") == "returned" && calls("craft") == 1 && !called("collect"), "supplies left are crafted although the delivery was collected before");
+	check(lastRow().value == 19000 && smmWorkshedReadings()[1].half == "morning", "both halves are added");
+	check(smmWorkshedCompare().contains_text("the cabinet is not measured"), "one measured visitor decides nothing");
+
+	fresh("20261225");
+	fxCraft = "|made 0 of 1 anchor bomb";
+	smmWorkshedVisitInstall(taker, "test");
+	check(lastRow().value == 0 && said("TakerSpace craft: made 0 of 1") && smmWorkshedOpenNow().step == "harvested", "a failed craft is a warning, has no value and does not stop the visit");
+	fresh("20261225");
+	fxCollectFails = true;
+	smmWorkshedVisitInstall(taker, "test");
+	check(!called("craft") && said("not collected"), "without a delivery nothing is crafted");
+
+	// a cost noted by hand and missed train fights lower the measured net
+	fresh("20261225");
+	smmWorkshedVisitInstall(taker, "test");
+	rollover("20261226"); fxTurns = 1010;
+	smmWorkshedReturn("test");
+	SmmWorkshedReading cost = new SmmWorkshedReading("20261225", taker.to_int(), "cost", 1010, true, "meat=6000;why=test", "");
+	smmWorkshedReadingAdd(cost);
+	fxCopies[cabinet.to_int()] = 0;
+	SmmWorkshedChoiceOf pick = smmWorkshedPickVisitor(train, "auto", "");
+	check(pick.visitor == $item[none] && pick.why.contains_text("at 9550"), "the visitor is chosen by net: 18,000 less 10 train fights and 6,000: " + pick.why);
 }
 
 // --- the evening install and interrupted visits --------------------------------
@@ -452,6 +521,9 @@ void testDaily() {
 	SmmDTask t = smmDTasks[smmDTaskIndex["workshed.visit"]];
 	check(t.phase == 7 && t.nobuy && !t.spends_turns && t.ready_fn == "smmDWVReady" && t.done_fn == "" && t.repeatable, "in the closing phase, buying nothing");
 	check(smmDTaskIndex["workshed.visit"] > smmDTaskIndex["goodnight"] && smmDTaskIndex["workshed.visit"] < smmDTaskIndex["close.spend"], "after goodnight, before the closing buys");
+	SmmDTask s = smmDTasks[smmDTaskIndex["workshed.surplus"]];
+	check(s.phase == 7 && s.nobuy && s.repeatable && s.ready_fn == "smmDWVSurplusReady" && smmDTaskIndex["workshed.surplus"] < smmDTaskIndex["close.spend"], "the surplus lister runs in the close and buys nothing");
+	check(smmDSettings["workshedSurplus"].fallback == "off" && smmDWVSurplusReady() != "", "and ships off");
 	check(smmDHookRunStart == "smmDTRunStart", "the run-start hook runs the return");
 
 	// report mode prints the visitor and changes nothing
@@ -531,11 +603,13 @@ void main() {
 	smmDTestSecondsToRollover = 3600;
 	smmWorkshedTestIo = "fxIo";
 	smmWorkshedLedgerFile = "smm-workshed-visits-test.txt";
+	smmWorkshedReadingsFile = "smm-workshed-readings-test.txt";
 	testKeeperAndVisitors();
 	testGates();
 	testStopRuleAndPick();
 	testReturn();
 	testCabinet();
+	testTaker();
 	testEvening();
 	testBeforeGarbo();
 	testDaily();
