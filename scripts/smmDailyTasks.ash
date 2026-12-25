@@ -7,6 +7,7 @@ import <smmDailyNew.ash>
 import <smmDailyIncome.ash>
 import <smmDailyMetrics.ash>
 import <smmMeasure.ash>
+import <smmGardenLedger.ash>
 import <smmCompletion.ash>
 import <smmDailyCyber.ash>
 import <smmDailyEudora.ash>
@@ -2334,6 +2335,9 @@ void smmDTReportSteps() {
 	if (!smmDailyMetricsUpsert(metricsRow))
 		print("smmDaily: could not update daily metrics ledger", "orange");
 	smmMeasureRecordLog(todaysLog, smmGameDate()); // what each measured use returned (#155)
+	// The garden ledger (#594): today's row, and yesterday's rebuilt when incomplete. Only a note on error.
+	string gardenLedger = smmGardenLedgerClose(todaysLog, smmGameDate());
+	if (gardenLedger != "") smmDLog("close.report", "NOTE", gardenLedger);
 	// Crimbo 2026's close-of-day P&L (#393): read-only, silent on a day with no
 	// labyrinth turns and no garbo segments.
 	smmDCPnlReport(todaysLog);
