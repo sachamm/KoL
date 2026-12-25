@@ -1,4 +1,5 @@
 import <smmIotmRoute.ash>
+import <smmGarden.ash>
 import <smmPricegun.ash> // smmPricegunFlush
 
 void iotmrouteCommand(string command) {
@@ -7,11 +8,12 @@ void iotmrouteCommand(string command) {
     case "":
     case "plan": smmIRDailyRoute(false,false); break;
     case "plan-free": smmIRDailyRoute(true,false); break;
-    case "run": smmIRDailyRoute(false,true); break;
-    case "free": smmIRDailyRoute(true,true); break;
+    // The same garden schedule smmdaily runs (garden.md 5.1), before the route.
+    case "run": smmGardenOpen(); smmIRDailyRoute(false,true); break;
+    case "free": smmGardenOpen(); smmIRDailyRoute(true,true); break;
     case "status":
         print("IoTM route enabled="+smmIREnabled()+", paid turns remaining="+smmIRPaidRemaining()+", active="+get_property("smm.IR.activeEpoch"));
-        print("Garden="+my_garden_type()+", selected="+get_property("smm.IR.gardenPlan")+", changed today="+(get_property("smm.IR.gardenChangeDate")==smmGameDate())+", collection budget remaining="+smmIRCollectionRemaining());
+        print("Garden="+my_garden_type()+", harvested today="+(get_property("_smm.garden.harvested")=="true")+", own swaps today="+max(0,get_property("_smm.garden.swaps").to_int())+(get_property("_smm.garden.stopped")!="" ? ", garden work stopped: "+get_property("_smm.garden.stopped") : "")+", collection budget remaining="+smmIRCollectionRemaining());
         break;
     case "reset":
         if (handling_choice() || current_round()>0) abort("Resolve the current encounter before resetting the route lock.");

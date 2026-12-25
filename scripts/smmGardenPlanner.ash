@@ -34,12 +34,12 @@ void smmIRGardenBreakfast(boolean managed) {
     }
 }
 
-boolean smmIRGardenMayChange() {
-    if (get_property("smm.IR.gardenChangeDate")==smmGameDate() || get_property("smm.IR.gardenAttemptDate")==smmGameDate()) return false;
-    if (get_property("smm.IR.gardenHoldAscension")==my_ascensions().to_string()
-        && smmIRGardenDays(get_property("smm.IR.gardenHoldStart"))<get_property("smm.IR.gardenHoldDays").to_int()) return false;
-    return true;
-}
+// The slot itself is run by the garden schedule (smmGarden.ash, garden.md
+// 5.1). This file keeps the daily evaluation and printout, the breakfast
+// harvest, the mushroom rule (5.2) and the mushroom visit. There is no
+// once-a-day limit on changing gardens (garden.md R2): the old guard, the
+// 14-day hold and the plan lock are gone, and so are the route's
+// garden.switch and garden.harvest actions (5.5).
 
 record SmmIRGardenYield { item product; int quantity; };
 
@@ -108,13 +108,6 @@ float smmIRGardenFuture(string type, int age, int days, int plot) {
     return smmIRGardenFutureInner(type,age,days,plot,true);
 }
 
-boolean smmIRGardenShouldPick(string type, int age, int plot) {
-    if (age<1) return false;
-    float pick=smmIRGardenHarvestScore(type,age,plot,true)+smmIRGardenFutureInner(type,1,max(0,smmIRGardenHorizon-1),plot,false);
-    float wait=smmIRGardenFuture(type,min(smmIRGardenMaxAge(type),age+1),max(0,smmIRGardenHorizon-1),plot);
-    return pick>=wait;
-}
-
 int smmIRRockAge(int plot) {
     int [item] camp=get_campground();
     item [int] small={$item[groveling gravel],$item[milestone],$item[whet stone]};
@@ -148,14 +141,7 @@ void smmIRGardenEvaluate(boolean commit) {
     clear(smmIRGardenModels); clear(smmIRGardenMemo);
     smmIRGardenHorizon=max(1,min(60,smmIRSetting("gardenHorizon",14).to_int()));
     string current=my_garden_type(); int [item] camp=get_campground();
-    string observed=get_property("smm.IR.gardenObservedType");
-    boolean external_change=get_property("smm.IR.gardenObservedDate")==smmGameDate() && observed!="" && observed!=current;
-    if (commit) {
-        smmIRGardenBreakfast(true);
-        if (external_change)
-            set_property("smm.IR.gardenChangeDate",smmGameDate());
-        set_property("smm.IR.gardenObservedDate",smmGameDate()); set_property("smm.IR.gardenObservedType",current);
-    }
+    if (commit) smmIRGardenBreakfast(true);
     string [int] types={"black_rose","rock","mushroom","grass","thanksgarden"};
     item [int] seeds={$item[black garden rose],$item[packet of rock seeds],$item[packet of mushroom spores],$item[packet of tall grass seeds],$item[packet of thanksgarden seeds]};
     foreach i, type in types {
@@ -202,22 +188,10 @@ void smmIRGardenEvaluate(boolean commit) {
         SmmIRGardenModel old; old.type=current; old.installed=true; old.owned=true; old.reason="installed older crop has no verified growth model";
         smmIRGardenModels[current]=old;
     }
+    // The route never changes the garden: the schedule (smmGarden.ash) does,
+    // before the route runs. Rose and Maiden workers see the planted garden.
     smmIRChosenGarden=current;
-    boolean locked=get_property("smm.IR.gardenPlanEpoch")==smmRPEpoch();
-    if (external_change) {
-        smmIRChosenGarden=current;
-        if (commit) { set_property("smm.IR.gardenPlan",current); set_property("smm.IR.gardenPlanEpoch",smmRPEpoch()); }
-    } else if (locked) smmIRChosenGarden=get_property("smm.IR.gardenPlan");
-    else if (smmIRGardenMayChange() && (current=="none" || smmIRGardenModels[current].known)) {
-        float best=current=="none" ? 0 : smmIRGardenModels[current].horizon_value;
-        foreach type, model in smmIRGardenModels if (model.owned && model.known && !model.installed) {
-            if (current=="black_rose" && get_property("smm.IR.allowRoseReset")!="true") continue;
-            float net=model.horizon_value-model.switching_cost;
-            if (net>best+max(0,smmIRSetting("gardenSwitchMargin",1000))) { best=net; smmIRChosenGarden=type; }
-        }
-    }
-    if (commit && !locked) { set_property("smm.IR.gardenPlanEpoch",smmRPEpoch()); set_property("smm.IR.gardenPlan",smmIRChosenGarden); }
-    print("Shared garden slot: "+current+" -> "+smmIRChosenGarden+"; horizon "+smmIRGardenHorizon+" days; one change/day.","blue");
+    print("Shared garden slot: "+current+" planted; the garden schedule (garden.open, garden.close) plants and harvests. Forecasts over "+smmIRGardenHorizon+" days, for comparison only:","blue");
     foreach type, model in smmIRGardenModels if (model.owned)
         print("Garden "+type+": "+(model.known ? "forecast "+round(model.horizon_value)+", reset/switch cost "+round(model.switching_cost)+" objective units" : model.reason)+(model.installed ? " [installed]" : ""),"gray");
 }
@@ -236,86 +210,184 @@ boolean smmIRMushroomChoiceOwed(boolean visited, int fights, int turns_spent, bo
     return !visited && fights>=1 && turns_spent==0 && clean;
 }
 
-void smmIRGardenGenerate() {
-    string current=my_garden_type();
-    if (smmIRChosenGarden=="") smmIRChosenGarden=current;
-    if (smmIRChosenGarden!=current) {
-        if (!smmIRGardenMayChange() || !(smmIRGardenModels contains smmIRChosenGarden)) return;
-        SmmIRGardenModel model=smmIRGardenModels[smmIRChosenGarden];
-        if (!model.owned || !model.known) return;
-        SmmIRWork work; work.kind="garden.switch"; work.product=model.seed; work.parameters=model.type;
-        float baseline=(smmIRGardenModels contains current) ? smmIRGardenModels[current].horizon_value : 0;
-        float advantage=max(0,model.horizon_value-model.switching_cost-baseline);
-        smmIRAdd("2026-10.00-garden-switch","Select shared garden: "+model.type+" ("+smmIRGardenHorizon+"-day forecast advantage "+round(advantage)+")",work,0,0,"route.gardenChange",1);
-        smmIRGoal("2026-10.00-garden-switch","garden.strategy",max(1,advantage)); // future forecast is not today's Meat
-        return; // no claims from the unselected installed garden
+// ---------------------------------------------------------------------------
+// The mushroom rule (garden.md 5.2). A pure function of today's level and the
+// open top-ten gaps; the old rule read a horizon that was not set before the
+// route ran, and picked every day.
+
+record SmmIRMushroomPlan {
+    int level;         // L: today's level, from the page (smmIRMushroomLevel)
+    int [int] missing; // copies still short of top ten, by size level 1-4 (free-range .. giant)
+    boolean breakdowns;   // smm.IR.mushroomBreakdown: F7 question 3 approved and F3's worker live
+    boolean slabsCovered; // smmIRSlabsCovered
+    boolean slabsSell;    // slabs still have a buyer (smm.IR.gardenSlabsSell, default true)
+    int colossals;        // colossal free-range mushrooms held, our shop's listings included
+    boolean anyLevel;     // pick at any level: the ascension date, or the last day before an absence
+};
+
+// The page decides (5.1). KoLmafia keeps the larger of the page's level and
+// its own count, so the worker reads the Mushy Center itself. The page tells
+// levels 1 to 4, immense (5 to 10) and colossal (11) apart; 0 is unreadable.
+// The texts and images are the ones KoLmafia's ChoiceControl reads for 1410.
+int smmIRMushroomPageLevel(string page) {
+    if (page.contains_text("walk around inside")) return 11;
+    if (page.contains_text("immense mushroom") || page.contains_text("mushgrow5.gif")) return 5;
+    if (page.contains_text("giant mushroom") || page.contains_text("mushgrow4.gif")) return 4;
+    if (page.contains_text("bulky mushroom") || page.contains_text("mushgrow3.gif")) return 3;
+    if (page.contains_text("plump mushroom") || page.contains_text("mushgrow2.gif")) return 2;
+    if (page.contains_text("decent-sized mushroom") || page.contains_text("mushgrow1.gif")) return 1;
+    return 0;
+}
+
+// Today's level L from the page and mushroomGardenCropLevel. Inside the
+// immense band the preference places it; a preference of 11 with an immense
+// page is level 10 (fertilize, no pick: on 2022-03-13 a pick at "11" gave an
+// immense). An unreadable page never reports a colossal.
+int smmIRMushroomLevel(int page, int preference) {
+    if (page>=1 && page<=4) return page;
+    if (page==11) return 11;
+    if (page==5) return min(10,max(5,preference));
+    return min(10,max(1,preference));
+}
+
+// The value KoLmafia's preference should hold after reading the page: the page
+// wins when it shows less.
+int smmIRMushroomCorrectedPreference(int page, int preference) {
+    if (page>=1 && page<=4 && preference>page) return page;
+    if (page==5 && preference>10) return 10;
+    return preference;
+}
+
+int smmIRMushroomVisits(int level) { return level>=1 && level<=4 ? level : level>=5 && level<=10 ? 5 : 11; }
+
+// Slabs are covered when the loose ones, plus two inside each held immense
+// mushroom (immense -> slab + giant -> slab + bulky), meet both needs: four for
+// the Mushroom Masquerade tattoo, less the pieces already folded, until it is
+// claimed or declined; and the slab's top ten less the slabs displayed, unless
+// F7 question 1 gives it up. A displayed slab does not come back and a folded
+// one cannot turn back into a slab, so the needs are counted apart.
+boolean smmIRSlabsCovered(int loose, int immense, boolean tattooSettled, int folded, boolean topTenGivenUp, int displayed, int threshold) {
+    int tattoo=tattooSettled ? 0 : max(0,4-max(0,folded));
+    int place=topTenGivenUp ? 0 : max(0,threshold-max(0,displayed));
+    return max(0,loose)+2*max(0,immense)>=tattoo+place;
+}
+
+// 5.2.1: the crop once no top-ten gap is open. Until F7 is answered
+// (breakdowns off) it is always colossal. Then one colossal for sale at a
+// time, a spare once the slabs are covered, and immense picks in between
+// while slabs have a use or a buyer.
+int smmIRMushroomCrop(SmmIRMushroomPlan plan) {
+    if (!plan.breakdowns || plan.colossals<1) return 11;
+    if (plan.slabsCovered) return plan.colossals<2 ? 11 : plan.slabsSell ? 5 : 11;
+    return 5;
+}
+
+boolean smmIRMushroomGap(SmmIRMushroomPlan plan, int level) {
+    return level>=1 && level<=4 && (plan.missing contains level) && plan.missing[level]>0;
+}
+
+// T: the open top-ten gap that needs the fewest visits (copies short times
+// visits each), else 5.2.1's crop. While breakdowns are on and the slabs are
+// not covered, a gap is chosen in the order bulky, plump, giant, free-range:
+// an immense gives two slabs and one of these in five visits.
+int smmIRMushroomTarget(SmmIRMushroomPlan plan) {
+    if (plan.breakdowns && !plan.slabsCovered) {
+        int [int] order={3,2,4,1};
+        foreach i, level in order if (smmIRMushroomGap(plan,level)) return level;
     }
-    if (current=="thanksgarden" || current=="grass" || current=="rock" || current=="pumpkin" || current=="peppermint" || current=="skeleton" || current=="beer" || current=="winter") {
-        int [item] camp=get_campground();
-        int plots=current=="rock" ? 3 : 1;
-        for plot from 0 to plots-1 {
-            int age=current=="rock" ? smmIRRockAge(plot) : camp[smmIRGardenModels[current].seed];
-            if (smmIRGardenHarvestValue(current,age,plot)<=0 || !smmIRGardenShouldPick(current,age,plot)) continue;
-            SmmIRWork work; work.kind="garden.harvest"; work.parameters=current; work.option=plot; work.expected_adventures=age;
-            SmmIRGardenYield yield=smmIRGardenYield(current,age,plot); work.product=yield.product; work.choice_id=yield.quantity;
-            smmIRAdd("2026-10.01-harvest."+plot,"Harvest selected "+current+" garden"+(plots>1 ? " plot "+(plot+1) : ""),work,smmIRGardenHarvestValue(current,age,plot),0,"route.harvest."+plot,1);
+    int best=0; int bestVisits=0;
+    for level from 1 to 4 if (smmIRMushroomGap(plan,level)) {
+        int visits=plan.missing[level]*level;
+        if (best==0 || visits<bestVisits) { best=level; bestVisits=visits; }
+    }
+    return best>0 ? best : smmIRMushroomCrop(plan);
+}
+
+// "pick" or "fertilize" at today's level.
+string smmIRMushroomAction(SmmIRMushroomPlan plan) {
+    int level=plan.level;
+    if (level<1) return "fertilize";
+    if (plan.anyLevel) return "pick";
+    int target=smmIRMushroomTarget(plan);
+    if (plan.breakdowns) {
+        if (level==11) return "pick";
+        if (level>=6) return "fertilize"; // a colossal adds at least a house for one to five visits
+        if (!plan.slabsCovered && target<5) return level<5 ? "fertilize" : "pick"; // grow to 5, break down to T
+        if (level<target) return "fertilize";
+        return "pick"; // L = T; L > T stops at the largest open gap (F3's breakdown)
+    }
+    if (level<target) return "fertilize";
+    if (level==target) return "pick";
+    if (smmIRMushroomGap(plan,level)) return "pick";
+    // Grow on to the next larger size with an open gap, or to colossal.
+    return level>=11 ? "pick" : "fertilize";
+}
+
+// "Tear Away your Pants!" (skill 7527, from the tearaway pants) against a
+// plant: the piranha plant and the rose golem. It may give one adventure a day
+// (_tearawayPantsAdvs counts them), so it is cast only until one has come.
+boolean smmIRTearawayFight(monster foe, boolean wearing, int gained) {
+    return wearing && foe.phylum==$phylum[plant] && gained<1;
+}
+
+// The visit's record for the ledger and the test night.
+record SmmIRMushroomVisit {
+    string action;    // pick, fertilize or "" when the choice was not reached
+    int page;         // smmIRMushroomPageLevel before the choice
+    int preference;   // mushroomGardenCropLevel before the choice
+    int corrected;    // what the page said the preference should be
+};
+SmmIRMushroomPlan smmIRMushroomToday; // set by the garden schedule before each visit
+SmmIRMushroomVisit smmIRMushroomLast;
+
+// The day's mushroom visit, only ever from the garden schedule (garden.open
+// step 4, or nightcap.before's retry) through smmIRExecute. The free fight
+// first, unless today's is done, then the Mushy Center read from its page and
+// answered by the rule above. A stray choice reached by the fight's adventure
+// only fertilizes, which never loses a crop.
+boolean smmIRMushroomVisitDispatch(SmmIRWork work) {
+    smmIRMushroomLast=new SmmIRMushroomVisit();
+    if (my_garden_type()!="mushroom" || get_property("_mushroomGardenVisited").to_boolean() || my_inebriety()>inebriety_limit()) return false;
+    location garden=$location[Your Mushroom Garden];
+    string saved=get_property("choiceAdventure1410");
+    int turns=smmIRTurns(); int beaten=have_effect($effect[Beaten Up]);
+    try {
+        set_property("choiceAdventure1410","1");
+        if (get_property("_mushroomGardenFights").to_int()<1) {
+            // The pants come off again with the rest of the worker's gear (smmIRExecute).
+            if (available_amount($item[tearaway pants])>0 && smmIRTearawayFight($monster[piranha plant],true,get_property("_tearawayPantsAdvs").to_int())
+                && smmIREquip($item[tearaway pants])) set_property("smm.IR.combatSkill",7527);
+            if (!smmIRAdventure(garden)) return false;
+            if (!smmIRMushroomChoiceOwed(get_property("_mushroomGardenVisited").to_boolean(),get_property("_mushroomGardenFights").to_int(),smmIRTurns()-turns,
+                current_round()==0 && !handling_choice() && !smmIRNewDefeat(beaten,have_effect($effect[Beaten Up])))) return false;
         }
-    } else if (current=="mushroom" && smmIRMushroomReady(get_property("_mushroomGardenVisited").to_boolean(),my_inebriety()>inebriety_limit(),my_adventures(),my_mp(),my_hp(),my_maxhp())) {
-        int level=max(1,get_property("mushroomGardenCropLevel").to_int());
-        boolean pick=smmIRGardenShouldPick(current,level,0);
-        SmmIRWork work=smmIRCombatLoadout($monster[piranha plant]); work.kind="garden.mushroom"; work.option=pick ? 2 : 1; work.expected_adventures=level; work.foe=$monster[piranha plant];
-        if (pick) { work.product=smmIRGardenYield(current,level,0).product; work.choice_id=1; }
-        smmIRAdd("2026-10.01-mushroom","Selected mushroom garden: free fight and "+(pick ? "harvest" : "fertilize"),work,
-            smmIRCombatValue($monster[piranha plant],work)+(pick ? smmIRGardenHarvestValue(current,level,0) : 0),max(0,smmIRSetting("combatCost",50)),"route.mushroom",1);
-        if (!pick) smmIRUtility("2026-10.01-mushroom");
+        // A wandering fight or the Möbius ring can take this visit: finish it,
+        // then look again, twice at most.
+        string page;
+        for look from 1 to 3 {
+            page=smmIRVisit(garden.to_url());
+            if (current_round()>0) run_combat();
+            else if (!(handling_choice() && last_choice()==1562 && smmMobiusHandle())) break;
+            if (current_round()>0 || handling_choice() || smmIRNewDefeat(beaten,have_effect($effect[Beaten Up]))) return false;
+        }
+        if (!handling_choice() || last_choice()!=1410) return false;
+        smmIRMushroomLast.page=smmIRMushroomPageLevel(page);
+        smmIRMushroomLast.preference=get_property("mushroomGardenCropLevel").to_int();
+        smmIRMushroomLast.corrected=smmIRMushroomCorrectedPreference(smmIRMushroomLast.page,smmIRMushroomLast.preference);
+        if (smmIRMushroomLast.corrected!=smmIRMushroomLast.preference) {
+            print("Mushroom garden: the page shows level "+smmIRMushroomLast.page+", below KoLmafia's "+smmIRMushroomLast.preference+"; corrected.","orange");
+            set_property("mushroomGardenCropLevel",smmIRMushroomLast.corrected);
+        }
+        smmIRMushroomToday.level=smmIRMushroomLevel(smmIRMushroomLast.page,smmIRMushroomLast.corrected);
+        smmIRMushroomLast.action=smmIRMushroomAction(smmIRMushroomToday);
+        run_choice(smmIRMushroomLast.action=="pick" ? 2 : 1);
     }
+    finally { set_property("choiceAdventure1410",saved); }
+    return get_property("_mushroomGardenVisited").to_boolean() && current_round()==0 && !handling_choice();
 }
 
 boolean smmIRGardenDispatch(SmmIRWork work) {
-    if (work.kind=="garden.switch") {
-        if (!smmIRGardenMayChange() || my_garden_type()==work.parameters || available_amount(work.product)<1) return false;
-        set_property("smm.IR.gardenAttemptDate",smmGameDate()); // no second attempt even after an ambiguous response
-        string before=my_garden_type();
-        boolean used=use(1,work.product); smmIRVisit("campground.php");
-        if (!used || my_garden_type()!=work.parameters || my_garden_type()==before) {
-            smmIRChosenGarden=my_garden_type(); set_property("smm.IR.gardenPlan",smmIRChosenGarden);
-            return false;
-        }
-        set_property("smm.IR.gardenChangeDate",smmGameDate()); set_property("smm.IR.gardenObservedType",work.parameters);
-        set_property("smm.IR.gardenHoldStart",smmGameDate()); set_property("smm.IR.gardenHoldDays",smmIRGardenHorizon);
-        set_property("smm.IR.gardenHoldAscension",my_ascensions());
-        clear(smmIRGarden);
-        if (work.parameters=="black_rose") { smmIRGarden=smmIRParseGarden(smmIRVisit("campground.php?action=rosegarden")); smmIRLeaveChoice(1637,2); }
-        return true;
-    }
-    if (my_garden_type()!=smmIRChosenGarden) return false;
-    if (work.kind=="garden.harvest") {
-        int before=work.parameters=="rock" ? smmIRRockAge(work.option) : get_campground()[smmIRGardenModels[work.parameters].seed];
-        if (before!=work.expected_adventures || !smmIRGardenShouldPick(work.parameters,before,work.option)) return false;
-        string action=work.parameters=="rock" ? "rgarden"+(work.option+1) : "garden";
-        int requests=work.parameters=="grass" && before<8 ? before : 1;
-        for n from 1 to requests smmIRVisit("campground.php?action="+action);
-        smmIRVisit("campground.php");
-        int after=work.parameters=="rock" ? smmIRRockAge(work.option) : get_campground()[smmIRGardenModels[work.parameters].seed];
-        return after<before;
-    }
-    if (work.kind=="garden.mushroom") {
-        if (my_garden_type()!="mushroom" || get_property("_mushroomGardenVisited").to_boolean() || my_inebriety()>inebriety_limit()) return false;
-        string saved=get_property("choiceAdventure1410");
-        int turns=smmIRTurns(); int beaten=have_effect($effect[Beaten Up]);
-        try {
-            set_property("choiceAdventure1410",work.option);
-            // At most two adventures: the free fight, then the Mushy Center.
-            // When the fight was already done today, the first is the choice.
-            if (smmIRAdventure($location[Your Mushroom Garden])
-                && smmIRMushroomChoiceOwed(get_property("_mushroomGardenVisited").to_boolean(),get_property("_mushroomGardenFights").to_int(),smmIRTurns()-turns,
-                    current_round()==0 && !handling_choice() && !smmIRNewDefeat(beaten,have_effect($effect[Beaten Up]))))
-                smmIRAdventure($location[Your Mushroom Garden]);
-        }
-        finally { set_property("choiceAdventure1410",saved); }
-        return get_property("_mushroomGardenVisited").to_boolean() && current_round()==0 && !handling_choice()
-            && get_property("mushroomGardenCropLevel").to_int()==(work.option==2 ? 1 : min(11,work.expected_adventures+1));
-    }
+    if (work.kind=="garden.mushroom") return smmIRMushroomVisitDispatch(work);
     return false;
 }
 
