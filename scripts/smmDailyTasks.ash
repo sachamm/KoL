@@ -1922,6 +1922,42 @@ string smmDTPoolBlocked(SmmDPool pool) {
  return "";
 }
 
+// The steals and throws garbo's Shadow Rift visits left unused today (#606).
+// Report only: free escapes, not steals, limit those visits. The two steals
+// have a counter; KoLmafia keeps no count of latte throws (_latteBanishUsed
+// goes back to false on a refill), so they are counted in the session log.
+// Four a day are possible, and a refill taken before the throw loses one.
+int kSmmDTRiftSteals = 11;
+int kSmmDTLatteThrows = 4;
+int smmDTLatteThrown(string sessionLog) {
+	if (sessionLog == "") return -1; // no log, so not known
+	string cast = " casts THROW LATTE ON OPPONENT!";
+	int thrown = 0;
+	int at = sessionLog.index_of(cast);
+	while (at >= 0) {
+		thrown += 1;
+		at = sessionLog.index_of(cast, at + length(cast));
+	}
+	return thrown;
+}
+
+// "" when none of the three is owned.
+string smmDTRiftStealLine(boolean xoSkeleton, int hugs, boolean batWings, int swoops, boolean latteMug, int thrown) {
+	string line = "";
+	if (xoSkeleton) line = "Hugs and Kisses " + max(0, kSmmDTRiftSteals - hugs) + " of " + kSmmDTRiftSteals;
+	if (batWings) line += (line == "" ? "" : ", ") + "Swoop like a Bat " + max(0, kSmmDTRiftSteals - swoops) + " of " + kSmmDTRiftSteals;
+	if (latteMug) line += (line == "" ? "" : ", ") + "latte throws "
+		+ (thrown < 0 ? "unknown (no session log)" : max(0, kSmmDTLatteThrows - thrown) + " of " + kSmmDTLatteThrows);
+	return line == "" ? "" : "unused today: " + line;
+}
+
+string smmDTRiftStealLineNow() {
+	boolean latteMug = available_amount($item[latte lovers member's mug]) > 0;
+	return smmDTRiftStealLine(have_familiar($familiar[XO Skeleton]), get_property("_xoHugsUsed").to_int(),
+		available_amount($item[bat wings]) > 0, get_property("_batWingsSwoopUsed").to_int(),
+		latteMug, latteMug ? smmDTLatteThrown(smmDTodaysLog()) : -1);
+}
+
 void smmDTAuditBody() {
 	int open = 0;
 	float openValue = 0;
@@ -1954,6 +1990,11 @@ void smmDTAuditBody() {
 	}
 	if (open == 0) print("&nbsp;&nbsp;none");
 	else print("&nbsp;&nbsp;valued uses left: about " + to_string(round(openValue), "%,d") + " Meat" + (unvalued > 0 ? "; " + unvalued + " more have no measured value yet" : ""));
+	string riftSteals = smmDTRiftStealLineNow();
+	if (riftSteals != "") {
+		print("&nbsp;&nbsp;" + riftSteals);
+		smmDLog("close.report", "NOTE", riftSteals);
+	}
  SmmRPResource [string] shared = smmRPLiveResources();
  SmmRPReservation [int] reservations = smmRPReservations();
  print("Shared planner pools: remaining capacity and reservations; availability is not proof of a profitable action.", "blue");
