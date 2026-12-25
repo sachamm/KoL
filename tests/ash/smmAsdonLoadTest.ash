@@ -105,11 +105,14 @@ void testDue() {
 	f.barfTurns = 200; check(smmALForecastFrom(f) == "", "20% is enough");
 	f.barfTurns = 0; f.days = 2; check(smmALForecastFrom(f) == "", "two days are too few to judge");
 
-	check(smmALDueFrom("", 2199, "", 494) == "", "due under 2,200 turns with fuel for 1,200");
-	check(smmALDueFrom("", 2200, "", 5000).contains_text("2200 turns"), "not due at 2,200");
-	check(smmALDueFrom("", 0, "", 493).contains_text("493 bottles"), "not due when the stock covers less than 1,200 turns");
-	check(smmALDueFrom("20270104|x", 0, "", 5000).contains_text(kSmmALRefusedProp), "not due after a refusal until it is cleared");
-	check(smmALDueFrom("", 0, "mining", 5000) == "mining", "not due before other days");
+	check(smmALDueFrom("", 2199, 0, "", 494) == "", "due under 2,200 turns with fuel for 1,200");
+	check(smmALDueFrom("", 2200, 0, "", 5000).contains_text("2200 turns"), "not due at 2,200");
+	check(smmALDueFrom("", 0, 0, "", 493).contains_text("493 bottles"), "not due when the stock covers less than 1,200 turns");
+	check(smmALDueFrom("20270104|x", 0, 0, "", 5000).contains_text(kSmmALRefusedProp), "not due after a refusal until it is cleared");
+	check(smmALDueFrom("", 0, 12, "", 5000).contains_text("another driving style"), "not due while another driving style is active");
+	fresh(); fxOther = 12;
+	check(smmALDue().contains_text("another driving style"), "read from the game before the change is spent");
+	check(smmALDueFrom("", 0, 0, "mining", 5000) == "mining", "not due before other days");
 	fresh();
 	smmDTestProps["smm.daily.asdonForecast"] = "barf";
 	check(smmWorkshedIo("asdon", "due") == "", "the scheduler's hook answers due");
@@ -138,6 +141,11 @@ void testLoad() {
 	check(smmALHook("result") == "", "and adds nothing to the ledger");
 	r = smmALLoad(30, true);
 	check(r.turnsAdded == 30, "by hand, a new load may follow");
+	fresh(); fxTurns = 330; fxProps[kSmmALGoalProp] = "20270105|3000";
+	r = smmALLoad(30, true);
+	check(r.turnsAdded == 30 && r.bottles == 13 && fxProps[kSmmALGoalProp] == "20270105|3000", "one drive by hand is one drive, whatever an interrupted visit left");
+	fresh(); smmALLoad(30, true);
+	check(smmALLoad(3000, false).turnsAdded == 3000, "and a visit after it still loads in full");
 
 	// interrupted after 330 turns: only the rest is loaded
 	fresh(); fxTurns = 330; fxBonus = 550;
@@ -165,6 +173,7 @@ void testLoad() {
 	fresh(); fxHeld[rum.to_int()] = 500;
 	r = smmALLoad(3000, false);
 	check(r.problem == "" && r.turnsAdded == 1200 && r.note.contains_text("ran out"), "the load adds what the stock covers: " + r.turnsAdded);
+	check(fxHeld[rum.to_int()] >= 5 && fxGauge < 3, "bottles that cannot complete a drive stay: " + fxHeld[rum.to_int()]);
 	fresh(); fxHeld[rum.to_int()] = 12;
 	r = smmALLoad(30, false);
 	check(r.problem.contains_text("one drive") && !r.refused && count(fxCalls) == 0 && fxHeld[rum.to_int()] == 12, "too little for one drive burns nothing");

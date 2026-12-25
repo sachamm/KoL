@@ -168,9 +168,10 @@ SmmALForecast smmALForecastNow() {
 	return f;
 }
 
-string smmALDueFrom(string refused, int turnsLeft, string forecastWhy, int bottles) {
+string smmALDueFrom(string refused, int turnsLeft, int otherDrive, string forecastWhy, int bottles) {
 	if (refused != "") return "the last load was refused (" + refused + "); clear " + kSmmALRefusedProp + " once that is understood";
 	if (turnsLeft >= kSmmALDueBelow) return turnsLeft + " turns of Driving Observantly are left";
+	if (otherDrive > 0) return "another driving style is active for " + otherDrive + " turns, and driving Observantly would end it";
 	if (forecastWhy != "") return forecastWhy;
 	int covered = smmALTurnsFromFuel(bottles * kSmmALBottleFuel);
 	if (covered < kSmmALMinimumTurns)
@@ -180,7 +181,7 @@ string smmALDueFrom(string refused, int turnsLeft, string forecastWhy, int bottl
 }
 
 string smmALDue() {
-	return smmALDueFrom(smmALIo("get", kSmmALRefusedProp), smmALIoInt("turns", ""), smmALForecastFrom(smmALForecastNow()), smmALBottles());
+	return smmALDueFrom(smmALIo("get", kSmmALRefusedProp), smmALIoInt("turns", ""), smmALIoInt("other", ""), smmALForecastFrom(smmALForecastNow()), smmALBottles());
 }
 
 // --- the load ---------------------------------------------------------------------
@@ -195,15 +196,11 @@ record SmmALResult {
 };
 SmmALResult smmALLast; // the last load, for the visit ledger
 
-// The turns this load runs to. A load interrupted earlier today keeps its goal,
-// so it is finished and not doubled. fresh (by hand) starts a new load once
-// today's goal is reached.
-int smmALGoalFrom(string stored, string today, int turnsNow, int add, boolean fresh) {
+// The turns a visit's load runs to. One interrupted earlier today keeps its
+// goal, so it is finished and not doubled.
+int smmALGoalFrom(string stored, string today, int turnsNow, int add) {
 	string [int] part = split_string(stored, "\\|");
-	if (count(part) == 2 && part[0] == today && is_integer(part[1])) {
-		int goal = part[1].to_int();
-		if (goal > turnsNow || !fresh) return goal;
-	}
+	if (count(part) == 2 && part[0] == today && is_integer(part[1])) return part[1].to_int();
 	return turnsNow + add;
 }
 
@@ -251,15 +248,19 @@ SmmALResult smmALFinish(SmmALResult r, int start, string problem, boolean refuse
 	return r;
 }
 
-SmmALResult smmALLoad(int add, boolean fresh) {
+// byHand adds exactly `add` turns, and neither reads nor writes the visit's goal.
+SmmALResult smmALLoad(int add, boolean byHand) {
 	SmmALResult r;
 	int start = smmALIoInt("turns", "");
 	int turns = start;
 	string stop = smmALStopNow();
 	if (stop != "") return smmALFinish(r, start, stop, false);
 	if (smmALIoInt("other", "") > 0) return smmALFinish(r, start, "another driving style is active, and driving Observantly would end it", false);
-	int goal = smmALGoalFrom(smmALIo("get", kSmmALGoalProp), smmALIo("today", ""), start, add, fresh);
-	smmALIo("set", kSmmALGoalProp + "=" + smmALIo("today", "") + "|" + goal);
+	int goal = start + add;
+	if (!byHand) {
+		goal = smmALGoalFrom(smmALIo("get", kSmmALGoalProp), smmALIo("today", ""), start, add);
+		smmALIo("set", kSmmALGoalProp + "=" + smmALIo("today", "") + "|" + goal);
+	}
 	boolean proved = false;
 	int guard = 0;
 	while (turns < goal) {
@@ -269,13 +270,14 @@ SmmALResult smmALLoad(int add, boolean fresh) {
 		if (stop != "") return smmALFinish(r, start, stop, false);
 		int drives = proved ? min(kSmmALBatchDrives, (goal - turns + kSmmALDriveTurns - 1) / kSmmALDriveTurns) : 1;
 		int gauge = smmALIoInt("gauge", "");
-		int want = smmALBottlesFor(kSmmALDriveFuel * drives - gauge);
-		// Bottles that cannot complete one drive stay in stock.
-		if (want > 0 && gauge < kSmmALDriveFuel && smmALBottles() < smmALBottlesFor(kSmmALDriveFuel - gauge)) {
+		// Bottles that cannot complete a drive stay in stock.
+		drives = min(drives, (gauge + smmALBottles() * kSmmALBottleFuel) / kSmmALDriveFuel);
+		if (drives < 1) {
 			if (turns == start) return smmALFinish(r, start, "the released booze does not cover one drive", false);
 			r.note = "the released booze ran out";
 			break;
 		}
+		int want = smmALBottlesFor(kSmmALDriveFuel * drives - gauge);
 		if (want > 0) {
 			stop = smmALBurn(want, r);
 			if (stop != "") return smmALFinish(r, start, stop, true);

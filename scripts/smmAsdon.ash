@@ -2,7 +2,7 @@
 //
 //   smmAsdon status   what a load would do now; changes nothing
 //   smmAsdon first    one drive: 13 bottles at most, the gauge and the effect read
-//   smmAsdon load     the whole load (smm.daily.asdonLoadTurns)
+//   smmAsdon load     the whole load (smm.daily.asdonLoadTurns); each call adds it again
 //
 // Install the Asdon Martin first; this script never changes the workshed. It
 // never buys, and stops with a reason instead of aborting.

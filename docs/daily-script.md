@@ -282,7 +282,7 @@ Issue #611, from the [workshed slot plan](slot-plans/workshed.md) (sections 4.1 
 - *What it burns:* gin, boxed wine, whiskey and tequila first (the train's bottles), then rum, from the inventory only, and never vodka. A kind burns only with `smm.IR.museumSpend.<item id>` set to `true`. `smm.asdon.keep.<item id>` holds bottles back: blank keeps no rum, and every bottle of any other kind, so set it to the size of the pile that is to stay, and only bottles the train adds later burn.
 - *How it runs:* 13 bottles and one drive first, then ten drives at a time, reading the gauge and the effect after every request, up to `smm.daily.asdonLoadTurns` more turns or what the booze covers. The first drive must raise KoLmafia's Meat bonus by 50 points.
 - *It never buys,* takes nothing from the closet or Hagnk's, and never aborts. If the game does not do what was asked (no fuel for the bottles, no turns for the fuel, Meat or turns spent), it stops, the visit goes on to its return, and `smm.asdon.loadRefused` holds the reason. No load is due until that is cleared. Buying fuel is not built: the rum held covers hundreds of days.
-- *By hand:* with the Asdon installed, `smmAsdon status` (changes nothing), `smmAsdon first` (one drive) and `smmAsdon load`.
+- *By hand:* with the Asdon installed, `smmAsdon status` (changes nothing), `smmAsdon first` (one drive) and `smmAsdon load` (each call adds the whole load again).
 - *Does the game pay it?* `tools/asdon-payment-check.cjs <session log>...` compares the tourists' Meat with and without the effect. It needs the Meat bonus of each fight, which `smmPreAdventure.ash` logs before a Barf Mountain adventure. garbo clears that hook, so garbo's fights are not counted: the sample is fought with plain KoLmafia commands. The lower the bonus, the fewer fights it needs, and the tool says how many.
 
 **Interrupted visits.** The open visit is kept in `smm.workshed.visitOpen` (`<item id>|<game day>|<step>`). If a run stops after the install but before the harvest or load, a later run on the same game day finishes that step under the same time and encounter checks, without a change. A visit from an earlier day is left to the return, which closes it as `partial` (its install was confirmed but its evening step never ran, or the keeper was put back by hand before the morning harvest) or `failed` (its install was never confirmed). Only `returned` visits count as measurements for the choice of visitor.
@@ -299,7 +299,7 @@ Issue #611, from the [workshed slot plan](slot-plans/workshed.md) (sections 4.1 
 
 **The visit ledger** is `data/smm-workshed-visits.txt` in KoLmafia's directory, one line a visit or lost day: game day, visitor, status (`open`, `returned`, `partial`, `failed` or `lost`), the steps in order, the products, their value at the recent average price less 10% (a TakerSpace delivery counts as one anchor bomb, as the plan values it; an Asdon load as 103 Meat a turn added less 35 a bottle), the turns played at the install and at the return, and the day of the return. The daily metrics file is unchanged.
 
-**Not built here:** the Asdon load (#612), recording all five cabinet offers with their stat buffs and damage, crafting TakerSpace supplies in both halves and valuing products at completed sales (#613), and the Choir (#647).
+**Not built here:** recording all five cabinet offers with their stat buffs and damage, crafting TakerSpace supplies in both halves and valuing products at completed sales (#613), and the Choir (#647).
 
 ## Safeguards
 
