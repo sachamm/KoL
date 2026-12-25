@@ -75,9 +75,9 @@ string fxIo(string op, string arg) {
 			return "true";
 		}
 		case "drunk": return fxDrunk.to_string();
-		case "worth": return to_int(0.9 * ((fxPrice contains arg.to_int()) ? fxPrice[arg.to_int()] : 0)) + "|9";
-		case "cabinet": return "ready=" + (fxOffers != "") + ";offers=" + (fxOffers == "unread" ? "" : fxOffers) + ";consults=0;next=0;env=iiii;mus=3;mys=2;mox=1;damage=";
-		case "take": return fxTakeFails == "" ? arg : "failed: " + fxTakeFails;
+		case "worth": return (fxChoice != 0 ? 0 : 1) * to_int(0.9 * ((fxPrice contains arg.to_int()) ? fxPrice[arg.to_int()] : 0)) + "|9";
+		case "cabinet": if (fxOffers != "") fxChoice = 1455; return "ready=" + (fxOffers != "") + ";offers=" + (fxOffers == "unread" ? "" : fxOffers) + ";consults=0;next=0;env=iiii;mus=3;mys=2;mox=1;damage=";
+		case "take": fxChoice = 1455; return fxTakeFails == "" ? arg : "failed: " + fxTakeFails;
 		case "supplies": return fxSupplies;
 		case "craft": return fxCraft;
 		case "say": fxSaid[count(fxSaid)] = arg; return "true";
@@ -360,6 +360,7 @@ void testCabinet() {
 	SmmWorkshedReading reading = smmWorkshedReadings()[0];
 	check(reading.half == "evening" && reading.drunk && reading.turns == 1000 && reading.taken == "10829" && smmWorkshedField(reading.state, "offers") == "10816,10819,10829,10833,10824"
 		&& smmWorkshedField(reading.state, "mus") == "3", "all five offers and what decides them are kept in the readings file");
+	check(fxChoice == 0, "the cabinet's choice is left");
 	check(called("take:10829") && calls("worth") == 4, "the offer worth most is taken; equipment, gone at rollover, is not priced");
 	check(lockClears >= 1, "the KoLUtils guard is lifted for the scheduler's own consult");
 	rollover("20261226");
@@ -370,10 +371,11 @@ void testCabinet() {
 	fxOffers = "10829,10828"; fxTakeFails = "it was not counted";
 	smmWorkshedVisitInstall(cabinet, "test");
 	check(lastRow().steps.contains_text("consult failed: it was not counted") && said("not counted") && lastRow().value == 0, "a ready consult that was not taken is a reported problem");
+	check(fxChoice == 0, "and its choice is left all the same");
 	fresh("20261225");
 	fxOffers = "unread";
 	smmWorkshedVisitInstall(cabinet, "test");
-	check(lastRow().steps.contains_text("offers were not read") && !called("take"), "a due consult whose screen was not read takes nothing");
+	check(lastRow().steps.contains_text("offers were not read") && !called("take") && fxChoice == 0, "a due consult whose screen was not read takes nothing");
 	check(smmWorkshedScheduledId() == cabinet.to_int().to_string(), "the scheduled visitor is known");
 	fxProps[kSmmWorkshedLockProp] = "";
 	check(smmWorkshedScheduledId() == cabinet.to_int().to_string(), "from the open visit too, when an abort lost the guard");

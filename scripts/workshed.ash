@@ -44,7 +44,7 @@ void smmWorkshedOffers() {
 }
 
 void smmWorkshedNoteCost(string arg) {
-	matcher m = create_matcher("^(-?[0-9]+)\\s+([^;=|]+)$", arg);
+	matcher m = create_matcher("^(-?[0-9]+)\\s+([^;=|\\t\\r\\n]+)$", arg);
 	if (!m.find()) { print("Use: workshed cost <Meat> <why>", "red"); return; }
 	SmmWorkshedVisit last; int at = -1;
 	foreach i, v in smmWorkshedLedger() if (i > at && v.status != "lost") { at = i; last = v; }

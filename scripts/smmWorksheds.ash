@@ -393,6 +393,7 @@ SmmWorkshedHarvest smmWorkshedHarvestCabinet(item visitor) {
     string state=smmWorkshedIo("cabinet", "");
     string offers=smmWorkshedField(state, "offers");
     string taken;
+    smmWorkshedLeaveChoice(); // the offers are priced with no choice open
     if (smmWorkshedField(state, "ready")!="true") h.products="no cabinet consult was ready";
     else if (offers=="") h.problem="the cabinet consult failed: its offers were not read";
     else {

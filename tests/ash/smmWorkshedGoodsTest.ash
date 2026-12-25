@@ -137,6 +137,8 @@ void testRules() {
 	check(rules[0].verdict == "yes" && rules[2].verdict == "yes" && rules[4].verdict == "untested", "a late delivery and a craft after the nightcap");
 	rows[0] = takerRow("20261227", "evening", "0,1,0,0,0,0", "0,1,0,0,0,0", "0,1,0,0,0,0", "");
 	check(smmWorkshedRulesFrom(rows)[0].verdict == "no", "KoLmafia's delivered flag without supplies is no delivery");
+	rows[0] = takerRow("20261227", "evening", "3,3,3,3,1,1", "3,3,3,3,1,1", "3,3,3,3,1,1", "");
+	check(smmWorkshedRulesFrom(rows)[0].verdict == "untested", "one delivery's worth before and after cannot be told apart");
 	rows[0] = takerRow("20261228", "morning", "0,0,0,0,0,0", "3,3,3,3,1,1", "3,0,0,2,1,0", "11706:1");
 	rows[1] = takerRow("20261230", "evening", "3,0,0,2,1,0", "6,3,3,5,2,1", "0,0,0,0,0,0", "11706:1");
 	check(smmWorkshedRulesFrom(rows)[4].verdict == "yes", "supplies left at the return are there at the next visit");
@@ -161,6 +163,8 @@ void testSurplus() {
 	check(smmWorkshedListQuantityFrom("tenth", false, 48, 5.0, 0, 150) == 0, "goods whose pause does not hold are the spending step's");
 	check(smmWorkshedListQuantityFrom("first", true, 48, 5.0, 0, 150) == 0 && smmWorkshedListQuantityFrom("unknown", true, 48, 5.0, 0, 150) == 0, "nothing the rule still wants");
 	check(smmWorkshedListQuantityFrom("tenth", true, 3, 0, 0, 1.3) == 1 && smmWorkshedListQuantityFrom("tenth", true, 3, 0, 1, 1.3) == 0 && smmWorkshedListQuantityFrom("tenth", true, 3, 0, 0, 0.4) == 0, "a thin market: one at a time");
+	check(smmWorkshedSpareFrom(1, 0, 0, 0, 1, 0) == 1 && smmWorkshedSpareFrom(12, 0, 0, 0, 12, 5) == 7 && smmWorkshedSpareFrom(12, 3, 0, 5, 9, 5) == 9 && smmWorkshedSpareFrom(4, 0, 0, 7, 4, 0) == 4,
+		"nothing kept for an empty case, else the case's count and the operating keep");
 	boolean [item] goods = smmWorkshedGoods();
 	check((goods contains $item[Extrovermectin]) && (goods contains $item[Doc's Special Reserve Wine]) && (goods contains $item[harpoon])
 		&& !(goods contains $item[packaged luxury garment]) && !(goods contains $item[golden pet rock]) && !(goods contains $item[ice crown]), "the goods listed here");

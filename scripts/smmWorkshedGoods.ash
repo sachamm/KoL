@@ -200,8 +200,10 @@ string smmCabinetStateNow() {
         +";damage="+smmCabinetDamageFrom(get_property(kSmmCabinetDamageProp),get_property("_lastCombatStarted"));
 }
 
-// Takes one offer of the screen just read: the item id received, or "failed: <why>".
+// Takes one offer: the item id received, or "failed: <why>". The screen is
+// opened afresh, because pricing the offers loads other pages.
 string smmCabinetTakeNow(item want) {
+    string unused=smmCabinetStateNow();
     if (!(smmCabinetOptions contains want)) return "failed: "+want+" was not offered";
     if (!handling_choice() || last_choice()!=1455) return "failed: its choice is not open";
     int option=smmCabinetOptions[want];
@@ -275,6 +277,15 @@ string smmTakerSuppliesNow() {
     foreach i, name in kSmmTakerProps out+=(i==0 ? "" : ",")+max(0,get_property(name).to_int());
     return out;
 }
+// The supplies no planner reservation holds for another owner.
+string smmTakerFreeNow() {
+    string [int] pools={"taker.spice","taker.rum","taker.anchor","taker.mast","taker.silk","taker.gold"};
+    SmmRPResource [string] live=smmIRPools();
+    SmmRPReservation [int] holds=smmRPReservations();
+    string out;
+    foreach i, name in kSmmTakerProps out+=(i==0 ? "" : ",")+max(0,min(get_property(name).to_int(),smmRPSpendable(pools[i],smmIROwner,live,holds)));
+    return out;
+}
 int [int] smmTakerNumbers(string raw) {
     int [int] out;
     foreach i, part in split_string(raw,",") out[i]=part.to_int();
@@ -342,7 +353,8 @@ string smmTakerCraftNow() {
     if (!get_property("_takerSpaceSuppliesDelivered").to_boolean()) return "|today's delivery has not been seen";
     string [item] recipes=smmTakerRecipesNow();
     float [item] worth; int [item] cap;
-    int [int] have=smmTakerNumbers(smmTakerSuppliesNow());
+    string supplies=smmTakerFreeNow();
+    int [int] have=smmTakerNumbers(supplies);
     foreach it, recipe in recipes {
         int fits=1000000;
         foreach i, need in smmTakerNumbers(recipe) if (need>0) fits=min(fits,have[i]/need);
@@ -351,7 +363,7 @@ string smmTakerCraftNow() {
         worth[it]=now[0].to_float(); cap[it]=now[1].to_int();
     }
     string made; string problem;
-    foreach it, n in smmTakerPlan(smmTakerSuppliesNow(),recipes,worth,cap) {
+    foreach it, n in smmTakerPlan(supplies,recipes,worth,cap) {
         smmIRWalkAway(1537);
         if (handling_choice() || current_round()>0) { problem="a fight or a choice is open"; break; }
         if (!smmIRTakerSupplyReady(it,n)) { problem+=(problem=="" ? "" : "; ")+"the supplies for "+n+" "+it+" are reserved or gone"; continue; }
@@ -377,6 +389,10 @@ SmmWorkshedRule smmWorkshedRuleOf(string name, string verdict, string why) { ret
 // Whether a delivery arrived: every supply rose by its share, or (when the
 // stored supplies were lost with the removal) exactly one delivery is there.
 int smmTakerBatch(int k) { return k<4 ? 3 : 1; }
+boolean smmTakerExactBatch(int [int] n) {
+    for k from 0 to 5 if (n[k]!=smmTakerBatch(k)) return false;
+    return true;
+}
 boolean smmTakerDelivered(int [int] before, int [int] after) {
     boolean rose=true; boolean fresh=true; boolean changed;
     for k from 0 to 5 {
@@ -410,7 +426,8 @@ SmmWorkshedRule [int] smmWorkshedRulesFrom(SmmWorkshedReading [int] rows) {
             int [int] before=smmTakerNumbers(smmWorkshedField(r.state,"before"));
             int [int] after=smmTakerNumbers(smmWorkshedField(r.state,"delivered"));
             // the delivery is 3, 3, 3, 3, 1, 1; KoLmafia's flag alone is no proof
-            boolean collected=smmWorkshedField(r.state,"collected")=="true";
+            // one delivery's worth before and after: lost and replaced, or never came?
+            boolean collected=smmWorkshedField(r.state,"collected")=="true" && !(smmTakerExactBatch(before) && smmTakerExactBatch(after));
             boolean came=smmTakerDelivered(before,after);
             if (r.half=="evening" && r.drunk && collected) out[0]=smmWorkshedRuleOf(out[0].name,came ? "yes" : "no",r.day+": supplies went from "+smmWorkshedField(r.state,"before")+" to "+smmWorkshedField(r.state,"delivered"));
             if (r.drunk && r.taken!="") out[2]=smmWorkshedRuleOf(out[2].name,"yes",r.day+": crafted "+r.taken);
@@ -473,6 +490,13 @@ int smmWorkshedListQuantityFrom(string level, boolean pauseHolds, int surplus, f
     return inShop==0 && surplus>0 && capacity>=1 ? 1 : 0;
 }
 
+// Copies free to list, by the portfolio's own rule. That rule reads a target
+// of 0 as "unknown", so both sides are raised by one: a product the rule keeps
+// out of an empty case is all surplus.
+int smmWorkshedSpareFrom(int inventory, int saleKeep, int held, int display, int stock, int keep) {
+    return smmPortfolioSurplus(inventory,saleKeep,held,display+1,stock,max(display,keep)+1,true);
+}
+
 // Lists (act) or reports the surplus, one line an item. Returns copies listed.
 int smmWorkshedListSurplus(boolean act) {
     if (!can_interact() || !have_display() || !smmMuseumEnabled()) { print("Workshed surplus: the mall or the Display Case is not available.","orange"); return 0; }
@@ -490,7 +514,8 @@ int smmWorkshedListSurplus(boolean act) {
         string head="Workshed surplus: "+it+": "+v.level+" ("+floor(v.cost)+" Meat for the milestone, "+m.display+" in the case, top ten "+m.tenth+")";
         if (!holds) { print(head+"; its pause does not hold, so the route and the spending step decide","gray"); continue; }
         // The case keeps what it has: nothing here takes a copy out of it.
-        int surplus=smmSpendSurplus(it,max(1,max(m.display,v.keep)),true);
+        int saleKeep=smmSpendSaleKeep(it);
+        int surplus=smmWorkshedSpareFrom(item_amount(it),saleKeep,smmMuseumHeld(it),m.display,smmSpendSaleStockFrom(m.stock,smmMuseumKeep(it),saleKeep),v.keep);
         int quantity=smmWorkshedListQuantityFrom(v.level,holds,surplus,smmSpendDailyRate(it),m.inShop,m.capacity);
         if (quantity<1) { print(head+"; "+surplus+" spare, none listed now"+(v.level=="first" ? " (its first place passes the rule: lift the pause)" : ""),"gray"); continue; }
         int limit=max(m.autosell+1,min(m.quote,floor(m.average)));
