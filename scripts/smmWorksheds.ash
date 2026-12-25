@@ -474,6 +474,7 @@ string smmWorkshedChoirSilence() {
             if (!smmWorkshedLeaveChoice()) { problem="the Choir's choice could not be left"; break; }
             smmWorkshedSet(kSmmChoirBellsProp, "unread");
             bells=smmWorkshedChoirRead();
+            if (!smmWorkshedLeaveChoice()) { problem="the Choir's choice could not be left"; break; }
             if (smmChoirSilentFrom(bells, "")) { problem=""; break; }
             problem=(sent ? "" : "hellsbells none failed, and ")+"the bells read "+bells;
             if (!smmChoirBellsValid(bells)) break; // no value from the game to send against

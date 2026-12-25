@@ -47,7 +47,7 @@ string smmChoirProblemFrom(boolean installed, string bells, string unconfirmed) 
 	if (!installed || smmChoirSilentFrom(bells, unconfirmed)) return "";
 	return "Hell's Bell Choir is installed and its demon bells are not confirmed silent (" + (bells == "" ? "not read" : bells)
 		+ (smmChoirBellsValid(bells) && unconfirmed != "" && unconfirmed != "false" ? ", unconfirmed" : "")
-		+ "): run `hellsbells none`, leave the choice and check the bells, or put the train set back";
+		+ "): put the train set back, or run `hellsbells none`, leave the choice, check the bells and clear " + kSmmChoirUnconfirmedProp + " if it is set (a smmdaily run does all of that itself)";
 }
 
 // The same for one adventure: on the armed morning the block's zone is allowed.
@@ -81,9 +81,10 @@ string smmChoirAdventureProblem(location next) {
 string smmChoirNextDay(string day) {
 	if (length(day) != 8 || !is_integer(day)) return "";
 	int y = substring(day, 0, 4).to_int(); int m = substring(day, 4, 6).to_int(); int d = substring(day, 6, 8).to_int();
-	if (m < 1 || m > 12 || d < 1) return "";
+	if (m < 1 || m > 12 || d < 1 || y < 1000) return "";
 	int [int] days = {1: 31, 2: 28, 3: 31, 4: 30, 5: 31, 6: 30, 7: 31, 8: 31, 9: 30, 10: 31, 11: 30, 12: 31};
 	if (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) days[2] = 29;
+	if (d > days[m]) return "";
 	d += 1;
 	if (d > days[m]) { d = 1; m += 1; }
 	if (m > 12) { m = 1; y += 1; }

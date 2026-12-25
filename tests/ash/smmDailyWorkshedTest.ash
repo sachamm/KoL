@@ -169,9 +169,9 @@ void testKeeperAndVisitors() {
 		"a used change means tonight's visitor, not a missed return");
 
 	check(smmWorkshedChoice(1455) && smmWorkshedChoice(1485) && smmWorkshedChoice(1537) && smmWorkshedChoice(1643) && !smmWorkshedChoice(1324),
-		"the workshed choices walked away from are the cabinet's, the train set's and the TakerSpace's");
+		"the workshed choices walked away from are the cabinet's, the train set's, the TakerSpace's and the Choir's");
 	check(smmDWalkAwayChoice(1455) && smmDWalkAwayChoice(1485) && smmDWalkAwayChoice(1537) && smmDWalkAwayChoice(1643),
-		"smmdaily walks away from the same three");
+		"smmdaily walks away from the same four");
 
 	SmmWorkshedOpen o = smmWorkshedOpenFrom("11702|20261225|installed");
 	check(o.visitor == 11702 && o.day == "20261225" && o.step == "installed", "the open visit is read back");
@@ -624,7 +624,7 @@ void testChoirRules() {
 	check(smmChoirAdventureFrom(true, "1001001", "", "20261227", "20261226", noob) != "" && smmChoirAdventureFrom(true, "1001001", "", "", "", noob) != "", "an unarmed or wrongly armed morning allows none");
 	check(smmChoirAdventureFrom(false, "", "", "", "", barf) == "", "and without the Choir nothing is checked");
 	check(smmChoirNextDay("20261225") == "20261226" && smmChoirNextDay("20261231") == "20270101" && smmChoirNextDay("20270228") == "20270301"
-		&& smmChoirNextDay("20280228") == "20280229" && smmChoirNextDay("x") == "" && smmChoirNextDay("20261301") == "", "the next game day");
+		&& smmChoirNextDay("20280228") == "20280229" && smmChoirNextDay("x") == "" && smmChoirNextDay("20261301") == "" && smmChoirNextDay("20260230") == "", "the next game day");
 	foreach t in $strings[, keep, none, TakerSpace letter of Marque]
 		check(smmWorkshedDefaultFallback(choir, t) == train && smmWorkshedFallbackFrom(choir, t, choir.to_int().to_string()) == train, "no target keeps the Choir in: '" + t + "'");
 	check(!(kSmmWorkshedAllowed contains choir) && !(kSmmWorkshedVisitorOnly contains $item[boxed Hell's Bell Choir]) && !smmWorkshedVisitorAllowed($item[boxed Hell's Bell Choir]) && smmWorkshedKeeperFrom("Hell's Bell Choir") == $item[none],
@@ -647,6 +647,9 @@ void testChoirSilence() {
 	choirIn("1001011");
 	fxStatusBlind = true; fxPageBlind = true; fxProps[kSmmChoirBellsProp] = "1001011";
 	check(smmWorkshedChoirSilence() != "" && fxProps[kSmmChoirBellsProp] == "1001011" && fxProps[kSmmChoirUnconfirmedProp] == "true" && calls("choirSilence") == 1, "bells that cannot be read back are not believed; the first value returns");
+	choirIn("1001011");
+	fxChoirStuck = true;
+	check(smmWorkshedChoirSilence().contains_text("could not be left") && fxProps[kSmmChoirUnconfirmedProp] == "true", "a choice that cannot be left is a failure");
 	choirIn("1001011");
 	fxFight = true;
 	check(smmWorkshedChoirSilence() != "" && !called("choirSilence") && fxProps[kSmmChoirUnconfirmedProp] == "true", "nothing is sent in a fight");
