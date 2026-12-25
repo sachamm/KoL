@@ -30,6 +30,7 @@ import <smmTattoos.ash>
 import <smmSweepZones.ash>
 import <smmFaxWatch.ash>
 import <smmMuseumPolicy.ash>
+import <smmCodpiece.ash>
 import <smmLocketRefusals.ash>
 import <smmOwnership.ash>
 
@@ -690,12 +691,12 @@ string smmCZoneSkip(location place, boolean sweep) { return smmCZoneSkip(place, 
 string smmCZoneSkip(location place) { return smmCZoneSkip(place, false, false); }
 
 // Whether the Heartstone still has a word to spell, so that it stays on.
-boolean smmCHeartstoneNeeded() { return available_amount($item[Heartstone]) > 0 && smmHLocked() != ""; }
+boolean smmCHeartstoneNeeded() { return smmWearableAmount($item[Heartstone]) > 0 && smmHLocked() != ""; }
 
 // Whether the Peridot of Peril can pick a monster in a zone at all.
 boolean smmCPeridotZone(location place) {
 	item peridot = $item[Peridot of Peril];
-	if (item_amount(peridot) + equipped_amount(peridot) < 1 || !can_equip(peridot)) return false;
+	if (item_amount(peridot) + smmWornAmount(peridot) < 1 || !can_equip(peridot)) return false;
 	// The F'c'le also needs the pirate fledges: with the locket and a Heartstone
 	// that still has a word to spell, that is one accessory too many.
 	if (place.zone == "Pirate" && smmCHeartstoneNeeded()) return false;
@@ -997,7 +998,7 @@ int smmCFurnitureEncountersHad(int id) {
 	return seen != "" ? seen.to_int() : get_property(kSmmCFurnitureTriedPrefix + id).to_int();
 }
 
-boolean smmCHasHeartstone() { return available_amount($item[Heartstone]) > 0; }
+boolean smmCHasHeartstone() { return smmWearableAmount($item[Heartstone]) > 0; }
 boolean smmCHasLeprecondo() { return item_amount($item[Leprecondo]) > 0; }
 
 // The reachable zone where one adventure is most likely to meet a monster
@@ -1352,7 +1353,11 @@ string smmCReadOwnership() {
 	else if (r.unread > 0) next = "the correspondents need the Options page; run completion.read again";
 	smmCRow("ownership", state, next);
 	foreach box, where in r.notOwnedFound smmCRow(box.name, "listed as not owned, but found: " + where, smmOwnNotOwnedNext(box));
-	return r.lines;
+	// The Eternity Codpiece's gems (#642); the ownership lines say where it is.
+	item codpiece = $item[The Eternity Codpiece];
+	string [int] cod = smmCodpieceReadRow(smmCodpieceGems(), available_amount(codpiece) + closet_amount(codpiece) + storage_amount(codpiece) + display_amount(codpiece));
+	smmCRow("Eternity Codpiece", cod[0], cod[1]);
+	return r.lines + "codpiece\t" + cod[0] + "\n";
 }
 
 // ---------------------------------------------------------------------------
