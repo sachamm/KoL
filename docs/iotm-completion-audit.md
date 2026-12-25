@@ -38,9 +38,9 @@ and invalid or empty pages.
 
 ## Summary
 
-Sacha confirmed on 2026-12-24 that Tquilla owns every Item of the Month from the Time-Spinner (September 2016) onward and every Item of the Year from Retrospecs (2020) onward ([#626](https://github.com/sachamm/KoL/issues/626)). That is 122 Items of the Month that are not clan furnishings, and 7 Items of the Year: 129 in all. The files show five more owned items from the same years that the statement does not cover: the Items of the Year 2017 to 2019, the potted tea tree and the Speakeasy deed. So Tquilla owns 134 of the 141 items the av-snapshot list holds from the Time-Spinner on, and does not own 7. [Ownership](#ownership) gives the ranges, the items the statement does not cover, and where each item is. Three of the 134 are correspondent subscriptions, [confirmed on the Options page](#correspondents) on 2026-12-24. Nothing older than the Time-Spinner is owned apart from a clan VIP key. Of the 134:
+Sacha confirmed on 2026-12-24 that Tquilla owns every Item of the Month from the Time-Spinner (September 2016) onward and every Item of the Year from Retrospecs (2020) onward ([#626](https://github.com/sachamm/KoL/issues/626)), except the Horsery and the Portable Laughing Stock, which the wiki does not count as Items of the Month anyway. That is 122 Items of the Month that are not clan furnishings, and 7 Items of the Year: 129 in all. The files show five more owned items from the same years that the statement does not cover: the Items of the Year 2017 to 2019, the potted tea tree and the Speakeasy deed. So Tquilla owns 134 of the 141 items the av-snapshot list holds from the Time-Spinner on, and does not own 7. [Ownership](#ownership) gives the ranges, the exceptions, the items the statement does not cover, and where each item is. Three of the 134 are correspondent subscriptions, [confirmed on the Options page](#correspondents) on 2026-12-24. Nothing older than the Time-Spinner is owned apart from a clan VIP key. Of the 134:
 
-- **2 are newly recorded as owned** (Sacha, 2026-12-24), and what they need is worked out elsewhere: the Hell's Bell Choir (December 2026, boxed in inventory on 2026-12-05; [#628](https://github.com/sachamm/KoL/issues/628)) and the Eternity Codpiece (the 2026 Item of the Year, in no capture or session log; [#629](https://github.com/sachamm/KoL/issues/629)).
+- **2 are newly recorded as owned** (Sacha, 2026-12-24), and what they need is worked out elsewhere: the Hell's Bell Choir (December 2026, boxed in inventory on 2026-12-05; [#628](https://github.com/sachamm/KoL/issues/628)) and [the Eternity Codpiece](#the-eternity-codpiece) (the 2026 Item of the Year; [#629](https://github.com/sachamm/KoL/issues/629)).
 - **3 were still in their packages** on 2026-11-27. Sacha opened them on 2026-11-28.
 - **1 is the locket**, whose state needs a live read. It is expected to be the largest job by far.
 - **2 rows of unfinished permanent progress** are visible in preferences and inventory: Heartstone and Leprecondo. The Lil' Doctor bag is at its cap (7 upgrades, 35 house calls). Gingerbread City's two upgrades are done (Sacha, 2026-11-28).
@@ -149,7 +149,7 @@ The correspondent subscriptions (Eudora) are account flags, listed only under "C
 | Black and White Apron | Yes | Enrollment form used on 2024-01-28 (`Tquilla_20240128.txt:1200`) |
 | Xi Receiver Unit, My Own Pen Pal kit, GameInformPowerDailyPro | No | Not on the Options page, and no log shows one being used |
 
-Sacha's 2026-12-24 statement ([Ownership](#ownership)) does not change the last row. My Own Pen Pal kit (May 2011) and GameInformPowerDailyPro (February 2013) were Items of the Month before the Time-Spinner. The Xi Receiver Unit is KoL Con merchandise, never an Item of the Month (KoL wiki, read 2026-12-24). The three owned correspondents are the only ones from the Time-Spinner on: New-You Club (May 2017), Our Daily Candles (August 2021) and the Black and White Apron (Item of the Year 2024).
+Sacha's 2026-12-24 statement ([Ownership](#ownership)) does not change the last row. My Own Pen Pal kit (May 2011) and GameInformPowerDailyPro (February 2013) were Items of the Month before the Time-Spinner. The Xi Receiver Unit is older too (KoLmafia item 7730; the Time-Spinner is 9104), and since sold only as KoL Con merchandise (KoL wiki, read 2026-12-24). The three owned correspondents are the only ones from the Time-Spinner on: New-You Club (May 2017), Our Daily Candles (August 2021) and the Black and White Apron (Item of the Year 2024).
 
 Only the New-You Club has permanent progress: VIP points, one for each finished quest.
 
@@ -191,7 +191,7 @@ No permanent progress to make, daily use only (see the ledger): potted tea tree,
 One slot, several owners. Being "prepared" here means owning each so it can be swapped in:
 
 - **Workshed:** TakerSpace is installed. Asdon Martin, diabolic pizza cube, cold medicine cabinet and model train set are owned and idle, and so is the Hell's Bell Choir (December 2026, boxed), which [#628](https://github.com/sachamm/KoL/issues/628) is evaluating. These six are every workshed Item of the Month from the Time-Spinner on. The Little Geneticist DNA-Splicing Lab (April 2014) and the portable Mayo Clinic (May 2015) are older, so Sacha's statement does not cover them, and no file shows either.
-- **Garden:** mushroom is installed. Thanksgarden, tall grass, rock and black rose are owned: every garden Item of the Month from the Time-Spinner on. Gordon Beer's Beer Garden Catalog is KoL Con merchandise, not an Item of the Month, so the statement does not cover it, and no beer seeds are on file. The pumpkin, peppermint, skeleton and winter gardens are older than the Time-Spinner.
+- **Garden:** mushroom is installed. Thanksgarden, tall grass, rock and black rose are owned: every garden Item of the Month from the Time-Spinner on. Gordon Beer's Beer Garden Catalog is older than the Time-Spinner (KoLmafia item 6750) and since sold as KoL Con merchandise, so the statement does not cover it, and no beer seeds are on file. The pumpkin, peppermint, skeleton and winter gardens are older than the Time-Spinner.
 
 Several of the daily-use items have abilities the route does not use yet. Those are listed in the "Remaining specialized abilities" column of the [IoTM route](iotm-route.md#current-executor-coverage-newest-first) and are not repeated here.
 
@@ -218,21 +218,27 @@ Finishing these can still pay for itself within a long ascension. That is a ques
 
 ## Ownership
 
-Sacha, 2026-12-24 ([#626](https://github.com/sachamm/KoL/issues/626)): Tquilla owns every Item of the Month from the Time-Spinner onward and every Item of the Year from Retrospecs onward. This replaces the reading of files that this audit started from. The ranges come from the tables on the KoL wiki's [Mr. Store](https://wiki.kingdomofloathing.com/Mr._Store) page, read 2026-12-24.
+Sacha, 2026-12-24 ([#626](https://github.com/sachamm/KoL/issues/626)): Tquilla owns every Item of the Month from the Time-Spinner onward and every Item of the Year from Retrospecs onward, with two exceptions Sacha named later that day (below). This replaces the reading of files that this audit started from. The ranges come from the tables on the KoL wiki's [Mr. Store](https://wiki.kingdomofloathing.com/Mr._Store) page, read 2026-12-24.
 
 | Range | Count | Notes |
 |---|---|---|
 | Items of the Month, September 2016 (Dear Past Self Package, the Time-Spinner) to December 2026 (boxed Hell's Bell Choir) | 125, of which 122 count | One a month. October 2024 had two: bat wings and the clan photo booth. Three are clan furnishings, out of scope under the [aftercore goals](aftercore-goals.md#completionism): Clan Carnival Game (February 2018), clan underground fireworks shop (July 2021) and photo booth sized crate (October 2024). |
 | Items of the Year, 2020 to 2026 | 7 | Retrospecs (2020), fresh coat of paint (2021), cursed magnifying glass (2022), Hobo in Sheep's Clothing (2023), Black and White Apron (2024), CyberRealm keycode (2025), Eternity Codpiece (2026). |
 
-The statement does not cover the following, so each still rests on files:
+Sacha's corrections the same day settled the eight items this audit had listed as not owned. KoLmafia item numbers are given; the Time-Spinner is 9104 and Retrospecs 10432.
 
-- **Items of the Year 2017 to 2019:** the Optimistic Candle, Garbage Fire and Elf Operative. All three were in the terrarium on 2026-11-27.
-- **Mr. Store items that were never an Item of the Month:** deed to Oliver's Place (owned: `ownsSpeakeasy`) and the Horsery contract (not owned: `horseryAvailable=false`). The Horsery was on sale from August 10, 2017 to August 10, 2018.
-- **KoL Con merchandise**, sold at the KoL Con 13 Merch Table in the Time-Twitching Tower: the potted tea tree is owned (in the campground); Gordon Beer's Beer Garden Catalog, Xi Receiver Unit, wardrobe-o-matic, Allied Radio Backpack and Portable Laughing Stock are not.
-- **lucky Tam O'Shatner:** made by zapping the 2005 lucky Tam O'Shanter (not owned).
+- **Owned:** The Eternity Codpiece (12066 and 12067), the 2026 Item of the Year. See [its section](#the-eternity-codpiece).
+- **Not owned, exceptions to the statement:** the Horsery contract (9527, 2017) and the Portable Laughing Stock (12269 and 12270, 2026). The wiki does not list either as an Item of the Month: the Horsery was a Mr. Store item sold from August 10, 2017 to August 10, 2018, and the Laughing Stock is sold at the KoL Con 13 Merch Table. A Horsery contract was bought on 2017-08-10 (`TQuilla_20170810.txt:1416`), but it is in no capture and KoLmafia has `horseryAvailable=false`.
+- **Not owned, older than the Time-Spinner:** Gordon Beer's Beer Garden Catalog (6750), the Xi Receiver Unit (7730, also sold as KoL Con merchandise) and the lucky Tam O'Shatner (1539, made by zapping the 2005 lucky Tam O'Shanter).
+- **Not owned, not Items of the Month:** the wardrobe-o-matic (11390, crated 11394) and the Allied Radio Backpack (11933, packed 11932), both KoL Con 13 merchandise from the Time-Twitching Tower.
 
-The av-snapshot list has 141 entries from the Time-Spinner on: the 122 and 7 above, the three earlier Items of the Year, and the nine items in the last three bullets. Its order put the KoL Con items next to the Time-Spinner, which is why this audit once counted them as Items of the Month.
+The statement does not cover the following, and the files show all of them owned:
+
+- **Items of the Year 2017 to 2019:** the Optimistic Candle, Garbage Fire and Elf Operative, in the terrarium on 2026-11-27.
+- **deed to Oliver's Place:** a Mr. Store item from November 2022 to January 2024, never an Item of the Month (`ownsSpeakeasy=true`).
+- **potted tea tree:** KoL Con merchandise, in the campground.
+
+The av-snapshot list has 141 entries from the Time-Spinner on: the 122 and 7 above, the three earlier Items of the Year, the Speakeasy deed, the tea tree and the seven items not owned. Its order put the KoL Con items next to the Time-Spinner, which is why this audit once counted them as Items of the Month.
 
 ### Where they are
 
@@ -240,7 +246,7 @@ All 134 owned items, from the 2026-11-27 capture unless a row says otherwise. Ev
 
 | Where | Items |
 |---|---|
-| In no capture or session log | The Eternity Codpiece. KoLmafia's five codpiece slots were empty on 2026-11-27. Where it is (inventory, Hagnk's, still wrapped) is to be confirmed live; [#629](https://github.com/sachamm/KoL/issues/629) does that. |
+| In no capture or session log | The Eternity Codpiece ([its section](#the-eternity-codpiece)) |
 | Boxed in inventory on 2026-12-05 | Hell's Bell Choir ([#628](https://github.com/sachamm/KoL/issues/628); the [workshed plan](slot-plans/workshed.md) holds the open, keep or sell question) |
 | Boxed on 2026-11-27, opened by Sacha on 2026-11-28 | stocking full of bones, seal-clubbing club loot box, meat shield toddler |
 | Campground | TakerSpace (installed workshed), mushroom garden (installed), A Guide to Burning Leaves, potted tea tree, the Giant black monolith |
@@ -252,7 +258,13 @@ All 134 owned items, from the 2026-11-27 capture unless a row says otherwise. Ev
 
 ## Not owned
 
-Out of scope until bought: Beer Garden, Xi Receiver Unit, Horsery, lucky Tam O'Shatner, wardrobe-o-matic, Allied Radio Backpack and Portable Laughing Stock. Sacha's statement covers none of them ([Ownership](#ownership)). The Beer Garden, Xi Receiver Unit, wardrobe-o-matic, Allied Radio Backpack and Portable Laughing Stock are KoL Con merchandise. The Horsery was a Mr. Store item but never an Item of the Month. The lucky Tam O'Shatner is made by zapping an older item. No file shows any of them. The Eternity Codpiece, listed here until 2026-12-24, is the 2026 Item of the Year and owned. Nothing older than the Time-Spinner is owned, which also rules out the Snojo, the Chateau, the Source Terminal, Witchess, the elemental airports and the other older zones the goal names. Without a charter an airport can still be opened for a day with a ticket: garbo buys Dinseylandfill tickets for Barf Mountain, and `yachtzee.access` can buy Spring Break Beach tickets (off since 2026-12-24, #177) ([unlock availability](resource-ledger.md#unlock-availability-december-1323-2026)). The New-You Club, Our Daily Candles and the Black and White Apron were once listed here or left open; the logs show all three are owned ([Correspondents](#correspondents)).
+Out of scope until bought (Sacha, 2026-12-24; see [Ownership](#ownership)):
+
+- **Exceptions to the statement:** Horsery, Portable Laughing Stock. Neither is an Item of the Month on the wiki.
+- **Older than the Time-Spinner:** Beer Garden, Xi Receiver Unit (also KoL Con merchandise), lucky Tam O'Shatner.
+- **Not Items of the Month** (KoL Con 13 merchandise): wardrobe-o-matic, Allied Radio Backpack.
+
+No file shows any of them as owned. The Eternity Codpiece was listed here until 2026-12-24; it is the 2026 Item of the Year and owned. Nothing older than the Time-Spinner is owned, which also rules out the Snojo, the Chateau, the Source Terminal, Witchess, the elemental airports and the other older zones the goal names. Without a charter an airport can still be opened for a day with a ticket: garbo buys Dinseylandfill tickets for Barf Mountain, and `yachtzee.access` can buy Spring Break Beach tickets (off since 2026-12-24, #177) ([unlock availability](resource-ledger.md#unlock-availability-december-1323-2026)). The New-You Club, Our Daily Candles and the Black and White Apron were once listed here or left open; the logs show all three are owned ([Correspondents](#correspondents)).
 
 ## Not covered, and what the phase needs next
 
