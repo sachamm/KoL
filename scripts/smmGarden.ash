@@ -82,6 +82,8 @@ boolean [string] smmGardenFakeSeeds;
 boolean smmGardenFakeRefuse;       // the game refuses the next planting
 boolean smmGardenFakeHarvestFails; // a harvest request changes nothing
 int smmGardenFakePage;             // the Mushy Center's page level (smmIRMushroomPageLevel)
+boolean smmGardenFakeChoiceFails;  // the Mushy Center's choice does not finish
+boolean smmGardenFakeSpadeFails;   // a dig fails
 string smmGardenFakeVisit = "ok";  // ok | gate (the visit cannot be made)
 int smmGardenFakeSpade;            // spade digs left
 string [int] smmGardenFakeLog;     // what the executor did
@@ -98,6 +100,12 @@ item smmGardenSeed(string crop) {
     case "mushroom": return $item[packet of mushroom spores];
     case "grass": return $item[packet of tall grass seeds];
     case "thanksgarden": return $item[packet of thanksgarden seeds];
+    // Older crops: never planted here, but harvested when one stands.
+    case "pumpkin": return to_item(4760);
+    case "peppermint": return to_item(5404);
+    case "skeleton": return to_item(5880);
+    case "beer": return to_item(6751);
+    case "winter": return to_item(7070);
     }
     return $item[none];
 }
@@ -113,6 +121,10 @@ boolean smmGardenHasSeed(string crop) {
 
 int smmGardenRockAge(int plot) { return smmGardenTestMode ? smmGardenFakeRock[plot] : smmIRRockAge(plot); }
 
+// KoLmafia keeps an older crop's stage as the count of its seed packet. From
+// day six a skeleton garden is a fight, not a harvest: it counts as nothing.
+int smmGardenOlderAge(string crop, int stage) { return crop=="skeleton" && stage>=6 ? 0 : max(0,stage); }
+
 // Growth of the planted crop: rock, its largest plot; tall grass, its patches
 // (8: very tall); Thanksgarden, its days (7: the megacopia).
 int smmGardenAge(string crop) {
@@ -126,6 +138,7 @@ int smmGardenAge(string crop) {
         int copies=camp[$item[cornucopia]];
         return (days contains copies) ? days[copies] : 0;
     }
+    if ($strings[pumpkin, peppermint, skeleton, beer, winter] contains crop) return smmGardenOlderAge(crop,camp[smmGardenSeed(crop)]);
     return 0;
 }
 
@@ -323,6 +336,7 @@ record SmmGardenState {
     boolean rockDone;       // step 3 done or skipped today
     boolean mushroomOwed;   // today's mushroom visit not yet made
     boolean mushroomSkipped;// step 4 given up this pass (a note)
+    boolean fights;         // garden fights allowed this pass (no route lock from today)
     boolean gate;           // the visit's gate (smmGardenGate)
     string heal;            // a free heal that could pass the gate
     boolean spade;          // spade digs left, with the mushroom garden the last zone
@@ -378,17 +392,21 @@ SmmGardenStep smmGardenOpenStep(SmmGardenState s) {
     }
     // 4. The mushroom visit, behind its gate; the spade's digs while the garden is planted.
     if (s.mushroomOwed && !s.mushroomSkipped && s.seeds["mushroom"]) {
+        if (!s.fights) return smmGardenStep("skipMushroom","","an IoTM route lock from today is in place, so no garden fights this pass: the mushroom visit is owed");
         if (!s.gate) {
             if (s.heal!="") return smmGardenStep("heal","",s.heal);
             return smmGardenStep("skipMushroom","","the mushroom visit's gate failed (adventures, sobriety, MP, HP or Beaten Up): the visit is owed");
         }
         return smmGardenPlantOr(s,"mushroom",smmGardenStep("mushroom","mushroom","the free fight, then fertilize or pick (5.2)"));
     }
-    if (s.spade && s.current=="mushroom") return smmGardenStep("spade","mushroom","a spade dig while the mushroom garden is planted");
+    if (s.spade && s.fights && s.current=="mushroom") return smmGardenStep("spade","mushroom","a spade dig while the mushroom garden is planted");
     // 5. Tall grass for the day's paid fights.
     if (s.seeds["grass"]) {
         if (s.current!="grass") return smmGardenStep("plant","grass","tall grass for the day's paid fights");
-        if (s.dailyCrop=="grass" && !s.harvested && s.age>=1) return smmGardenStep("patch","grass","tall grass is the daily crop: its fresh patch");
+        if (s.dailyCrop=="grass" && !s.harvested) {
+            if (s.age>=1) return smmGardenStep("patch","grass","tall grass is the daily crop: its fresh patch");
+            return smmGardenStep("harvest","grass","a fresh crop with no growth: today's harvest is already taken");
+        }
         if (s.fertilizer>0 && s.harvested && s.age<7) return smmGardenStep("fertilize","grass","yesterday's fertilizer, one patch at a time (F7 question 5)");
     }
     return smmGardenStep("done","","harvest settled and tall grass planted");
@@ -399,7 +417,7 @@ SmmGardenStep smmGardenEnsureStep(SmmGardenState s) {
     if (s.current=="black_rose" && s.held=="black_rose") return smmGardenStep("done","","a held rose is left alone");
     if (!s.harvested) {
         boolean standing=smmGardenHarvestable(s.current) && s.age>=1;
-        boolean freshOk=s.dailyCrop!="" && s.dailyCrop!="grass" && s.seeds[s.dailyCrop];
+        boolean freshOk=s.dailyCrop!="" && s.seeds[s.dailyCrop];
         if (standing && (s.standing>=s.fresh || !freshOk)) return smmGardenStep("harvest",s.current,"the standing "+s.current+" is today's best harvest");
         if (freshOk) return smmGardenPlantOr(s,s.dailyCrop,smmGardenStep("harvest",s.dailyCrop,"nothing harvested today: a fresh "+s.dailyCrop));
     }
@@ -426,7 +444,10 @@ SmmGardenStep smmGardenNextStep(SmmGardenState s) {
 // ---------------------------------------------------------------------------
 // Observing the game.
 
+boolean smmGardenFightsAllowed; // the shared combat setup is in force for this pass
+
 boolean smmGardenTestOverdrunk;
+boolean smmGardenTestFights = true;
 boolean smmGardenTestCloseReady;
 SmmIRMushroomPlan smmGardenTestMushroom;
 
@@ -491,16 +512,19 @@ SmmGardenState smmGardenObserve(string mode) {
     s.rockDone=smmGardenFlag("_smm.garden.rockDone");
     s.mushroomOwed=!smmGardenVisited();
     s.mushroomSkipped=smmGardenFlag("_smm.garden.mushroomSkipped");
+    s.fights=smmGardenTestMode ? smmGardenTestFights : smmGardenFightsAllowed;
     if (smmGardenTestMode) {
         s.gate=smmGardenTestGate && smmGardenFakeVisit=="ok";
         s.heal=smmGardenFakeHeal;
         s.spade=smmGardenFakeSpade>0 && smmGardenFlag("_smm.garden.visitedHere");
     } else {
         s.gate=smmGardenGate(false,s.overdrunk,my_adventures(),my_mp(),my_hp(),my_maxhp(),have_effect($effect[Beaten Up])>0);
-        s.heal=s.gate ? "" : smmGardenHealNow();
+        // Heal only when HP or Beaten Up is all that fails.
+        s.heal=!s.gate && smmGardenGate(false,s.overdrunk,my_adventures(),my_mp(),my_maxhp(),my_maxhp(),false) ? smmGardenHealNow() : "";
         s.spade=available_amount($item[Archaeologist's Spade])>0 && get_property("_archSpadeDigs").to_int()<kSmmGardenSpadeDigs
             && to_location(get_property("lastAdventure"))==$location[Your Mushroom Garden];
     }
+    if (smmGardenFlag("_smm.garden.spadeSkipped")) s.spade=false;
     if (smmGardenFlag("_smm.garden.healTried")) s.heal="";
     s.fertilizer=smmGardenFertilizerLeft();
     if (mode=="close") {
@@ -545,7 +569,6 @@ SmmIRMushroomPlan smmGardenMushroomPlan() {
 // ---------------------------------------------------------------------------
 // The executor.
 
-boolean smmGardenFightsAllowed; // the shared combat setup is in force for this pass
 
 void smmGardenStop(string why) {
     smmGardenSet("_smm.garden.stopped",why);
@@ -572,16 +595,13 @@ boolean smmGardenPlant(string crop, SmmGardenState s) {
 
 // Harvests every plot or patch that shows growth. _smm.garden.harvested is
 // set before the first request: KoLmafia has no harvested-today preference.
-// A fresh rock garden that shows no growth means something else was harvested.
+// A crop that shows no growth means something else was harvested today.
 boolean smmGardenHarvest(string crop) {
     int before=smmGardenAge(crop);
     if (before<1) {
-        if (crop=="rock") {
-            smmGardenSet("_smm.garden.harvested","true");
-            smmGardenNote("the rock garden shows no growth: something else was harvested today");
-            return true;
-        }
-        return false;
+        smmGardenSet("_smm.garden.harvested","true");
+        smmGardenNote("the "+crop+" garden shows no growth: something else was harvested today");
+        return true;
     }
     smmGardenSet("_smm.garden.harvested","true");
     smmGardenJournal("harvest crop="+crop+" age="+before);
@@ -660,12 +680,13 @@ boolean smmGardenCensus() {
     string line=smmGardenCensusLine(points);
     smmGardenSet("_smm.garden.census",line);
     smmGardenJournal("census "+line);
-    boolean fights; boolean loot;
-    foreach i, point in points if (!point.done && point.reachable) {
-        if (point.kind=="monster") fights=true;
-        else if (point.kind!="fountain" && point.kind!="chest") loot=true;
+    boolean fights; boolean loot; boolean blockedLoot;
+    foreach i, point in points if (!point.done) {
+        if (point.kind=="monster") { if (point.reachable) fights=true; }
+        else if (point.kind!="fountain" && point.kind!="chest") { if (point.reachable) loot=true; else blockedLoot=true; }
     }
-    smmGardenGarboFlags(fights,loot);
+    // Loot behind a monster garbo can still fight opens once it has won.
+    smmGardenGarboFlags(fights,loot || (fights && blockedLoot));
     return true;
 }
 
@@ -673,35 +694,39 @@ boolean smmGardenCensus() {
 // bookkeeping apply. The tearaway pants come on for the plant when owned.
 boolean smmGardenMushroomVisit() {
     SmmIRMushroomPlan plan=smmGardenMushroomPlan();
-    int size; string action;
+    int size; string action; boolean made; // made: today's choice was recorded
     if (smmGardenTestMode) {
         smmGardenFakeDid("mushroom visit");
+        made=!smmGardenFakeChoiceFails;
         smmIRMushroomLast=new SmmIRMushroomVisit();
         smmIRMushroomToday=plan;
         int preference=max(1,smmGardenGet("mushroomGardenCropLevel").to_int());
         int corrected=smmIRMushroomCorrectedPreference(smmGardenFakePage,preference);
         smmIRMushroomToday.level=smmIRMushroomLevel(smmGardenFakePage,corrected);
         action=smmIRMushroomAction(smmIRMushroomToday);
-        smmGardenSet("mushroomGardenCropLevel",(action=="pick" ? 1 : min(11,corrected+1)).to_string());
-        smmGardenSet("_mushroomGardenVisited","true");
+        if (made) {
+            smmGardenSet("mushroomGardenCropLevel",(action=="pick" ? 1 : min(11,corrected+1)).to_string());
+            smmGardenSet("_mushroomGardenVisited","true");
+        }
         smmGardenSet("_smm.garden.visitedHere","true");
         smmIRMushroomLast.action=action; smmIRMushroomLast.page=smmGardenFakePage;
         smmIRMushroomLast.preference=preference; smmIRMushroomLast.corrected=corrected;
     } else {
-        if (!smmGardenFightsAllowed) { smmGardenNote("the mushroom visit waits: an IoTM route lock from today is in place"); return false; }
+        if (!smmGardenFightsAllowed) return false;
         SmmIRWork work=smmIRCombatLoadout($monster[piranha plant]);
         work.kind="garden.mushroom"; work.foe=$monster[piranha plant];
         smmIRMushroomToday=plan;
         SmmIRResult result=smmIRExecute(work);
         if (!result.success) smmGardenNote("the mushroom visit did not finish: "+result.reason);
         action=smmIRMushroomLast.action;
-        if (get_property("_mushroomGardenVisited").to_boolean()) smmGardenSet("_smm.garden.visitedHere","true");
+        made=result.success && get_property("_mushroomGardenVisited").to_boolean();
+        if (made) smmGardenSet("_smm.garden.visitedHere","true");
     }
     // The size on the page after the visit: level 1 after a pick, one larger after fertilizing.
     int page=smmIRMushroomLast.page;
     if (action=="pick") size=1;
     else if (action=="fertilize" && page>=1) size=page<=3 ? page+1 : page==4 ? 5 : page;
-    if (size>0) smmGardenSet("smm.IR.gardenMushroomSize",smmGardenToday()+":"+size);
+    if (made && size>0) smmGardenSet("smm.IR.gardenMushroomSize",smmGardenToday()+":"+size);
     // The test night is judged on the page before today's choice.
     string testNight=smmGardenGet("smm.IR.gardenTestNight");
     string judged=smmGardenTestNightResult(testNight,smmGardenToday(),page);
@@ -710,13 +735,14 @@ boolean smmGardenMushroomVisit() {
         smmGardenNote("the test night "+judged+(judged=="passed" ? ": rock stays overnight from now on" : ": spores stay overnight for good"));
         smmGardenJournal("testnight result="+judged+" page="+page);
     }
+    if (!made) return false;
     smmGardenSet("_smm.garden.mushroom",action+":"+page+":"+smmIRMushroomLast.preference+":"+smmGardenGet("mushroomGardenCropLevel"));
     smmGardenJournal("mushroom action="+action+" page="+page+" preference="+smmIRMushroomLast.preference+" after="+(smmGardenTestMode ? smmGardenGet("mushroomGardenCropLevel") : get_property("mushroomGardenCropLevel")));
     return action!="";
 }
 
 boolean smmGardenSpadeDig() {
-    if (smmGardenTestMode) { smmGardenFakeDid("spade dig"); smmGardenFakeSpade-=1; return true; }
+    if (smmGardenTestMode) { smmGardenFakeDid("spade dig"); if (smmGardenFakeSpadeFails) return false; smmGardenFakeSpade-=1; return true; }
     if (!smmGardenFightsAllowed) return false;
     SmmIRWork work; work.kind="spade"; work.zone=$location[Your Mushroom Garden]; work.option=1; work.counter="_archSpadeDigs";
     return smmIRExecute(work).success;
@@ -781,7 +807,10 @@ boolean smmGardenDo(SmmGardenStep step, SmmGardenState s) {
         if (!smmGardenMushroomVisit()) smmGardenSet("_smm.garden.mushroomSkipped","true");
         return true;
     case "spade":
-        if (!smmGardenSpadeDig()) { if (smmGardenTestMode) smmGardenFakeSpade=0; return false; }
+        if (!smmGardenSpadeDig()) {
+            smmGardenSet("_smm.garden.spadeSkipped","true");
+            smmGardenNote("a spade dig did not finish: no more digs in the garden today");
+        }
         return true;
     case "patch":
         if (!smmGardenPatch(false)) { smmGardenStop("the tall grass patch was not confirmed"); return false; }
@@ -828,7 +857,6 @@ string smmGardenOpen() {
     else {
         smmIRRepairInterrupted(true);
         smmGardenFightsAllowed=get_property("smm.IR.activeEpoch")=="" && get_property("smm.IR.pendingGear")=="";
-        if (!smmGardenFightsAllowed) smmGardenNote("an IoTM route lock from today is in place: no garden fights this pass");
         try {
             if (smmGardenFightsAllowed) smmIRCombatBegin();
             why=smmGardenRun("open");

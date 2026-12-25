@@ -44,6 +44,7 @@ void fresh() {
     smmGardenFakeType="none"; rock(0); smmGardenFakeAge=0;
     smmGardenFakeRefuse=false; smmGardenFakeHarvestFails=false; smmGardenFakePage=0; smmGardenFakeVisit="ok";
     smmGardenFakeSpade=0; smmGardenFakeFertilizer=0; smmGardenFakeHeal="";
+    smmGardenFakeChoiceFails=false; smmGardenFakeSpadeFails=false; smmGardenTestFights=true;
     smmGardenTestGate=true; smmGardenTestOverdrunk=false; smmGardenTestCloseReady=false;
     smmGardenTestMushroom=new SmmIRMushroomPlan();
     clear(smmGardenTestPrices);
@@ -137,6 +138,46 @@ void gateTests() {
     fresh(); everything(); planted("rock",1); roseDone(); smmGardenFakeSpade=2;
     smmGardenOpen();
     check(did().ends_with("plant mushroom|mushroom visit|spade dig|spade dig|plant grass"),"the spade digs while the mushroom garden is the last zone ("+did()+")");
+}
+
+void reviewTests() {
+    // A dig that fails ends the digs, not garden.open.
+    fresh(); everything(); planted("rock",1); roseDone(); smmGardenFakeSpade=5; smmGardenFakeSpadeFails=true;
+    smmGardenOpen();
+    check(did().ends_with("mushroom visit|spade dig|plant grass") && smmGardenOpenDone() && noted("spade dig did not finish"),"a failed dig: one note, tall grass planted, garden.open done ("+did()+")");
+    // A route lock from today: no swap is spent on a visit that cannot be fought.
+    fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestFights=false; smmGardenFakeSpade=2;
+    smmGardenOpen();
+    check(did()==kRockHarvest+"|plant grass","a route lock from today: no mushroom planting ("+did()+")");
+    check(noted("route lock from today") && smmGardenOpenDone(),"the lock is noted and garden.open is done");
+    fresh(); everything(); planted("mushroom",3); roseDone(); visited(); setp("_smm.garden.visitedHere","true"); setp("_smm.garden.rockDone","true"); smmGardenTestFights=false; smmGardenFakeSpade=2;
+    smmGardenOpen();
+    check(!did().contains_text("spade") && did().starts_with("plant grass"),"no digs under a route lock ("+did()+")");
+    // Loot behind an open fight is left for garbo.
+    fresh(); planted("black_rose",1); smmGardenTestMaze[0]=point("monster",false); smmGardenTestMaze[1]=point("food",false); smmGardenTestMaze[1].reachable=false;
+    smmGardenCensus();
+    check(prop("_garbo_roseGardenLooted")=="" && prop("_garbo_blackRoseFightsDone")=="","loot behind an open fight: garbo may still loot");
+    fresh(); planted("black_rose",1); smmGardenTestMaze[0]=point("monster",true); smmGardenTestMaze[1]=point("food",false); smmGardenTestMaze[1].reachable=false;
+    smmGardenCensus();
+    check(prop("_garbo_roseGardenLooted")=="true" && prop("_garbo_blackRoseFightsDone")=="true","blocked loot with no fight left: the maze is done");
+    // A choice that does not finish records nothing.
+    fresh(); planted("mushroom",2); smmGardenFakePage=2; smmGardenFakeChoiceFails=true; setp("smm.IR.gardenTestNight","pending:20270109:2");
+    check(!smmGardenMushroomVisit() && prop("smm.IR.gardenMushroomSize")=="" && prop("_smm.garden.mushroom")=="","an unfinished choice: no size recorded, the visit is still owed");
+    check(prop("smm.IR.gardenTestNight")=="passed","the page before the choice still judges the test night");
+    // garden.open missed with tall grass the daily crop and one day of rock standing.
+    fresh(); everything(); planted("rock",1); setp("smm.IR.museumSpend.9761","true");
+    smmGardenEnsureGrass();
+    check(did()=="plant grass|harvest grass","tall grass worth more than the standing rock: its patch is the harvest ("+did()+")");
+    fresh(); everything(); planted("rock",7); setp("smm.IR.museumSpend.9761","true");
+    smmGardenEnsureGrass();
+    check(did()==kRockHarvest+"|plant grass","standing rock worth more than a patch is harvested first ("+did()+")");
+    // Harvested by hand: a crop without growth settles the harvest and stops nothing.
+    fresh(); everything(); planted("grass",0); roseDone(); visited(); setp("smm.IR.museumSpend.9761","true"); setp("smm.IR.gardenFertilizer","20270109:1"); smmGardenFakeFertilizer=1;
+    smmGardenOpen();
+    check(did()=="use fertilizer|harvest grass" && prop("_smm.garden.stopped")=="" && smmGardenOpenDone(),"tall grass harvested by hand: yesterday's fertilizer is still used ("+did()+")");
+    // Older crops.
+    check(smmGardenOlderAge("pumpkin",5)==5 && smmGardenOlderAge("skeleton",5)==5 && smmGardenOlderAge("skeleton",6)==0,"older crops keep their stage; a grown skeleton garden is a fight");
+    foreach crop in $strings[pumpkin, peppermint, skeleton, beer, winter] check(smmGardenSeed(crop)!=$item[none] && smmMuseumGardenSeed(smmGardenSeed(crop)),"the "+crop+" seed is known");
 }
 
 void swapTests() {
@@ -384,6 +425,7 @@ void main() {
     smmDTestMode=true;
     scheduleTests();
     gateTests();
+    reviewTests();
     swapTests();
     grassTests();
     heldTests();
