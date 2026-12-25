@@ -276,6 +276,8 @@ Ten pieces hold top ten in all four, and four different ones give the outfit tat
 | Loam on a planted rose | about 25k a dose, 9 doses in one day (10 if something was harvested first) | Gives one grown day only: the maze resets when another garden is planted (R9). Good for a single census of a full maze. |
 | Holding the slot | 74k–124k a day | Not used. |
 
+**Built, waiting for the trial (#597).** The code for steps 1 to 3 is in `smmGarden.ash`, off until Sacha sets `smm.IR.gardenRosePasses` ([settings](../iotm-route.md)). It buys nothing. The trial has not run, so nothing in this section is measured yet.
+
 **Steps (F5)**
 
 1. **Teach the code to see a day-pass maze.** The route and libram both look only for a planted rose, so a pass would be invisible today.

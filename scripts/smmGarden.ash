@@ -12,7 +12,8 @@
 //   smmGardenEnsureGrass() before route.paid, every garbo start and crimbo.labyrinth
 //   smmGardenClose()       task garden.close, close phase, once the fighting is over
 //
-// Nothing here buys anything. Fights (the piranha plant, the spade's digs)
+// Nothing here buys anything: a day pass or a loam is used only when it is on
+// hand and its setting allows it (5.4, #597). Fights (the piranha plant, the spade's digs)
 // run through the route's worker (smmIRExecute) inside the shared combat
 // setup (smmIRCombatBegin/End). A failed gate, an owed mushroom visit or an
 // unconfirmed swap is a journal note: it never fails a task or the day.
@@ -29,12 +30,15 @@
 //   smm.IR.gardenMasquerade=claimed|declined   the Mushroom Masquerade tattoo is settled
 //   smm.IR.gardenSlabTopTen=false              F7 question 1 gives up the slab's top ten
 //   smm.IR.gardenSlabsSell=false               slabs no longer sell
+//   smm.IR.gardenRosePasses=<n>                Sacha approved n day passes in all (5.4): use one a day
+//   smm.IR.gardenLoamTrial=rock                Sacha approved one homeowner's loam on fresh rock
 
 import <smmIotmRoute.ash>
 
 int kSmmGardenSwapCap = 10;      // verified swaps a day, garbo's not counted
 int kSmmGardenSpadeDigs = 11;
 int kSmmGardenFertilizer = 9761; // Poké-Gro fertilizer
+int kSmmGardenPassCap = 10;      // day passes in all, whatever the setting says (5.4)
 string kSmmGardenTag = "SMM_GARDEN"; // journal lines the garden ledger reads (#594)
 
 // ---------------------------------------------------------------------------
@@ -91,6 +95,16 @@ int smmGardenFakeFertilizer;       // Poké-Gro fertilizer held
 string smmGardenFakeHeal = "";     // the heal that will work, "" when none
 string smmGardenFakeNextHeal = ""; // a second heal needed after it
 boolean smmGardenTestGate = true;  // the visit's gate passes (a heal that works makes it pass)
+
+int smmGardenFakePasses;           // pressed black garden roses on hand
+string smmGardenFakePause = "all"; // the pass's Museum pause
+boolean smmGardenFakePassFails;    // the pass is not consumed
+int smmGardenFakeLoam;             // homeowner's loam on hand
+int smmGardenFakeLoamGrows = 1;    // growth one loam gives each plot
+boolean smmGardenFakeKey;          // a black thorn key may be spent
+string smmGardenFakeChest = "";    // what the chest holds
+int [int] smmGardenFakeBehind;     // maze point -> the monster point that blocks it
+boolean [int] smmGardenFakePointFails; // a maze point whose worker fails
 
 void smmGardenFakeDid(string what) { smmGardenFakeLog[count(smmGardenFakeLog)]=what; }
 
@@ -319,6 +333,107 @@ boolean smmGardenHeal(string source) {
 }
 
 // ---------------------------------------------------------------------------
+// The day-pass maze (5.4, #597). A pressed black garden rose opens a rose maze
+// beside whatever is planted. Used on consecutive days it should grow, so each
+// pass day is recorded by age: smm.IR.gardenPassHistory holds
+// "<date>:<age>:<points>:<fights>:<items>:<chests>" entries joined by ";".
+// A missed day counts as a restart until shown otherwise.
+
+record SmmGardenPassDay { string date; int age; int points; int fights; int items; int chests; };
+
+SmmGardenPassDay [int] smmGardenPassDays(string history) {
+    SmmGardenPassDay [int] days;
+    foreach i, entry in split_string(history,";") {
+        string [int] f=split_string(entry,":");
+        if (count(f)<6) continue;
+        days[count(days)]=new SmmGardenPassDay(f[0],f[1].to_int(),f[2].to_int(),f[3].to_int(),f[4].to_int(),f[5].to_int());
+    }
+    return days;
+}
+
+// The age of the maze a pass opens on `today`: one more than yesterday's.
+int smmGardenPassAge(string history, string today) {
+    int age=1;
+    foreach i, day in smmGardenPassDays(history) {
+        if (day.date==today) return day.age;
+        if (smmGardenDaysBetween(day.date,today)==1) age=day.age+1;
+    }
+    return age;
+}
+
+// The history with today's first census added; a second one the same day,
+// with points already used, changes nothing.
+string smmGardenPassRecord(string history, string today, SmmIRGardenPoint [int] points) {
+    SmmGardenPassDay [int] days=smmGardenPassDays(history);
+    foreach i, day in days if (day.date==today) return history;
+    int fights; int items; int chests;
+    foreach i, point in points {
+        if (point.kind=="monster") fights+=1;
+        else if (point.kind=="chest") chests+=1;
+        else if (point.kind!="fountain") items+=1;
+    }
+    string entry=today+":"+smmGardenPassAge(history,today)+":"+count(points)+":"+fights+":"+items+":"+chests;
+    string out;
+    int drop=max(0,count(days)-19); // the last 20 pass days are kept
+    foreach i, day in days if (i>=drop) out+=day.date+":"+day.age+":"+day.points+":"+day.fights+":"+day.items+":"+day.chests+";";
+    return out+entry;
+}
+
+// Step 3's stop: from day 5 on, a maze as large as KoLmafia's 4-fight test
+// page (which has a chest) that has none ends the passes.
+string smmGardenPassStop(string history) {
+    SmmGardenPassDay [int] days=smmGardenPassDays(history);
+    if (count(days)<1) return "";
+    SmmGardenPassDay last=days[count(days)-1];
+    if (last.age>=5 && last.fights>=4 && last.chests<1) return "the day-"+last.age+" maze has "+last.fights+" fights and no chest";
+    return "";
+}
+
+// What day two and later show about growth, for the journal and the issue.
+string smmGardenPassGrowth(string history) {
+    SmmGardenPassDay [int] days=smmGardenPassDays(history);
+    int n=count(days);
+    if (n<1) return "";
+    SmmGardenPassDay last=days[n-1];
+    string size="pass maze, day "+last.age+": "+last.points+" points, "+last.fights+" fights, "+last.items+" items, "+last.chests+" chests";
+    if (last.age<2 || n<2) return size;
+    SmmGardenPassDay before=days[n-2];
+    return size+(last.points>before.points ? " (grew from " : " (growth NOT confirmed: the day before had ")+before.points+" points)";
+}
+
+// Why today's pass is not used, or "" when it is. Nothing is said while no
+// pass is approved. The pause keeps the route from depositing tomorrow's pass.
+string smmGardenPassRefusal(int approved, int used, int held, string pause, string stop) {
+    if (used>=min(approved,kSmmGardenPassCap)) return "the "+min(approved,kSmmGardenPassCap)+" approved day passes are used";
+    if (stop!="") return stop+": no more day passes until Sacha decides";
+    if (pause!="all") return "set smm.IR.museumPause.12327=all before a day pass is used, or the route may deposit the next one";
+    if (held<1) return "a day pass is approved but none is on hand (nothing here buys one)";
+    return "";
+}
+
+int smmGardenPassesApproved() { return max(0,smmGardenGet("smm.IR.gardenRosePasses").to_int()); }
+
+// A key is spent on a chest only when Sacha funds the Black Thorn work: day
+// passes approved, or a positive smm.IR.thornOutfitValue, as in the route.
+boolean smmGardenMayOpenChest() {
+    if (smmGardenPassesApproved()<1 && smmGardenGet("smm.IR.thornOutfitValue").to_float()<=0) return false;
+    return smmGardenTestMode ? smmGardenFakeKey : smmIRMayConsume($item[black thorn key],1);
+}
+
+// The next maze point to work: items first, then the fights that open the way
+// to more, then a chest. The fountain is left alone. -1 when none is left.
+int smmGardenNextPoint(SmmIRGardenPoint [int] points, boolean [int] tried, boolean fight, boolean chest) {
+    string [int] order={"item","monster","chest"};
+    foreach n, wanted in order foreach i, point in points {
+        if (point.done || !point.reachable || tried[i] || point.kind=="fountain") continue;
+        string kind=point.kind=="monster" || point.kind=="chest" ? point.kind : "item";
+        if (kind!=wanted || (kind=="monster" && !fight) || (kind=="chest" && !chest)) continue;
+        return i;
+    }
+    return -1;
+}
+
+// ---------------------------------------------------------------------------
 // The state and the step.
 
 record SmmGardenState {
@@ -336,6 +451,9 @@ record SmmGardenState {
     boolean overdrunk;
     boolean roseDone;       // step 2 done or skipped today
     boolean dayPass;        // a pressed black garden rose is active: no rose today
+    boolean passDue;        // an approved day pass is on hand and not yet used today
+    boolean mazeWorked;     // a day-pass or held maze has been worked today
+    boolean loamDue;        // the approved loam trial, with a loam on hand
     boolean rockDone;       // step 3 done or skipped today
     boolean mushroomOwed;   // today's mushroom visit not yet made
     boolean mushroomSkipped;// step 4 given up this pass (a note)
@@ -368,11 +486,19 @@ SmmGardenStep smmGardenPlantOr(SmmGardenState s, string crop, SmmGardenStep then
 // garden.open: steps 1 to 5 (5.1).
 SmmGardenStep smmGardenOpenStep(SmmGardenState s) {
     if (s.overdrunk) return smmGardenStep("done","","overdrunk: garden.open changes nothing");
+    // 0. An approved day pass, before anything is harvested and while another crop is planted (5.4).
+    if (s.passDue) {
+        if (s.current!="black_rose") return smmGardenStep("usePass","","open the day-pass maze before anything is harvested");
+        foreach i, crop in split_string("rock,mushroom,grass,thanksgarden",",") if (s.seeds[crop])
+            return smmGardenStep("plant",crop,"the game refuses a day pass while the rose is planted");
+        return smmGardenStep("skipPass","","no other seed to plant, and the game refuses a day pass while the rose is planted");
+    }
     // 1. A held crop first; then a crop left from a missed day.
     if (s.held!="") {
         if (s.current!=s.held) return smmGardenStep("clearHeld","","the held "+s.held+" is no longer planted");
         if (s.held=="black_rose") {
             if (!s.roseDone) return smmGardenStep("census","black_rose","the held rose: its census before any other planting");
+            if (!s.mazeWorked) return smmGardenStep("workMaze","black_rose","the held rose: its maze before any other planting");
             return smmGardenStep("clearHeld","","the held rose has had its visit");
         }
         if (!s.harvested && s.age>=1) return smmGardenStep("harvest",s.held,"the held "+s.held+" is harvested first");
@@ -382,15 +508,17 @@ SmmGardenStep smmGardenOpenStep(SmmGardenState s) {
         return smmGardenStep("harvest",s.current,"a missed day: "+s.age+" days of "+s.current+" ("+round(s.standing)+") beat a fresh crop ("+round(s.fresh)+")");
     // 2. The rose, before anything is harvested today.
     if (!s.roseDone) {
-        if (s.dayPass) return smmGardenStep("skipRose","","a day pass is active: no rose is planted today");
+        if (s.dayPass) return smmGardenStep("census","","a day pass is active: its maze, and no rose is planted today");
         if (!s.seeds["black_rose"]) return smmGardenStep("skipRose","","no black garden rose on hand");
         return smmGardenPlantOr(s,"black_rose",smmGardenStep("census","black_rose","open the maze and record its points"));
     }
+    if (s.dayPass && !s.mazeWorked) return smmGardenStep("workMaze","","the day-pass maze: its items, fights and chests");
     // 3. The day's harvest: rock, unless tall grass is the daily crop (step 5) or the harvest is settled.
     if (!s.rockDone) {
         if (s.harvested) return smmGardenStep("skipRock","","today's harvest is settled");
         if (s.dailyCrop=="" || s.dailyCrop=="grass") return smmGardenStep("skipRock","","tall grass is the daily crop: its patch is taken in step 5");
         if (!s.seeds[s.dailyCrop]) return smmGardenStep("skipRock","","no "+s.dailyCrop+" seeds on hand");
+        if (s.loamDue && s.current=="rock" && s.dailyCrop=="rock" && s.age==1) return smmGardenStep("loam","rock","the approved loam trial: one dose on fresh rock, before the harvest");
         return smmGardenPlantOr(s,s.dailyCrop,smmGardenStep("harvest",s.dailyCrop,"harvest every plot that shows growth"));
     }
     // 4. The mushroom visit, behind its gate; the spade's digs while the garden is planted.
@@ -496,7 +624,31 @@ boolean smmGardenVisited() {
     return smmGardenTestMode ? smmGardenFlag("_mushroomGardenVisited") : get_property("_mushroomGardenVisited").to_boolean();
 }
 
+// KoLmafia sets this when a pass is used, and when the campground shows one.
+boolean smmGardenDayPass() {
+    return smmGardenTestMode ? smmGardenFlag("_blackRoseGardenToday") : get_property("_blackRoseGardenToday").to_boolean();
+}
+
 boolean smmGardenOverdrunk() { return smmGardenTestMode ? smmGardenTestOverdrunk : my_inebriety()>inebriety_limit(); }
+
+boolean smmGardenPassDue() {
+    int approved=smmGardenPassesApproved();
+    if (approved<1 || smmGardenFlag("_smm.garden.passTried")) return false;
+    item pass=$item[pressed black garden rose];
+    string history=smmGardenGet("smm.IR.gardenPassHistory");
+    string refusal=smmGardenPassRefusal(approved,max(0,smmGardenGet("smm.IR.gardenRosePassesUsed").to_int()),
+        smmGardenTestMode ? smmGardenFakePasses : available_amount(pass),
+        smmGardenTestMode ? smmGardenFakePause : smmMuseumPause(pass),smmGardenPassStop(history));
+    if (refusal!="") { smmGardenNote(refusal); return false; }
+    return true;
+}
+
+boolean smmGardenLoamDue() {
+    if (smmGardenGet("smm.IR.gardenLoamTrial")!="rock" || smmGardenFlag("_smm.garden.loamTried")) return false;
+    if ((smmGardenTestMode ? smmGardenFakeLoam : available_amount($item[homeowner's loam]))>0) return true;
+    smmGardenNote("the loam trial is approved but no homeowner's loam is on hand (nothing here buys one)");
+    return false;
+}
 
 SmmGardenState smmGardenObserve(string mode) {
     SmmGardenState s;
@@ -516,8 +668,11 @@ SmmGardenState smmGardenObserve(string mode) {
     s.standing=smmGardenHarvestable(s.current) ? smmGardenStandingWorth(s.current) : 0;
     s.overdrunk=smmGardenOverdrunk();
     s.roseDone=smmGardenFlag("_smm.garden.roseDone");
-    s.dayPass=smmGardenTestMode ? smmGardenFlag("_blackRoseGardenToday") : get_property("_blackRoseGardenToday").to_boolean();
+    s.dayPass=smmGardenDayPass();
+    s.mazeWorked=smmGardenFlag("_smm.garden.mazeWorked");
+    s.passDue=mode=="open" && !s.overdrunk && !s.dayPass && !s.roseDone && s.held!="black_rose" && smmGardenPassDue();
     s.rockDone=smmGardenFlag("_smm.garden.rockDone");
+    s.loamDue=mode=="open" && !s.rockDone && smmGardenLoamDue();
     s.mushroomOwed=!smmGardenVisited();
     s.mushroomSkipped=smmGardenFlag("_smm.garden.mushroomSkipped");
     s.fights=smmGardenTestMode ? smmGardenTestFights : smmGardenFightsAllowed;
@@ -678,7 +833,27 @@ void smmGardenGarboFlags(boolean fightsLeft, boolean itemsLeft) {
     if (!itemsLeft) smmGardenSet("_garbo_roseGardenLooted","true");
 }
 
+// The gate for one maze fight: the mushroom visit's, inside today's shared combat setup.
+boolean smmGardenFightReady() {
+    if (smmGardenTestMode) return smmGardenTestFights && smmGardenTestGate;
+    return smmGardenFightsAllowed && smmGardenGate(false,smmGardenOverdrunk(),my_adventures(),my_mp(),my_hp(),my_maxhp(),have_effect($effect[Beaten Up])>0);
+}
+
+// One free heal, each source once a day, when HP or Beaten Up is all that fails.
+boolean smmGardenHealOnce() {
+    if (smmGardenTestMode ? !smmGardenTestFights
+        : !smmGardenFightsAllowed || !smmGardenGate(false,smmGardenOverdrunk(),my_adventures(),my_mp(),my_maxhp(),my_maxhp(),false)) return false;
+    string source=smmGardenHealNow();
+    string tried=smmGardenGet("_smm.garden.healTried");
+    foreach i, name in split_string(tried,",") if (name==source) return false;
+    if (source=="") return false;
+    smmGardenSet("_smm.garden.healTried",tried+","+source);
+    smmGardenHeal(source);
+    return true;
+}
+
 SmmIRGardenPoint [int] smmGardenTestMaze;
+void smmGardenMazeFlags(SmmIRGardenPoint [int] points);
 boolean smmGardenCensus() {
     SmmIRGardenPoint [int] points;
     if (smmGardenTestMode) { points=smmGardenTestMaze; smmGardenFakeDid("census"); }
@@ -692,9 +867,23 @@ boolean smmGardenCensus() {
     }
     string line=smmGardenCensusLine(points);
     smmGardenSet("_smm.garden.census",line);
+    if (smmGardenDayPass()) {
+        string history=smmGardenPassRecord(smmGardenGet("smm.IR.gardenPassHistory"),smmGardenToday(),points);
+        smmGardenSet("smm.IR.gardenPassHistory",history);
+        smmGardenJournal("census "+line+";age="+smmGardenPassAge(history,smmGardenToday())+";source=pass");
+        smmGardenNote(smmGardenPassGrowth(history));
+        smmGardenGarboFlags(false,false); // garbo has no rose to plant today
+        return true;
+    }
     // The maze's age in days, 1 when planted today; 0 when we did not plant it.
     string since=smmGardenGet("smm.IR.gardenRosePlanted");
     smmGardenJournal("census "+line+";age="+(since=="" ? 0 : 1+smmGardenDaysBetween(since,smmGardenToday())));
+    smmGardenMazeFlags(points);
+    return true;
+}
+
+// garbo's two settings, from what the planted rose's maze still offers.
+void smmGardenMazeFlags(SmmIRGardenPoint [int] points) {
     boolean fights; boolean loot; boolean blockedLoot;
     foreach i, point in points if (!point.done) {
         if (point.kind=="monster") { if (point.reachable) fights=true; }
@@ -702,7 +891,116 @@ boolean smmGardenCensus() {
     }
     // Loot behind a monster garbo can still fight opens once it has won.
     smmGardenGarboFlags(fights,loot || (fights && blockedLoot));
-    return true;
+}
+
+// Uses today's approved pass. It counts as used once it has left the
+// inventory, whatever the campground then shows.
+boolean smmGardenUsePass() {
+    boolean gone;
+    if (smmGardenTestMode) {
+        smmGardenFakeDid("use pass");
+        gone=!smmGardenFakePassFails;
+        if (gone) { smmGardenFakePasses-=1; smmGardenSet("_blackRoseGardenToday","true"); }
+    } else {
+        item pass=$item[pressed black garden rose];
+        if (!smmIROwnedRetrieve(1,pass)) return false;
+        int held=item_amount(pass);
+        boolean used=use(1,pass);
+        gone=item_amount(pass)<held;
+        smmIRVisit("campground.php"); // the campground shows an active pass
+    }
+    if (gone) {
+        smmGardenSet("smm.IR.gardenRosePassesUsed",(max(0,smmGardenGet("smm.IR.gardenRosePassesUsed").to_int())+1).to_string());
+        smmGardenJournal("pass used="+smmGardenGet("smm.IR.gardenRosePassesUsed")+" approved="+smmGardenPassesApproved());
+    }
+    return gone && smmGardenDayPass();
+}
+
+// One maze point, through the route's worker: its gear, lease and Museum
+// bookkeeping apply.
+boolean smmGardenWorkPoint(SmmIRGardenPoint point) {
+    if (smmGardenTestMode) {
+        smmGardenFakeDid("maze "+point.kind+" "+point.id);
+        if (smmGardenFakePointFails[point.id]) return false;
+        smmGardenTestMaze[point.id].done=true;
+        foreach blocked, blocker in smmGardenFakeBehind if (blocker==point.id) smmGardenTestMaze[blocked].reachable=true;
+        return true;
+    }
+    SmmIRWork work;
+    if (point.kind=="monster") {
+        monster foe=to_monster(replace_string(point.label,"Fight ",""));
+        if (foe==$monster[none]) return false;
+        work=smmIRCombatLoadout(foe); work.foe=foe;
+    }
+    work.kind="garden"; work.option=point.id;
+    work.parameters="rgpoi="+point.id+"&rgx="+point.x+"&rgy="+point.y+"&rgf=0";
+    if (point.kind=="chest") { work.kind="extra.garden"; work.choice_id=1637; work.counter="chest"; work.product=$item[black thorn key]; }
+    SmmIRResult result=smmIRExecute(work);
+    if (!result.success) smmGardenNote("the maze's "+point.kind+" (point "+point.id+") did not finish: "+result.reason);
+    return result.success;
+}
+
+int [item] smmGardenChestCounts() {
+    int [item] held;
+    foreach it in $items[black thorn crown, black thorn whip, black thorn sarong, black thorn necklace, pressed black garden rose]
+        held[it]=smmGardenTestMode ? (smmGardenFakeChest==it.to_string() ? count(smmGardenFakeLog) : 0) : item_amount(it);
+    return held;
+}
+
+// Works a day-pass or held maze: items, fights behind the gate, and chests
+// when a key may be spent. smm.IR.gardenChests keeps what each chest held.
+void smmGardenWorkMaze() {
+    boolean [int] tried;
+    for guard from 1 to 40 {
+        SmmIRGardenPoint [int] points=smmGardenTestMode ? smmGardenTestMaze : smmIRGarden;
+        boolean fight=smmGardenFightReady();
+        int next=smmGardenNextPoint(points,tried,fight,smmGardenMayOpenChest());
+        if (next<0) {
+            if (!fight && smmGardenNextPoint(points,tried,true,false)>=0) {
+                if (smmGardenHealOnce()) continue;
+                smmGardenNote("the gate for a maze fight failed (adventures, MP, HP or Beaten Up): the rest of the maze is left");
+            }
+            break;
+        }
+        tried[next]=true;
+        int [item] before=smmGardenChestCounts();
+        boolean ok=smmGardenWorkPoint(points[next]);
+        if (points[next].kind=="chest" && ok) {
+            string got="unknown";
+            foreach it, n in smmGardenChestCounts() if (n>before[it]) got=it;
+            string log=smmGardenGet("smm.IR.gardenChests");
+            smmGardenSet("smm.IR.gardenChests",(log=="" ? "" : log+";")+smmGardenToday()+":"+got);
+            smmGardenJournal("chest contents="+replace_string(got," ","_"));
+            smmGardenNote("a chest held: "+got);
+        }
+        if (!smmGardenTestMode && (handling_choice() || current_round()>0)) break;
+    }
+    if (smmGardenDayPass()) return;
+    smmGardenMazeFlags(smmGardenTestMode ? smmGardenTestMaze : smmIRGarden);
+}
+
+// One loam on fresh rock, before the harvest, with the plots read before and
+// after (5.4). One dose is the whole trial: the setting is cleared.
+void smmGardenLoam() {
+    int before=smmGardenAge("rock"); boolean used;
+    if (smmGardenTestMode) {
+        smmGardenFakeDid("use loam"); used=true; smmGardenFakeLoam-=1;
+        for plot from 0 to 2 smmGardenFakeRock[plot]+=smmGardenFakeLoamGrows;
+    } else {
+        item loam=$item[homeowner's loam];
+        if (smmIROwnedRetrieve(1,loam)) {
+            int held=item_amount(loam);
+            boolean ok=use(1,loam);
+            used=item_amount(loam)<held;
+            smmIRVisit("campground.php");
+        }
+    }
+    if (!used) { smmGardenNote("the loam was not used: no trial today"); return; }
+    int after=smmGardenAge("rock");
+    smmGardenSet("smm.IR.gardenLoamTrial","");
+    smmGardenSet("smm.IR.gardenLoamResult","rock:"+smmGardenToday()+":"+before+":"+after);
+    smmGardenJournal("loam crop=rock before="+before+" after="+after);
+    smmGardenNote("the loam trial: rock went from "+before+" to "+after+" days' growth");
 }
 
 // The visit, through the route's worker so its gear, lease and Museum
@@ -804,8 +1102,23 @@ boolean smmGardenDo(SmmGardenStep step, SmmGardenState s) {
         smmGardenSet("_smm.garden.roseDone","true");
         return true;
     case "skipRose":
-        if (s.dayPass) smmGardenGarboFlags(false,false); // garbo has no rose to plant today
         smmGardenSet("_smm.garden.roseDone","true");
+        return true;
+    case "usePass":
+        smmGardenSet("_smm.garden.passTried","true");
+        if (!smmGardenUsePass()) smmGardenNote("the day pass was not confirmed: the rose visit goes on as usual");
+        return true;
+    case "skipPass":
+        smmGardenSet("_smm.garden.passTried","true");
+        smmGardenNote(step.why);
+        return true;
+    case "workMaze":
+        smmGardenSet("_smm.garden.mazeWorked","true");
+        smmGardenWorkMaze();
+        return true;
+    case "loam":
+        smmGardenSet("_smm.garden.loamTried","true");
+        smmGardenLoam();
         return true;
     case "skipRock":
         smmGardenSet("_smm.garden.rockDone","true");
@@ -847,6 +1160,8 @@ boolean smmGardenDo(SmmGardenStep step, SmmGardenState s) {
 // Runs one pass in `mode` (open, ensure, close). Returns the last step's reason.
 string smmGardenRun(string mode) {
     string why;
+    // With a day pass active the game refuses the rose, also when garden.open was missed or stopped.
+    if (smmGardenDayPass()) smmGardenGarboFlags(false,false);
     for guard from 1 to 40 {
         SmmGardenState s=smmGardenObserve(mode);
         SmmGardenStep step=smmGardenNextStep(s);

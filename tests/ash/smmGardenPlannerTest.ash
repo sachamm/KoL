@@ -46,6 +46,8 @@ void fresh() {
     smmGardenFakeSpade=0; smmGardenFakeFertilizer=0; smmGardenFakeHeal="";
     smmGardenFakeChoiceFails=false; smmGardenFakeSpadeFails=false; smmGardenTestFights=true;
     smmGardenTestGate=true; smmGardenTestOverdrunk=false; smmGardenTestCloseReady=false;
+    smmGardenFakePasses=0; smmGardenFakePause="all"; smmGardenFakePassFails=false; smmGardenFakeLoam=0; smmGardenFakeLoamGrows=1;
+    smmGardenFakeKey=false; smmGardenFakeChest=""; clear(smmGardenFakeBehind); clear(smmGardenFakePointFails);
     smmGardenTestMushroom=new SmmIRMushroomPlan();
     clear(smmGardenTestPrices);
     foreach it in $items[groveling gravel, milestone, whet stone] smmGardenTestPrices[it]=100;
@@ -106,7 +108,8 @@ void scheduleTests() {
     check(did()=="","overdrunk: garden.open changes nothing");
     fresh(); everything(); planted("rock",1); visited(); setp("_blackRoseGardenToday","true");
     smmGardenOpen();
-    check(did().starts_with(kRockHarvest) && prop("_garbo_blackRoseFightsDone")=="true" && prop("_garbo_roseGardenLooted")=="true","a day pass: no rose, garbo told the maze is done ("+did()+")");
+    check(did()=="census|plant rock|"+kRockHarvest+"|plant grass" || did()=="census|"+kRockHarvest+"|plant grass","a day pass: its census and no rose ("+did()+")");
+    check(prop("_garbo_blackRoseFightsDone")=="true" && prop("_garbo_roseGardenLooted")=="true","a day pass: garbo is told the maze is done");
     fresh(); own("rock,grass"); planted("rock",1); visited();
     smmGardenOpen();
     check(did()==kRockHarvest+"|plant grass","no rose on hand: the rose step is skipped ("+did()+")");
@@ -444,6 +447,118 @@ void wiringTests() {
     check(legacy.contains_text("void smmDLRoutePaid() {\n\tsmmGardenEnsureGrass();") || legacy.contains_text("void smmDLRoutePaid() {\r\n\tsmmGardenEnsureGrass();"),"so does route.paid");
 }
 
+// The grown rose maze (5.4, #597).
+void maze(string kinds) {
+    clear(smmGardenTestMaze);
+    foreach i, kind in split_string(kinds,",") { smmGardenTestMaze[i]=point(kind,false); smmGardenTestMaze[i].id=i; }
+}
+string pass(string date, int age, int points, int fights, int items, int chests) {
+    return date+":"+age+":"+points+":"+fights+":"+items+":"+chests;
+}
+void passTests() {
+    // Off by default: a pass on hand is not used and nothing is said.
+    fresh(); everything(); planted("rock",1); visited(); smmGardenFakePasses=2;
+    smmGardenOpen();
+    check(did().starts_with("plant black_rose|census") && smmGardenFakePasses==2 && count(smmGardenNotes)==0,"no approval: a held day pass is left alone ("+did()+")");
+    // Approved: the pass first, before the held harvest, and no rose is planted.
+    fresh(); everything(); planted("rock",3); visited(); smmGardenFakePasses=2; setp("smm.IR.gardenRosePasses","2");
+    maze("monster,food,fountain,monster,booze"); smmGardenTestMaze[4].reachable=false; smmGardenFakeBehind[4]=3;
+    smmGardenOpen();
+    check(did()=="use pass|"+kRockHarvest+"|census|maze food 1|maze monster 0|maze monster 3|maze booze 4|plant grass","an approved pass: used first, its maze worked, the fountain left ("+did()+")");
+    check(prop("smm.IR.gardenRosePassesUsed")=="1" && smmGardenFakePasses==1,"one pass a day, counted");
+    check(prop("smm.IR.gardenPassHistory")==pass("20270110",1,5,2,2,0),"day one is recorded ("+prop("smm.IR.gardenPassHistory")+")");
+    check(prop("_garbo_blackRoseFightsDone")=="true" && prop("_garbo_roseGardenLooted")=="true","garbo's two rose settings are set");
+    clear(smmGardenFakeLog); smmGardenOpen();
+    check(!did().contains_text("pass") && !did().contains_text("census"),"a second garden.open uses no second pass ("+did()+")");
+    // Day two: growth shown, and the approval used up on day three.
+    fresh(); everything(); planted("rock",1); visited(); smmGardenFakePasses=1; setp("smm.IR.gardenRosePasses","2"); setp("smm.IR.gardenRosePassesUsed","1");
+    setp("smm.IR.gardenPassHistory",pass("20270109",1,4,2,1,0)); maze("monster,food,fountain,monster,booze,food");
+    smmGardenOpen();
+    check(prop("smm.IR.gardenPassHistory").ends_with(";"+pass("20270110",2,6,2,3,0)) && noted("day 2") && noted("grew from 4 points"),"day two: age 2 and the growth is noted ("+prop("smm.IR.gardenPassHistory")+")");
+    fresh(); everything(); planted("rock",1); visited(); smmGardenFakePasses=5; setp("smm.IR.gardenRosePasses","2"); setp("smm.IR.gardenRosePassesUsed","2");
+    smmGardenOpen();
+    check(did().starts_with("plant black_rose") && noted("2 approved day passes are used") && smmGardenFakePasses==5,"the approved number is a hard stop ("+did()+")");
+    // The guards: pause, stock, a planted rose, a held rose, a pass that is not consumed.
+    fresh(); everything(); planted("rock",1); visited(); smmGardenFakePasses=2; setp("smm.IR.gardenRosePasses","2"); smmGardenFakePause="top10";
+    smmGardenOpen();
+    check(!did().contains_text("use pass") && noted("museumPause.12327=all"),"no pass without its full pause");
+    fresh(); everything(); planted("rock",1); visited(); setp("smm.IR.gardenRosePasses","2");
+    smmGardenOpen();
+    check(did().starts_with("plant black_rose") && noted("none is on hand"),"approved with none on hand: a note, the usual rose, nothing bought");
+    fresh(); everything(); planted("black_rose",1); visited(); smmGardenFakePasses=1; setp("smm.IR.gardenRosePasses","2");
+    smmGardenOpen();
+    check(did().starts_with("plant rock|use pass|census|"+kRockHarvest) && !did().contains_text("plant black_rose"),"a leftover rose is replaced before the pass ("+did()+")");
+    fresh(); own("black_rose"); planted("black_rose",1); smmGardenFakePasses=1; setp("smm.IR.gardenRosePasses","2");
+    smmGardenOpen();
+    check(did()=="census" && smmGardenFakePasses==1,"only the rose owned: no pass ("+did()+")");
+    fresh(); everything(); planted("black_rose",5); visited(); smmGardenFakePasses=1; setp("smm.IR.gardenRosePasses","2"); setp("smm.IR.gardenHeld","black_rose|absence|20270110"); maze("food,monster,chest");
+    smmGardenOpen();
+    check(did()=="census|maze food 0|maze monster 1|plant rock|"+kRockHarvest+"|plant grass" && smmGardenFakePasses==1,"a held rose: its maze is worked before any planting, no pass, no chest without a key ("+did()+")");
+    fresh(); everything(); planted("rock",1); visited(); smmGardenFakePasses=1; smmGardenFakePassFails=true; setp("smm.IR.gardenRosePasses","2");
+    smmGardenOpen();
+    check(did().starts_with("use pass|plant black_rose|census") && prop("smm.IR.gardenRosePassesUsed")=="" && prop("smm.IR.gardenPassHistory")=="" && noted("not confirmed"),"a pass that is not consumed: tried once, not counted, the usual rose ("+did()+")");
+    fresh(); everything(); planted("rock",1); smmGardenTestOverdrunk=true; smmGardenFakePasses=1; setp("smm.IR.gardenRosePasses","2");
+    smmGardenOpen();
+    check(did()=="","overdrunk: no pass is used");
+    // A pass used by hand while garden.open was missed: garbo is still told.
+    fresh(); everything(); planted("grass",0); setp("_smm.garden.harvested","true"); setp("_blackRoseGardenToday","true");
+    smmGardenEnsureGrass();
+    check(prop("_garbo_blackRoseFightsDone")=="true","before garbo, an active pass sets its rose settings");
+    // The gate: items are still taken, the fights are left with a note; a free heal first.
+    fresh(); everything(); planted("rock",1); visited(); setp("_blackRoseGardenToday","true"); smmGardenTestGate=false; maze("monster,food");
+    smmGardenOpen();
+    check(did().contains_text("maze food 1") && !did().contains_text("maze monster") && noted("the rest of the maze is left"),"gate failed: the items only ("+did()+")");
+    fresh(); everything(); planted("rock",1); visited(); setp("_blackRoseGardenToday","true"); smmGardenTestGate=false; smmGardenFakeHeal="Cannelloni Cocoon"; maze("monster");
+    smmGardenOpen();
+    check(did().contains_text("heal Cannelloni Cocoon|maze monster 0"),"a free heal, then the maze fight ("+did()+")");
+    fresh(); everything(); planted("rock",1); visited(); setp("_blackRoseGardenToday","true"); maze("monster,monster"); smmGardenFakePointFails[0]=true;
+    smmGardenOpen();
+    check(did().contains_text("maze monster 0|maze monster 1|") && smmGardenOpenDone(),"a point that fails is tried once, and the day goes on ("+did()+")");
+}
+
+void chestTests() {
+    // A chest: only with the Black Thorn work funded and a key that may be spent.
+    fresh(); everything(); planted("rock",1); visited(); setp("_blackRoseGardenToday","true"); maze("monster,chest"); smmGardenTestMaze[1].reachable=false; smmGardenFakeBehind[1]=0; smmGardenFakeKey=true;
+    smmGardenOpen();
+    check(!did().contains_text("maze chest"),"no approval: a held key is not spent ("+did()+")");
+    fresh(); everything(); planted("rock",1); visited(); smmGardenFakePasses=1; setp("smm.IR.gardenRosePasses","2"); maze("monster,chest"); smmGardenTestMaze[1].reachable=false; smmGardenFakeBehind[1]=0;
+    smmGardenOpen();
+    check(!did().contains_text("maze chest"),"approved without a key to spend: the chest stays shut");
+    fresh(); everything(); planted("rock",1); visited(); smmGardenFakePasses=1; setp("smm.IR.gardenRosePasses","2"); maze("monster,chest"); smmGardenTestMaze[1].reachable=false; smmGardenFakeBehind[1]=0; smmGardenFakeKey=true; smmGardenFakeChest="black thorn whip";
+    smmGardenOpen();
+    check(did().contains_text("maze monster 0|maze chest 1") && prop("smm.IR.gardenChests")=="20270110:black thorn whip","the monster in the way first, then the chest, and what it held ("+prop("smm.IR.gardenChests")+")");
+    // Pass history by age.
+    string run=pass("20270108",1,4,2,1,0)+";"+pass("20270109",2,5,2,2,0);
+    check(smmGardenPassAge(run,"20270110")==3 && smmGardenPassAge(run,"20270111")==1 && smmGardenPassAge("","20270110")==1 && smmGardenPassAge(run,"20270109")==2,"a consecutive day grows, a missed day is a restart");
+    check(smmGardenPassAge(pass("20261231",4,4,2,1,0),"20270101")==5,"the age runs across the year's end");
+    SmmIRGardenPoint [int] none;
+    check(smmGardenPassRecord(run,"20270109",none)==run,"a second census the same day changes nothing");
+    check(smmGardenPassStop(pass("20270110",5,8,4,1,0)).contains_text("no chest") && smmGardenPassStop(pass("20270110",5,8,4,1,1))=="" && smmGardenPassStop(pass("20270110",4,8,4,1,0))=="" && smmGardenPassStop(pass("20270110",6,8,3,1,0))=="","day five: a 4-fight maze with no chest stops the passes");
+    check(smmGardenPassGrowth(pass("20270109",1,4,2,1,0)+";"+pass("20270110",2,4,2,1,0)).contains_text("NOT confirmed"),"no growth on day two is said plainly");
+    check(smmGardenPassRefusal(40,10,5,"all","").contains_text("10 approved") && smmGardenPassRefusal(2,0,1,"","").contains_text("museumPause") && smmGardenPassRefusal(2,1,1,"all","")=="","ten passes at most, whatever the setting says");
+    // The route's chest value and the statuary chunks.
+    check(smmIRThornChestValue(4,1000,0)==1000.0 && smmIRThornChestValue(0,1000,0)==0.0 && smmIRThornChestValue(2,0,5000)==1000.0,"a chest: the outfit premium while a piece is missing, and a fifth of the pieces' Museum progress");
+    float [item] products;
+    products[$item[partial tombstone]]=9000; products[$item[wide-eyed cherub statue]]=11500;
+    check(smmIRChunkValue(2000,products)==3000.0 && smmIRChunkValue(4000,products)==4000.0,"a chunk counts at its best use: a third of a tombstone, or its own sale");
+}
+
+void loamTests() {
+    fresh(); everything(); planted("grass",0); roseDone(); visited(); smmGardenFakeLoam=2;
+    smmGardenOpen();
+    check(!did().contains_text("loam") && smmGardenFakeLoam==2,"no approval: a held loam is left alone");
+    fresh(); everything(); planted("grass",0); roseDone(); visited(); smmGardenFakeLoam=2; setp("smm.IR.gardenLoamTrial","rock");
+    smmGardenOpen();
+    check(did()=="plant rock|use loam|"+kRockHarvest+"|plant grass" && smmGardenFakeLoam==1,"the approved trial: one loam on fresh rock, before the harvest ("+did()+")");
+    check(prop("smm.IR.gardenLoamResult")=="rock:20270110:1:2" && prop("smm.IR.gardenLoamTrial")=="","the growth is recorded and the setting cleared");
+    fresh(); everything(); planted("grass",0); roseDone(); visited(); setp("smm.IR.gardenLoamTrial","rock");
+    smmGardenOpen();
+    check(did()=="plant rock|"+kRockHarvest+"|plant grass" && noted("no homeowner's loam is on hand") && prop("smm.IR.gardenLoamTrial")=="rock","approved with none on hand: a note, nothing bought, the trial stays open");
+    fresh(); everything(); planted("rock",3); roseDone(); visited(); smmGardenFakeLoam=1; setp("smm.IR.gardenLoamTrial","rock");
+    smmGardenOpen();
+    check(!did().contains_text("loam"),"standing rock harvested first: not a fresh crop, so no trial that day ("+did()+")");
+}
+
 // A stale route lock from an earlier session: the user's settings come back.
 // Logged out, user settings do not read back, so the parts are tested apart.
 void repairTests() {
@@ -472,6 +587,9 @@ void main() {
     nightTests();
     wiringTests();
     repairTests();
+    passTests();
+    chestTests();
+    loamTests();
     smmGardenTestMode=false;
     if (failures==0) print("PASS smmGardenPlannerTest: "+checks+" checks","green");
     else print("FAIL smmGardenPlannerTest: "+failures+" of "+checks+" checks failed","red");

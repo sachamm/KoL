@@ -332,7 +332,7 @@ int smmIRSaleCapacity(item it) {
     return smmDailyLiquidCapacity(market.volume,smmEconLiquidHorizonDays(),smmEconMarketShare());
 }
 
-float smmIRSurplusValue(item it, int quantity) {
+float smmIROwnSurplusValue(item it, int quantity) {
     if (it==$item[none] || quantity<=0) return 0;
     float quoted=smmIRSaleValue(it);
     // A conversion quote is input opportunity cost, not evidence that an
@@ -341,6 +341,29 @@ float smmIRSurplusValue(item it, int quantity) {
     SmmNRMarket market=smmIRMarket(it);
     int price=market.valid ? floor(min(quoted,market.price)) : autosell_price(it);
     return smmDailyLiquidValue(quantity,smmIRResaleStock(it),smmIRSaleCapacity(it),price,autosell_price(it));
+}
+
+// Statuary chunks, by themselves or combined (a free multi-use): the most one
+// chunk brings. Products and the chunks each takes, from KoLmafia's concoctions.
+int [item] kSmmIRChunkUses = {$item[partial tombstone]:3, $item[giant stonefruit]:5, $item[bed of stone roses]:11, $item[wide-eyed cherub statue]:23};
+float smmIRChunkValue(float own, float [item] products) {
+    float best=own;
+    foreach it, chunks in kSmmIRChunkUses best=max(best,products[it]/chunks);
+    return best;
+}
+
+float smmIRSurplusValue(item it, int quantity) {
+    if (it==$item[none] || quantity<=0) return 0;
+    if (it==$item[statuary chunk]) {
+        float [item] products;
+        // `quantity` chunks' worth of each product, at what the market takes.
+        foreach product, chunks in kSmmIRChunkUses {
+            int copies=max(1,quantity/chunks);
+            products[product]=smmIRSurplusValue(product,copies)/copies*min(1.0,copies*chunks/to_float(quantity));
+        }
+        return quantity*smmIRChunkValue(smmIROwnSurplusValue(it,quantity)/quantity,products);
+    }
+    return smmIROwnSurplusValue(it,quantity);
 }
 
 float smmIRRewardValue(item it, int quantity) {
@@ -575,7 +598,8 @@ void smmIRDiscover() {
         smmIRVisit("desc_item.php?whichitem="+$item[legendary acorndion].descid);
     // Discover the existing garden only; never plant or replace a crop here.
     int [item] camp=get_campground();
-    if ((camp contains $item[black garden rose]) && my_inebriety()<=inebriety_limit()) {
+    // A day pass opens a maze beside any other crop (garden.md R11, #597).
+    if (((camp contains $item[black garden rose]) || get_property("_blackRoseGardenToday").to_boolean()) && my_inebriety()<=inebriety_limit()) {
         string page=smmIRVisit("campground.php?action=rosegarden");
         if (handling_choice() && last_choice()==1637) {
             smmIRGarden=smmIRParseGarden(page);
