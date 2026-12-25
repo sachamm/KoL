@@ -6,3 +6,9 @@ Working papers behind the [workshed plan](../workshed.md) ([#548](https://github
 - `round-N-<role>.md`: each reviewer's paper for round N (1 to 20), added in pull requests of their own because of the review size limit. Every round used five fresh reviewers who worked independently: `efficiency` (valuation), `kol` (game rules), `mafia` (KoLmafia and ASH), `museum` (Display Case) and `iotm` (completionism).
 - `display-case-snapshot.md`: every workshed product checked against the plan's Display Case rule on 2026-12-24.
 - `dispositions.md`: what was done about each finding.
+
+Amendment for the Hell's Bell Choir and every owned workshed ([#628](https://github.com/sachamm/KoL/issues/628)):
+
+- `amendment-sources.md`: ownership, Choir mechanics, KoLmafia support, prices and sums.
+- `amendment-round-N-<role>.md`: each reviewer's paper for amendment round N, with the same five roles and fresh reviewers each round.
+- `amendment-dispositions.md`: scores and what was done about each finding.
