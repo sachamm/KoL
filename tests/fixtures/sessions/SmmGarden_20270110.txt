@@ -1,0 +1,70 @@
+Preference _mushroomGardenVisited changed from true to false
+> smmDaily: garden.open [on] - the garden schedule (garden.md 5.1)
+use 1 black garden rose
+You acquire an item: packet of tall grass seeds
+> SMM_GARDEN plant crop=black_rose from=grass
+> SMM_GARDEN census points=5;fights=2;open=2;items=2;chests=1;fountain=0;foes=rose golem,rose garden gnome;age=1
+use 1 packet of rock seeds
+You acquire an item: black garden rose
+> SMM_GARDEN plant crop=rock from=black_rose
+> SMM_GARDEN harvest crop=rock age=1
+You acquire an item: groveling gravel
+You acquire an item: milestone
+You acquire an item: whet stone
+use 1 packet of mushroom spores
+You acquire an item: packet of rock seeds
+> SMM_GARDEN plant crop=mushroom from=rock
+
+[200] Your Mushroom Garden
+Encounter: piranha plant
+Round 1: Tester wins the fight!
+
+[200] Your Mushroom Garden
+Took choice 1410/1: Fertilize the mushroom
+choice.php?whichchoice=1410&option=1&pwd
+Preference mushroomGardenCropLevel changed from 4 to 5
+> SMM_GARDEN mushroom action=fertilize page=4 preference=4 after=5
+use 1 packet of tall grass seeds
+You acquire an item: packet of mushroom spores
+> SMM_GARDEN plant crop=grass from=mushroom
+> SMM_GARDEN harvest crop=grass age=1 patches=1
+
+Harvesting your garden
+You acquire an item: Egnaro berry
+use 1 Pok&eacute;-Gro fertilizer
+> SMM_GARDEN fertilizer used=1
+> SMM_GARDEN harvest crop=grass age=1 patches=1
+
+Harvesting your garden
+You acquire Mu (2)
+> Spending: bought 3 milestone for 3,000 Meat (portfolio top-ten allocation)
+Preference _smm.museum.placePriceDay changed from  to 3000
+put in display case: 1 groveling gravel, 1 milestone
+use 1 packet of rock seeds
+> SMM_GARDEN refused crop=rock from=grass now=grass
+> smmDaily: garbo [on] - fence, garbo -N, unfence
+
+[200] Barf Mountain
+Encounter: garbage tourist
+Round 2: Tester wins the fight!
+use 1 black garden rose
+You acquire an item: packet of tall grass seeds
+
+[201] Barf Mountain
+Encounter: garbage tourist
+Round 2: Tester wins the fight!
+
+[202] The Neverending Party
+Encounter: party girl
+Round 1: Tester wins the fight!
+
+[202] Your Dwelling
+use 1 packet of tall grass seeds
+You acquire an item: black garden rose
+> This run of garbo, across 2 turns you generated 80,000 meat, with 40,000 raw meat and 40,000 from items
+> smmDaily: garden.close [on] - the night's garden crop
+use 1 packet of mushroom spores
+You acquire an item: packet of tall grass seeds
+> SMM_GARDEN plant crop=mushroom from=grass
+Preference mushroomGardenCropLevel changed from 5 to 1
+> SMM_GARDEN close crop=mushroom fertilizerDrops=0

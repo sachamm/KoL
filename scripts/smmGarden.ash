@@ -407,6 +407,7 @@ SmmGardenStep smmGardenOpenStep(SmmGardenState s) {
     if (s.seeds["grass"]) {
         if (s.current!="grass") return smmGardenStep("plant","grass","tall grass for the day's paid fights");
         if (s.dailyCrop=="grass" && !s.harvested) {
+            if (s.age>=8) return smmGardenStep("harvest","grass","very tall grass comes out in one harvest");
             if (s.age>=1) return smmGardenStep("patch","grass","tall grass is the daily crop: its fresh patch");
             return smmGardenStep("harvest","grass","a fresh crop with no growth: today's harvest is already taken");
         }
@@ -418,6 +419,7 @@ SmmGardenStep smmGardenOpenStep(SmmGardenState s) {
 // smmGardenEnsureGrass(): harvest first, then plant tall grass.
 SmmGardenStep smmGardenEnsureStep(SmmGardenState s) {
     if (s.current=="black_rose" && s.held=="black_rose") return smmGardenStep("done","","a held rose is left alone");
+    if (!s.harvested && s.held!="" && s.current==s.held && s.age>=1) return smmGardenStep("harvest",s.held,"the held "+s.held+" is harvested first");
     if (!s.harvested) {
         boolean standing=smmGardenHarvestable(s.current) && s.age>=1;
         boolean freshOk=s.dailyCrop!="" && s.seeds[s.dailyCrop];
@@ -598,6 +600,7 @@ boolean smmGardenPlant(string crop, SmmGardenState s) {
     smmGardenSet("_smm.garden.swaps",(s.swaps+1).to_string());
     // A rerun after garden.close took tonight's crop out: close plants it again.
     if (s.mode!="close") smmGardenSet("_smm.garden.closed","");
+    smmGardenSet("smm.IR.gardenRosePlanted",crop=="black_rose" ? smmGardenToday() : "");
     smmGardenJournal("plant crop="+crop+" from="+before);
     return true;
 }
@@ -689,7 +692,9 @@ boolean smmGardenCensus() {
     }
     string line=smmGardenCensusLine(points);
     smmGardenSet("_smm.garden.census",line);
-    smmGardenJournal("census "+line);
+    // The maze's age in days, 1 when planted today; 0 when we did not plant it.
+    string since=smmGardenGet("smm.IR.gardenRosePlanted");
+    smmGardenJournal("census "+line+";age="+(since=="" ? 0 : 1+smmGardenDaysBetween(since,smmGardenToday())));
     boolean fights; boolean loot; boolean blockedLoot;
     foreach i, point in points if (!point.done) {
         if (point.kind=="monster") { if (point.reachable) fights=true; }
@@ -812,9 +817,13 @@ boolean smmGardenDo(SmmGardenStep step, SmmGardenState s) {
     case "skipMushroom":
         smmGardenSet("_smm.garden.mushroomSkipped","true");
         smmGardenNote(step.why);
+        smmGardenJournal("mushroomSkipped reason="+step.why);
         return true;
     case "mushroom":
-        if (!smmGardenMushroomVisit()) smmGardenSet("_smm.garden.mushroomSkipped","true");
+        if (!smmGardenMushroomVisit()) {
+            smmGardenSet("_smm.garden.mushroomSkipped","true");
+            smmGardenJournal("mushroomSkipped reason=the visit did not reach the Mushy Center");
+        }
         return true;
     case "spade":
         if (!smmGardenSpadeDig()) {
