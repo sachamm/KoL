@@ -82,6 +82,11 @@ The route still evaluates **Black Rose, Rock, Mushroom, Tall Grass and Thanksgar
 
 **The mushroom rule** (garden.md 5.2) is a pure function of today's level, read from the Mushy Center's page, and the open top-ten gaps (`smmIRMushroomAction`): fertilize up to the gap that needs the fewest visits and pick there, else grow a colossal. With `smm.IR.mushroomBreakdown=true` (F7 question 3 approved) immense picks feed slab breakdowns while the slabs are not covered. The page wins over `mushroomGardenCropLevel` when it shows less, and a preference of 11 with an immense page means level 10 (fertilize, no pick). The visit needs adventures, sobriety, 30 MP and a third of HP; a free heal (bat wings, Cannelloni Cocoon, Tongue of the Walrus) is tried, never Meat, and an owed visit is retried in `nightcap.before`. The tearaway pants are worn for the plant until their daily adventure has come.
 
+**The mushroom stock** (garden.md 5.2 and 5.2.1, #595) is handled once a day in `garden.open`, right after the visit. Before the visit the rankings of the mushroom sizes and the house are renewed when the target gap changes, and at least weekly. A size whose case, inventory, closet and storage copies together reach the next Museum place is deposited with the exact count, stored copies included (`smmSpendCloseCase`); a Museum pause or a `keepItem` copy still holds. Two parts stay off until Sacha answers #599:
+
+- **Breakdowns** (question 3) need `smm.IR.mushroomBreakdown=true` and `smm.IR.museumSpend.<ID>=true` for all of 10484 to 10488 (plump to colossal). Free-range ones are only used up with 10483 set as well. One mushroom is used at a time: today's pick, colossals past the one for sale (and one spare once the slabs are covered), and held immense ones past what their own top ten needs. An immense stops at the first open gap in the order bulky, plump, giant, free-range while slabs are wanted, at the largest open gap once they are covered, and at bulky while bulky's first place is open. Each result is checked: a use that changes nothing stops breakdowns for the day, and an unexpected one sets `smm.IR.mushroomBreakdown` to false.
+- **The colossal's listing** needs `smm.IR.museumSell.10488=true`. One is kept in our mall shop at the recent sale price (at most the mall price, never more than 10% under it), without the portfolio's steady-market check: one recorded sale is enough. Our own ask follows the price down; a price set by hand stays. Under `smm.IR.colossalFloor` nothing is listed.
+
 The manager disables native Softcore breakfast harvesting while the route is on, saving the prior preference. Disabling the IoTM route and running it or second breakfast restores that preference. The manager does not alter Hardcore garden preferences.
 
 The garden schedule's settings (all optional):
@@ -90,16 +95,19 @@ The garden schedule's settings (all optional):
 set smm.IR.gardenHeld = <crop>|<reason>|<yyyyMMdd>   a crop left planted on purpose
 set smm.IR.gardenAbsence = <yyyyMMdd>                 a planned absence: rock, Thanksgarden or tall grass overnight
 set smm.IR.gardenAscend = <yyyyMMdd>                  an ascension that day: pick the mushroom at any level
-set smm.IR.mushroomBreakdown = true                   F7 question 3 approved and the breakdown worker live
+set smm.IR.mushroomBreakdown = true                   F7 question 3 approved: larger mushrooms may be used up
+set smm.IR.museumSpend.<10484..10488> = true          the same approval for each size, plump to colossal (all five are needed)
+set smm.IR.museumSell.10488 = true                    F7: colossals are for sale; one is kept in our shop
+set smm.IR.colossalFloor = 181000                     the least to ask for a colossal (its breakdown's worth)
 set smm.IR.museumSpend.9761 = true                    F7 question 5: use the fertilizer on the tall grass
 set smm.IR.gardenGrassStop = true                     question 5's use stopped
 set smm.IR.gardenPatchValue = 3900                    one tall grass patch without question 5
 set smm.IR.gardenMasquerade = claimed|declined        the Mushroom Masquerade tattoo is settled
-set smm.IR.gardenSlabTopTen = false                   F7 question 1 gives up the slab's top ten
+set smm.IR.gardenSlabTopTen = true|false              F7 question 1 keeps or gives up the slab's top ten (unset: none is deposited)
 set smm.IR.gardenSlabsSell = false                    slabs no longer sell
 ```
 
-`smm.IR.gardenTestNight`, `smm.IR.gardenMushroomSize` and `smm.IR.gardenFertilizer` are the schedule's own state, kept across rollover. Its daily state is in `_smm.garden.*`, and it prints `SMM_GARDEN` lines for the garden ledger (#594). `iotmroute status` shows whether today's harvest is done, the schedule's swaps and why garden work stopped, if it did.
+`smm.IR.gardenTestNight`, `smm.IR.gardenMushroomSize`, `smm.IR.gardenMushroomGap`, `smm.IR.gardenColossalAsk` and `smm.IR.gardenFertilizer` are the schedule's own state, kept across rollover. Its daily state is in `_smm.garden.*`, and it prints `SMM_GARDEN` lines for the garden ledger (#594). `iotmroute status` shows whether today's harvest is done, the schedule's swaps and why garden work stopped, if it did.
 
 ## Optional collection and utility policies
 

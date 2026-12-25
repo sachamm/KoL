@@ -25,12 +25,17 @@
 //   smm.IR.gardenAbsence=<yyyyMMdd>            a planned absence, until that date
 //   smm.IR.gardenAscend=<yyyyMMdd>             an ascension on that day: pick at any level
 //   smm.IR.gardenTestNight                     the test night: "", pending:<date>:<size>, passed, failed
-//   smm.IR.mushroomBreakdown=true              F7 question 3 approved and F3's worker live
+//   smm.IR.mushroomBreakdown=true              F7 question 3 approved: larger mushrooms may be used up. Also needs
+//                                              smm.IR.museumSpend.<ID>=true for 10484-10488 (plump to colossal);
+//                                              10483 (free-range) as well to break down to filets
+//   smm.IR.museumSell.10488=true               F7: colossals are for sale; one is kept in our shop
+//   smm.IR.colossalFloor                       the least to ask for one (181,000, its breakdown)
 //   smm.IR.museumSpend.9761=true               F7 question 5: use the fertilizer on the grass
 //   smm.IR.gardenGrassStop=true                question 5's use stopped (section 6's trigger)
 //   smm.IR.gardenPatchValue                    one tall grass patch without question 5 (3,900)
 //   smm.IR.gardenMasquerade=claimed|declined   the Mushroom Masquerade tattoo is settled
-//   smm.IR.gardenSlabTopTen=false              F7 question 1 gives up the slab's top ten
+//   smm.IR.gardenSlabTopTen=true|false         F7 question 1 keeps or gives up the slab's top ten (unset: slabs are
+//                                              counted for it, but none is deposited)
 //   smm.IR.gardenSlabsSell=false               slabs no longer sell
 
 import <smmIotmRoute.ash>
@@ -93,6 +98,17 @@ string smmGardenFakeVisit = "ok";  // ok | gate (the visit cannot be made)
 int smmGardenFakeSpade;            // spade digs left
 string [int] smmGardenFakeLog;     // what the executor did
 int smmGardenFakeFertilizer;       // Poké-Gro fertilizer held
+boolean smmGardenTestStock;        // the plan is worked out from the fake stock below
+int [item] smmGardenFakeLoose;     // inventory, closet and storage
+int [item] smmGardenFakeCase;
+int [item] smmGardenFakeShop;
+int smmGardenFakeShopPrice;
+boolean smmGardenFakeShopFails;    // our shop cannot be read
+SmmMuseumGoal [item] smmGardenTestGoals;
+string smmGardenFakeBreak = "ok";  // ok | nothing | odd (one use gives something else)
+int smmGardenFakeRankAge;          // days since the oldest ranking
+boolean smmGardenFakeFetchFails;
+float smmGardenFakeAverage; int smmGardenFakeSales; int smmGardenFakeMall; // the colossal's market
 string smmGardenFakeHeal = "";     // the heal that will work, "" when none
 string smmGardenFakeNextHeal = ""; // a second heal needed after it
 boolean smmGardenTestGate = true;  // the visit's gate passes (a heal that works makes it pass)
@@ -348,6 +364,7 @@ record SmmGardenState {
     boolean fights;         // garden fights allowed this pass (no route lock from today)
     boolean gate;           // the visit's gate (smmGardenGate)
     string heal;            // a free heal that could pass the gate
+    boolean stockDone;      // the mushroom stock step is done today
     boolean spade;          // spade digs left, with the mushroom garden the last zone
     int fertilizer;         // yesterday's drops still to use on the grass (question 5)
     boolean closeReady;     // smmGardenCloseReady
@@ -418,6 +435,7 @@ SmmGardenStep smmGardenOpenStep(SmmGardenState s) {
         }
         return smmGardenPlantOr(s,"mushroom",smmGardenStep("mushroom","mushroom","the free fight, then fertilize or pick (5.2)"));
     }
+    if (!s.stockDone) return smmGardenStep("stock","","break down, deposit and list the mushroom stock (5.2)");
     if (s.spade && s.fights && s.current=="mushroom") return smmGardenStep("spade","mushroom","a spade dig while the mushroom garden is planted");
     // 5. Tall grass for the day's paid fights.
     if (s.seeds["grass"]) {
@@ -630,6 +648,7 @@ SmmGardenState smmGardenObserve(string mode) {
     s.rockDone=smmGardenFlag("_smm.garden.rockDone");
     s.mushroomOwed=!smmGardenVisited();
     s.mushroomSkipped=smmGardenFlag("_smm.garden.mushroomSkipped");
+    s.stockDone=smmGardenFlag("_smm.garden.stockDone");
     s.fights=smmGardenTestMode ? smmGardenTestFights : smmGardenFightsAllowed;
     if (smmGardenTestMode) {
         s.gate=smmGardenTestGate && smmGardenFakeVisit=="ok";
@@ -659,33 +678,264 @@ SmmGardenState smmGardenObserve(string mode) {
     return s;
 }
 
-// The inputs of 5.2's rule, from the Display Case, the rankings and settings.
-item [int] kSmmGardenSizes = {1:$item[free-range mushroom], 2:$item[plump free-range mushroom], 3:$item[bulky free-range mushroom], 4:$item[giant free-range mushroom]};
+// Inventory, closet and storage. Shop listings are counted apart.
+int smmGardenLoose(item it) {
+    return smmGardenTestMode ? smmGardenFakeLoose[it] : item_amount(it)+closet_amount(it)+storage_amount(it);
+}
+int smmGardenCase(item it) { return smmGardenTestMode ? smmGardenFakeCase[it] : display_amount(it); }
+// Our shop, read again before each decision that counts on it: a listed copy
+// may have sold since. Copies in a shop that could not be read count as none,
+// so the last colossal is never broken down on a stale count.
+boolean smmGardenShopKnown;
+boolean smmGardenReadShop() {
+    smmGardenShopKnown=smmGardenTestMode ? !smmGardenFakeShopFails : have_shop() && refresh_shop();
+    return smmGardenShopKnown;
+}
+int smmGardenShop(item it) { return !smmGardenShopKnown ? 0 : smmGardenTestMode ? smmGardenFakeShop[it] : shop_amount(it); }
+// Stored rankings only: a first lookup lets the route deposit the item, so it
+// waits for the item's Museum pause (section 7).
+SmmMuseumGoal smmGardenGoal(item it) {
+    if (smmGardenTestMode) return smmGardenTestGoals[it];
+    SmmMuseumGoal unknown;
+    return smmMuseumStored(it) ? smmMuseumGoal(it) : unknown;
+}
+// Loose copies the case still needs for its top ten; all of them while the
+// ranking is unknown.
+int smmGardenReserve(item it) {
+    SmmMuseumGoal goal=smmGardenGoal(it);
+    return goal.known ? max(0,goal.tenth-smmGardenCase(it)) : smmGardenLoose(it);
+}
 
-SmmIRMushroomPlan smmGardenMushroomPlan() {
-    if (smmGardenTestMode) return smmGardenTestMushroom;
+// Breakdowns need the switch and Sacha's approval (#599 question 3), recorded
+// for each larger size. Without all of them nothing is used up.
+boolean smmGardenBreakdownsOn() {
+    if (!smmGardenFlag("smm.IR.mushroomBreakdown")) return false;
+    foreach size, it in kSmmIRMushroomSizes if (size>1 && !smmGardenFlag("smm.IR.museumSpend."+it.to_int())) {
+        smmGardenNote("breakdowns stay off: smm.IR.museumSpend."+it.to_int()+" ("+it+") does not record the approval of #599 question 3");
+        return false;
+    }
+    return true;
+}
+
+boolean smmGardenBreakdownsReady() { return smmGardenBreakdownsOn() && !smmGardenFlag("_smm.garden.breakdownStop"); }
+
+int smmGardenSlabsForTattoo() {
+    int folded;
+    foreach piece in $items[mushroom cap, mushroom shield, mushroom pants, mushroom badge]
+        if (smmGardenTestMode ? smmGardenFakeLoose[piece]>0 : available_amount(piece)+storage_amount(piece)>0) folded+=1;
+    return smmIRSlabsForTattoo($strings[claimed, declined] contains smmGardenGet("smm.IR.gardenMasquerade"),folded);
+}
+
+// The inputs of 5.2's rule, from the Display Case, the rankings and settings.
+// `aside` held immense mushrooms are left out: the ones about to be broken down.
+SmmIRMushroomPlan smmGardenMushroomPlan(int aside) {
+    if (smmGardenTestMode && !smmGardenTestStock) return smmGardenTestMushroom;
     SmmIRMushroomPlan plan;
-    plan.breakdowns=get_property("smm.IR.mushroomBreakdown")=="true";
-    foreach level, it in kSmmGardenSizes {
-        SmmMuseumGoal goal=smmMuseumGoal(it);
+    plan.breakdowns=smmGardenBreakdownsReady();
+    foreach size, it in kSmmIRMushroomSizes if (size<=4) {
+        SmmMuseumGoal goal=smmGardenTestMode ? smmGardenGoal(it) : smmMuseumGoal(it);
         if (!goal.known) continue;
-        int have=display_amount(it)+item_amount(it)+closet_amount(it)+storage_amount(it);
-        plan.missing[level]=max(0,goal.tenth-have);
+        int have=smmGardenCase(it)+smmGardenLoose(it);
+        plan.missing[size]=max(0,goal.tenth-have);
+        if (size==3) plan.bulkyFirst=max(0,goal.first_minimum-have);
     }
     item slab=$item[mushroom slab];
-    int folded;
-    foreach piece in $items[mushroom cap, mushroom shield, mushroom pants, mushroom badge] if (available_amount(piece)+storage_amount(piece)>0) folded+=1;
-    SmmMuseumGoal slabGoal=smmMuseumGoal(slab);
-    plan.slabsCovered=smmIRSlabsCovered(item_amount(slab)+closet_amount(slab)+storage_amount(slab),
-        item_amount($item[immense free-range mushroom])+closet_amount($item[immense free-range mushroom])+storage_amount($item[immense free-range mushroom]),
-        $strings[claimed, declined] contains get_property("smm.IR.gardenMasquerade"),folded,
-        get_property("smm.IR.gardenSlabTopTen")=="false",display_amount(slab),slabGoal.known ? slabGoal.tenth : 5);
-    plan.slabsSell=get_property("smm.IR.gardenSlabsSell")!="false";
+    SmmMuseumGoal slabGoal=smmGardenGoal(slab);
+    int slabTenth=slabGoal.known ? slabGoal.tenth : 5;
+    boolean givenUp=smmGardenGet("smm.IR.gardenSlabTopTen")=="false";
+    int folded=4-smmGardenSlabsForTattoo(); // a settled tattoo counts as all four
+    // Only immense mushrooms that may be broken down hold slabs for us.
+    item immense=$item[immense free-range mushroom];
+    int supply=max(0,smmGardenLoose(immense)-smmGardenReserve(immense)-aside);
+    plan.slabsCovered=smmIRSlabsCovered(smmGardenLoose(slab),supply,false,folded,givenUp,smmGardenCase(slab),slabTenth);
+    plan.slabsLoose=smmIRSlabsCovered(smmGardenLoose(slab),0,false,folded,givenUp,smmGardenCase(slab),slabTenth);
+    plan.slabsSell=smmGardenGet("smm.IR.gardenSlabsSell")!="false";
     item colossal=$item[colossal free-range mushroom];
-    plan.colossals=item_amount(colossal)+closet_amount(colossal)+storage_amount(colossal)+shop_amount(colossal);
-    plan.anyLevel=get_property("smm.IR.gardenAscend")==smmGameDate()
-        || (smmGardenAbsenceDays()>0 && get_property("smm.IR.gardenTestNight")!="passed");
+    plan.colossals=smmGardenLoose(colossal)+smmGardenShop(colossal);
+    plan.anyLevel=smmGardenGet("smm.IR.gardenAscend")==smmGardenToday()
+        || (smmGardenAbsenceDays()>0 && smmGardenGet("smm.IR.gardenTestNight")!="passed");
     return plan;
+}
+SmmIRMushroomPlan smmGardenMushroomPlan() { return smmGardenMushroomPlan(0); }
+
+// ---------------------------------------------------------------------------
+// The mushroom stock (5.2 steps 1-3 and 5.2.1, #595).
+
+// Renews the rankings before a new gap, at most once a day. The immense, the
+// colossal and the slab only when already ranked (smmGardenGoal).
+void smmGardenRefreshRankings() {
+    if (smmGardenFlag("_smm.garden.ranksRefreshed") || (smmGardenTestMode ? !smmGardenTestStock : !smmMuseumEnabled())) return;
+    boolean [item] ranked;
+    foreach size, it in kSmmIRMushroomSizes if (size<=4) ranked[it]=true;
+    ranked[$item[house-sized mushroom]]=true;
+    foreach it in $items[immense free-range mushroom, colossal free-range mushroom, mushroom slab]
+        if (smmGardenTestMode || smmMuseumStored(it)) ranked[it]=true;
+    int oldest=smmGardenFakeRankAge;
+    if (!smmGardenTestMode) foreach it in ranked {
+        int age=smmMuseumAgeDays(it);
+        if (age<0 || oldest<0) oldest=-1; else oldest=max(oldest,age);
+    }
+    if (!smmIRMushroomRefreshDue(smmGardenGet("smm.IR.gardenMushroomGap"),smmIRMushroomTarget(smmGardenMushroomPlan()),oldest)) return;
+    smmGardenSet("_smm.garden.ranksRefreshed","true");
+    if (smmGardenTestMode) smmGardenFakeDid("refresh rankings");
+    foreach it in ranked {
+        boolean ok=smmGardenTestMode ? !smmGardenFakeFetchFails : smmMuseumFetch(it);
+        if (!ok) {
+            smmGardenNote("the Museum ranking of "+it+" could not be renewed: the stored rankings are used, and the rest wait for tomorrow");
+            return; // the gap stays unrecorded, so tomorrow asks again
+        }
+        if (!smmGardenTestMode) remove smmMuseumGoals[it];
+    }
+    smmGardenSet("smm.IR.gardenMushroomGap",smmIRMushroomTarget(smmGardenMushroomPlan()).to_string());
+}
+
+// One copy in the inventory, from storage or the closet if need be. Never bought.
+boolean smmGardenBring(item it) {
+    if (smmGardenTestMode) return smmGardenFakeLoose[it]>0;
+    if (item_amount(it)<1 && can_interact() && storage_amount(it)>0) { boolean moved=take_storage(1,it); }
+    if (item_amount(it)<1 && closet_amount(it)>0) { boolean moved=take_closet(1,it); }
+    return item_amount(it)>0;
+}
+
+void smmGardenUseMushroom(item it, int [item] yield) {
+    if (!smmGardenTestMode) { boolean used=museumSafeUse(1,it); return; }
+    smmGardenFakeDid("break "+it);
+    if (smmGardenFakeBreak=="nothing") return;
+    smmGardenFakeLoose[it]-=1;
+    if (smmGardenFakeBreak=="odd") { smmGardenFakeLoose[$item[mushroom filet]]+=1; return; }
+    foreach product, n in yield smmGardenFakeLoose[product]+=n;
+}
+
+// The copies of everything a breakdown can touch.
+int [item] smmGardenMushroomCounts() {
+    int [item] out;
+    foreach size, it in kSmmIRMushroomSizes out[it]=smmGardenLoose(it);
+    foreach it in $items[house-sized mushroom, mushroom slab, mushroom filet] out[it]=smmGardenLoose(it);
+    return out;
+}
+
+// "" when exactly one `it` became its yield, "nothing" when nothing changed,
+// else what changed.
+string smmGardenBreakdownResult(item it, int [item] yield, int [item] before, int [item] after) {
+    boolean expected=true; string changed;
+    foreach piece, n in before {
+        int delta=after[piece]-n;
+        if (delta!=(piece==it ? -1 : yield[piece])) expected=false;
+        if (delta!=0) changed+=(changed=="" ? "" : ", ")+(delta>0 ? "+" : "")+delta+" "+piece;
+    }
+    return expected ? "" : changed=="" ? "nothing" : changed;
+}
+
+// Uses one mushroom and checks the result. A use that changes nothing stops
+// breakdowns for the day; any other surprise switches them off (section 6).
+boolean smmGardenBreakOne(int size) {
+    item it=kSmmIRMushroomSizes[size];
+    if (!smmGardenBring(it)) { smmGardenNote("no "+it+" at hand to break down"); return false; }
+    int [item] yield=smmIRMushroomYield(size);
+    int [item] before=smmGardenMushroomCounts();
+    smmGardenUseMushroom(it,yield);
+    string wrong=smmGardenBreakdownResult(it,yield,before,smmGardenMushroomCounts());
+    if (wrong!="" && !smmGardenTestMode) { // judge on the game's counts, not KoLmafia's booking
+        boolean refreshed=cli_execute("refresh inventory");
+        wrong=smmGardenBreakdownResult(it,yield,before,smmGardenMushroomCounts());
+    }
+    smmGardenJournal("breakdown item="+it.to_int()+" result="+(wrong=="" ? "ok" : wrong=="nothing" ? "nothing" : "unexpected"));
+    if (wrong=="") return true;
+    smmGardenSet("_smm.garden.breakdownStop","true");
+    if (wrong=="nothing") smmGardenNote("using a "+it+" changed nothing: no more breakdowns today");
+    else {
+        smmGardenSet("smm.IR.mushroomBreakdown","false");
+        smmGardenNote("breaking down a "+it+" gave something unexpected ("+wrong+"): smm.IR.mushroomBreakdown is now false (garden.md section 6)");
+    }
+    return false;
+}
+
+// One mushroom, one size at a time, until `stop` is left. Free-range ones are
+// used only with their own approval.
+boolean smmGardenBreakTo(int size, int stop) {
+    while (size>stop) {
+        if (size==1 && !smmGardenFlag("smm.IR.museumSpend."+kSmmIRMushroomSizes[1].to_int())) return true;
+        if (!smmGardenBreakOne(size)) return false;
+        size-=1;
+    }
+    return true;
+}
+
+// Today's pick first, to the size chosen before it was picked; then surplus
+// colossals and held immense mushrooms, with the plan worked out again each time.
+void smmGardenBreakdowns() {
+    if ((smmGardenTestMode && !smmGardenTestStock) || !smmGardenBreakdownsReady()) return;
+    if (!smmGardenReadShop()) smmGardenNote("our mall shop could not be read: its colossals are not counted");
+    string [int] pick=split_string(smmGardenGet("_smm.garden.breakdown"),":");
+    if (count(pick)==2) {
+        smmGardenSet("_smm.garden.breakdown","");
+        if (!smmGardenBreakTo(pick[0].to_int(),pick[1].to_int())) return;
+    }
+    item colossal=kSmmIRMushroomSizes[11]; item immense=kSmmIRMushroomSizes[5];
+    for guard from 1 to 30 {
+        if (smmIRColossalsToBreak(smmGardenLoose(colossal),smmGardenShop(colossal),smmGardenReserve(colossal),smmGardenMushroomPlan().slabsCovered)>0) {
+            if (!smmGardenBreakOne(11)) return;
+            continue;
+        }
+        if (smmGardenLoose(immense)-smmGardenReserve(immense)<1) return;
+        int stop=smmIRMushroomStop(smmGardenMushroomPlan(1),5,true);
+        if (stop>=5 || !smmGardenBreakTo(5,stop)) return;
+    }
+}
+
+int smmGardenCloseCase(item it) {
+    if (!smmGardenTestMode) return smmSpendCloseCase(it,false);
+    int move=max(0,smmGardenTestGoals[it].tenth-smmGardenFakeCase[it]);
+    if (move<1 || smmGardenFakeLoose[it]<move) return 0;
+    smmGardenFakeLoose[it]-=move; smmGardenFakeCase[it]+=move;
+    smmGardenFakeDid("deposit "+move+" "+it);
+    return move;
+}
+
+// Closes the places the stock reaches, stored copies included, through the
+// shared transfer helper (#591): exact counts, and nothing a pause holds.
+// Copies that cannot close a place yet stay where they are. Slabs go in, after
+// the tattoo's four, only once F7 question 1 keeps their top ten.
+void smmGardenDeposits() {
+    if (smmGardenTestMode ? !smmGardenTestStock : (!smmMuseumEnabled() || get_property("smm.IR.museumDeposit")=="false")) return;
+    foreach it in $items[free-range mushroom, plump free-range mushroom, bulky free-range mushroom, giant free-range mushroom, house-sized mushroom] {
+        SmmMuseumGoal goal=smmGardenGoal(it);
+        if (!goal.known || smmGardenLoose(it)<1) continue;
+        int moved=smmGardenCloseCase(it);
+        if (moved<1 && smmGardenReserve(it)>0 && smmGardenLoose(it)>=smmGardenReserve(it))
+            smmGardenNote("the "+it+" stock reaches the top ten but was not deposited: check smm.IR.keepItem."+it.to_int()+" (0 is wanted) and its Museum pause");
+    }
+    item slab=$item[mushroom slab];
+    SmmMuseumGoal goal=smmGardenGoal(slab);
+    if (goal.known && smmIRSlabsForCase(smmGardenLoose(slab),smmGardenSlabsForTattoo(),!smmGardenFlag("smm.IR.gardenSlabTopTen"),smmGardenCase(slab),goal.tenth)>0) {
+        if (smmGardenCloseCase(slab)<1) smmGardenNote("the mushroom slabs reach the top ten but were not deposited: check smm.IR.keepItem."+slab.to_int()+" and its Museum pause");
+    }
+}
+
+// Keeps one colossal in our shop, once F7 has decided that they are sold.
+void smmGardenListColossal() {
+    item it=kSmmIRMushroomSizes[11];
+    if ((smmGardenTestMode && !smmGardenTestStock) || !smmGardenFlag("smm.IR.museumSell."+it.to_int())) return;
+    if (!smmGardenReadShop()) { smmGardenNote("our mall shop could not be read: no colossal listed"); return; }
+    int free=max(0,smmGardenLoose(it)-smmGardenReserve(it));
+    int inShop=smmGardenShop(it);
+    if (free+inShop<1) return;
+    string least=smmGardenGet("smm.IR.colossalFloor");
+    int shopPrice=smmGardenTestMode ? smmGardenFakeShopPrice : inShop>0 ? shop_price(it) : 0;
+    float average=smmGardenTestMode ? smmGardenFakeAverage : smmSpendAveragePrice(it);
+    SmmIRColossalListing plan=smmIRColossalListing(free,inShop,shopPrice,smmGardenGet("smm.IR.gardenColossalAsk").to_int(),average,
+        smmGardenTestMode ? smmGardenFakeSales : smmSpendSalesVolume(it),smmGardenTestMode ? smmGardenFakeMall : mall_price(it),least!="" ? least.to_int() : 181000);
+    if (plan.why!="") { smmGardenNote("colossal mushroom not listed or repriced: "+plan.why); return; }
+    if (plan.list<1 && !plan.reprice) return;
+    boolean ok;
+    if (smmGardenTestMode) {
+        smmGardenFakeDid((plan.reprice ? "reprice" : "list")+" colossal at "+plan.price);
+        smmGardenFakeLoose[it]-=plan.list; smmGardenFakeShop[it]+=plan.list; smmGardenFakeShopPrice=plan.price; ok=true;
+    } else if (plan.reprice) ok=reprice_shop(plan.price,it) && shop_price(it)==plan.price;
+    else ok=smmGardenBring(it) && put_shop(plan.price,0,1,it) && shop_amount(it)>inShop;
+    if (!ok) { smmGardenNote("the colossal mushroom's listing at "+plan.price+" was not confirmed"); return; }
+    smmGardenSet("smm.IR.gardenColossalAsk",plan.price.to_string());
+    smmGardenJournal("list item="+it.to_int()+" price="+plan.price+" reprice="+plan.reprice);
 }
 
 // ---------------------------------------------------------------------------
@@ -867,6 +1117,9 @@ boolean smmGardenPhoto() {
 // The visit, through the route's worker so its gear, lease and Museum
 // bookkeeping apply. The tearaway pants come on for the plant when owned.
 boolean smmGardenMushroomVisit() {
+    if (smmGardenBreakdownsOn()) { boolean read=smmGardenReadShop(); } // the crop rule counts listed colossals
+    smmGardenRefreshRankings();
+    smmGardenBreakdowns(); // held stock costs no visits, so it fills gaps first (5.2 step 3)
     SmmIRMushroomPlan plan=smmGardenMushroomPlan();
     int size; string action; boolean made; // made: today's choice was recorded
     if (smmGardenTestMode) {
@@ -878,6 +1131,7 @@ boolean smmGardenMushroomVisit() {
         int corrected=smmIRMushroomCorrectedPreference(smmGardenFakePage,preference);
         smmIRMushroomToday.level=smmIRMushroomLevel(smmGardenFakePage,corrected);
         action=smmIRMushroomAction(smmIRMushroomToday);
+        if (made && action=="pick" && smmGardenTestStock) smmGardenFakeLoose[kSmmIRMushroomSizes[smmIRMushroomVisits(smmIRMushroomToday.level)]]+=1;
         if (made) {
             smmGardenSet("mushroomGardenCropLevel",(action=="pick" ? 1 : min(11,corrected+1)).to_string());
             smmGardenSet("_mushroomGardenVisited","true");
@@ -910,6 +1164,13 @@ boolean smmGardenMushroomVisit() {
         smmGardenJournal("testnight result="+judged+" page="+page);
     }
     if (!made) return false;
+    // Where today's pick is broken down to, from the plan before it was picked.
+    if (action=="pick" && plan.breakdowns && smmIRMushroomToday.level<11) {
+        int picked=smmIRMushroomVisits(smmIRMushroomToday.level);
+        int stop=smmIRMushroomStop(smmIRMushroomToday,picked,false);
+        if (stop<picked) smmGardenSet("_smm.garden.breakdown",picked+":"+stop);
+    }
+    smmGardenSet("_smm.garden.stockDone",""); // the stock step follows, also after a late retry
     smmGardenSet("_smm.garden.mushroom",action+":"+page+":"+smmIRMushroomLast.preference+":"+smmGardenGet("mushroomGardenCropLevel"));
     smmGardenJournal("mushroom action="+action+" page="+page+" preference="+smmIRMushroomLast.preference+" after="+(smmGardenTestMode ? smmGardenGet("mushroomGardenCropLevel") : get_property("mushroomGardenCropLevel")));
     return action!="";
@@ -991,6 +1252,12 @@ boolean smmGardenDo(SmmGardenStep step, SmmGardenState s) {
             smmGardenSet("_smm.garden.mushroomSkipped","true");
             smmGardenJournal("mushroomSkipped reason=the visit did not reach the Mushy Center");
         }
+        return true;
+    case "stock":
+        smmGardenSet("_smm.garden.stockDone","true");
+        smmGardenBreakdowns();
+        smmGardenDeposits();
+        smmGardenListColossal();
         return true;
     case "spade":
         if (!smmGardenSpadeDig()) {
