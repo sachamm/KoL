@@ -59,7 +59,9 @@ void testWorkshedDefaults() {
    +  "1767:pack of chewing gum|4152:Elvish delight|5476:gummi salamander|"
    +  "298:lime-and-chile-flavored chewing gum");
  check(buy == 52 && top == 20, "the list has 52 buy and 20 top10 items, got " + buy + " and " + top);
- check(count(kSmmMuseumPauseDefaults) == buy + top + 1, "nothing but the list and the Apron meal kit is paused by default, got " + count(kSmmMuseumPauseDefaults));
+ // #596: the drops of the rose maze's monsters (garden plan, section 7).
+ int rose = listedDefaults("all", "12331:black thorn key|12333:statuary chunk") + listedDefaults("top10", "12332:black rose pentacle");
+ check(count(kSmmMuseumPauseDefaults) == buy + top + rose + 1, "nothing but the lists and the Apron meal kit is paused by default, got " + count(kSmmMuseumPauseDefaults));
  check(smmMuseumPauseDefault(kSmmMuseumApronKit) == "buy", "the Apron meal kit keeps its own default");
  // What section 6.2 leaves to the spending step.
  foreach it in $items[Breathitin, groggles, tankard of spiced Goldschlepper, star pop, vinyl ore, chili powder cutlass, frozen tofu pop, anti-creep cream,

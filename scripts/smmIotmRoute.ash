@@ -299,17 +299,7 @@ boolean smmIRDispatch(SmmIRWork work) {
         smmIRLeaveChoice(1601,4);
         return my_inebriety()>liver && my_adventures()>adv && get_property("_cupOf13sJewels").to_int()<jewels;
     }
-    if (work.kind=="garden") {
-        string page=smmIRVisit("campground.php?action=rosegarden");
-        SmmIRGardenPoint [int] points=smmIRParseGarden(page);
-        if (!handling_choice() || last_choice()!=1637 || !(points contains work.option) || points[work.option].done || !points[work.option].reachable) { smmIRLeaveChoice(1637,2); return false; }
-        run_choice(1,work.parameters);
-        if (current_round()>0) run_combat();
-        if (current_round()>0 || (handling_choice() && last_choice()!=1637)) return false;
-        page=smmIRVisit("campground.php?action=rosegarden");
-        smmIRGarden=smmIRParseGarden(page); smmIRLeaveChoice(1637,2);
-        return (smmIRGarden contains work.option) && smmIRGarden[work.option].done;
-    }
+    if (work.kind=="garden") return smmIRGardenPointVisit(work);
     if (work.kind=="spade") {
         if (to_location(get_property("lastAdventure"))!=work.zone || !smmIROpenItem($item[Archaeologist's Spade],1596)) return false;
         int before=get_property("_archSpadeDigs").to_int();

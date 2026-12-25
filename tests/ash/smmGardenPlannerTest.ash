@@ -46,6 +46,8 @@ void fresh() {
     smmGardenFakeSpade=0; smmGardenFakeFertilizer=0; smmGardenFakeHeal="";
     smmGardenFakeChoiceFails=false; smmGardenFakeSpadeFails=false; smmGardenTestFights=true;
     smmGardenTestGate=true; smmGardenTestOverdrunk=false; smmGardenTestCloseReady=false;
+    clear(smmGardenTestLocket); clear(smmGardenLocket);
+    smmGardenFakePhotoFails=false; smmGardenFakeNoPhoto=false; smmGardenFakeNoSpell=false;
     smmGardenTestMushroom=new SmmIRMushroomPlan();
     clear(smmGardenTestPrices);
     foreach it in $items[groveling gravel, milestone, whet stone] smmGardenTestPrices[it]=100;
@@ -110,6 +112,84 @@ void scheduleTests() {
     fresh(); own("rock,grass"); planted("rock",1); visited();
     smmGardenOpen();
     check(did()==kRockHarvest+"|plant grass","no rose on hand: the rose step is skipped ("+did()+")");
+}
+
+void maze(int id, string foe, boolean reachable) {
+    SmmIRGardenPoint p; p.id=id; p.kind="monster"; p.label="Fight "+foe; p.reachable=reachable;
+    smmGardenTestMaze[id]=p;
+}
+// The locket already holds one of the statues, as the account's does.
+void locketDay() {
+    fresh(); everything(); planted("rock",1); visited();
+    smmGardenTestLocket[$monster[giant flamingo statue]]=true;
+}
+
+// Step 2's locket fights (#596).
+void photoTests() {
+    string rest="|plant rock|"+kRockHarvest+"|plant grass";
+    locketDay(); maze(0,"rose golem",true); maze(3,"giant flamingo statue",true);
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|photo rose golem"+rest,"a missing monster is fought right after the census, the held one is not ("+did()+")");
+    check(prop("_garbo_blackRoseFightsDone")=="" && (smmGardenLocket contains $monster[rose golem]),"garbo keeps the other fight; the locket is read again");
+    locketDay(); maze(1,"rose golem",true); maze(3,"rose garden ghost",true);
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|photo rose golem|photo rose garden ghost"+rest,"both missing: both are fought ("+did()+")");
+    check(prop("_garbo_blackRoseFightsDone")=="true","no fight left: garbo is told");
+    // Nothing missing, or nothing known.
+    locketDay(); maze(3,"giant flamingo statue",true);
+    smmGardenOpen();
+    check(did()=="plant black_rose|census"+rest,"nothing missing: every fight is garbo's");
+    locketDay(); clear(smmGardenTestLocket); maze(1,"rose golem",true);
+    smmGardenOpen();
+    check(did()=="plant black_rose|census"+rest,"an unread locket (or none) is never taken as empty");
+    // Refusals and the exclusion setting.
+    string [string] leftAlone={"smm.completion.locketRefused":"2541=presumed","smm.daily.completionLocketExclude":"rose golem"};
+    foreach key, value in leftAlone {
+        locketDay(); maze(1,"rose golem",true); setp(key,value);
+        smmGardenOpen();
+        check(did()=="plant black_rose|census"+rest,key+" leaves the golem to garbo ("+did()+")");
+    }
+    // A blocked monster: what may stand in its way is fought first.
+    locketDay(); maze(1,"giant flamingo statue",true); maze(2,"rose garden gnome",false);
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|photo giant flamingo statue|photo rose garden gnome"+rest,"a blocked gnome is reached through the statue ("+did()+")");
+    // The ghost needs a spell.
+    check($monster[rose garden ghost].physical_resistance==100,"the ghost is immune to physical damage");
+    locketDay(); maze(1,"rose garden ghost",true); maze(2,"rose garden gnome",true); smmGardenFakeNoSpell=true;
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|photo rose garden gnome"+rest,"no affordable spell: the ghost is left alone, the gnome is not ("+did()+")");
+    // The gate, a heal, a route lock.
+    locketDay(); maze(1,"rose golem",true); smmGardenTestGate=false;
+    smmGardenOpen();
+    check(did()=="plant black_rose|census"+rest && noted("locket fight's gate failed") && smmGardenOpenDone(),"gate failed: a note, and the day goes on ("+did()+")");
+    locketDay(); maze(1,"rose golem",true); smmGardenTestGate=false; smmGardenFakeHeal="Cannelloni Cocoon";
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|heal Cannelloni Cocoon|photo rose golem"+rest,"a free heal, then the fight ("+did()+")");
+    check(prop("_smm.garden.healTried")=="","the heal may be tried again for the mushroom visit");
+    locketDay(); maze(1,"rose golem",true); smmGardenTestFights=false;
+    smmGardenOpen();
+    check(did()=="plant black_rose|census"+rest,"a route lock from today: no locket fight ("+did()+")");
+    // A fight that does not finish, and a win without a photograph.
+    locketDay(); maze(1,"rose golem",true); maze(2,"rose garden gnome",true); smmGardenFakePhotoFails=true;
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|photo rose golem"+rest && noted("did not finish"),"a failed fight ends the locket fights, not the schedule ("+did()+")");
+    locketDay(); maze(1,"rose golem",true); smmGardenFakeNoPhoto=true;
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|photo rose golem"+rest && noted("locket does not show the rose golem"),"a win is not a photograph: it is reported, and not fought twice ("+did()+")");
+    // A held rose: before it gives way to another crop.
+    locketDay(); planted("black_rose",0); setp("smm.IR.gardenHeld","black_rose|campaign|20270110"); maze(1,"rose golem",true);
+    smmGardenOpen();
+    check(did().starts_with("census|photo rose golem|"),"a held rose: its missing monster is fought before any other planting ("+did()+")");
+    string planner=file_to_buffer("scripts/smmGardenPlanner.ash").to_string();
+    check(planner.contains_text("if (!smmIREquip(locket) || equipped_amount(locket)<1) return false;"),"no fight without the locket on");
+    // KoLmafia's data names the wrong key.
+    boolean stale;
+    foreach i, drop in item_drops_array($monster[rose golem]) if (drop.drop==$item[black rose key]) stale=true;
+    check(stale,"KoLmafia still lists the black rose key for the golem; when this fails, smmIRDropItem can go");
+    SmmIRWork golem; golem.kind="garden"; golem.foe=$monster[rose golem];
+    boolean [item] out=smmIRExpectedOutputs(golem);
+    check((out contains $item[black thorn key]) && !(out contains $item[black rose key]),"the rose golem drops the black thorn key");
+    check(smmIRDropItem($monster[rose garden ghost],$item[black rose pentacle])==$item[black rose pentacle] && smmIRDropItem($monster[fluffy bunny],$item[black rose key])==$item[black rose key],"other drops are as listed");
 }
 
 void gateTests() {
@@ -463,6 +543,7 @@ void repairTests() {
 void main() {
     smmDTestMode=true;
     scheduleTests();
+    photoTests();
     gateTests();
     reviewTests();
     swapTests();

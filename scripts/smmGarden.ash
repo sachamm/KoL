@@ -12,7 +12,10 @@
 //   smmGardenEnsureGrass() before route.paid, every garbo start and crimbo.labyrinth
 //   smmGardenClose()       task garden.close, close phase, once the fighting is over
 //
-// Nothing here buys anything. Fights (the piranha plant, the spade's digs)
+// While the combat lover's locket lacks a rose monster, step 2 fights it with
+// the locket on (#596); garbo gets the rest of the maze.
+//
+// Nothing here buys anything. Fights (the rose, the piranha plant, the spade's digs)
 // run through the route's worker (smmIRExecute) inside the shared combat
 // setup (smmIRCombatBegin/End). A failed gate, an owed mushroom visit or an
 // unconfirmed swap is a journal note: it never fails a task or the day.
@@ -31,6 +34,8 @@
 //   smm.IR.gardenSlabsSell=false               slabs no longer sell
 
 import <smmIotmRoute.ash>
+import <smmConsult.ash>
+import <smmLocketRefusals.ash>
 
 int kSmmGardenSwapCap = 10;      // verified swaps a day, garbo's not counted
 int kSmmGardenSpadeDigs = 11;
@@ -335,6 +340,7 @@ record SmmGardenState {
     float fresh;            // a fresh day-1 harvest of the daily crop
     boolean overdrunk;
     boolean roseDone;       // step 2 done or skipped today
+    string photoFoe;        // the rose monster to fight now with the locket on, "" when none
     boolean dayPass;        // a pressed black garden rose is active: no rose today
     boolean rockDone;       // step 3 done or skipped today
     boolean mushroomOwed;   // today's mushroom visit not yet made
@@ -368,6 +374,16 @@ SmmGardenStep smmGardenPlantOr(SmmGardenState s, string crop, SmmGardenStep then
 // garden.open: steps 1 to 5 (5.1).
 SmmGardenStep smmGardenOpenStep(SmmGardenState s) {
     if (s.overdrunk) return smmGardenStep("done","","overdrunk: garden.open changes nothing");
+    // 2, continued: the open maze holds a monster the locket lacks. Before any
+    // other planting, for a held rose too.
+    if (s.photoFoe!="" && s.roseDone && s.current=="black_rose") {
+        if (!s.fights) return smmGardenStep("skipPhoto","","an IoTM route lock from today is in place, so no locket fight in the maze: garbo has it");
+        if (!s.gate) {
+            if (s.heal!="") return smmGardenStep("heal","",s.heal);
+            return smmGardenStep("skipPhoto","","the locket fight's gate failed (adventures, sobriety, MP, HP or Beaten Up): garbo has it");
+        }
+        return smmGardenStep("photo","black_rose",s.photoFoe);
+    }
     // 1. A held crop first; then a crop left from a missed day.
     if (s.held!="") {
         if (s.current!=s.held) return smmGardenStep("clearHeld","","the held "+s.held+" is no longer planted");
@@ -447,6 +463,93 @@ SmmGardenStep smmGardenNextStep(SmmGardenState s) {
 }
 
 // ---------------------------------------------------------------------------
+// The rose maze and the combat lover's locket (step 2, #596).
+
+SmmIRGardenPoint [int] smmGardenTestMaze;
+boolean [monster] smmGardenTestLocket; // what the fake locket holds
+boolean smmGardenFakePhotoFails;       // the fight does not finish
+boolean smmGardenFakeNoPhoto;          // the fight is won but the locket stays as it was
+boolean smmGardenFakeNoSpell;          // no spell can finish a monster immune to physical damage
+boolean [monster] smmGardenLocket;     // the locket as last read; empty when it could not be read
+
+SmmIRGardenPoint [int] smmGardenMaze() { return smmGardenTestMode ? smmGardenTestMaze : smmIRGarden; }
+
+monster smmGardenPointFoe(SmmIRGardenPoint point) {
+    return point.kind=="monster" ? to_monster(replace_string(point.label,"Fight ","")) : $monster[none];
+}
+
+// KoLmafia only knows the locket's collection once the reminisce page has been
+// seen. An empty answer means it could not be read, never an empty locket.
+void smmGardenReadLocket() {
+    clear(smmGardenLocket);
+    if (smmGardenTestMode) { foreach foe in smmGardenTestLocket smmGardenLocket[foe]=true; return; }
+    if (available_amount($item[combat lover's locket])<1) return;
+    smmIRVisit("inventory.php?reminisce=1");
+    smmIRLeaveChoice(1463,2);
+    foreach foe in get_locket_monsters() smmGardenLocket[foe]=true;
+    if (count(smmGardenLocket)==0) smmGardenNote("the combat lover's locket could not be read: no locket fight in the maze");
+}
+
+// What the completion phase leaves alone too: smm.daily.completionLocketExclude
+// (its default, the Choir demons, never stands in the maze) and every refusal.
+boolean [monster] smmGardenLeftAlone() {
+    boolean [monster] out=smmLRMonsters(smmGardenGet("smm.daily.completionLocketExclude"));
+    foreach foe in smmLRParse(smmGardenGet(kSmmLRKey)) out[foe]=true;
+    return out;
+}
+
+boolean smmGardenPhotoWanted(monster foe, boolean [monster] have, boolean [monster] alone) {
+    return foe!=$monster[none] && foe.copyable && !foe.boss && count(have)>0 && !(have contains foe) && !(alone contains foe);
+}
+
+// The combat script casts a sauce spell at a monster immune to physical damage
+// (the rose garden ghost), and stops inside the fight when none is affordable.
+// So look first: a spell that ends it within the rounds, HP and unreserved MP.
+boolean smmGardenSpellReady(monster foe) {
+    if (smmGardenTestMode) return !smmGardenFakeNoSpell;
+    int hp=monster_hp(foe);
+    foreach sk in $skills[Saucestorm, Saucegeyser] if (have_skill(sk)) {
+        ActionRecord cast; cast.skillToUse=sk;
+        int rounds=expectedRoundsToKill(foe,hp,cast);
+        if (smmConsultSpellBudget(sk,rounds) && willKillBeforeTimeout(foe,hp,cast)
+            && smmConsultSurvives(my_hp(),rounds,safeExpectedDamageTaken(foe))) return true;
+    }
+    return false;
+}
+
+boolean [monster] smmGardenTooHard(SmmIRGardenPoint [int] points) {
+    boolean [monster] out;
+    foreach i, point in points if (!point.done) {
+        monster foe=smmGardenPointFoe(point);
+        if (foe.physical_resistance>50 && !smmGardenSpellReady(foe)) out[foe]=true;
+    }
+    return out;
+}
+
+// The point to fight next, -1 when none: a reachable monster the locket lacks;
+// or, while one stands blocked, a reachable monster that may be in its way.
+int smmGardenPhotoPoint(SmmIRGardenPoint [int] points, boolean [monster] have, boolean [monster] alone, boolean [monster] tooHard) {
+    int blocker=-1; boolean blocked;
+    foreach i, point in points if (!point.done && point.kind=="monster") {
+        monster foe=smmGardenPointFoe(point);
+        if (foe==$monster[none] || (tooHard contains foe)) continue;
+        boolean wanted=smmGardenPhotoWanted(foe,have,alone);
+        if (point.reachable) {
+            if (wanted) return i;
+            if (blocker<0) blocker=i;
+        } else if (wanted) blocked=true;
+    }
+    return blocked ? blocker : -1;
+}
+
+string smmGardenPhotoFoe() {
+    if (count(smmGardenLocket)==0) return "";
+    SmmIRGardenPoint [int] points=smmGardenMaze();
+    int id=smmGardenPhotoPoint(points,smmGardenLocket,smmGardenLeftAlone(),smmGardenTooHard(points));
+    return id<0 ? "" : smmGardenPointFoe(points[id]).to_string();
+}
+
+// ---------------------------------------------------------------------------
 // Observing the game.
 
 boolean smmGardenFightsAllowed; // the shared combat setup is in force for this pass
@@ -516,6 +619,7 @@ SmmGardenState smmGardenObserve(string mode) {
     s.standing=smmGardenHarvestable(s.current) ? smmGardenStandingWorth(s.current) : 0;
     s.overdrunk=smmGardenOverdrunk();
     s.roseDone=smmGardenFlag("_smm.garden.roseDone");
+    s.photoFoe=s.roseDone && s.current=="black_rose" && !smmGardenFlag("_smm.garden.photoSkipped") ? smmGardenPhotoFoe() : "";
     s.dayPass=smmGardenTestMode ? smmGardenFlag("_blackRoseGardenToday") : get_property("_blackRoseGardenToday").to_boolean();
     s.rockDone=smmGardenFlag("_smm.garden.rockDone");
     s.mushroomOwed=!smmGardenVisited();
@@ -678,7 +782,17 @@ void smmGardenGarboFlags(boolean fightsLeft, boolean itemsLeft) {
     if (!itemsLeft) smmGardenSet("_garbo_roseGardenLooted","true");
 }
 
-SmmIRGardenPoint [int] smmGardenTestMaze;
+// The loot and fights still open to garbo, from the maze's points.
+void smmGardenMazeFlags(SmmIRGardenPoint [int] points) {
+    boolean fights; boolean loot; boolean blockedLoot;
+    foreach i, point in points if (!point.done) {
+        if (point.kind=="monster") { if (point.reachable) fights=true; }
+        else if (point.kind!="fountain" && point.kind!="chest") { if (point.reachable) loot=true; else blockedLoot=true; }
+    }
+    // Loot behind a monster garbo can still fight opens once it has won.
+    smmGardenGarboFlags(fights,loot || (fights && blockedLoot));
+}
+
 boolean smmGardenCensus() {
     SmmIRGardenPoint [int] points;
     if (smmGardenTestMode) { points=smmGardenTestMaze; smmGardenFakeDid("census"); }
@@ -695,13 +809,49 @@ boolean smmGardenCensus() {
     // The maze's age in days, 1 when planted today; 0 when we did not plant it.
     string since=smmGardenGet("smm.IR.gardenRosePlanted");
     smmGardenJournal("census "+line+";age="+(since=="" ? 0 : 1+smmGardenDaysBetween(since,smmGardenToday())));
-    boolean fights; boolean loot; boolean blockedLoot;
-    foreach i, point in points if (!point.done) {
-        if (point.kind=="monster") { if (point.reachable) fights=true; }
-        else if (point.kind!="fountain" && point.kind!="chest") { if (point.reachable) loot=true; else blockedLoot=true; }
+    smmGardenMazeFlags(points);
+    smmGardenReadLocket();
+    return true;
+}
+
+// One rose fight with the locket on, through the route's worker so its gear,
+// lease and Museum bookkeeping apply. A win is not a photograph: the locket is
+// read again.
+boolean smmGardenPhoto() {
+    SmmIRGardenPoint [int] points=smmGardenMaze();
+    int id=smmGardenPhotoPoint(points,smmGardenLocket,smmGardenLeftAlone(),smmGardenTooHard(points));
+    if (id<0) return false;
+    SmmIRGardenPoint point=points[id];
+    monster foe=smmGardenPointFoe(point);
+    boolean wanted=smmGardenPhotoWanted(foe,smmGardenLocket,smmGardenLeftAlone());
+    boolean won; string why;
+    if (smmGardenTestMode) {
+        smmGardenFakeDid("photo "+foe);
+        won=!smmGardenFakePhotoFails;
+        if (won) {
+            smmGardenTestMaze[id].done=true;
+            foreach i in smmGardenTestMaze smmGardenTestMaze[i].reachable=true;
+            if (!smmGardenFakeNoPhoto) smmGardenTestLocket[foe]=true;
+        }
+    } else {
+        if (!smmGardenFightsAllowed) return false;
+        SmmIRWork work=smmIRCombatLoadout(foe,"",false);
+        work.kind="garden.photo"; work.foe=foe; work.option=point.id;
+        work.parameters="rgpoi="+point.id+"&rgx="+point.x+"&rgy="+point.y+"&rgf=0";
+        SmmIRResult result=smmIRExecute(work);
+        won=result.success; why=result.reason;
+        if (handling_choice() || current_round()>0) return false;
     }
-    // Loot behind a monster garbo can still fight opens once it has won.
-    smmGardenGarboFlags(fights,loot || (fights && blockedLoot));
+    smmGardenMazeFlags(smmGardenMaze());
+    if (!won) {
+        smmGardenNote("the locket fight with the "+foe+" did not finish"+(why!="" ? ": "+why : ""));
+        smmGardenJournal("photo foe="+foe+" won=false");
+        return false;
+    }
+    smmGardenReadLocket();
+    boolean confirmed=smmGardenLocket contains foe;
+    smmGardenJournal("photo foe="+foe+" won=true wanted="+wanted+" confirmed="+confirmed);
+    if (count(smmGardenLocket)>0 && !confirmed) smmGardenNote("the locket does not show the "+foe+" after its fight: look at the session log for what the locket said");
     return true;
 }
 
@@ -802,6 +952,14 @@ boolean smmGardenDo(SmmGardenStep step, SmmGardenState s) {
     case "census":
         smmGardenCensus();
         smmGardenSet("_smm.garden.roseDone","true");
+        return true;
+    case "photo":
+        if (!smmGardenPhoto()) smmGardenSet("_smm.garden.photoSkipped","true");
+        else smmGardenSet("_smm.garden.healTried",""); // the fight cost HP: a heal may be tried again
+        return true;
+    case "skipPhoto":
+        smmGardenSet("_smm.garden.photoSkipped","true");
+        smmGardenNote(step.why);
         return true;
     case "skipRose":
         if (s.dayPass) smmGardenGarboFlags(false,false); // garbo has no rose to plant today

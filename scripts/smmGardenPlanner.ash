@@ -386,8 +386,36 @@ boolean smmIRMushroomVisitDispatch(SmmIRWork work) {
     return get_property("_mushroomGardenVisited").to_boolean() && current_round()==0 && !handling_choice();
 }
 
+// One point of the rose maze: loot it, or fight its monster. True when the
+// maze then shows it done.
+boolean smmIRGardenPointVisit(SmmIRWork work) {
+    string page=smmIRVisit("campground.php?action=rosegarden");
+    SmmIRGardenPoint [int] points=smmIRParseGarden(page);
+    if (!handling_choice() || last_choice()!=1637 || !(points contains work.option) || points[work.option].done || !points[work.option].reachable) { smmIRLeaveChoice(1637,2); return false; }
+    run_choice(1,work.parameters);
+    if (current_round()>0) run_combat();
+    if (current_round()>0 || (handling_choice() && last_choice()!=1637)) return false;
+    page=smmIRVisit("campground.php?action=rosegarden");
+    smmIRGarden=smmIRParseGarden(page); smmIRLeaveChoice(1637,2);
+    return (smmIRGarden contains work.option) && smmIRGarden[work.option].done;
+}
+
+// A rose fight for the locket (garden.open step 2, #596): the combat lover's
+// locket on, and the tearaway pants against the rose golem. No locket, no
+// fight: garbo still has it. The locket goes on last, so nothing replaces it.
+boolean smmIRRosePhotoDispatch(SmmIRWork work) {
+    if (work.foe==$monster[none] || my_inebriety()>inebriety_limit()) return false;
+    item locket=$item[combat lover's locket];
+    boolean pants=available_amount($item[tearaway pants])>0 && smmIRTearawayFight(work.foe,true,get_property("_tearawayPantsAdvs").to_int())
+        && smmIREquip($item[tearaway pants]);
+    if (!smmIREquip(locket) || equipped_amount(locket)<1) return false;
+    if (pants) set_property("smm.IR.combatSkill",7527);
+    return smmIRGardenPointVisit(work);
+}
+
 boolean smmIRGardenDispatch(SmmIRWork work) {
     if (work.kind=="garden.mushroom") return smmIRMushroomVisitDispatch(work);
+    if (work.kind=="garden.photo") return smmIRRosePhotoDispatch(work);
     return false;
 }
 
