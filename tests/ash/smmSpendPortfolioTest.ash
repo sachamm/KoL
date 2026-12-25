@@ -201,8 +201,15 @@ void testPricegunRate() {
 void testBuyBlock() {
 	check(smmMuseumPauseFrom("", "") == "" && smmMuseumPauseFrom("", "buy") == "buy" && smmMuseumPauseFrom("Buy", "") == "buy", "no setting takes the default; the level ignores case");
 	check(smmMuseumPauseFrom("off", "buy") == "" && smmMuseumPauseFrom("off", "") == "", "off lifts a default");
-	check(smmMuseumPauseFrom("all", "") != "" && smmMuseumPauseFrom("true", "") != "" && smmMuseumPauseFrom("bye", "") != "", "a level not built yet or a typo still blocks buying");
+	check(smmSpendBuyBlockFrom("true", 2, false) != "" && smmSpendBuyBlockFrom("bye", 2, false) != "", "an unknown level or a typo still blocks buying");
 	check(smmSpendBuyBlockFrom("buy", 2, false) != "" && smmSpendBuyBlockFrom("", 2, true) == "" && smmSpendBuyBlockFrom("", 2, false) == "", "a paused item is blocked; another item sold by an NPC is not");
+	// #590: all and top10 stop the Display Case portfolio only, so a buy-map or guarded buy (a key for a chest) still goes through.
+	check(smmSpendBuyBlockFrom("all", 2, false) == "" && smmSpendBuyBlockFrom("top10", 2, false) == "", "all and top10 do not block the other buying paths");
+	check(smmSpendPausedGapFrom("", 13, 3) == 13 && smmSpendPausedGapFrom("buy", 13, 3) == 13, "no pause leaves the portfolio gap alone (buy is blocked by smmSpendBuyBlock)");
+	check(smmSpendPausedGapFrom("all", 13, 3) == 0 && smmSpendPausedGapFrom("all", 3, 3) == 0 && smmSpendPausedGapFrom("bye", 13, 3) == 0, "all: the portfolio buys nothing, not even to the top ten");
+	check(smmSpendPausedGapFrom("top10", 3, 3) == 3 && smmSpendPausedGapFrom("top10", 13, 3) == 3, "top10: only the gap to the top ten");
+	check(smmSpendPausedGapFrom("top10", 13, 0) == 0 && smmSpendPausedGapFrom("top10", 2, 5) == 2, "top10: nothing toward first place once the top ten is covered");
+	check(!smmSpendPortfolioCandidate(0, smmSpendBuyableGap(smmSpendPausedGapFrom("all", 13, 3), smmSpendBuyBlockFrom("all", 2, false)), true), "a fully paused item with an open gap is no purchase candidate");
 	check(smmSpendBuyBlockFrom("", kSmmSpendPickaxe, true) != "" && smmSpendBuyBlockFrom("", kSmmSpendPickaxe, false) == "", "the pickaxe is blocked only while Uncle P sells it");
 	check(smmSpendBuyBlockFrom("buy", kSmmSpendPickaxe, false) != "", "and its own pause still counts after that");
 	check(smmSpendBuyableGap(45648, "Museum pause buy") == 0 && smmSpendBuyableGap(7, "") == 7, "a blocked item has no gap to buy");
@@ -226,8 +233,22 @@ void testBuyBlock() {
 		check(smmSpendBuyBlock(tooth) != "" && smmSpendGuardedBuy(1, tooth, 1000, "block fixture") == 0 && smmSpendTestDirectBuyCalls == 1, "until that one is paused");
 		smmMuseumTestPause[kSmmMuseumApronKit] = "off";
 		check(smmSpendBuyBlock(kit) == "", "off lets smmSpend buy the kits");
+		// #590: a fully paused item is still bought by a guarded buy, but never by the portfolio, and never listed by it.
+		smmMuseumTestPause[tooth.to_int()] = "all";
+		check(smmSpendBuyBlock(tooth) == "" && smmSpendGuardedBuy(1, tooth, 1000, "block fixture") == 1 && smmSpendTestDirectBuyCalls == 2, "all: the guarded buy still buys");
+		check(smmSpendPausedGap(tooth, 13, 3) == 0, "all: the portfolio gap is gone");
+		SmmMuseumGoal toothGoal; toothGoal.known = true; toothGoal.first = 20; toothGoal.first_minimum = 15; toothGoal.tenth = 5;
+		smmMuseumTestDisplay[tooth] = 2;
+		check(smmSpendListBlocked(tooth, toothGoal), "all: the portfolio lists no surplus");
+		smmMuseumTestPause[tooth.to_int()] = "top10";
+		check(!smmSpendListBlocked(tooth, toothGoal) && smmSpendPausedGap(tooth, 13, 3) == 3, "top10 below the top ten: listing allowed, the top-ten gap bought");
+		smmMuseumTestDisplay[tooth] = 5;
+		check(smmSpendListBlocked(tooth, toothGoal) && smmSpendPausedGap(tooth, 13, 0) == 0, "top10 at the top ten: no listing, no purchase toward first place");
+		smmMuseumTestPause[tooth.to_int()] = "buy";
+		check(!smmSpendListBlocked(tooth, toothGoal), "buy: a surplus can still be listed");
 	} finally {
 		clear(smmMuseumTestPause);
+		clear(smmMuseumTestDisplay);
 		smmMuseumTestMode = false;
 		smmSpendTestMode = false;
 		remove smmSpendAverages[kit];
@@ -240,6 +261,13 @@ void testBuyBlock() {
 		int at = src.index_of("\n" + sig);
 		check(at >= 0 && src.substring(at, src.index_of("\n}", at)).contains_text("smmSpendBuyBlock("), sig + ") asks smmSpendBuyBlock");
 	}
+	// #590: every portfolio gap and surplus passes the Museum pause.
+	int pAt = src.index_of("\nvoid smmSpendPortfolio(");
+	string portfolio = src.substring(pAt, src.index_of("\n}", pAt));
+	check(portfolio.contains_text("smmSpendPausedGap(") && !portfolio.contains_text("smmSpendCrimboSellBlocked("), "the portfolio asks the pause for its gaps and listings");
+	int gaps;
+	foreach i, line in split_string(portfolio, "\\r?\\n") if (line.contains_text("smmMuseumMissing(") && !line.contains_text("smmSpendPausedGap(") && !line.contains_text("smmSpendPlacePrice(")) gaps += 1; // the price of a place already bought is no gap
+	check(gaps == 0, "every portfolio gap passes smmSpendPausedGap, found " + gaps + " that do not");
 	int buys;
 	foreach i, line in split_string(src, "\\r?\\n") {
 		int comment = line.index_of("//");

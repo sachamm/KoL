@@ -481,7 +481,7 @@ void dcPrintUnranked() {
 	if (count(unranked) == 0) return;
 	print("Owned, but no Museum ranking stored and not looked up: " + count(unranked) + " items, most copies first.", "blue");
 	foreach i, line in dcUnrankedLines(unranked, 20) print(line);
-	print("'dc refresh <item>' looks one up. Once it is stored, smmSpend may buy the item toward first place; set smm.IR.museumPause.<item ID>=buy first to prevent that.");
+	print("'dc refresh <item>' looks one up. Once it is stored, smmSpend may buy the item toward first place; set smm.IR.museumPause.<item ID>=buy first to prevent that (all or top10 also stop the route depositing it).");
 }
 
 // Renew up to limit of the stalest rankings (everything due when limit is 0).

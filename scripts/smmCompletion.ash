@@ -31,6 +31,7 @@ import <smmSweepZones.ash>
 import <smmFaxWatch.ash>
 import <smmMuseumPolicy.ash>
 import <smmCodpiece.ash>
+import <smmOwnership.ash>
 
 boolean smmCSettings =
 	smmDDeclare("completionTurns", "100", "most paid turns a day the completionism phase spends in all: Leprecondo furniture first, then Heartstone letters, and the rest on the combat lover's locket; 0 turns the phase's fights off")
@@ -1279,6 +1280,28 @@ buffer smmCReadSkills() {
 }
 
 // ---------------------------------------------------------------------------
+// Ownership (#641). Report only: where each item Sacha's 2026-12-24 statement
+// covers is, and which ones the account does not show (scripts/smmOwnership.ash).
+
+string smmCReadOwnership() {
+	SmmOwnReport r = smmOwnReportFrom(smmOwnHoldingsNow());
+	string state = r.found + " of " + r.covered + " covered Items of the Month and of the Year found, " + r.unconfirmed + " unconfirmed"
+		+ (r.unread > 0 ? ", " + r.unread + " unread" : "") + " (data/" + smmCLiveFile() + ")";
+	string next = "";
+	if (r.found == 0 && r.unconfirmed == 0) next = "KoLmafia holds nothing for this character; log in or refresh, then run completion.read again";
+	else if (r.unconfirmed > 0) {
+		string names;
+		foreach i, name in r.unconfirmedNames if (i < 10) names += (names == "" ? "" : ", ") + name;
+		next = "found nowhere: " + names + (r.unconfirmed > 10 ? " and " + (r.unconfirmed - 10) + " more" : "")
+			+ ". Report only; the statement is in docs/iotm-completion-audit.md, Ownership";
+	}
+	else if (r.unread > 0) next = "the correspondents need the Options page; run completion.read again";
+	smmCRow("ownership", state, next);
+	foreach box, where in r.notOwnedFound smmCRow(box.name, "listed as not owned, but found: " + where, smmOwnNotOwnedNext(box));
+	return r.lines;
+}
+
+// ---------------------------------------------------------------------------
 // New-You Club (#581). VIP points are kept for good; KoLmafia does not store
 // them. The correspondent task (#578) records the total a New-You message
 // states in this preference.
@@ -1562,6 +1585,7 @@ void smmDCompletionRead() {
 		}
 	}
 	report.append(smmCReadSkills());
+	report.append(smmCReadOwnership());
 	smmCReadNewYou();
 	if (!buffer_to_file(report, smmCLiveFile())) print("smmDaily: could not write data/" + smmCLiveFile(), "orange");
 	if (smmCHasHeartstone()) smmCReadHeartstone(missing);
