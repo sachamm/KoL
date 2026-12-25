@@ -125,6 +125,10 @@ int kSmmMuseumApronKit = 11472;
 // stops at the top ten with nothing to buy ("top10"). #613 made four "sell":
 // the plan sells them, and "buy" would still let the route deposit them. By item ID, so that an
 // item an older KoLmafia does not know cannot stop the script compiling.
+// And the drops of the rose maze's monsters, whose first lookup would otherwise
+// let the route deposit them (#596; docs/slot-plans/garden.md section 7): the
+// black thorn key until the chest trial or campaign is over, the statuary chunk
+// until the Weeping Cherub Statue is hatched, the pentacle past the top ten.
 string [int] kSmmMuseumPauseDefaults = {
     kSmmMuseumApronKit: "buy",
     // Cold medicine cabinet
@@ -205,7 +209,11 @@ string [int] kSmmMuseumPauseDefaults = {
     2088: "buy", // Daffy Taffy
     908: "buy", // Cold Hots candy
     907: "buy", // Mr. Mediocrebar
-    906: "buy" // Rock Pops
+    906: "buy", // Rock Pops
+    // Black rose maze
+    12331: "all", // black thorn key
+    12333: "all", // statuary chunk
+    12332: "top10" // black rose pentacle
 };
 string smmMuseumPauseDefault(int id) { return kSmmMuseumPauseDefaults contains id ? kSmmMuseumPauseDefaults[id] : ""; }
 string smmMuseumPauseFrom(string explicit, string byDefault) {
