@@ -223,6 +223,7 @@ record SmmIRMushroomPlan {
     boolean slabsSell;    // slabs still have a buyer (smm.IR.gardenSlabsSell, default true)
     int colossals;        // colossal free-range mushrooms held, our shop's listings included
     boolean anyLevel;     // pick at any level: the ascension date, or the last day before an absence
+    int bulkyFirst;       // bulky mushrooms still short of first place (5.2.1)
 };
 
 // The page decides (5.1). KoLmafia keeps the larger of the page's level and
@@ -266,8 +267,9 @@ int smmIRMushroomVisits(int level) { return level>=1 && level<=4 ? level : level
 // claimed or declined; and the slab's top ten less the slabs displayed, unless
 // F7 question 1 gives it up. A displayed slab does not come back and a folded
 // one cannot turn back into a slab, so the needs are counted apart.
+int smmIRSlabsForTattoo(boolean tattooSettled, int folded) { return tattooSettled ? 0 : max(0,4-max(0,folded)); }
 boolean smmIRSlabsCovered(int loose, int immense, boolean tattooSettled, int folded, boolean topTenGivenUp, int displayed, int threshold) {
-    int tattoo=tattooSettled ? 0 : max(0,4-max(0,folded));
+    int tattoo=smmIRSlabsForTattoo(tattooSettled,folded);
     int place=topTenGivenUp ? 0 : max(0,threshold-max(0,displayed));
     return max(0,loose)+2*max(0,immense)>=tattoo+place;
 }
@@ -321,6 +323,85 @@ string smmIRMushroomAction(SmmIRMushroomPlan plan) {
     if (smmIRMushroomGap(plan,level)) return "pick";
     // Grow on to the next larger size with an open gap, or to colossal.
     return level>=11 ? "pick" : "fertilize";
+}
+
+// ---------------------------------------------------------------------------
+// Breakdowns (garden.md R7, 5.2, 5.2.1; #595). Using a mushroom breaks it down
+// one size. The executor (smmGarden.ash) uses one at a time and checks each
+// result against this table.
+
+item [int] kSmmIRMushroomSizes = {1:$item[free-range mushroom], 2:$item[plump free-range mushroom], 3:$item[bulky free-range mushroom],
+    4:$item[giant free-range mushroom], 5:$item[immense free-range mushroom], 11:$item[colossal free-range mushroom]};
+
+int [item] smmIRMushroomYield(int size) {
+    int [item] out;
+    switch (size) {
+    case 11: out[$item[house-sized mushroom]]=1; out[$item[immense free-range mushroom]]=1; break;
+    case 5: out[$item[mushroom slab]]=1; out[$item[giant free-range mushroom]]=1; break;
+    case 4: out[$item[mushroom slab]]=1; out[$item[bulky free-range mushroom]]=1; break;
+    case 3: out[$item[mushroom filet]]=3; out[$item[plump free-range mushroom]]=1; break;
+    case 2: out[$item[mushroom filet]]=3; out[$item[free-range mushroom]]=1; break;
+    case 1: out[$item[mushroom filet]]=3; break;
+    }
+    return out;
+}
+
+// Where breaking down a mushroom of `size` (1-5) stops: the size left whole,
+// `size` itself for no breakdown, or 0 for all the way to filets. The plan is
+// the one without this mushroom: its own slabs and size are not counted.
+//   slabs short: the first open gap in the order bulky, plump, giant, free-range
+//   slabs covered: the largest open gap it can supply
+//   no gap: bulky while bulky's first place is open; then all the way, but a
+//   mushroom already in stock is kept once the slabs are covered.
+int smmIRMushroomStop(SmmIRMushroomPlan plan, int size, boolean stock) {
+    if (size<5) { // a small pick supplies the largest open gap, or stays whole
+        for level from 4 downto 1 if (level<=size && smmIRMushroomGap(plan,level)) return level;
+        return size;
+    }
+    if (!plan.slabsCovered) {
+        int [int] order={3,2,4,1};
+        foreach i, level in order if (smmIRMushroomGap(plan,level)) return level;
+    } else for level from 4 downto 1 if (smmIRMushroomGap(plan,level)) return level;
+    if (plan.bulkyFirst>0) return 3;
+    return plan.slabsCovered && (stock || !plan.slabsSell) ? 5 : 0;
+}
+
+// Colossals that may be broken down: past the one for sale, and one spare once
+// the slabs are covered (5.2 rule 1). Copies in our shop count as ours, but
+// only loose ones past the case's own need (`reserve`) can be used.
+int smmIRColossalsToBreak(int loose, int inShop, int reserve, boolean slabsCovered) {
+    int free=max(0,loose-max(0,reserve));
+    return min(free,max(0,free+max(0,inShop)-(slabsCovered ? 2 : 1)));
+}
+
+// Slabs have an order (5.2.1): the tattoo's first, then their own top ten.
+// The copies the case may take now: the whole place, or none.
+int smmIRSlabsForCase(int loose, int tattoo, boolean topTenGivenUp, int displayed, int threshold) {
+    int short=max(0,threshold-max(0,displayed));
+    return !topTenGivenUp && loose-max(0,tattoo)>=short ? short : 0;
+}
+
+// The colossal's own listing rule (5.2.1): one in our shop at the recent sale
+// price, without the portfolio's steady-market check. One recorded sale is
+// enough; no sale, no market price or a price under the floor lists nothing.
+record SmmIRColossalListing { int list; int price; boolean reprice; string why; };
+SmmIRColossalListing smmIRColossalListing(int free, int inShop, int shopPrice, int ourAsk, float average, int sales, int market, int floorPrice) {
+    SmmIRColossalListing out;
+    if (inShop<1 && free<1) { out.why="none to list"; return out; }
+    if (average<=0 || sales<1) { out.why="no recent sale to price it by"; return out; }
+    if (market<=0) { out.why="no mall price"; return out; }
+    int ask=smmMarketAsk(min(floor(average),market),market); // never more than 10% under the market (#364)
+    if (ask<floorPrice) { out.why="it sells for "+ask+", under the "+floorPrice+" its breakdown is worth"; return out; }
+    out.price=ask;
+    if (inShop<1) out.list=1;
+    // Only our own ask is lowered; a price set by hand stays.
+    else out.reprice=shopPrice==ourAsk && ask<shopPrice;
+    return out;
+}
+
+// Rankings are renewed before each new gap (5.2 step 1), and weekly.
+boolean smmIRMushroomRefreshDue(string recorded, int target, int oldestDays) {
+    return recorded!=target.to_string() || oldestDays<0 || oldestDays>=7;
 }
 
 // "Tear Away your Pants!" (skill 7527, from the tearaway pants) against a
