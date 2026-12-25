@@ -39,8 +39,7 @@ int listedDefaults(string level, string rows) {
 void testWorkshedDefaults() {
  smmMuseumTestMode = true;
  int buy = listedDefaults("buy",
-   "10824:Doc's Fortifying Wine|10825:Doc's Smartifying Wine|10826:Doc's Limbering Wine|"
-   +  "11695:packaged luxury garment|12398:steak Tartarus|12399:Sheolive bread|12400:Discuit|"
+   "12398:steak Tartarus|12399:Sheolive bread|12400:Discuit|"
    +  "12401:Hades Bee's Knees|12402:Manhabbadon|12403:Vesperebus|12404:Hellish gimp mask|12405:Hellish harness|"
    +  "12406:Hellish chaps|12407:Hellish face-knife|12408:Hellish pocketwatch|12409:Hellish poppet|"
    +  "12410:Hellish swizzle stick|12411:Hellish bib|12412:Hellish belt|12413:Hellish lip coil|3698:velcro ore|"
@@ -51,6 +50,10 @@ void testWorkshedDefaults() {
    +  "4342:Polka Pop|2305:pink candy heart|2309:green candy heart|2304:white candy heart|"
    +  "2308:yellow candy heart|2306:orange candy heart|905:Yummy Tummy bean|1163:marzipan skull|911:Senior Mints|"
    +  "2088:Daffy Taffy|908:Cold Hots candy|907:Mr. Mediocrebar|906:Rock Pops");
+ // #613: visit goods that fail both milestones are not deposited either
+ int sell = listedDefaults("sell", "10824:Doc's Fortifying Wine|10825:Doc's Smartifying Wine|10826:Doc's Limbering Wine|11695:packaged luxury garment");
+ check(smmMuseumPauseBlocksBuy("sell") && smmMuseumPauseStopsDeposits("sell") && smmMuseumPauseHoldsFrom("sell", 0, 5) && smmMuseumPauseTargetFrom("sell", 20, 5, 3) == 3,
+  "sell buys nothing and deposits nothing");
  int top = listedDefaults("top10",
    "10829:Extrovermectin|10828:Homebodyl|10831:Fleshazole|10827:Doc's Medical-Grade Wine|"
    +  "10838:Doc's Special Reserve Wine|10820:bowl of prescription candy|10833:anti-freeze cream|"
@@ -58,10 +61,10 @@ void testWorkshedDefaults() {
    +  "3451:cotton candy smidgen|3455:cotton candy bale|3450:cotton candy pinch|1346:Sugar Cog|"
    +  "1767:pack of chewing gum|4152:Elvish delight|5476:gummi salamander|"
    +  "298:lime-and-chile-flavored chewing gum");
- check(buy == 52 && top == 20, "the list has 52 buy and 20 top10 items, got " + buy + " and " + top);
+ check(buy == 48 && sell == 4 && top == 20, "the list has 48 buy, 4 sell and 20 top10 items, got " + buy + ", " + sell + " and " + top);
  // #596: the drops of the rose maze's monsters (garden plan, section 7).
  int rose = listedDefaults("all", "12331:black thorn key|12333:statuary chunk") + listedDefaults("top10", "12332:black rose pentacle");
- check(count(kSmmMuseumPauseDefaults) == buy + top + rose + 1, "nothing but the lists and the Apron meal kit is paused by default, got " + count(kSmmMuseumPauseDefaults));
+ check(count(kSmmMuseumPauseDefaults) == buy + sell + top + rose + 1, "nothing but the lists and the Apron meal kit is paused by default, got " + count(kSmmMuseumPauseDefaults));
  check(smmMuseumPauseDefault(kSmmMuseumApronKit) == "buy", "the Apron meal kit keeps its own default");
  // What section 6.2 leaves to the spending step.
  foreach it in $items[Breathitin, groggles, tankard of spiced Goldschlepper, star pop, vinyl ore, chili powder cutlass, frozen tofu pop, anti-creep cream,

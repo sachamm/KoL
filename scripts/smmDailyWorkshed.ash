@@ -21,6 +21,7 @@ import <smmWorksheds.ash>
 boolean smmDWVSettings =
 	smmDDeclare("workshedVisit", "off", "workshed visits (workshed plan 4.1): off, report (prints the evening's visitor; changes nothing) or act (installs it after goodnight and takes its first harvest; the next run's start puts the keeper back). The return at run start does not depend on this")
 	&& smmDDeclare("workshedVisitor", "auto", "act and report: auto (the plan's order: the Asdon when its load is due, then the cabinet, then the TakerSpace, then the better measured one) or one owned workshed to visit with")
+	&& smmDDeclare("workshedSurplus", "off", "cabinet and TakerSpace goods the Museum pause keeps out of the case (workshed plan 6.2, #613): off, report (prints what would be listed) or act (lists it in our shop, at most a week of our share of sales; the case keeps its copies)")
 	&& smmDDeclare("workshedVisitStopCleared", "", "the game day (yyyyMMdd) on which the cause of the last lost visit day was fixed: lost days up to it no longer count for the stop rule (4.2)");
 
 string smmDWVModeFrom(string raw) {
@@ -65,6 +66,12 @@ boolean smmDWVNeedsFinishFrom(SmmWorkshedOpen o, string today) {
 boolean smmDWVVisitedTodayFrom(SmmWorkshedOpen o, string today) {
 	return o.visitor > 0 && o.day == today && o.step == "harvested";
 }
+
+// The surplus of visit goods (#613): the spending step never lists an item
+// whose pause holds, so this does.
+string smmDWVSurplusMode() { return smmDWVModeFrom(smmDSetting("workshedSurplus")); }
+string smmDWVSurplusReady() { return smmDWVSurplusMode() == "off" ? "smm.daily.workshedSurplus is off" : ""; }
+void smmDWVSurplus() { int listed = smmWorkshedListSurplus(smmDWVSurplusMode() == "act" && !smmDIsDryRun()); }
 
 string smmDWVRunDay() { return smmDRunEpoch == "" ? "" : split_string(smmDRunEpoch, ":")[0]; }
 
