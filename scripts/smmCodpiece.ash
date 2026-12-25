@@ -119,7 +119,7 @@ string [int] smmCodpieceReadRow(item [slot] gems, int owned) {
 	if (iotmAt != $slot[none])
 		row[1] = "take the " + gems[iotmAt] + " out with \"unequip " + iotmAt + "\": the route and the completion phase wear it as an accessory";
 	else if (gemstones < 5)
-		row[1] = "fill " + open + " and the other slots with massive gemstones (\"equip " + open + " massive gemstone\"; the steps are on #642)";
+		row[1] = "fill " + open + (gemstones == 4 ? " with a massive gemstone" : " and the other slots with massive gemstones") + " (\"equip " + open + " massive gemstone\"; the steps are on #642)";
 	else row[1] = "";
 	return row;
 }

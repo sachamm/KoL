@@ -62,7 +62,7 @@ boolean smmIRZirconiaSpecValid(skill sk, item product, string counter) {
 
 void smmIRGenerateZirconia() {
     item gem=$item[blood cubic zirconia];
-    if (my_id()<1 || available_amount(gem)<1 || !can_equip(gem)) return;
+    if (my_id()<1 || smmWearableAmount(gem)<1 || !can_equip(gem)) return;
     int [int] ids={7577,7578,7579};
     item [int] products={$item[blood thinner],$item[spinal tapas],$item[pheromone cocktail]};
     string [int] counters={"_bczBloodThinnerCasts","_bczSpinalTapasCasts","_bczPheromoneCocktailCasts"};

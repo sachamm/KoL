@@ -1355,7 +1355,7 @@ string smmCReadOwnership() {
 	foreach box, where in r.notOwnedFound smmCRow(box.name, "listed as not owned, but found: " + where, smmOwnNotOwnedNext(box));
 	// The Eternity Codpiece's gems (#642); the ownership lines say where it is.
 	item codpiece = $item[The Eternity Codpiece];
-	string [int] cod = smmCodpieceReadRow(smmCodpieceGems(), available_amount(codpiece) + storage_amount(codpiece) + display_amount(codpiece));
+	string [int] cod = smmCodpieceReadRow(smmCodpieceGems(), available_amount(codpiece) + closet_amount(codpiece) + storage_amount(codpiece) + display_amount(codpiece));
 	smmCRow("Eternity Codpiece", cod[0], cod[1]);
 	return r.lines + "codpiece\t" + cod[0] + "\n";
 }

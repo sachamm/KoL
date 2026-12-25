@@ -41,7 +41,7 @@ void smmCPTFill(item g1, item g2, item g3, item g4, item g5) {
 	cli_execute("test visit-choice");
 }
 
-// What a simulated maximize would put on, and whether any of it cannot be done.
+// What a simulated maximize would put on.
 boolean [item] smmCPTPlanned(string spec) {
 	boolean [item] planned;
 	foreach i, rec in maximize(spec, 0, 0, true, true)
@@ -106,6 +106,9 @@ void main() {
 	foreach s in $slots[codpiece1, codpiece2, codpiece3, codpiece4, codpiece5] five[s] = gemstone;
 	row = smmCodpieceReadRow(five, 0);
 	check(row[0].ends_with("5 of 5 massive gemstones") && row[1] == "", "five massive gemstones need nothing more, even with the codpiece itself unread");
+	five[$slot[codpiece4]] = $item[none];
+	row = smmCodpieceReadRow(five, 1);
+	check(row[1].starts_with("fill codpiece4 with a massive gemstone"), "one slot left asks for one gemstone: " + row[1]);
 
 	// --- KoLmafia's maximizer and counts, logged out --------------------------
 	foreach it in $items[The Eternity Codpiece, Mayor Ghost's sash, plastic detective badge, observational glasses, tiny die-cast goose a-laying]
