@@ -1627,7 +1627,7 @@ void smmDCompletionRead() {
 				}
 			if (excluded > 0)
 				smmCRow("locket exclusion", excluded + " missing monster" + (excluded == 1 ? "" : "s") + " left alone by the sweep and the fax (smm.daily.completionLocketExclude)",
-					choir ? "the Choir demons wait for Sacha's box decision (#615); set the setting to none under answers (b) and (d)" : "clear the setting, or set it to none, to go after them");
+					choir ? "the Choir demons wait for Sacha's box decision (#615); set the setting to none under answers (b) and (d)" : "set the setting to none to go after them (left empty it falls back to the seven Choir demons)");
 			smmCReadCheckedZones(workable);
 		}
 	}
