@@ -594,6 +594,13 @@ void smmIRDiscover() {
 
 boolean smmIRSkeleton(monster foe) { return foe.attributes.contains_text("SKELETON"); }
 
+// KoLmafia's data gives the rose golem a "black rose key" (10565, an old quest
+// item). The golem drops the black thorn key, which opens the maze's chests
+// (docs/slot-plans/garden.md R10, #596).
+item smmIRDropItem(monster foe, item listed) {
+    return foe==$monster[rose golem] && listed==$item[black rose key] ? $item[black thorn key] : listed;
+}
+
 boolean smmIRSimpleLoot(monster foe) {
     foreach i, drop in item_drops_array(foe)
         if (drop.type=="c" || drop.type=="0" || drop.rate<=0) return false;
@@ -606,7 +613,7 @@ float smmIRLoot(monster foe, float bonus, boolean forced) {
         if (drop.type=="p" || drop.type=="b" || drop.type=="a" || drop.type=="c" || drop.type=="0") continue;
         if (drop.type!="" && drop.type!="n" && drop.type!="f") continue;
         float chance=forced ? 1.0 : min(1.0,max(0.0,drop.rate*(drop.type=="f" ? 1 : 1+bonus/100.0)/100.0));
-        value += chance*smmIRRewardValue(drop.drop);
+        value += chance*smmIRRewardValue(smmIRDropItem(foe,drop.drop));
     }
     return value;
 }
@@ -616,7 +623,7 @@ float smmIRCashLoot(monster foe, float bonus) {
     foreach i, drop in item_drops_array(foe) {
         if (drop.rate<=0 || (drop.type!="" && drop.type!="n" && drop.type!="f")) continue;
         float chance=min(1.0,drop.rate*(drop.type=="f" ? 1 : 1+bonus/100.0)/100.0);
-        result+=chance*smmIRSurplusValue(drop.drop,1);
+        result+=chance*smmIRSurplusValue(smmIRDropItem(foe,drop.drop),1);
     }
     return result;
 }
@@ -738,7 +745,7 @@ boolean [item] smmIRExpectedOutputs(SmmIRWork work) {
         if (work.kind!="sword.seed" && companion==$familiar[Sword of S Words] && foe.copyable && !foe.boss
             && get_property("_swordOfSWordsKills").to_int()<100 && to_monster(get_property("swordOfSWordsMonster"))!=$monster[none])
             loot=to_monster(get_property("swordOfSWordsMonster"));
-        foreach i, drop in item_drops_array(loot) if (drop.rate>0 && (drop.type=="" || drop.type=="n" || drop.type=="f")) result[drop.drop]=true;
+        foreach i, drop in item_drops_array(loot) if (drop.rate>0 && (drop.type=="" || drop.type=="n" || drop.type=="f")) result[smmIRDropItem(loot,drop.drop)]=true;
         if (companion==$familiar[Robortender] && kRobortenderDrops()[foe.phylum]!=$item[none]) result[kRobortenderDrops()[foe.phylum]]=true;
         if (companion==$familiar[Mini Kiwi]) result[$item[mini kiwi]]=true;
         if (companion==$familiar[Peace Turkey]) {
@@ -761,7 +768,7 @@ float smmIRMonsterProgress(monster foe) {
     foreach i, drop in item_drops_array(foe) {
         if (drop.rate<=0 || (drop.type!="" && drop.type!="n" && drop.type!="f")) continue;
         float chance=min(1.0,drop.rate*(drop.type=="f" ? 1 : 1+item_drop_modifier()/100.0)/100.0);
-        bonus+=chance*smmMuseumProgress(drop.drop,1);
+        bonus+=chance*smmMuseumProgress(smmIRDropItem(foe,drop.drop),1);
     }
     return bonus;
 }
