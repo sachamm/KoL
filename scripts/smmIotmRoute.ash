@@ -10,6 +10,7 @@ import <smmIotmBat.ash>
 import <smmIotmEmber.ash>
 import <smmIotmClub.ash>
 import <smmGardenPlanner.ash>
+import <smmChoir.ash>
 
 SmmRPResource [string] smmIRResources(boolean seedOnly) {
     SmmRPResource [string] pools=smmRPLiveResources();
@@ -728,6 +729,9 @@ SmmRPPlan smmIRPrepareRoute(boolean free_only, boolean execute) {
 
 void smmIRRunPlan(SmmRPPlan plan) {
     if (!plan.valid) return;
+    // The route clears the between-battle script, so the check is made here (#647).
+    string choir=smmChoirProblem();
+    if (choir!="") abort("smmIotmRoute: not started: "+choir);
     string epoch=smmRPEpoch();
     buffer log;
     try {

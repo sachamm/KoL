@@ -301,6 +301,7 @@ string fixtureProperty(string name) { return hookPrefs[name]; }
 boolean checked;
 void smmDPrepareMonster(monster foe, int mp) { if (checked && foe == $monster[Moleman] && mp == 12) print("PASS known item hook"); }
 void smmDRequireActiveDay() {}
+string smmChoirAdventureProblem(location next) { return ""; }
 void preAdventureChecks() { checked = true; }
 void smmDCombatPrepare(location loc) {
  if (checked && loc == $location[The Daily Dungeon]) print("PASS native adventure hook");
@@ -683,6 +684,8 @@ done
 batch_add aborts fence_d1a 'try; smmDailyFenceFailureTest d1a'
 record_test smmDailyFenceFailureTest
 batch_add aborts halt_abort 'try; smmDailyHaltAbortTest'; record_test smmDailyHaltAbortTest
+for scenario in garbo route; do batch_add aborts "choir_abort_$scenario" "try; smmDailyChoirAbortTest $scenario"; done
+record_test smmDailyChoirAbortTest
 batch_add aborts choice_cleanup 'try; smmDailyChoiceCleanupAbortTest'; record_test smmDailyChoiceCleanupAbortTest
 batch_add aborts abort_resume 'try; smmDailyAbortResumeTest 1' 'try; smmDailyAbortResumeTest 2' 'try; smmDailyAbortResumeTest 3'; record_test smmDailyAbortResumeTest
 batch_add aborts abort_resume_lab 'try; smmDailyAbortResumeTest 11' 'try; smmDailyAbortResumeTest 12' 'try; smmDailyAbortResumeTest 13'
@@ -988,6 +991,16 @@ if case_done halt_abort && grep -q 'halt-abort fixture' "$cf" && grep -q 'HALT_A
 	pass "an operator halt on an aborting task records HALT and is consumed"
 else fail "operator halt on an aborting task"; show_case_tail halt_abort aborts 12; fi
 
+# With Hell's Bell Choir in and its demon bells on, garbo and the route refuse
+# to start (#647).
+for scenario in garbo route; do
+	cf="$WORK_ROOT/cases/choir_abort_$scenario.txt"
+	if case_done "choir_abort_$scenario" && grep -q 'not confirmed silent' "$cf" && grep -q "CHOIR_ABORT_KIND $scenario" "$cf" && ! grep -q 'UNSAFE_CHOIR' "$cf" \
+		&& { [ "$scenario" != garbo ] || grep -q 'CHOIR_ABORT_KIND garbo \[INVARIANT\]' "$cf"; }; then
+		pass "$scenario does not start with the Choir's demon bells on"
+	else fail "Choir stop: $scenario"; show_case_tail "choir_abort_$scenario" aborts 12; fi
+done
+
 # A task that aborts inside a known choice, where leaving the choice aborts too,
 # still runs the run-end hook and clears the active marker (plan 1.5, #391).
 cf="$WORK_ROOT/cases/choice_cleanup.txt"
@@ -1143,7 +1156,7 @@ else echo "skip: no node here, so tools/crimbo-replay.cjs was not tested (CI run
 
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyEudora.ash $REPO/scripts/smmDailyWorkshed.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyCrimboPiles.ash $REPO/scripts/smmDailyCrimboPickaxe.ash $REPO/scripts/smmDailyCrimboTammy.ash $REPO/scripts/smmDailyCrimboTower.ash $REPO/scripts/smmPickaxeLedger.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmSweepZones.ash $REPO/scripts/smmSweepChoice.ash $REPO/scripts/smmFaxWatch.ash $REPO/scripts/smmFaxChat.ash $REPO/scripts/smmHeartstone.ash $REPO/scripts/smmDailyCrimboClose.ash $REPO/scripts/smmDailyCrimboCloseRules.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyEudora.ash $REPO/scripts/smmDailyWorkshed.ash $REPO/scripts/smmChoir.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyCrimboPiles.ash $REPO/scripts/smmDailyCrimboPickaxe.ash $REPO/scripts/smmDailyCrimboTammy.ash $REPO/scripts/smmDailyCrimboTower.ash $REPO/scripts/smmPickaxeLedger.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmSweepZones.ash $REPO/scripts/smmSweepChoice.ash $REPO/scripts/smmFaxWatch.ash $REPO/scripts/smmFaxChat.ash $REPO/scripts/smmHeartstone.ash $REPO/scripts/smmDailyCrimboClose.ash $REPO/scripts/smmDailyCrimboCloseRules.ash"
 # One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
 # whether to ask the clan about a fax change, with a one-minute timeout whose
 # default is "no", so an unattended run is never held and never says yes.
@@ -1154,6 +1167,13 @@ else pass "no user_prompt or user_notify, and only a user_confirm that times out
 # tally (garboResultsItems) counts its own way and is never read (#393, 5.3).
 if grep -v '^[[:space:]]*//' "$REPO/scripts/smmDailyCrimboPnl.ash" | grep -q 'garboResults'; then fail "smmDailyCrimboPnl.ash reads garbo's own results"
 else pass "the Crimbo P&L never reads garboResultsItems"; fi
+
+# The boxed Hell's Bell Choir (12396) is Sacha's decision (#615): outside
+# comments a script may only name it to classify it, never on a line that uses,
+# moves, buys, sells or requests anything (#647).
+if grep -nE "boxed Hell's Bell Choir|\b12396\b" "$REPO"/scripts/*.ash "$REPO"/scripts/*.js \
+	| grep -vE ":[0-9]+:[[:space:]]*//" | grep -E "(use|chew|eat|drink|buy|retrieve_item|take_[a-z]+|put_[a-z]+|autosell|cli_execute|visit_url|smmWorkshedIo|smmWorkshedInstallOwned)[[:space:]]*\(|inv_use"; then fail "a script acts on the boxed Hell's Bell Choir"
+else pass "no script opens or moves the boxed Hell's Bell Choir"; fi
 
 # Abuela's chrysalis takes every shard of Helletite held, and decision D6
 # (digging) is deferred: no script line outside a comment names its action
