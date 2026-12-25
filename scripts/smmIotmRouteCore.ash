@@ -352,14 +352,19 @@ float smmIRChunkValue(float own, float [item] products) {
     return best;
 }
 
+// The whole products some chunks make, plus the leftover chunks' share of the next one.
+float smmIRChunkShare(float whole, float withNext, int leftover, int chunks) {
+    return whole+max(0,withNext-whole)*leftover/to_float(chunks);
+}
+
 float smmIRSurplusValue(item it, int quantity) {
     if (it==$item[none] || quantity<=0) return 0;
     if (it==$item[statuary chunk]) {
         float [item] products;
-        // `quantity` chunks' worth of each product, at what the market takes.
         foreach product, chunks in kSmmIRChunkUses {
-            int copies=max(1,quantity/chunks);
-            products[product]=smmIRSurplusValue(product,copies)/copies*min(1.0,copies*chunks/to_float(quantity));
+            int whole=quantity/chunks;
+            float worth=smmIRChunkShare(smmIRSurplusValue(product,whole),smmIRSurplusValue(product,whole+1),quantity%chunks,chunks);
+            products[product]=worth*chunks/to_float(quantity);
         }
         return quantity*smmIRChunkValue(smmIROwnSurplusValue(it,quantity)/quantity,products);
     }

@@ -500,6 +500,9 @@ void passTests() {
     fresh(); everything(); planted("rock",1); smmGardenTestOverdrunk=true; smmGardenFakePasses=1; setp("smm.IR.gardenRosePasses","2");
     smmGardenOpen();
     check(did()=="","overdrunk: no pass is used");
+    fresh(); everything(); planted("rock",0); visited(); setp("_smm.garden.harvested","true"); smmGardenFakePasses=1; setp("smm.IR.gardenRosePasses","2");
+    smmGardenOpen();
+    check(!did().contains_text("use pass") && smmGardenFakePasses==1 && noted("harvested before today's day pass"),"harvested already: the pass is kept ("+did()+")");
     // A pass used by hand while garden.open was missed: garbo is still told.
     fresh(); everything(); planted("grass",0); setp("_smm.garden.harvested","true"); setp("_blackRoseGardenToday","true");
     smmGardenEnsureGrass();
@@ -535,12 +538,16 @@ void chestTests() {
     check(smmGardenPassRecord(run,"20270109",none)==run,"a second census the same day changes nothing");
     check(smmGardenPassStop(pass("20270110",5,8,4,1,0)).contains_text("no chest") && smmGardenPassStop(pass("20270110",5,8,4,1,1))=="" && smmGardenPassStop(pass("20270110",4,8,4,1,0))=="" && smmGardenPassStop(pass("20270110",6,8,3,1,0))=="","day five: a 4-fight maze with no chest stops the passes");
     check(smmGardenPassGrowth(pass("20270109",1,4,2,1,0)+";"+pass("20270110",2,4,2,1,0)).contains_text("NOT confirmed"),"no growth on day two is said plainly");
-    check(smmGardenPassRefusal(40,10,5,"all","").contains_text("10 approved") && smmGardenPassRefusal(2,0,1,"","").contains_text("museumPause") && smmGardenPassRefusal(2,1,1,"all","")=="","ten passes at most, whatever the setting says");
+    check(smmGardenPassRefusal(40,10,5,"all","",false).contains_text("10 approved") && smmGardenPassRefusal(2,0,1,"","",false).contains_text("museumPause") && smmGardenPassRefusal(2,1,1,"all","",false)=="","ten passes at most, whatever the setting says");
     // The route's chest value and the statuary chunks.
     check(smmIRThornChestValue(4,1000,0)==1000.0 && smmIRThornChestValue(0,1000,0)==0.0 && smmIRThornChestValue(2,0,5000)==1000.0,"a chest: the outfit premium while a piece is missing, and a fifth of the pieces' Museum progress");
     float [item] products;
     products[$item[partial tombstone]]=9000; products[$item[wide-eyed cherub statue]]=11500;
     check(smmIRChunkValue(2000,products)==3000.0 && smmIRChunkValue(4000,products)==4000.0,"a chunk counts at its best use: a third of a tombstone, or its own sale");
+    check(smmIRChunkShare(0,9000,2,3)==6000.0 && smmIRChunkShare(9000,18000,0,3)==9000.0 && smmIRChunkShare(9000,18000,2,3)==15000.0 && smmIRChunkShare(9000,9000,2,3)==9000.0,"leftover chunks count their share of the next product, and nothing once the market is full");
+    smmIRMarketTestMode=true; clear(smmIRPrices); clear(smmIRMarkets);
+    check(smmIRSurplusValue($item[statuary chunk],4)>=4*autosell_price($item[statuary chunk]) && smmIRSurplusValue($item[statuary chunk],4)>smmIRSurplusValue($item[statuary chunk],3),"four chunks are worth more than three");
+    smmIRMarketTestMode=false; clear(smmIRPrices); clear(smmIRReplacementPrices); clear(smmIRMarkets);
 }
 
 void loamTests() {

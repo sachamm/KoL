@@ -403,10 +403,11 @@ string smmGardenPassGrowth(string history) {
 
 // Why today's pass is not used, or "" when it is. Nothing is said while no
 // pass is approved. The pause keeps the route from depositing tomorrow's pass.
-string smmGardenPassRefusal(int approved, int used, int held, string pause, string stop) {
+string smmGardenPassRefusal(int approved, int used, int held, string pause, string stop, boolean harvested) {
     if (used>=min(approved,kSmmGardenPassCap)) return "the "+min(approved,kSmmGardenPassCap)+" approved day passes are used";
     if (stop!="") return stop+": no more day passes until Sacha decides";
     if (pause!="all") return "set smm.IR.museumPause.12327=all before a day pass is used, or the route may deposit the next one";
+    if (harvested) return "something was harvested before today's day pass, which may shrink its maze (R3): the pass is kept";
     if (held<1) return "a day pass is approved but none is on hand (nothing here buys one)";
     return "";
 }
@@ -638,7 +639,7 @@ boolean smmGardenPassDue() {
     string history=smmGardenGet("smm.IR.gardenPassHistory");
     string refusal=smmGardenPassRefusal(approved,max(0,smmGardenGet("smm.IR.gardenRosePassesUsed").to_int()),
         smmGardenTestMode ? smmGardenFakePasses : available_amount(pass),
-        smmGardenTestMode ? smmGardenFakePause : smmMuseumPause(pass),smmGardenPassStop(history));
+        smmGardenTestMode ? smmGardenFakePause : smmMuseumPause(pass),smmGardenPassStop(history),smmGardenFlag("_smm.garden.harvested"));
     if (refusal!="") { smmGardenNote(refusal); return false; }
     return true;
 }
@@ -672,7 +673,7 @@ SmmGardenState smmGardenObserve(string mode) {
     s.mazeWorked=smmGardenFlag("_smm.garden.mazeWorked");
     s.passDue=mode=="open" && !s.overdrunk && !s.dayPass && !s.roseDone && s.held!="black_rose" && smmGardenPassDue();
     s.rockDone=smmGardenFlag("_smm.garden.rockDone");
-    s.loamDue=mode=="open" && !s.rockDone && smmGardenLoamDue();
+    s.loamDue=mode=="open" && !s.overdrunk && !s.harvested && !s.rockDone && smmGardenLoamDue();
     s.mushroomOwed=!smmGardenVisited();
     s.mushroomSkipped=smmGardenFlag("_smm.garden.mushroomSkipped");
     s.fights=smmGardenTestMode ? smmGardenTestFights : smmGardenFightsAllowed;
@@ -950,6 +951,8 @@ int [item] smmGardenChestCounts() {
 // Works a day-pass or held maze: items, fights behind the gate, and chests
 // when a key may be spent. smm.IR.gardenChests keeps what each chest held.
 void smmGardenWorkMaze() {
+    // A rerun after an interruption between the census and this step has no maze in memory.
+    if (!smmGardenTestMode && count(smmIRGarden)==0) smmGardenCensus();
     boolean [int] tried;
     for guard from 1 to 40 {
         SmmIRGardenPoint [int] points=smmGardenTestMode ? smmGardenTestMaze : smmIRGarden;
