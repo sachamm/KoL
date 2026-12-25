@@ -889,6 +889,9 @@ void main() {
 	boolean [monster] sweepHas;
 	foreach foe in wantFax sweepHas[foe] = true;
 	check(count(smmCFaxCandidates(wantFax, sweepHas, hard)) == 0, "when the sweep reaches every missing monster there is no fax target");
+	// #596: garden.open photographs the rose monsters for free.
+	check(count(smmCGardenFoes(true, true)) == 5 && (smmCGardenFoes(true, true) contains $monster[rose garden gnome]), "with the rose and the route on, the fax leaves the five rose monsters alone");
+	check(count(smmCGardenFoes(false, true)) == 0 && count(smmCGardenFoes(true, false)) == 0, "without the rose or the route, the fax may still get them");
 	check(smmCFaxAllowedOf(ranked, "Buzzard") == $monster[buzzard], "the monster allowed at the start stays the target while it is a candidate");
 	check(smmCFaxAllowedOf(ranked, "fluffy bunny") == $monster[none] && smmCFaxAllowedOf(ranked, "no") == $monster[none] && smmCFaxAllowedOf(ranked, "") == $monster[none], "and nothing else is");
 	int [monster] real = smmCHardness(wantFax);
