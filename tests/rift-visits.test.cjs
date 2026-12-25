@@ -93,12 +93,26 @@ test('a log without preference lines is unreadable, not guessed', () => {
   assert.match(format([day], []), /unreadable/);
 });
 
+test('a garbo run already under way when the log starts is its own visit', () => {
+  const day = readLines('d', [
+    ...fight('shadow spire', ['REFLEX HAMMER'], ['> In fight, trying to get away before cleanup...']), ...DONE,
+    ...GARBO, ...fight('shadow bat', ['SNOKEBOMB'], [FREE]), ...DONE]);
+  assert.deepEqual(day.visits.map(v => [v.end, v.fights]), [['stopped', 1], ['other', 1]]);
+});
+
+test('a day with only a Rift noncombat has no visit and is readable', () => {
+  const day = readLines('d', ['[100] Shadow Rift (The 8-Bit Realm)', 'Encounter: Like a Loded Stone', '[100] Noob Cave']);
+  assert.equal(day.readable, true);
+  assert.match(format([day], []), /no garbo Rift visit/);
+});
+
 test('arguments are checked', () => {
   assert.throws(() => parseArgs([]), /--dir with --from and --to/);
   assert.throws(() => parseArgs(['--dir', 'x', '--from', '20270231', '--to', '20270301']), /--from must be a date/);
   assert.throws(() => parseArgs(['--dir', 'x', '--from', '20270115', '--to', '20270111']), /after/);
   assert.throws(() => parseArgs(['--dir']), /needs a value/);
   assert.throws(() => parseArgs(['--what']), /unknown option/);
+  assert.throws(() => parseArgs(['a.txt', '--from', '20270111']), /not both/);
   assert.deepEqual(datesBetween('20261230', '20270102'), ['20261230', '20261231', '20270101', '20270102']);
 });
 

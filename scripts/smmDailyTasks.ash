@@ -1952,9 +1952,10 @@ string smmDTRiftStealLine(boolean xoSkeleton, int hugs, boolean batWings, int sw
 }
 
 string smmDTRiftStealLineNow() {
+	boolean latteMug = available_amount($item[latte lovers member's mug]) > 0;
 	return smmDTRiftStealLine(have_familiar($familiar[XO Skeleton]), get_property("_xoHugsUsed").to_int(),
 		available_amount($item[bat wings]) > 0, get_property("_batWingsSwoopUsed").to_int(),
-		available_amount($item[latte lovers member's mug]) > 0, smmDTLatteThrown(smmDTodaysLog()));
+		latteMug, latteMug ? smmDTLatteThrown(smmDTodaysLog()) : -1);
 }
 
 void smmDTAuditBody() {

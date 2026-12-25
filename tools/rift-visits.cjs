@@ -143,11 +143,10 @@ class DayReader {
       this.latte.refills += 1;
       if (this.prefs._latteBanishUsed !== 'true') this.latte.refilledUnthrown += 1;
     }
-    const before = this.garboOn();
     // the fight belongs to the script it was fought under
     if (name === 'customCombatScript') this.endFight();
     this.prefs[name] = value;
-    if (name === 'customCombatScript' && before && !this.garboOn()) this.endRun();
+    if (name === 'customCombatScript' && !this.garboOn()) this.endRun();
   }
 
   line(line) {
@@ -162,7 +161,6 @@ class DayReader {
       this.endFight();
       const entrance = /^Shadow Rift \((.+)\)$/.exec(m[1]);
       if (!entrance) return;
-      this.sawRift = true;
       this.fight = {
         // garbo never uses the 8-Bit entrance, which is the one our scripts use
         garbo: entrance[1] !== 'The 8-Bit Realm' && this.garboOn() !== false,
@@ -193,6 +191,7 @@ class DayReader {
     }
     if (line.startsWith('Round ')) {
       fight.fought = true;
+      this.sawRift = true;
       if (line.endsWith(' wins the fight!')) fight.won = true;
     }
   }
@@ -307,7 +306,7 @@ function parseArgs(argv) {
     } else if (arg.startsWith('--')) throw new Error(`unknown option ${arg}`);
     else args.files.push(arg);
   }
-  if (args.files.length > 0 && args.dir) throw new Error('give session logs or --dir, not both');
+  if (args.files.length > 0 && (args.dir || args.from || args.to || args.player)) throw new Error('give session logs or --dir with its options, not both');
   if (args.files.length === 0) {
     if (!args.dir || !args.from || !args.to) throw new Error('give session logs, or --dir with --from and --to');
     for (const key of ['from', 'to']) {
