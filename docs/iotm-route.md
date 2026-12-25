@@ -13,7 +13,7 @@ A solved plan is a work queue, not a single step. After each worker the route co
 - the action failed or was blocked;
 - a pool some candidate draws on holds more or less than the plan expected (extra Meat is ignored);
 - a generator gate was crossed (adventures at 0 or below 3, HP below a third, MP below 30, drunkenness, Lucky!, Fishy), or the item/Meat drop modifiers, familiar weight, Sword target, garden layout or total non-case ownership of a valued item changed;
-- the action changes prices or creates capacity the checks above cannot see: Interesting Coin and knucklebone purchases, the noodle summon, the TakerSpace collection, the leaf jump and a garden switch;
+- the action changes prices or creates capacity the checks above cannot see: Interesting Coin and knucklebone purchases, the noodle summon, the TakerSpace collection and the leaf jump;
 - the next queued cast can no longer be afforded;
 - the queue is empty. This confirming pass picks up actions that ordinary loot made possible, and the run ends when it selects nothing.
 
@@ -74,25 +74,30 @@ Ordinary Interesting Coin purchases occur only above the reserve, never down to 
 
 ## One shared garden slot
 
-The planner evaluates **Black Rose, Rock, Mushroom, Tall Grass, and Thanksgarden together**, using owned seeds and the actual installed crop. They are alternatives for one slot, not five simultaneous sources of daily income. Owned Pumpkin, Peppermint, Skeleton, Beer and Winter seeds are also evaluated using Mafia's native growth tables. They are not assumed owned from your stated date range. An unrecognized future crop is explicitly unpriced and retained. The Skeleton garden's day-six combat is not treated as a normal item harvest. Pumpkin growth between the huge and ginormous images uses the minimum age known from the current image, which can understate how near the next stage is.
+The garden slot is run by the **garden schedule** (`smmGarden.ash`, [garden plan](slot-plans/garden.md) 5.1, #593), not by the route. The slot does several jobs a day in a fixed order: `garden.open` (just before the route) takes a held crop or a missed day's crop first, then plants the rose for its maze census, harvests rock, makes the mushroom visit (the day's free piranha plant fight, then the zero-turn Mushy Center choice) and the spade's digs, and plants tall grass for the paid fights. `smmGardenEnsureGrass()` puts tall grass back before `route.paid`, every garbo start and `crimbo.labyrinth`. `garden.close` plants the night's crop once the fighting is over. Seeds come back when you switch, and the game has no once-a-day limit on changing gardens (garden.md R1, R2): the old one-change-a-day guard, the 14-day hold and the route's own switch and harvest actions are gone. The schedule makes at most 10 verified swaps a day; one unconfirmed swap stops garden work for the day. `iotmroute run` and `iotmroute free` run `garden.open` first.
 
-The default horizon is 14 days. Dynamic programming compares picking now against growing: cornucopia/megacopia schedules, three independent rock plots, Mushroom fertilization and harvest levels, and ordinary/very-tall grass yields. Ordinary grass and mature-grass outputs use conservative minimum documented reward prices because their probability distribution is unknown. Mushroom crop level persists while a different garden is installed; the model does not grow it passively during that absence. Piranha daily loot is counted only in the Mushroom alternative. The Mushroom worker makes two adventures in one action: the day's free piranha plant fight, then the zero-turn Mushy Center choice (fertilize or pick). It is not generated while overdrunk.
+The route still evaluates **Black Rose, Rock, Mushroom, Tall Grass and Thanksgarden** with owned seeds and the planted crop, over `smm.IR.gardenHorizon` days (default 14), and prints each forecast for comparison only. Owned Pumpkin, Peppermint, Skeleton, Beer and Winter seeds are evaluated with Mafia's growth tables; an unrecognized crop is explicitly unpriced. The rose's workers fight and loot the planted maze; `gardenDaily.black_rose` supplies a forecast for a newly planted one.
 
-For an installed Black Rose, the actual known layout is extrapolated across the horizon, excluding already-taken nodes today. Unknown future maze growth is not credited. A new random maze is unpriced unless Future cash surplus is scored separately; finite Museum credit is applied to the first harvest batch only, not repeatedly over the horizon. `gardenDaily.black_rose` supplies a forecast; that forecast gets no income during its first ten growth days. Replacing an installed Black Rose includes ten days of observed daily income as a reset penalty, plus `gardenResetValue` for other progress. Automatic Black Rose replacement is disabled unless `allowRoseReset=true`.
+**The mushroom rule** (garden.md 5.2) is a pure function of today's level, read from the Mushy Center's page, and the open top-ten gaps (`smmIRMushroomAction`): fertilize up to the gap that needs the fewest visits and pick there, else grow a colossal. With `smm.IR.mushroomBreakdown=true` (F7 question 3 approved) immense picks feed slab breakdowns while the slabs are not covered. The page wins over `mushroomGardenCropLevel` when it shows less, and a preference of 11 with an immense page means level 10 (fertilize, no pick). The visit needs adventures, sobriety, 30 MP and a third of HP; a free heal (bat wings, Cannelloni Cocoon, Tongue of the Walrus) is tried, never Meat, and an owed visit is retried in `nightcap.before`. The tearaway pants are worn for the plant until their daily adventure has come.
 
-One selected garden is committed per day. When a change is chosen, old-garden claims are suppressed until the verified switch; only the new selected garden can produce workers. There is at most **one attempted change per calendar day**, even after an ambiguous response. Successful changes commit to the forecast horizon to avoid repeatedly booking long-term benefits while swapping back tomorrow. The horizon advantage is a strategy score, not today's Meat income. Observed outside changes also spend today's allowance; unobserved external history remains subject to the game's restriction.
+The manager disables native Softcore breakfast harvesting while the route is on, saving the prior preference. Disabling the IoTM route and running it or second breakfast restores that preference. The manager does not alter Hardcore garden preferences.
 
-The manager disables native Softcore breakfast harvesting while it owns garden planning, saving the prior preference. Disabling the IoTM route and running it or second breakfast restores that preference. Legacy grass/Mushroom harvest helpers defer during unrestricted aftercore; garden tending before nightcap also uses the shared route. The manager does not alter Hardcore garden preferences.
+The garden schedule's settings (all optional):
 
 ```text
-set smm.IR.gardenHorizon = 14
-set smm.IR.gardenSwitchMargin = 1000
-set smm.IR.gardenSwitchCost = 0
-set smm.IR.gardenResetValue = 0
-set smm.IR.allowRoseReset = false
+set smm.IR.gardenHeld = <crop>|<reason>|<yyyyMMdd>   a crop left planted on purpose
+set smm.IR.gardenAbsence = <yyyyMMdd>                 a planned absence: rock, Thanksgarden or tall grass overnight
+set smm.IR.gardenAscend = <yyyyMMdd>                  an ascension that day: pick the mushroom at any level
+set smm.IR.mushroomBreakdown = true                   F7 question 3 approved and the breakdown worker live
+set smm.IR.museumSpend.9761 = true                    F7 question 5: use the fertilizer on the tall grass
+set smm.IR.gardenGrassStop = true                     question 5's use stopped
+set smm.IR.gardenPatchValue = 3900                    one tall grass patch without question 5
+set smm.IR.gardenMasquerade = claimed|declined        the Mushroom Masquerade tattoo is settled
+set smm.IR.gardenSlabTopTen = false                   F7 question 1 gives up the slab's top ten
+set smm.IR.gardenSlabsSell = false                    slabs no longer sell
 ```
 
-Preview with `iotmroute plan`: it prints every owned garden's forecast, reset cost, and selected strategy. Future cash surplus is scored separately; finite Museum credit is applied to the first harvest batch only, not repeatedly over the horizon. `gardenDaily.black_rose` supplies a forecast for an otherwise unpriced newly planted maze. After setting `smm.IR.enabled=false`, `iotmroute run` or second breakfast restores the saved native breakfast preference. If you install a garden manually, run a preview before other automation so the observed change is included.
+`smm.IR.gardenTestNight`, `smm.IR.gardenMushroomSize` and `smm.IR.gardenFertilizer` are the schedule's own state, kept across rollover. Its daily state is in `_smm.garden.*`, and it prints `SMM_GARDEN` lines for the garden ledger (#594). `iotmroute status` shows whether today's harvest is done, the schedule's swaps and why garden work stopped, if it did.
 
 ## Optional collection and utility policies
 
@@ -183,7 +188,7 @@ without consuming protected leaves. A stoked fire still requires the actual
 offered jump and an observed buff increase; no minimum positive stoke is assumed
 to guarantee success. Eight offline cases cover these checks.
 
-`fixes/iotm-route/run-tests.sh` compiles all production entry points and the full daily automation against the installed Mafia jar in an isolated runtime. It uses a fake HTTP client that rejects unexpected requests; no account login or live adventure is used. Real Mafia rose-garden, campground and Cup HTML fixtures exercise parsing. Additional tests cover blocked nodes, all five owned garden alternatives, harvest-versus-grow decisions, shared-slot gating, one-change/commitment limits, breakfast ownership, terrain changes, targeted plant economics, blessing reservations and persistent collection spending. The shared allocator regressions and thirty independently enumerated allocation models also run against the updated planner. Regressions cover Sword replacement accounting, shared input quantities, newest-first execution, cumulative/free turn budgets, failed casts, partially consumed failed actions, reservation preservation, receipts, and configuration restoration. Live economic outcomes remain dependent on prices, RNG, gear and encounter state.
+`fixes/iotm-route/run-tests.sh` compiles all production entry points and the full daily automation against the installed Mafia jar in an isolated runtime. It uses a fake HTTP client that rejects unexpected requests; no account login or live adventure is used. Real Mafia rose-garden, campground and Cup HTML fixtures exercise parsing. Additional tests cover blocked nodes, all five owned garden alternatives, harvest-versus-grow decisions, shared-slot gating, breakfast ownership, terrain changes, targeted plant economics, blessing reservations and persistent collection spending. The shared allocator regressions and thirty independently enumerated allocation models also run against the updated planner. Regressions cover Sword replacement accounting, shared input quantities, newest-first execution, cumulative/free turn budgets, failed casts, partially consumed failed actions, reservation preservation, receipts, and configuration restoration. Live economic outcomes remain dependent on prices, RNG, gear and encounter state.
 
 ### Mixed-ingredient Kiwi trades (December 3)
 

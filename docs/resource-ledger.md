@@ -196,7 +196,7 @@ Embezzlers are uncopiable: Lucky! Treasury encounters remain an option, but an E
 
 ## Garden and workshed choices
 
-There is one garden slot and one workshed slot. Do not sum incompatible installations as simultaneous daily income. The route's one-change/commitment policy and rose reset protection are documented in [IoTM route](iotm-route.md#one-shared-garden-slot). A forecast is not today's booked income. The council-reviewed policy for the garden slot is [slot-plans/garden.md](slot-plans/garden.md).
+There is one garden slot and one workshed slot. Do not sum incompatible installations as simultaneous daily income. The garden schedule, which plants and harvests the slot several times a day, is documented in [IoTM route](iotm-route.md#one-shared-garden-slot). A forecast is not today's booked income. The council-reviewed policy for the garden slot is [slot-plans/garden.md](slot-plans/garden.md).
 
 | Garden                                                   | Recommended decision                                                                                                                                         |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |

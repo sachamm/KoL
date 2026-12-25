@@ -469,7 +469,7 @@ boolean smmDIsCriticalTask(SmmDTask t) {
 // Plan v5 1.12(c) (#523): the rollover outfit (close.outfit), crimbo.shop.close
 // and crimbo.store join them, so a cut day still dresses for rollover, makes its
 // gem rows and lists its gems (2026-12-22 skipped all three).
-boolean [string] kSmmDTeardownTaskIds = $strings[goodnight, close.unfence, close.outfit, close.book, crimbo.shop.close, crimbo.store, close.report];
+boolean [string] kSmmDTeardownTaskIds = $strings[goodnight, close.unfence, close.outfit, garden.close, close.book, crimbo.shop.close, crimbo.store, close.report];
 boolean smmDTeardownOnly; // set for the rest of a run once a critical task is exhausted
 // Plan v5 1.12(e) (#523): on a labyrinth day the exhaustion of a critical task
 // before the labyrinth (or of garbo.final) keeps crimbo.labyrinth and the
@@ -974,7 +974,7 @@ void smmDPrintCapacityLock() {
 // close.outfit too (plan v5 1.12 c): a day cut before the nightcap still dresses for rollover.
 // crimbo.store.lab (1.12 d) lists and converts like crimbo.store and crimbo.shop.close.
 boolean smmDCapacityLockAllowsTask(string taskId) {
-	return $strings[diet.finish, day.open, eudora, eudora.late, ask.fax, ask.crimbo, crimbo.notice, store.open, close.unfence, close.outfit, close.book, crimbo.store.lab, crimbo.shop.close, crimbo.store, crimbo.close, close.store, close.spend, close.report] contains taskId;
+	return $strings[diet.finish, day.open, eudora, eudora.late, ask.fax, ask.crimbo, crimbo.notice, store.open, close.unfence, close.outfit, garden.close, close.book, crimbo.store.lab, crimbo.shop.close, crimbo.store, crimbo.close, close.store, close.spend, close.report] contains taskId;
 }
 void smmDReleaseFinishReserveIfReal(string taskId, string taskEpoch) {
 	if (!smmDIsDryRun() && taskId == "diet.finish" && taskEpoch != "") smmDSet(kSmmDPGFinishReleasedKey, taskEpoch);
