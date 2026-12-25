@@ -30,6 +30,7 @@ import <smmTattoos.ash>
 import <smmSweepZones.ash>
 import <smmFaxWatch.ash>
 import <smmMuseumPolicy.ash>
+import <smmLocketRefusals.ash>
 import <smmOwnership.ash>
 
 boolean smmCSettings =
@@ -38,6 +39,7 @@ boolean smmCSettings =
 	&& smmDDeclare("completionHeartstoneTurns", "8", "most of those turns a day that go to Heartstone letters; 0 turns it off (letters are still taken on the phase's other fights)")
 	&& smmDDeclare("completionCupidBow", "true", "true takes a familiar whose own equipment is not owned along on the phase's fights with the toy Cupid bow on: five fights with one familiar give its equipment, once a day each")
 	&& smmDDeclare("completionLocketDaily", "2", "most new combat lover's locket monsters a day the completion phase goes after (the locket sweep stops there and completion.fax waits); 0 stops both")
+	&& smmDDeclare("completionLocketExclude", smmLRChoirDemonList(), "monsters completion.locket, completion.fax and ask.fax leave alone, separated by | (names or ids); none clears it. The default is the seven Hell's Bell Choir demons while Sacha's box decision (#615) is open: keep it under answers (a) and (c) until each demon is in the locket, on smm.completion.locketRefused or given its wish or fax by Sacha, and set it to none under (b) and (d) (docs/slot-plans/workshed.md 6.3, follow-up 10)")
 	&& smmDDeclare("completionLocketFax", "true", "true lets completion.fax offer to change the clan fax to a monster the locket lacks that the sweep and the other completion steps cannot reach at a fair cost, hardest first. Clan rule: it asks in a dialog (cancel after 1 minute), then in clan chat, and changes the fax only if nobody objects within 1 minute")
 	&& smmDDeclare("completionNoncombatZones", "false", "true lets the locket sweep use every zone that also holds noncombat adventures. The default keeps to all-combat zones and the checked list in scripts/smmSweepZones.ash; the sweep leaves a choice without an answer and skips that zone from then on")
 	&& smmDDeclare("completionSafeMixedZones", "", "more mixed combat/noncombat zones the sweep may enter, besides the checked list in scripts/smmSweepZones.ash, separated by | (allowed even when completionNoncombatZones is false)")
@@ -51,13 +53,38 @@ boolean smmCSettings =
 // Pure parts, tested offline in tests/ash/smmCompletionTest.ash
 
 // Copyable monsters that are not bosses and that the locket does not hold.
-boolean [monster] smmCMissing(boolean [monster] have) {
+// A monster the locket has refused (smm.completion.locketRefused, confirmed)
+// is left out for good; a presumed refusal stays missing (smmLocketRefusals.ash).
+boolean [monster] smmCMissing(boolean [monster] have, string [monster] refused) {
 	boolean [monster] missing;
 	foreach foe in $monsters[] {
 		if (foe == $monster[none] || !foe.copyable || foe.boss) continue;
+		if ((refused contains foe) && refused[foe] == kSmmLRConfirmed) continue;
 		if (!(have contains foe)) missing[foe] = true;
 	}
 	return missing;
+}
+
+boolean [monster] smmCMissing(boolean [monster] have) {
+	string [monster] none;
+	return smmCMissing(have, none);
+}
+
+// What the locket sweep and the fax leave alone: the excluded monsters
+// (smm.daily.completionLocketExclude) and every refusal, presumed or confirmed.
+boolean [monster] smmCLeftAlone(boolean [monster] exclude, string [monster] refused) {
+	boolean [monster] out;
+	foreach foe in exclude out[foe] = true;
+	foreach foe in refused out[foe] = true;
+	return out;
+}
+
+// The missing monsters the locket sweep and the fax may go after.
+boolean [monster] smmCWorkable(boolean [monster] missing, boolean [monster] skip) {
+	boolean [monster] out;
+	foreach foe in missing
+		if (!(skip contains foe)) out[foe] = true;
+	return out;
 }
 
 // Expected new locket monsters from one adventure in a zone with these
@@ -72,12 +99,19 @@ float smmCZoneScore(float [monster] rates, boolean [monster] missing) {
 // Monsters the locket lacks that no completion step reaches at a fair cost:
 // the clan fax is the last resort for these. Hardest to get first (see
 // smmCZoneHardness), then the lowest id.
-monster [int] smmCFaxCandidates(boolean [monster] missing, boolean [monster] reachable, int [monster] hardness) {
+// skip = the monsters left alone (smmCLeftAlone): the exclusion setting and
+// the locket's refusals. ask.fax is covered too, through smmCFaxTarget.
+monster [int] smmCFaxCandidates(boolean [monster] missing, boolean [monster] reachable, int [monster] hardness, boolean [monster] skip) {
 	monster [int] out;
 	foreach foe in missing
-		if (foe != $monster[none] && !(reachable contains foe)) out[count(out)] = foe;
+		if (foe != $monster[none] && !(reachable contains foe) && !(skip contains foe)) out[count(out)] = foe;
 	sort out by value.to_int() - hardness[value] * 10000000;
 	return out;
+}
+
+monster [int] smmCFaxCandidates(boolean [monster] missing, boolean [monster] reachable, int [monster] hardness) {
+	boolean [monster] skip;
+	return smmCFaxCandidates(missing, reachable, hardness, skip);
 }
 
 monster [int] smmCFaxCandidates(boolean [monster] missing, boolean [monster] reachable) {
@@ -602,6 +636,13 @@ string kSmmCMaskPageKey = "smm.completion.maskPage";    // kept: the mask's page
 string kSmmCPackages = "stocking full of bones|seal-clubbing club loot box|meat shield toddler";
 
 boolean smmCHasLocket() { return available_amount($item[combat lover's locket]) > 0; }
+
+// The locket's refusal list (smm.completion.locketRefused, written by the
+// Choir worker of #646) and the exclusion setting, as read now.
+string [monster] smmCRefusedNow() { return smmLRParse(smmDGet(kSmmLRKey)); }
+boolean [monster] smmCExcludedNow() { return smmLRMonsters(smmDSetting("completionLocketExclude")); }
+boolean [monster] smmCLeftAloneNow() { return smmCLeftAlone(smmCExcludedNow(), smmCRefusedNow()); }
+boolean [monster] smmCMissingNow(boolean [monster] have) { return smmCMissing(have, smmCRefusedNow()); }
 
 // KoLmafia only knows the locket's collection after the reminisce page has
 // been seen, so look at it (no charge is used) and step back out. An empty
@@ -1130,8 +1171,10 @@ void smmCReadTattoos() {
 }
 
 // The lines for the locket: the count held and the missing monsters, with the
-// zones KoLmafia lists for each.
-buffer smmCLocketReport(boolean [monster] have, boolean [monster] missing) {
+// zones KoLmafia lists for each. A presumed refusal (smm.completion.locketRefused)
+// is still counted as missing but goes on a line of its own, with what a test
+// needs; a confirmed refusal, already left out of missing, is listed as such.
+buffer smmCLocketReport(boolean [monster] have, boolean [monster] missing, string [monster] refused) {
 	string [monster] zones;
 	foreach place in $locations[] {
 		foreach index, foe in get_monsters(place) {
@@ -1143,8 +1186,20 @@ buffer smmCLocketReport(boolean [monster] have, boolean [monster] missing) {
 	report.append("locket.total\t" + count(have) + "\n");
 	report.append("copyable.missing\t" + count(missing) + "\n");
 	foreach foe in missing
-		report.append("missing\t" + foe.id + "\t" + foe + "\t" + ((zones contains foe) ? zones[foe] : "") + "\n");
+		if (!(refused contains foe))
+			report.append("missing\t" + foe.id + "\t" + foe + "\t" + ((zones contains foe) ? zones[foe] : "") + "\n");
+	foreach foe in missing
+		if ((refused contains foe) && refused[foe] != kSmmLRConfirmed)
+			report.append("presumed.refused\t" + foe.id + "\t" + foe + "\t" + kSmmLRPresumedText + "\n");
+	foreach foe, state in refused
+		if (state == kSmmLRConfirmed && !(have contains foe))
+			report.append("refused\t" + foe.id + "\t" + foe + "\tthe locket refused it: not copyable for the goal\n");
 	return report;
+}
+
+buffer smmCLocketReport(boolean [monster] have, boolean [monster] missing) {
+	string [monster] none;
+	return smmCLocketReport(have, missing, none);
 }
 
 // One line for each checked zone that still has a missing monster.
@@ -1574,13 +1629,29 @@ void smmDCompletionRead() {
 			report.append("locket.unread\n");
 		}
 		else {
-			missing = smmCMissing(have);
-			report.append(smmCLocketReport(have, missing));
+			string [monster] refused = smmCRefusedNow();
+			missing = smmCMissing(have, refused);
+			report.append(smmCLocketReport(have, missing, refused));
 			smmCSeeTower();
-			location next = smmCBestZone(missing);
+			// The zones as completion.locket sees them: without the monsters it leaves alone.
+			boolean [monster] excludedNow = smmCExcludedNow();
+			boolean [monster] workable = smmCWorkable(missing, smmCLeftAlone(excludedNow, refused));
+			location next = smmCBestZone(workable);
 			smmCRow("combat lover's locket", count(have) + " held, " + count(missing) + " copyable monsters missing (data/" + smmCLiveFile() + ")",
 				next == $location[none] ? "no reachable zone under the current settings" : "completion.locket sweeps " + next + " next");
-			smmCReadCheckedZones(missing);
+			foreach foe in missing
+				if ((refused contains foe) && refused[foe] != kSmmLRConfirmed) smmCRow("locket " + foe, "presumed refused", kSmmLRPresumedText);
+			int excluded = 0;
+			boolean choir = false;
+			foreach foe in excludedNow
+				if ((missing contains foe) && !(refused contains foe)) {
+					excluded += 1;
+					if (kSmmChoirDemons contains foe) choir = true;
+				}
+			if (excluded > 0)
+				smmCRow("locket exclusion", excluded + " missing monster" + (excluded == 1 ? "" : "s") + " left alone by the sweep and the fax (smm.daily.completionLocketExclude)",
+					choir ? "the Choir demons wait for Sacha's box decision (#615); set the setting to none under answers (b) and (d)" : "set the setting to none to go after them (left empty it falls back to the seven Choir demons)");
+			smmCReadCheckedZones(workable);
 		}
 	}
 	report.append(smmCReadSkills());
@@ -1923,7 +1994,9 @@ void smmCSweep(string mode) {
 				break;
 			}
 			boolean [monster] missing;
-			if (count(have) > 0) missing = smmCMissing(have);
+			// Without the excluded monsters and the refusals. KoLmafia's zone
+			// data has no Choir demon, so the sweep never counts one as reachable.
+			if (count(have) > 0) missing = smmCWorkable(smmCMissingNow(have), smmCLeftAloneNow());
 			string activeLocked = smmCHasHeartstone() ? smmHLocked() : "";
 			string wanted = activeLocked != "" ? smmHWantedNow() : "";
 			string lettersBefore = get_property("heartstoneLetters");
@@ -2311,7 +2384,11 @@ int [monster] smmCHardness(boolean [monster] missing) {
 
 // allowed = the monster ask.fax was answered yes for, "" when nothing was.
 monster smmCFaxTarget(boolean [monster] missing, string allowed) {
-	monster [int] candidates = smmCFaxCandidates(missing, smmCReachable(missing), smmCHardness(missing));
+	// Reach and hardness are judged on the monsters the sweep goes after, so a
+	// monster left alone cannot make a zone look worth the sweep's turn.
+	boolean [monster] skip = smmCLeftAloneNow();
+	boolean [monster] workable = smmCWorkable(missing, skip);
+	monster [int] candidates = smmCFaxCandidates(missing, smmCReachable(workable), smmCHardness(workable), skip);
 	monster kept = smmCFaxAllowedOf(candidates, allowed);
 	if (kept != $monster[none] && can_faxbot(kept)) return kept;
 	foreach i, foe in candidates
@@ -2465,9 +2542,11 @@ void smmCFaxAsk(monster target) {
 monster smmCFaxTargetNow(boolean report) {
 	boolean [monster] have = smmCLocket();
 	if (count(have) == 0) { if (report) print("smmDaily: completion.fax could not read the locket.", "orange"); return $monster[none]; }
-	boolean [monster] missing = smmCMissing(have);
+	boolean [monster] missing = smmCMissingNow(have);
 	monster held = item_amount($item[photocopied monster]) > 0 ? get_property("photocopyMonster").to_monster() : $monster[none];
-	if (held != $monster[none] && (missing contains held)) return $monster[none];
+	// A held copy the locket lacks is fought, and one of a monster left alone
+	// is not replaced (smmDCompletionFax), so neither needs a question.
+	if (held != $monster[none] && ((missing contains held) || (smmCLeftAloneNow() contains held))) return $monster[none];
 	smmCSeeTower();
 	return smmCFaxTarget(missing, "");
 }
@@ -2569,8 +2648,15 @@ void smmDCompletionFax() {
 	if (smmDGet("chatbotScript") == kSmmCChatHook) smmCChatWatchOff(); // left by a crash
 	boolean [monster] have = smmCLocket();
 	if (count(have) == 0) { print("smmDaily: completion.fax could not read the locket.", "orange"); return; }
-	boolean [monster] missing = smmCMissing(have);
+	boolean [monster] missing = smmCMissingNow(have);
 	monster held = item_amount($item[photocopied monster]) > 0 ? get_property("photocopyMonster").to_monster() : $monster[none];
+	// A held copy of a monster left alone (smmCLeftAlone) may be one Sacha
+	// fetched by hand: neither fought nor put back for another fax.
+	if (held != $monster[none] && (smmCLeftAloneNow() contains held)) {
+		print("smmDaily: completion.fax: the photocopy held (" + held + ") is a monster it leaves alone (smm.daily.completionLocketExclude or smm.completion.locketRefused), so it neither fights it nor changes the fax.", "gray");
+		smmDSet(kSmmCFaxKey, "held " + held + ", left alone");
+		return;
+	}
 	if (held != $monster[none] && (missing contains held)) {
 		// Garbo would send it back for its own copy target, so it is fought now.
 		print("smmDaily: completion.fax: the photocopy held (" + held + ") is one the locket lacks; fighting it now, before garbo.", "blue");
