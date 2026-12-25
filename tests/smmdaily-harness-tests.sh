@@ -183,6 +183,18 @@ emit_cmd() {
 			if [ "$sc" = "epoch" ]; then printf 'game day changed; no further task action\n'; else printf 'FORCED_LAUNCH_FIXTURE_ABORT\n'; fi
 			printf 'FORCED_LAUNCH_CLEANUP flag=false launches=1\n'
 			;;
+		'smmBanishRefusalTest '*)
+			local sc="${line#smmBanishRefusalTest }"
+			local kept='doctor.xray,banish.refusal,2;'
+			case "$sc" in
+				plan|reserve) printf 'Banish plan refused: Refused banish targets: angry tourist (NOBANISH), shadow slab (Shadow Rift).\n' ;;
+				mixed) printf 'Banish plan refused: Refused banish targets: shadow slab (Shadow Rift).\n' ;;
+				timeline) printf 'Banish timeline refused: Refused banish targets: angry tourist (NOBANISH), shadow slab (Shadow Rift)\n' ;;
+				timeline-ordinary) printf 'Banish timeline refused: Unreserved paid turns cannot cover the common farming horizon\n' ;;
+				ordinary) printf 'BANISH_COMMAND_RETURNED\n'; kept="" ;;
+			esac
+			printf 'BANISH_HOLDS [%sdoctor.xray,another.task,1]\n' "$kept"
+			;;
 		'smmDailyFenceFailureTest '*)
 			local sc="${line#smmDailyFenceFailureTest }"
 			local moves=0 halt=" INVARIANT"
