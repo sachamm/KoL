@@ -530,6 +530,10 @@ void stockTests() {
     check(!did().contains_text("refresh"),"the same gap does not");
     stockDay(); setp("smm.IR.gardenMushroomGap","4"); smmGardenFakeFetchFails=true; smmGardenOpen();
     check(prop("smm.IR.gardenMushroomGap")=="4" && did().contains_text("mushroom visit") && noted("could not be renewed"),"a failed lookup is a note, and tomorrow asks again");
+    stockDay(); approve(); smmGardenFakeShop[kColossal]=1; smmGardenOpen();
+    check(did().contains_text("refresh rankings") && prop("smm.IR.gardenMushroomGap")=="5","the only colossal is in our shop: the crop changes from colossal to immense, a new gap ("+prop("smm.IR.gardenMushroomGap")+")");
+    stockDay(); approve(); smmGardenFakeShop[kColossal]=1; setp("smm.IR.gardenMushroomGap","5"); smmGardenOpen();
+    check(!did().contains_text("refresh") && prop("smm.IR.gardenMushroomGap")=="5","and it is no new gap the next day");
     // A late retry of the visit runs the stock step again.
     stockDay(); approve(); goal(kPlump,6,323,5); smmGardenFakePage=5; setp("mushroomGardenCropLevel","5"); setp("smm.IR.gardenMushroomGap","2"); smmGardenTestGate=false;
     smmGardenOpen();

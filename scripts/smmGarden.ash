@@ -958,9 +958,9 @@ boolean smmGardenCensus() {
 // The visit, through the route's worker so its gear, lease and Museum
 // bookkeeping apply. The tearaway pants come on for the plant when owned.
 boolean smmGardenMushroomVisit() {
+    if (smmGardenBreakdownsOn()) { boolean read=smmGardenReadShop(); } // the crop rule counts listed colossals
     smmGardenRefreshRankings();
     smmGardenBreakdowns(); // held stock costs no visits, so it fills gaps first (5.2 step 3)
-    if (smmGardenBreakdownsOn()) { boolean read=smmGardenReadShop(); } // the crop rule counts listed colossals
     SmmIRMushroomPlan plan=smmGardenMushroomPlan();
     int size; string action; boolean made; // made: today's choice was recorded
     if (smmGardenTestMode) {
