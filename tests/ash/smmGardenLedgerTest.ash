@@ -61,6 +61,14 @@ void main() {
     check(refused["fights.grass.main"]=="1" && refused["fights.notGrass"]=="" && refused["crop.start"]=="grass" && refused["crop.end"]=="grass","a refused swap keeps the crop ("+smmGardenLedgerEncode(refused)+")");
     string [string] unknown=smmGardenLedgerParse("[10] Barf Mountain\n"+win+"[11] Barf Mountain\n");
     check(unknown["fights.paid.main"]=="1" && unknown["fights.unknownCrop"]=="1","a crop the log never shows is said to be unknown");
+    string [string] pick=smmGardenLedgerParse("[10] Your Mushroom Garden\nTook choice 1410/2: Pick the mushroom\nchoice.php?whichchoice=1410&option=2&pwd\nYou acquire an item: bulky free-range mushroom\nPreference mushroomGardenCropLevel changed from 3 to 1\n");
+    check(pick["mushroom.action"]=="pick" && pick["mushroom.before"]=="3" && pick["mushroom.after"]=="1" && pick[out($item[bulky free-range mushroom],"harvested")]=="1","a picked mushroom is an output ("+smmGardenLedgerEncode(pick)+")");
+    string [string] away=smmGardenLedgerParse("[10] Your Mushroom Garden\nTook choice 1410/3: Walk away\nPreference mushroomGardenCropLevel changed from 3 to 1\n");
+    check(away["mushroom.action"]=="" && away["mushroom.after"]=="","walking away is no visit");
+    string [string] dry=smmGardenLedgerParse("> smmDaily: garden.open [dry] - x\nuse 1 packet of rock seeds\n[10] Barf Mountain\n"+win+"[11] Barf Mountain\n");
+    check(dry["fights.paid.main"]=="1" && dry["fights.notGrass"]=="","a dry run of garden.open promises no tall grass");
+    string [string] chatty=smmGardenLedgerParse("> smmDaily: garbo [on] - x\n> smmDaily: a warning\n> This run of garbo, across 1 turns\n[10] Barf Mountain\n"+win+"[11] Barf Mountain\n");
+    check(chatty["fights.paid.after"]=="1","a message inside garbo does not end its task");
     check(smmGardenLedgerParse("> SMM_GARDEN stop\n> SMM_GARDEN census\n> SMM_GARDEN mushroomSkipped\n")["stopped"]=="","a cut-off line stops nothing");
 
     // The store log: sales on the day, garden outputs only.
@@ -88,6 +96,12 @@ void main() {
     map_to_file(none,smmGardenLedgerFile());
     check(smmGardenLedgerBaseline("SmmGarden","20270108","20270110")==2,"the baseline writes one row per day with a log");
     check(smmGardenLedgerBaseline("SmmGarden","20270108","20270110")==0,"and none twice");
+    smmGardenTestMode=true; // today is 2027-01-10
+    string [string] half={"20270109":"complete=false|source=close"};
+    map_to_file(half,smmGardenLedgerFile());
+    check(smmGardenLedgerBaseline("SmmGarden","20270109","20270109")==(1),"an unfinished row of a past day is rebuilt");
+    smmGardenTestMode=false;
+    map_to_file(none,smmGardenLedgerFile()); smmGardenLedgerBaseline("SmmGarden","20270108","20270110");
     // The 14-day report.
     string [int] report=smmGardenLedgerReport(smmGardenLedgerLoad(),"20270108","20270110");
     string all;

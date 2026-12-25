@@ -145,7 +145,7 @@ string [string] smmGardenLedgerParse(string log) {
         if (harvestCrop!="") {
             SmmGLGain gain=smmGLGainFrom(line);
             if (gain.it!=$item[none]) { harvested[gain.it]+=gain.copies; continue; }
-            if (!line.starts_with("Preference ") && line!="" && !line.contains_text("campground.php") && !line.starts_with("> SMM_GARDEN harvest")) harvestCrop="";
+            if (!line.starts_with("Preference ") && line!="" && !line.contains_text("campground.php") && !line.contains_text("whichchoice=1410") && !line.starts_with("> SMM_GARDEN harvest")) harvestCrop="";
         }
         // A new adventure: its number settles the fight before it.
         matcher header=create_matcher("^\\[([0-9]+)\\] (.+)$",line);
@@ -226,8 +226,11 @@ string [string] smmGardenLedgerParse(string log) {
         }
         // The mushroom visit in logs from before the schedule: the choice, then
         // the one level change that follows it. Later changes are not the visit's.
-        if (line.starts_with("Took choice 1410/") && !journaled) {
-            row["mushroom.action"]=line.starts_with("Took choice 1410/2") ? "pick" : "fertilize"; chose=true;
+        // A picked mushroom follows its choice line. Walking away (3) is no visit.
+        boolean picked=line.starts_with("Took choice 1410/2");
+        if (picked) harvestCrop="mushroom";
+        if (picked || line.starts_with("Took choice 1410/1")) {
+            if (!journaled) { row["mushroom.action"]=picked ? "pick" : "fertilize"; chose=true; }
             continue;
         }
         matcher level=create_matcher("^Preference mushroomGardenCropLevel changed from ([0-9]*) to ([0-9]*)",line);
@@ -257,9 +260,9 @@ string [string] smmGardenLedgerParse(string log) {
         SmmGLGain gain=smmGLGainFrom(line);
         if (gain.it==to_item(kSmmGardenFertilizer)) { smmGLAdd(row,"fertilizer.got",gain.copies); continue; }
         // Task boundaries.
-        if (line.starts_with("> smmDaily: garden.open ")) openRan=true;
+        if (line.starts_with("> smmDaily: garden.open [on] ")) openRan=true;
         if (line.starts_with("> smmDaily: garbo ")) inGarbo=true;
-        else if (line.starts_with("> smmDaily: ")) inGarbo=false;
+        else if (create_matcher("^> smmDaily: [a-z.]+ \\[(?:on|legacy|dry|off)\\]",line).find()) inGarbo=false; // another task, not a message
         if (line.starts_with("> This run of garbo") && inGarbo && !afterMain) { afterMain=true; dropsAtSplit=dropsMax; }
         if (line.starts_with("Preference smm.museum.placePrice changed from ")) {
             int to=index_of(line," to ");
@@ -428,13 +431,14 @@ string [int] smmGardenLedgerReport(string [string] ledger, string first, string 
 }
 
 // Writes baseline rows for `first` to `last` from the session logs, one day
-// at a time. Days that already have a row are left alone.
+// at a time. Days that already have a complete row are left alone.
 int smmGardenLedgerBaseline(string player, string first, string last) {
     string [int] shop=get_shop_log();
     string [string] ledger=smmGardenLedgerLoad();
     int written;
     for (string date=first; date<=last; date=smmGardenLedgerShift(date,1)) {
-        if (ledger contains date) continue;
+        // An unfinished row of a past day is rebuilt.
+        if ((ledger contains date) && (date>=smmGardenToday() || smmGardenLedgerDecode(ledger[date])["complete"]=="true")) continue;
         string [string] row=smmGardenLedgerDay(player,date,shop,"baseline",true);
         if (row["log"]=="missing") continue;
         ledger[date]=smmGardenLedgerEncode(row);
