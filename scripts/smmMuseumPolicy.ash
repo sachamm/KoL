@@ -111,6 +111,8 @@ int smmMuseumKeep(item it) {
 //   top10  the same as all, but only once the case holds the top ten. Until
 //          then copies are deposited, and the portfolio buys only the gap to
 //          the top ten, never toward first place.
+//   sell   every level at once: never bought, never deposited (#613: visit
+//          goods that fail the 700,000 rule at both milestones).
 // Owned copies still count as stock (smmMuseumStock) and can still be used or
 // sold by hand. "off" lifts a default; blank uses it. Any other value counts
 // as every level at once, so a typo neither buys nor deposits.
@@ -120,7 +122,8 @@ int kSmmMuseumApronKit = 11472;
 // So is the workshed plan's do-not-buy list (#609; docs/slot-plans/workshed.md
 // 6.2 and workshed-council/display-case-snapshot.md): goods the plan sells or
 // burns, or whose missing copies it buys only by hand ("buy"), and goods it
-// stops at the top ten with nothing to buy ("top10"). By item ID, so that an
+// stops at the top ten with nothing to buy ("top10"). #613 made four "sell":
+// the plan sells them, and "buy" would still let the route deposit them. By item ID, so that an
 // item an older KoLmafia does not know cannot stop the script compiling.
 string [int] kSmmMuseumPauseDefaults = {
     kSmmMuseumApronKit: "buy",
@@ -135,11 +138,11 @@ string [int] kSmmMuseumPauseDefaults = {
     10832: "top10", // anti-burn cream
     10835: "top10", // anti-odor cream
     10837: "top10", // anti-pain cream
-    10824: "buy", // Doc's Fortifying Wine
-    10825: "buy", // Doc's Smartifying Wine
-    10826: "buy", // Doc's Limbering Wine
+    10824: "sell", // Doc's Fortifying Wine
+    10825: "sell", // Doc's Smartifying Wine
+    10826: "sell", // Doc's Limbering Wine
     // TakerSpace
-    11695: "buy", // packaged luxury garment
+    11695: "sell", // packaged luxury garment
     // Hell's Bell Choir: all 16 products, until their prices settle
     12398: "buy", // steak Tartarus
     12399: "buy", // Sheolive bread
