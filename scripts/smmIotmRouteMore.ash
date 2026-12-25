@@ -62,7 +62,7 @@ boolean smmIRZirconiaSpecValid(skill sk, item product, string counter) {
 
 void smmIRGenerateZirconia() {
     item gem=$item[blood cubic zirconia];
-    if (my_id()<1 || available_amount(gem)<1 || !can_equip(gem)) return;
+    if (my_id()<1 || smmWearableAmount(gem)<1 || !can_equip(gem)) return;
     int [int] ids={7577,7578,7579};
     item [int] products={$item[blood thinner],$item[spinal tapas],$item[pheromone cocktail]};
     string [int] counters={"_bczBloodThinnerCasts","_bczSpinalTapasCasts","_bczPheromoneCocktailCasts"};
@@ -592,7 +592,7 @@ boolean smmIRMoreDispatch(SmmIRWork work) {
             || work.option<1 || !smmIRZirconiaSpecValid(work.cast,work.product,work.counter)) return false;
         int casts=get_property(work.counter).to_int();
         if (!smmIRZirconiaAllowed(casts,smmIRSetting("bczCasts",3).to_int())) return false;
-        if (available_amount($item[blood cubic zirconia])<1 || !can_equip($item[blood cubic zirconia]) || smmIRSubstats()<=work.option) return false;
+        if (smmWearableAmount($item[blood cubic zirconia])<1 || !can_equip($item[blood cubic zirconia]) || smmIRSubstats()<=work.option) return false;
         if (!smmIREquip($item[blood cubic zirconia]) || !have_skill(work.cast)) return false;
         int before=item_amount(work.product); int stats=smmIRSubstats();
         int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat();

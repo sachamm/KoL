@@ -30,6 +30,7 @@ import <smmTattoos.ash>
 import <smmSweepZones.ash>
 import <smmFaxWatch.ash>
 import <smmMuseumPolicy.ash>
+import <smmCodpiece.ash>
 import <smmLocketRefusals.ash>
 import <smmOwnership.ash>
 
@@ -690,12 +691,12 @@ string smmCZoneSkip(location place, boolean sweep) { return smmCZoneSkip(place, 
 string smmCZoneSkip(location place) { return smmCZoneSkip(place, false, false); }
 
 // Whether the Heartstone still has a word to spell, so that it stays on.
-boolean smmCHeartstoneNeeded() { return available_amount($item[Heartstone]) > 0 && smmHLocked() != ""; }
+boolean smmCHeartstoneNeeded() { return smmWearableAmount($item[Heartstone]) > 0 && smmHLocked() != ""; }
 
 // Whether the Peridot of Peril can pick a monster in a zone at all.
 boolean smmCPeridotZone(location place) {
 	item peridot = $item[Peridot of Peril];
-	if (item_amount(peridot) + equipped_amount(peridot) < 1 || !can_equip(peridot)) return false;
+	if (item_amount(peridot) + smmWornAmount(peridot) < 1 || !can_equip(peridot)) return false;
 	// The F'c'le also needs the pirate fledges: with the locket and a Heartstone
 	// that still has a word to spell, that is one accessory too many.
 	if (place.zone == "Pirate" && smmCHeartstoneNeeded()) return false;
@@ -997,7 +998,7 @@ int smmCFurnitureEncountersHad(int id) {
 	return seen != "" ? seen.to_int() : get_property(kSmmCFurnitureTriedPrefix + id).to_int();
 }
 
-boolean smmCHasHeartstone() { return available_amount($item[Heartstone]) > 0; }
+boolean smmCHasHeartstone() { return smmWearableAmount($item[Heartstone]) > 0; }
 boolean smmCHasLeprecondo() { return item_amount($item[Leprecondo]) > 0; }
 
 // The reachable zone where one adventure is most likely to meet a monster
@@ -1352,7 +1353,11 @@ string smmCReadOwnership() {
 	else if (r.unread > 0) next = "the correspondents need the Options page; run completion.read again";
 	smmCRow("ownership", state, next);
 	foreach box, where in r.notOwnedFound smmCRow(box.name, "listed as not owned, but found: " + where, smmOwnNotOwnedNext(box));
-	return r.lines;
+	// The Eternity Codpiece's gems (#642); the ownership lines say where it is.
+	item codpiece = $item[The Eternity Codpiece];
+	string [int] cod = smmCodpieceReadRow(smmCodpieceGems(), available_amount(codpiece) + closet_amount(codpiece) + storage_amount(codpiece) + display_amount(codpiece));
+	smmCRow("Eternity Codpiece", cod[0], cod[1]);
+	return r.lines + "codpiece\t" + cod[0] + "\n";
 }
 
 // ---------------------------------------------------------------------------
@@ -1401,11 +1406,72 @@ void smmCReadNewYou() {
 	smmCRow("New-You Club", row.state, row.next);
 }
 
+// skillz.php as the game shows it with the Heartstone worn, which is the only
+// time it lists the Heartstone's skills. Costs no turn; the accessory comes
+// back. "" when the Heartstone could not be worn.
+string smmCHeartstonePage() {
+	item stone = $item[Heartstone];
+	if (smmDTestMode || my_id().to_int() < 1 || current_round() > 0 || handling_choice()) return "";
+	if (have_equipped(stone)) return visit_url("skillz.php");
+	if (item_amount(stone) < 1) return "";
+	slot where = $slot[acc3];
+	foreach acc in $slots[acc1, acc2, acc3]
+		if (equipped_item(acc) == $item[none]) where = acc;
+	item was = equipped_item(where);
+	string page = "";
+	try {
+		if (equip(where, stone)) page = visit_url("skillz.php");
+	}
+	finally {
+		if (equipped_item(where) != was && !equip(where, was))
+			print("smmDaily: completion.read could not put " + was + " back on " + where + ".", "orange");
+	}
+	return page;
+}
+
+// What the skill page said about the unconfirmed words: [0] state, [1] next step.
+string [int] smmCHeartstonePageRow(string unconfirmed, string unlocked, string page) {
+	if (!smmHPageTrusted(page, unlocked)) return {0: "could not be read with the Heartstone worn", 1: "nothing changed; " + unconfirmed + " stays unconfirmed until completion.read runs again"};
+	string refuted = smmHLockedIn(unconfirmed, smmHPageWords(page), "");
+	return {0: "lists " + smmHPageWords(page) + "; the spelled record and KoLmafia's settings now agree with it",
+		1: refuted == "" ? "" : "not listed, so taken off the spelled record: " + refuted};
+}
+
+// Settles spelled words whose skill KoLmafia has not seen (#649). Only then is
+// the page read, so once both records agree this does nothing.
+void smmCSettleHeartstone() {
+	string unconfirmed = smmHUnconfirmed();
+	if (unconfirmed == "") return;
+	string page = smmCHeartstonePage();
+	SmmHRecord now = smmHRecordNow(); // KoLmafia read the page too
+	string [int] row = smmCHeartstonePageRow(unconfirmed, now.unlocked, page);
+	smmHSave(smmHSettled(now, page));
+	smmCRow("Heartstone skill page", row[0], row[1]);
+}
+
+// One row per word whose skill is missing: what it gives and the letters.
+void smmCHeartstoneMissingRows(string allLocked) {
+	foreach i, word in split_string(allLocked, "\\|") {
+		if (word == "") continue;
+		string letters = "";
+		for at from 0 to word.length() - 1 letters += (letters == "" ? "" : ", ") + word.char_at(at);
+		smmCRow("Heartstone " + word, "missing (" + smmHSkillText(word) + ")", "needs the letters " + letters + " in a row, each the middle letter of a monster's name");
+	}
+}
+
+// "3 of 6 skills unlocked", with the words spelled but not confirmed.
+string smmCHeartstoneState(string allLocked, string unconfirmed, string letters) {
+	int locked = allLocked == "" ? 0 : count(split_string(allLocked, "\\|"));
+	int unsure = unconfirmed == "" ? 0 : count(split_string(unconfirmed, "\\|"));
+	return (6 - locked - unsure) + " of 6 skills unlocked, "
+		+ (unsure == 0 ? "" : unconfirmed + " spelled but not confirmed, ") + "letters held: '" + letters + "'";
+}
+
 void smmCReadHeartstone(boolean [monster] missing) {
+	smmCSettleHeartstone();
 	string allLocked = smmHAllLocked();
 	string activeLocked = smmHLocked();
 	string letters = get_property("heartstoneLetters");
-	int words = 6 - (allLocked == "" ? 0 : count(split_string(allLocked, "\\|")));
 	string next = "";
 	if (activeLocked != "") {
 		string wanted = smmHWanted(letters, activeLocked);
@@ -1416,7 +1482,8 @@ void smmCReadHeartstone(boolean [monster] missing) {
 				+ (place == $location[none] ? "no reachable zone has a monster with it under the current settings" : "completion.heartstone steals in " + place + " next");
 		}
 	}
-	smmCRow("Heartstone", words + " of 6 skills unlocked, letters held: '" + letters + "'", next);
+	smmCRow("Heartstone", smmCHeartstoneState(allLocked, smmHUnconfirmed(), letters), next);
+	smmCHeartstoneMissingRows(allLocked);
 }
 
 void smmCReadLeprecondo() {
@@ -1866,7 +1933,10 @@ string smmDCompletionLocketReady() {
 string smmDCompletionHeartstoneReady() {
 	if (!smmCHasHeartstone()) return "no Heartstone";
 	string activeLocked = smmHLocked();
-	if (activeLocked == "") return "all six Heartstone skills are unlocked";
+	if (activeLocked == "") {
+		string unconfirmed = smmHUnconfirmed();
+		return unconfirmed == "" ? "all six Heartstone skills are unlocked" : "every word is spelled; " + unconfirmed + " waits for completion.read to confirm the skill";
+	}
 	if (smmHWantedNow() == "") return "the letters held ('" + get_property("heartstoneLetters") + "') begin none of the locked words";
 	if (smmDSettingInt("completionHeartstoneTurns") < 1) return "smm.daily.completionHeartstoneTurns is 0";
 	if (smmDGet(kSmmCHeartMissKey).to_int() >= 2) return "the steal did not register twice today; look at a fight by hand";

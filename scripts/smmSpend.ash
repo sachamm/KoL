@@ -12,6 +12,7 @@
 import <smmUtils.ash>
 import <smmPricegun.ash>
 import <smmMuseumPolicy.ash>
+import <smmMuseumTransfer.ash>
 import <smmDailyReceipts.ash>
 import <smmNpcResale.ash>
 import <smmPortfolio.ash>
@@ -986,18 +987,97 @@ int smmSpendTenGap(item it, SmmMuseumGoal goal) {
 }
 int smmSpendTenGap(item it) { return smmSpendTenGap(it, smmMuseumGoal(it)); }
 
-void smmSpendDeposit(item it) {
- int deposit = smmMuseumDepositAmount(it);
- int before = display_amount(it);
- if (deposit <= 0) return;
- boolean moved = smmMuseumDeposit(it, deposit);
- int confirmed = max(0, display_amount(it) - before);
- if (!moved || confirmed != deposit)
-  print("Spending: Display Case transfer for " + it + " confirmed " + confirmed + " of " + deposit, "orange");
- if (confirmed > 0) {
+// #591: copies to move into the case after a purchase. The Museum stock count
+// takes in the closet and storage, so a gap bought after counting them is
+// closed only if they go in too. The operating keep is met from stored copies
+// first, so every inventory copy up to the pause's target goes in. Stored
+// copies are pulled only when they close the milestone the purchase was for,
+// and only up to it: this is not a sweep of storage into the case.
+int smmSpendCaseDepositFrom(int inventory, int stored, int keep, int display, int target, int milestone) {
+ inventory = max(0, inventory); stored = max(0, stored); keep = max(0, keep);
+ int fromInventory = min(max(0, inventory - max(0, keep - stored)), max(0, target - display));
+ int loose = inventory + stored - keep;
+ int closing = milestone <= target && display + loose >= milestone ? min(loose, max(0, milestone - display)) : 0;
+ return max(fromInventory, closing);
+}
+
+// Moves quantity owned copies into the case and returns the copies it gained,
+// never more than asked. A short readback is judged on the game's recount,
+// not KoLmafia's booking (an item name with a comma is booked wrong).
+int smmSpendMoveToCase(item it, int quantity) {
+ if (quantity <= 0) return 0;
+ int before = dcReadStock(it).displayed;
+ int confirmed = max(0, dcTransferDelta(it, quantity, false));
+ if (confirmed < quantity && !dcTransferTestMode) {
+  smmMuseumRecount();
+  confirmed = min(quantity, max(0, dcReadStock(it).displayed - before));
+ }
+ if (confirmed != quantity)
+  print("Spending: Display Case transfer for " + it + " confirmed " + confirmed + " of " + quantity, "orange");
+ if (confirmed > 0 && !dcTransferTestMode) smmMuseumBookDeposit(it, confirmed);
+ return confirmed;
+}
+
+// Deposits what a purchase was for (smmSpendCaseDepositFrom) and returns the
+// copies the case gained. milestone is the place the purchase aimed at: the
+// top ten, or first place with its buffer.
+int smmSpendDeposit(item it, int milestone) {
+ if (!smmMuseumEnabled() || get_property("smm.IR.museumDeposit") == "false") return 0;
+ SmmMuseumGoal goal = smmMuseumGoal(it);
+ if (!goal.known) return 0;
+ DCOwnedStock stock = dcReadStock(it);
+ if (!stock.hasDisplay) return 0;
+ if (!dcTransferTestMode) smmMuseumHeld(it); // trims a stale hold
+ int target = smmMuseumPauseTargetFrom(smmMuseumPause(it), goal.first, goal.tenth, stock.displayed);
+ int deposit = smmSpendCaseDepositFrom(stock.inventory, dcLooseOwned(stock) - max(0, stock.inventory), smmMuseumKeep(it), stock.displayed, target, milestone);
+ int confirmed = smmSpendMoveToCase(it, deposit);
+ if (confirmed > 0 && !dcTransferTestMode) {
   set_property("_smm.spend.deposited", get_property("_smm.spend.deposited").to_int() + confirmed);
   print("Museum deposit confirmed: " + confirmed + " " + it + ", case now " + display_amount(it), "blue");
  }
+ return confirmed;
+}
+
+// Copies the case still needs for the milestone a purchase aimed at. c* is
+// recorded only once this is 0: the case, not the stock count, holds the place.
+int smmSpendCaseShortFrom(int milestone, int display) { return max(0, milestone - display); }
+
+// One-time repair (#591): closes the next place of an item whose case plus
+// loose copies reach it, moving exactly the copies it needs (the operating
+// keep stays out, met from stored copies first). Nothing moves for a paused
+// item, an unranked one or a place the copies cannot reach. Returns the
+// copies moved, or with dryRun the copies it would move. Typed by hand:
+//   ash import <smmSpend.ash>; smmSpendCloseCase($item[bolder boulder], true)
+int smmSpendCloseCase(item it, boolean dryRun) {
+ SmmMuseumGoal goal = smmMuseumGoal(it);
+ DCOwnedStock stock = dcReadStock(it);
+ if (!goal.known || !stock.hasDisplay) { print(it + ": no stored ranking or no Display Case; nothing moved", "orange"); return 0; }
+ int milestone = stock.displayed < goal.tenth ? goal.tenth : goal.first;
+ int target = smmMuseumPauseTargetFrom(smmMuseumPause(it), goal.first, goal.tenth, stock.displayed);
+ int stored = dcLooseOwned(stock) - max(0, stock.inventory);
+ int keep = smmMuseumKeep(it);
+ if (stock.displayed >= milestone) { print(it + ": case " + stock.displayed + " already holds " + milestone + "; nothing moved", "blue"); return 0; }
+ if (milestone > target) { print(it + ": Museum pause " + smmMuseumPause(it) + "; nothing moved", "blue"); return 0; }
+ int move = smmSpendCaseDepositFrom(stock.inventory, stored, keep, stock.displayed, milestone, milestone);
+ if (move <= 0 || stock.displayed + move < milestone) {
+  print(it + ": case " + stock.displayed + ", loose " + dcLooseOwned(stock) + ", keep " + keep + ": cannot reach " + milestone + "; nothing moved", "blue");
+  return 0;
+ }
+ print(it + ": case " + stock.displayed + " -> " + milestone + ", moving " + move + " (" + max(0, move - max(0, stock.inventory)) + " from the closet or storage), keep " + keep
+  + (dryRun ? " (dry run)" : ""), "blue");
+ return dryRun ? move : smmSpendMoveToCase(it, move);
+}
+
+// The repair over a list of item IDs ("11105,11102,..."): the total moved.
+int smmSpendCloseCases(string ids, boolean dryRun) {
+ int total;
+ foreach i, id in split_string(ids, ",") {
+  if (id.to_int() <= 0) continue;
+  item it = id.to_int().to_item();
+  if (it != $item[none]) total += smmSpendCloseCase(it, dryRun);
+ }
+ print("Display Case repair" + (dryRun ? " (dry run)" : "") + ": " + total + " copies", "blue");
+ return total;
 }
 
 
@@ -1631,8 +1711,9 @@ void smmSpendPortfolio() {
   int spent=smmSpendBuy(buyOffer,"portfolio "+(choice.toTen ? "top-ten" : "first-place")+" allocation");
   smmSpendSettleMiss(misses,it,spent>0);
   if (spent<=0) continue;
-  smmSpendDeposit(it);
-  int placePrice=smmSpendPlacePrice(choice.whole,choice.toTen ? smmSpendTenGap(it) : smmMuseumMissing(it,smmMuseumGoal(it)),spent);
+  int milestone=choice.toTen ? goal.tenth : goal.first;
+  smmSpendDeposit(it,milestone);
+  int placePrice=smmSpendPlacePrice(choice.whole,smmSpendCaseShortFrom(milestone,dcReadStock(it).displayed),spent);
   if (placePrice>passPlacePrice) { passPlacePrice=placePrice; passPlaceItem=it; }
  } }
  // Saved even when an action aborts: what went through is no miss, and a gap
