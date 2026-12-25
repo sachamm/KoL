@@ -153,6 +153,11 @@ void photoTests() {
     locketDay(); maze(1,"giant flamingo statue",true); maze(2,"rose garden gnome",false);
     smmGardenOpen();
     check(did()=="plant black_rose|census|photo giant flamingo statue|photo rose garden gnome"+rest,"a blocked gnome is reached through the statue ("+did()+")");
+    foreach key, value in leftAlone {
+        locketDay(); maze(1,"rose golem",true); maze(2,"rose garden gnome",false); setp(key,value);
+        smmGardenOpen();
+        check(did()=="plant black_rose|census"+rest,key+": the golem is not fought as a blocker either ("+did()+")");
+    }
     // The ghost needs a spell.
     check($monster[rose garden ghost].physical_resistance==100,"the ghost is immune to physical damage");
     locketDay(); maze(1,"rose garden ghost",true); maze(2,"rose garden gnome",true); smmGardenFakeNoSpell=true;
@@ -166,6 +171,9 @@ void photoTests() {
     smmGardenOpen();
     check(did()=="plant black_rose|census|heal Cannelloni Cocoon|photo rose golem"+rest,"a free heal, then the fight ("+did()+")");
     check(prop("_smm.garden.healTried")=="","the heal may be tried again for the mushroom visit");
+    locketDay(); maze(1,"rose garden ghost",true); smmGardenTestGate=false; smmGardenFakeHeal="Cannelloni Cocoon";
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|heal Cannelloni Cocoon|photo rose garden ghost"+rest,"too hurt for the ghost: healed first, then fought ("+did()+")");
     locketDay(); maze(1,"rose golem",true); smmGardenTestFights=false;
     smmGardenOpen();
     check(did()=="plant black_rose|census"+rest,"a route lock from today: no locket fight ("+did()+")");

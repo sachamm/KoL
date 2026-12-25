@@ -505,34 +505,40 @@ boolean smmGardenPhotoWanted(monster foe, boolean [monster] have, boolean [monst
 // The combat script casts a sauce spell at a monster immune to physical damage
 // (the rose garden ghost), and stops inside the fight when none is affordable.
 // So look first: a spell that ends it within the rounds, HP and unreserved MP.
-boolean smmGardenSpellReady(monster foe) {
-    if (smmGardenTestMode) return !smmGardenFakeNoSpell;
-    int hp=monster_hp(foe);
+// Judged in the gear worn now, not the fight's: that can only leave a ghost to
+// garbo or let the combat script decide again.
+boolean smmGardenSpellReady(monster foe, int hp) {
+    if (smmGardenTestMode) return !smmGardenFakeNoSpell && hp>=50;
+    int foeHp=monster_hp(foe);
     foreach sk in $skills[Saucestorm, Saucegeyser] if (have_skill(sk)) {
         ActionRecord cast; cast.skillToUse=sk;
-        int rounds=expectedRoundsToKill(foe,hp,cast);
-        if (smmConsultSpellBudget(sk,rounds) && willKillBeforeTimeout(foe,hp,cast)
-            && smmConsultSurvives(my_hp(),rounds,safeExpectedDamageTaken(foe))) return true;
+        int rounds=expectedRoundsToKill(foe,foeHp,cast);
+        if (smmConsultSpellBudget(sk,rounds) && willKillBeforeTimeout(foe,foeHp,cast)
+            && smmConsultSurvives(hp,rounds,safeExpectedDamageTaken(foe))) return true;
     }
     return false;
 }
 
-boolean [monster] smmGardenTooHard(SmmIRGardenPoint [int] points) {
+int smmGardenHp() { return smmGardenTestMode ? (smmGardenTestGate ? 100 : 1) : my_hp(); }
+int smmGardenMaxHp() { return smmGardenTestMode ? 100 : my_maxhp(); }
+
+boolean [monster] smmGardenTooHard(SmmIRGardenPoint [int] points, int hp) {
     boolean [monster] out;
     foreach i, point in points if (!point.done) {
         monster foe=smmGardenPointFoe(point);
-        if (foe.physical_resistance>50 && !smmGardenSpellReady(foe)) out[foe]=true;
+        if (foe.physical_resistance>50 && !smmGardenSpellReady(foe,hp)) out[foe]=true;
     }
     return out;
 }
 
 // The point to fight next, -1 when none: a reachable monster the locket lacks;
 // or, while one stands blocked, a reachable monster that may be in its way.
+// Never one the settings leave alone: the locket is on for blockers too.
 int smmGardenPhotoPoint(SmmIRGardenPoint [int] points, boolean [monster] have, boolean [monster] alone, boolean [monster] tooHard) {
     int blocker=-1; boolean blocked;
     foreach i, point in points if (!point.done && point.kind=="monster") {
         monster foe=smmGardenPointFoe(point);
-        if (foe==$monster[none] || (tooHard contains foe)) continue;
+        if (foe==$monster[none] || (tooHard contains foe) || (alone contains foe)) continue;
         boolean wanted=smmGardenPhotoWanted(foe,have,alone);
         if (point.reachable) {
             if (wanted) return i;
@@ -542,10 +548,11 @@ int smmGardenPhotoPoint(SmmIRGardenPoint [int] points, boolean [monster] have, b
     return blocked ? blocker : -1;
 }
 
-string smmGardenPhotoFoe() {
+// hp: what the fight would start with, so after a free heal still to come.
+string smmGardenPhotoFoe(int hp) {
     if (count(smmGardenLocket)==0) return "";
     SmmIRGardenPoint [int] points=smmGardenMaze();
-    int id=smmGardenPhotoPoint(points,smmGardenLocket,smmGardenLeftAlone(),smmGardenTooHard(points));
+    int id=smmGardenPhotoPoint(points,smmGardenLocket,smmGardenLeftAlone(),smmGardenTooHard(points,hp));
     return id<0 ? "" : smmGardenPointFoe(points[id]).to_string();
 }
 
@@ -619,7 +626,6 @@ SmmGardenState smmGardenObserve(string mode) {
     s.standing=smmGardenHarvestable(s.current) ? smmGardenStandingWorth(s.current) : 0;
     s.overdrunk=smmGardenOverdrunk();
     s.roseDone=smmGardenFlag("_smm.garden.roseDone");
-    s.photoFoe=s.roseDone && s.current=="black_rose" && !smmGardenFlag("_smm.garden.photoSkipped") ? smmGardenPhotoFoe() : "";
     s.dayPass=smmGardenTestMode ? smmGardenFlag("_blackRoseGardenToday") : get_property("_blackRoseGardenToday").to_boolean();
     s.rockDone=smmGardenFlag("_smm.garden.rockDone");
     s.mushroomOwed=!smmGardenVisited();
@@ -639,6 +645,9 @@ SmmGardenState smmGardenObserve(string mode) {
     if (smmGardenFlag("_smm.garden.spadeSkipped")) s.spade=false;
     // Each heal is tried once: Beaten Up may need the Walrus first, then HP.
     foreach i, tried in split_string(smmGardenGet("_smm.garden.healTried"),",") if (tried==s.heal) s.heal="";
+    // After the heal: a hurt character may still fight the ghost once healed.
+    s.photoFoe=s.roseDone && s.current=="black_rose" && !smmGardenFlag("_smm.garden.photoSkipped")
+        ? smmGardenPhotoFoe(s.heal!="" ? smmGardenMaxHp() : smmGardenHp()) : "";
     s.fertilizer=smmGardenFertilizerLeft();
     if (mode=="close") {
         s.closed=smmGardenFlag("_smm.garden.closed");
@@ -819,7 +828,7 @@ boolean smmGardenCensus() {
 // read again.
 boolean smmGardenPhoto() {
     SmmIRGardenPoint [int] points=smmGardenMaze();
-    int id=smmGardenPhotoPoint(points,smmGardenLocket,smmGardenLeftAlone(),smmGardenTooHard(points));
+    int id=smmGardenPhotoPoint(points,smmGardenLocket,smmGardenLeftAlone(),smmGardenTooHard(points,smmGardenHp()));
     if (id<0) return false;
     SmmIRGardenPoint point=points[id];
     monster foe=smmGardenPointFoe(point);
@@ -840,7 +849,7 @@ boolean smmGardenPhoto() {
         work.parameters="rgpoi="+point.id+"&rgx="+point.x+"&rgy="+point.y+"&rgf=0";
         SmmIRResult result=smmIRExecute(work);
         won=result.success; why=result.reason;
-        if (handling_choice() || current_round()>0) return false;
+        if (handling_choice() || current_round()>0) { won=false; if (why=="") why="still in a fight or choice"; }
     }
     smmGardenMazeFlags(smmGardenMaze());
     if (!won) {
@@ -851,7 +860,7 @@ boolean smmGardenPhoto() {
     smmGardenReadLocket();
     boolean confirmed=smmGardenLocket contains foe;
     smmGardenJournal("photo foe="+foe+" won=true wanted="+wanted+" confirmed="+confirmed);
-    if (count(smmGardenLocket)>0 && !confirmed) smmGardenNote("the locket does not show the "+foe+" after its fight: look at the session log for what the locket said");
+    if (wanted && count(smmGardenLocket)>0 && !confirmed) smmGardenNote("the locket does not show the "+foe+" after its fight: look at the session log for what the locket said");
     return true;
 }
 
