@@ -198,6 +198,9 @@ void reviewTests() {
     fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestGate=false; smmGardenFakeHeal="bat wings"; smmGardenFakeNextHeal="bat wings";
     smmGardenOpen();
     check(did().contains_text("heal bat wings") && !did().contains_text("heal bat wings|heal") && smmGardenOpenDone(),"the same heal is not repeated");
+    // The maze's age.
+    fresh(); own("black_rose"); planted("none",0); smmGardenRun("open");
+    check(prop("smm.IR.gardenRosePlanted")=="20270110","planting a rose records its day");
     // Older crops.
     check(smmGardenOlderAge("pumpkin",5)==5 && smmGardenOlderAge("skeleton",5)==5 && smmGardenOlderAge("skeleton",6)==0,"older crops keep their stage; a grown skeleton garden is a fight");
     foreach crop in $strings[pumpkin, peppermint, skeleton, beer, winter] check(smmGardenSeed(crop)!=$item[none] && smmMuseumGardenSeed(smmGardenSeed(crop)),"the "+crop+" seed is known");

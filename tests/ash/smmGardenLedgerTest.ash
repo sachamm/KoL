@@ -39,7 +39,7 @@ void main() {
     string [string] two=smmGardenLedgerParse(dayTwo);
     check(two["crop.start"]=="grass" && two["crop.end"]=="mushroom" && two["closeCrop"]=="mushroom","day two: spores overnight ("+smmGardenLedgerEncode(two)+")");
     check(two["plantings"]=="8" && two["swaps"]=="5" && two["refused"]=="1","every planting, our own swaps and a refusal");
-    check(two["rose.offered"]=="2" && two["rose.points"]=="5","the census: open fights and points");
+    check(two["rose.offered"]=="2" && two["rose.points"]=="5" && two["rose.age"]=="1","the census: open fights and points");
     check(two[out($item[groveling gravel],"harvested")]=="1" && two[out($item[milestone],"harvested")]=="1" && two[out($item[whet stone],"harvested")]=="1","one of each small rock");
     check(two[out($item[Egnaro berry],"harvested")]=="1" && two[out($item[Mu],"harvested")]=="2","tall grass outputs, with quantities");
     check(two["patches"]=="2" && two["harvests"]=="3","two patches; three harvests in all");
@@ -49,6 +49,10 @@ void main() {
     check(two[out($item[groveling gravel],"deposited")]=="1" && two[out($item[milestone],"deposited")]=="1","copies deposited, two items on one line");
     check(two[out($item[piranha pollen],"harvested")]=="","the free fight's loot is not a harvest");
 
+    check(two["gap.buys"]=="1" && two["gap.closed"]=="true" && one["gap.closed"]=="","a Museum gap bought that day");
+    check(two["berries"]=="1" && two["mu"]=="2","berries and Mu");
+    string [string] rebuilt; smmGardenLedgerKeepPaused(rebuilt,smmGardenLedgerDecode("out.11100.paused=4|out.11100.sold=9"));
+    check(rebuilt["out.11100.paused"]=="4" && !(rebuilt contains "out.11100.sold"),"a rebuilt row keeps the paused copies the log cannot show");
     // Who pays: the next adventure's number tells, less adventures gained when counting down.
     check(smmGLPaid(100,99,0,true) && !smmGLPaid(100,100,0,true) && smmGLPaid(100,100,1,true) && !smmGLPaid(100,115,15,true),"counting down: paid, free, paid with an adventure gained, free before a meal");
     check(smmGLPaid(100,101,0,false) && !smmGLPaid(100,100,5,false),"counting up: paid, and free whatever was eaten");

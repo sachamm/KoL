@@ -21,8 +21,10 @@
 // last fight stays unsettled: only the next adventure's number shows its cost); the
 // mushroom visit (action, page level, preference before and after, or why it
 // was skipped); rose fights offered (the census), fought and photographed, and
-// the maze's points; the test night; c* at the end of the day; and for each
-// garden output, copies deposited and used from the log, copies sold and Meat
+// the maze's points and age; the test night; c* at the end of the day, gap
+// purchases and whether a whole gap was bought; berries and Mu; and for each
+// garden output, copies deposited and used from the log, copies a Museum pause
+// holds back at the close, copies sold and Meat
 // received from the store log, and, apart, the day's pricegun value of the
 // harvest (cached averages only, no request).
 
@@ -55,10 +57,6 @@ boolean smmGLOutput(item it) {
         Egnaro berry, Glum berry, Jamocha berry, Keese berry, Nadsat berry, Sitrep berry, Snarf berry, Tapioc berry, Mu,
         Unspeakachu, Stooper, Disgeist, Bowlet, Cornbeefadon, black rose bowl, clove incense, piranha pollen] contains it
         || it==to_item("black garden rosé");
-}
-
-boolean smmGLRoseFoe(string name) {
-    return $strings[rose golem, rose garden gnome, hollow-eyed angel statue, giant flamingo statue, weeping cherub statue] contains name.to_lower_case();
 }
 
 // "You acquire an item: X" or "You acquire X (N)": the item and how many.
@@ -167,7 +165,7 @@ string [string] smmGardenLedgerParse(string log) {
             fight=true; fightCrop=crop; fightPart=afterMain ? "after" : "main";
             fightOutside=openRan && !rose && zone!="Your Mushroom Garden";
         }
-        if (line.starts_with("Encounter: ") && rose && smmGLRoseFoe(substring(line,11))) smmGLAdd(row,"rose.fought",1);
+        if (line.starts_with("Took choice 1637/1: ")) smmGLAdd(row,line.starts_with("Took choice 1637/1: Fight ") ? "rose.fought" : "rose.taken",1);
         if (line.contains_text("photo of your foe appears inside it") && rose) smmGLAdd(row,"rose.photographed",1);
         // Plantings: "use 1 <seed>", then the packet it gives back.
         matcher plant=create_matcher("^use 1 (.+?)\\s*$",line);
@@ -210,7 +208,7 @@ string [string] smmGardenLedgerParse(string log) {
             case "census":
                 string [string] c;
                 foreach i, part in split_string(smmGLAfter(rest,"census "),";") { int eq=index_of(part,"="); if (eq>0) c[substring(part,0,eq)]=substring(part,eq+1); }
-                row["rose.offered"]=c["open"]; row["rose.points"]=c["points"];
+                row["rose.offered"]=c["open"]; row["rose.points"]=c["points"]; row["rose.age"]=c["age"];
                 break;
             case "mushroom":
                 journaled=true;
@@ -264,6 +262,11 @@ string [string] smmGardenLedgerParse(string log) {
         if (line.starts_with("> smmDaily: garbo ")) inGarbo=true;
         else if (create_matcher("^> smmDaily: [a-z.]+ \\[(?:on|legacy|dry|off)\\]",line).find()) inGarbo=false; // another task, not a message
         if (line.starts_with("> This run of garbo") && inGarbo && !afterMain) { afterMain=true; dropsAtSplit=dropsMax; }
+        if (line.starts_with("> Spending: bought ") && line.contains_text("(portfolio ")) smmGLAdd(row,"gap.buys",1);
+        if (line.starts_with("Preference _smm.museum.placePriceDay changed from ")) {
+            int to=index_of(line," to ");
+            if (to>0 && substring(line,to+4).to_int()>0) row["gap.closed"]="true"; // a whole Museum gap was bought today
+        }
         if (line.starts_with("Preference smm.museum.placePrice changed from ")) {
             int to=index_of(line," to ");
             if (to>0) row["cstar"]=substring(line,to+4);
@@ -282,6 +285,10 @@ string [string] smmGardenLedgerParse(string log) {
     smmGLAdd(row,"fertilizer.used",used[to_item(kSmmGardenFertilizer)]);
     if (firstReturned!="") row["crop.start"]=firstReturned;
     if (crop!="") row["crop.end"]=crop;
+    foreach it, copies in harvested {
+        if (it.to_string().ends_with(" berry")) smmGLAdd(row,"berries",copies);
+        if (it==$item[Mu]) smmGLAdd(row,"mu",copies);
+    }
     foreach it, copies in harvested if (smmGLOutput(it)) smmGLAdd(row,"out."+it.to_int()+".harvested",copies);
     foreach it, copies in deposited smmGLAdd(row,"out."+it.to_int()+".deposited",copies);
     foreach it, copies in used if (it.to_int()!=kSmmGardenFertilizer) smmGLAdd(row,"out."+it.to_int()+".used",copies);
@@ -312,6 +319,25 @@ void smmGardenLedgerValue(string [string] row) {
         if (cached!="") value+=copies.to_int()*max(0.0,smmPricegunParseAverage(cached,it.to_int()));
     }
     if (value>0) row["value.pricegun"]=round(value).to_string();
+}
+
+// Copies of today's harvest kept out of the case by a Museum pause (#590), as
+// held at the close. A log cannot show them, so a rebuilt row keeps them.
+void smmGardenLedgerPaused(string [string] row) {
+    int [int] held;
+    foreach key, copies in row if (key.starts_with("out.") && key.ends_with(".harvested")) {
+        item it=to_item(split_string(key,"\\.")[1].to_int());
+        string pause=smmMuseumPause(it);
+        if (!smmMuseumPauseStopsDeposits(pause)) continue;
+        SmmMuseumGoal goal; // "all" needs no ranking
+        if (pause=="top10") goal=smmMuseumGoal(it);
+        if (pause=="top10" && !goal.known) continue;
+        if (smmMuseumPauseHolds(it,goal)) held[it.to_int()]=item_amount(it)+closet_amount(it)+storage_amount(it);
+    }
+    foreach id, copies in held smmGLAdd(row,"out."+id+".paused",copies);
+}
+void smmGardenLedgerKeepPaused(string [string] row, string [string] earlier) {
+    foreach key, copies in earlier if (key.ends_with(".paused")) row[key]=copies;
 }
 
 string smmGardenLedgerEncode(string [string] row) {
@@ -367,11 +393,14 @@ string smmGardenLedgerClose(string todaysLog, string today) {
         string [string] row=smmGardenLedgerParse(todaysLog);
         smmGardenLedgerSales(row,shop,today);
         smmGardenLedgerValue(row);
+        smmGardenLedgerPaused(row);
         row["source"]="close"; row["complete"]="false";
         if (!smmGardenLedgerSave(today,row)) return "the garden ledger could not be written";
         string yesterday=smmGardenLedgerShift(today,-1);
         if (!smmGardenLedgerComplete(yesterday)) {
             string [string] back=smmGardenLedgerDay(smmGardenLedgerPlayer(),yesterday,shop,"rebuilt",true);
+            string [string] ledger=smmGardenLedgerLoad();
+            if (ledger contains yesterday) smmGardenLedgerKeepPaused(back,smmGardenLedgerDecode(ledger[yesterday]));
             if (back["log"]!="missing" && !smmGardenLedgerSave(yesterday,back)) return "yesterday's garden ledger row could not be rebuilt";
         }
     }
@@ -441,6 +470,7 @@ int smmGardenLedgerBaseline(string player, string first, string last) {
         if ((ledger contains date) && (date>=smmGardenToday() || smmGardenLedgerDecode(ledger[date])["complete"]=="true")) continue;
         string [string] row=smmGardenLedgerDay(player,date,shop,"baseline",true);
         if (row["log"]=="missing") continue;
+        if (ledger contains date) smmGardenLedgerKeepPaused(row,smmGardenLedgerDecode(ledger[date]));
         ledger[date]=smmGardenLedgerEncode(row);
         written+=1;
     }

@@ -3,7 +3,7 @@ Preference _mushroomGardenVisited changed from true to false
 use 1 black garden rose
 You acquire an item: packet of tall grass seeds
 > SMM_GARDEN plant crop=black_rose from=grass
-> SMM_GARDEN census points=5;fights=2;open=2;items=2;chests=1;fountain=0;foes=rose golem,rose garden gnome
+> SMM_GARDEN census points=5;fights=2;open=2;items=2;chests=1;fountain=0;foes=rose golem,rose garden gnome;age=1
 use 1 packet of rock seeds
 You acquire an item: black garden rose
 > SMM_GARDEN plant crop=rock from=black_rose
@@ -37,6 +37,8 @@ use 1 Pok&eacute;-Gro fertilizer
 
 Harvesting your garden
 You acquire Mu (2)
+> Spending: bought 3 milestone for 3,000 Meat (portfolio top-ten allocation)
+Preference _smm.museum.placePriceDay changed from  to 3000
 put in display case: 1 groveling gravel, 1 milestone
 use 1 packet of rock seeds
 > SMM_GARDEN refused crop=rock from=grass now=grass

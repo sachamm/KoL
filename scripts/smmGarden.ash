@@ -598,6 +598,7 @@ boolean smmGardenPlant(string crop, SmmGardenState s) {
     smmGardenSet("_smm.garden.swaps",(s.swaps+1).to_string());
     // A rerun after garden.close took tonight's crop out: close plants it again.
     if (s.mode!="close") smmGardenSet("_smm.garden.closed","");
+    if (crop=="black_rose") smmGardenSet("smm.IR.gardenRosePlanted",smmGardenToday());
     smmGardenJournal("plant crop="+crop+" from="+before);
     return true;
 }
@@ -689,7 +690,9 @@ boolean smmGardenCensus() {
     }
     string line=smmGardenCensusLine(points);
     smmGardenSet("_smm.garden.census",line);
-    smmGardenJournal("census "+line);
+    // The maze's age in days, 1 when planted today; 0 when we did not plant it.
+    string since=smmGardenGet("smm.IR.gardenRosePlanted");
+    smmGardenJournal("census "+line+";age="+(since=="" ? 0 : 1+smmGardenDaysBetween(since,smmGardenToday())));
     boolean fights; boolean loot; boolean blockedLoot;
     foreach i, point in points if (!point.done) {
         if (point.kind=="monster") { if (point.reachable) fights=true; }

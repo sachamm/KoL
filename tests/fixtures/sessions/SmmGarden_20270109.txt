@@ -17,8 +17,8 @@ You acquire an item: packet of tall grass seeds
 
 Visiting The Black Rose Garden
 [105] The Black Rose Garden
-Took choice 1637/1: Fight rose golem at position 3,4
-Encounter: rose golem
+Took choice 1637/1: Fight rose garden ghost at position 3,4
+Encounter: rose garden ghost
 Round 3: Tester wins the fight!
 After Battle: Your lover's locket emits a brief pulse of warm light as a photo of your foe appears inside it.
 You acquire an item: black rose bowl
