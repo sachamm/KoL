@@ -138,6 +138,21 @@ The same file lists the skills ([#574](https://github.com/sachamm/KoL/issues/574
 
 The skill lines are tested offline. Their first logged-in run is part of [#567](https://github.com/sachamm/KoL/issues/567).
 
+### Ownership check
+
+The same file lists where each of the 129 items in [Ownership](#ownership) is ([#641](https://github.com/sachamm/KoL/issues/641)). The items are written out in `scripts/smmOwnership.ash` (`kSmmOwnIotm`, `kSmmOwnIoty`), not worked out from dates or item numbers, so the Horsery and the Laughing Stock stay out; change that list and this audit together. For each item it looks for the package and what the package turns into. Its sources are KoLmafia's record of inventory, closet, Hagnk's (`storage`), the Display Case, what is worn or on a familiar in the terrarium, the campground, workshed and garden, owned familiars, the unlock preferences and skills, and the correspondent list on the Options page. Those are the only things it reads; it uses, opens and moves nothing. The fields are separated by tabs:
+
+| Line | Fields |
+|---|---|
+| `ownership` | How many were found, unconfirmed and unread, and how many are covered (129) |
+| `owned` | `iotm` or `ioty`, package item id, package name, and every place it was found: `Time-Spinner (storage 1)`, `package: boxed Hell's Bell Choir (inventory 1)`, `terrarium: Grey Goose`, `used: hasAutumnaton=true`, `used: knows Just the Facts`, `installed: mushroom garden`, `Options page: New-You Club` |
+| `ownership.unconfirmed` | The same first three fields, then what was looked for, for an item the statement covers but the account does not show |
+| `ownership.unread` | The same, for a correspondent when the Options page could not be read. `ownership.unread` with a single field means KoLmafia held no inventory or campground for the character, and nothing is flagged |
+| `notowned.found` | How many of the seven items under [Not owned](#not-owned) were found |
+| `notowned` | Package id, name and where, for each of those found |
+
+The task prints one row with the counts and the names of up to ten unconfirmed items. It prints another row for each not-owned item found, with what that sets off: for the Beer Garden, the garden plan's "an unowned seed is acquired" row ([garden plan](slot-plans/garden.md), section 6); for the Xi Receiver Unit, the correspondence plan's Xi steps ([correspondence plan](slot-plans/correspondence.md), section 5); either plan then needs a council re-score. The detection hints follow av-snapshot's Mr. Store list and were checked against KoLmafia r29555's data. The lines are tested offline (`tests/ash/smmOwnershipTest.ash`). Their first logged-in run records where The Eternity Codpiece is, for [#629](https://github.com/sachamm/KoL/issues/629).
+
 ### Correspondents
 
 The correspondent subscriptions (Eudora) are account flags, listed only under "Choose your Active Correspondent" on the game's Options page. **The correspondent task ([#578](https://github.com/sachamm/KoL/issues/578)) read that list on 2026-12-24: it holds New-You Club, Our Daily Candles and Black and White Apron, and nothing else** (`Tquilla_20261224.txt:4923`).
@@ -242,7 +257,7 @@ The av-snapshot list has 141 entries from the Time-Spinner on: the 122 and 7 abo
 
 ### Where they are
 
-All 134 owned items, from the 2026-11-27 capture unless a row says otherwise. Every location is as of that date and is to be confirmed live; an item in no file is marked so. [#641](https://github.com/sachamm/KoL/issues/641) adds the live check to `completion.read`.
+All 134 owned items, from the 2026-11-27 capture unless a row says otherwise. Every location is as of that date and is to be confirmed live; an item in no file is marked so. `completion.read` checks the 129 the statement covers on every run: the `owned` and `ownership.unconfirmed` lines in `data/smm-completion-live-<player id>.txt` ([Ownership check](#ownership-check), [#641](https://github.com/sachamm/KoL/issues/641)) supersede this table once it has run logged in.
 
 | Where | Items |
 |---|---|
