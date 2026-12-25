@@ -192,10 +192,11 @@ turns in rewards banishing a monster:
   the turn value.
 
 What the banishers are worth instead, as free escapes for garbo, is in
-[resource-ledger.md](resource-ledger.md#what-the-banishers-were-worth-in-december-2026). Until
-[#607](https://github.com/sachamm/KoL/issues/607) is fixed, `banish-plan`
-accepts `NOBANISH` targets, and both it and `banish-timeline` accept Shadow
-Rift monsters, so do not act on a plan for either.
+[resource-ledger.md](resource-ledger.md#what-the-banishers-were-worth-in-december-2026).
+`banish-plan`, `reserve-banish-plan` and `banish-timeline` refuse a boss, a
+`NOBANISH` monster or a Shadow Rift monster as a target: they name each one with
+its reason and stop before solving or reserving anything, even when other
+targets in the file are fine ([#607](https://github.com/sachamm/KoL/issues/607)).
 
 Reopen the valuation question when a local banish grind is switched back on;
 a permanent multi-monster zone takes over ten paid turns a day; garbo's
@@ -254,7 +255,7 @@ KoLUtils `smmBanishTimeline.ash` solves a supplied block of at most 100 paid wor
 turns and 24 dated cast opportunities. It compares the normalized reward of
 the surviving weighted encounter table against the same block with only its
 initial banishes. A monster covered by both a phylum and a target banish is
-removed once. Bosses and native NOBANISH encounters remain visible. Exhausting
+removed once. Bosses, native NOBANISH and Shadow Rift encounters remain visible. Exhausting
 the entire table is not assigned a guessed fallback reward.
 
 Free casts preserve the paid-turn clock and may occur in sequence at one

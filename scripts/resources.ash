@@ -115,6 +115,24 @@ SmmRPContext smmRPDefaultContext(string owner, int collection_budget) {
     return context;
 }
 
+// A target no banish can hold on stops the command before anything is solved or
+// reserved. smmBTSolve makes the same check for banish-timeline.
+void smmBanishPlan(string needFile,string priceFile,string owner,boolean reserve) {
+    SmmRPBanishNeed [string] needs; SmmRPBanishPrice [skill] prices;
+    if (!file_to_map(needFile,needs) || count(needs)==0 || !file_to_map(priceFile,prices) || count(prices)==0)
+        abort("Cannot read nonempty banish need and source-price files.");
+    string [monster] refused=smmRPBanishRefusals(needs);
+    if (count(refused)>0) abort("Banish plan refused: Refused banish targets: "+smmRPBanishRefusalText(refused)+". Nothing was planned or reserved.");
+    SmmRPBanishSource [string] sources=smmBanishSources(prices);
+    SmmRPAction [string] actions=smmRPBanishCandidates(needs,sources);
+    SmmRPResource [string] pools=smmRPLiveResources();
+    SmmRPContext context=smmRPDefaultContext(owner,0);
+    SmmRPPlan plan=smmRPSolve(actions,pools,smmRPReservations(),context);
+    print("Banish horizons and benefits are explicit forecasts; only currently castable mapped monster sources are offered. No banish is cast.");
+    smmRPReport(plan,actions,context);
+    if (reserve && !smmRPReservePlan(plan,actions,pools,context)) abort("Banish allocation changed or could not be reserved.");
+}
+
 void smmRPStatus(boolean all) {
     SmmRPResource [string] pools=smmRPLiveResources();
     SmmRPReservation [int] reservations=smmRPReservations();
@@ -260,18 +278,7 @@ void main(string arguments) {
         print("Reserved " + args[3] + " " + args[1] + " for " + args[2]); return;
     }
     if ((args[0]=="banish-plan" || args[0]=="reserve-banish-plan") && count(args)==4 && smmRPIdentifier(args[3])) {
-        SmmRPBanishNeed [string] needs; SmmRPBanishPrice [skill] prices;
-        if (!file_to_map(args[1],needs) || count(needs)==0 || !file_to_map(args[2],prices) || count(prices)==0)
-            abort("Cannot read nonempty banish need and source-price files.");
-        SmmRPBanishSource [string] sources=smmBanishSources(prices);
-        SmmRPAction [string] actions=smmRPBanishCandidates(needs,sources);
-        SmmRPResource [string] pools=smmRPLiveResources();
-        SmmRPContext context=smmRPDefaultContext(args[3],0);
-        SmmRPPlan plan=smmRPSolve(actions,pools,smmRPReservations(),context);
-        print("Banish horizons and benefits are explicit forecasts; only currently castable mapped monster sources are offered. No banish is cast.");
-        smmRPReport(plan,actions,context);
-        if (args[0]=="reserve-banish-plan" && !smmRPReservePlan(plan,actions,pools,context)) abort("Banish allocation changed or could not be reserved.");
-        return;
+        smmBanishPlan(args[1],args[2],args[3],args[0]=="reserve-banish-plan"); return;
     }
     if (args[0]=="marginal-values-offline" && (count(args)==6 || count(args)==7) && smmRPIdentifier(args[4]) && smmRPNatural(args[5]) && (count(args)==6 || smmRPNatural(args[6]))) {
         SmmRPAction [string] actions=smmRPReadRequests(args[1]);
