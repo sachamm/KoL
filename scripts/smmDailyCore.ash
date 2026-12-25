@@ -780,10 +780,17 @@ int smmDSafeExitOption(int choice, string [int] options) {
 	return pick;
 }
 
+// Workshed plan 4.1 (#611): the workshed choices, the cabinet (1455), train
+// set (1485) and TakerSpace (1537), have no exit option; they are left by
+// loading the main page, and only when the game allows walking away
+// (can_walk_from_choice). smmWorksheds.ash keeps the same list.
+boolean smmDWalkAwayChoice(int choice) { return choice == 1455 || choice == 1485 || choice == 1537; }
+
 int smmDTestChoice;                   // tests only: the open choice
 string [int] smmDTestChoiceOptions;   // tests only: its options
 int [int] smmDTestChoiceTaken;        // tests only: options taken, in order
 boolean smmDTestLeaveAborts;          // tests only: leaving the choice aborts
+boolean smmDTestCanWalk = true;       // tests only: the game allows walking away from the choice
 
 // Leaves an open known choice (up to three in a row, a labyrinth exit can open
 // another); true when no fight or choice is open afterwards.
@@ -792,6 +799,13 @@ boolean smmDLeaveKnownChoice(string where) {
 		if (smmDTestMode) {
 			if (!smmDTestInEncounter) return true;
 			if (smmDTestLeaveAborts) abort("choice-cleanup fixture: leaving the choice aborted");
+			if (smmDWalkAwayChoice(smmDTestChoice)) {
+				if (!smmDTestCanWalk) return false;
+				smmDTestChoiceTaken[count(smmDTestChoiceTaken)] = 0; // 0: the main page
+				smmDTestInEncounter = false;
+				smmDLog(where, "NOTE", "walked away from choice " + smmDTestChoice + " (workshed plan 4.1)");
+				continue;
+			}
 			int opt = smmDSafeExitOption(smmDTestChoice, smmDTestChoiceOptions);
 			if (opt < 0) return false;
 			smmDTestChoiceTaken[count(smmDTestChoiceTaken)] = opt;
@@ -802,6 +816,13 @@ boolean smmDLeaveKnownChoice(string where) {
 		if (current_round() > 0) return false;
 		if (!handling_choice()) return true;
 		int choice = last_choice();
+		if (smmDWalkAwayChoice(choice)) {
+			if (!can_walk_from_choice()) return false;
+			print("smmDaily: walking away from choice " + choice + " so the account is not left inside it.", "orange");
+			visit_url("main.php");
+			smmDLog(where, "NOTE", "walked away from choice " + choice + " (workshed plan 4.1)");
+			continue;
+		}
 		int opt = smmDSafeExitOption(choice, available_choice_options());
 		if (opt < 0) return false;
 		print("smmDaily: leaving choice " + choice + " by option " + opt + " so the account is not left inside it.", "orange");
