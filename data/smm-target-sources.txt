@@ -20,6 +20,10 @@ bulky free-range mushroom	repeatable	1	Mushroom garden pick at level 3, or a bro
 giant free-range mushroom	repeatable	1	Mushroom garden pick at level 4, or a broken-down immense (garden.open, garden.md 5.2)	one pick a day shared by every size
 immense free-range mushroom	repeatable	1	Mushroom garden pick at levels 5 to 10, or a broken-down colossal (garden.open, garden.md 5.2)	one pick a day shared by every size
 house-sized mushroom	repeatable		Breaking down a colossal free-range mushroom (garden.md R7)	a colossal takes 11 days of the garden, or about 1M Meat in the mall
+black thorn crown	repeatable		Locked chest in a grown black rose maze (garden.md 5.4)	needs a black thorn key; the four pieces zap into each other
+black thorn whip	repeatable		Locked chest in a grown black rose maze (garden.md 5.4)	needs a black thorn key; the four pieces zap into each other
+black thorn sarong	repeatable		Locked chest in a grown black rose maze (garden.md 5.4)	needs a black thorn key; the four pieces zap into each other
+black thorn necklace	repeatable		Locked chest in a grown black rose maze (garden.md 5.4)	needs a black thorn key; the four pieces zap into each other
 worthless trinket	buyable		chewing gum on a string	
 worthless gewgaw	buyable		chewing gum on a string	
 worthless knick-knack	buyable		chewing gum on a string	

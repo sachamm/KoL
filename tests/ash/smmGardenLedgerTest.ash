@@ -53,6 +53,10 @@ void main() {
     check(two["berries"]=="1" && two["mu"]=="2","berries and Mu");
     string [string] rebuilt; smmGardenLedgerKeepPaused(rebuilt,smmGardenLedgerDecode("out.11100.paused=4|out.11100.sold=9"));
     check(rebuilt["out.11100.paused"]=="4" && !(rebuilt contains "out.11100.sold"),"a rebuilt row keeps the paused copies the log cannot show");
+    // A day-pass maze, a chest and a loam trial (#597).
+    string [string] passDay=smmGardenLedgerParse("> SMM_GARDEN pass used=1 approved=2\n> SMM_GARDEN census points=6;fights=2;open=2;items=3;chests=1;fountain=0;foes=rose golem,rose garden gnome;age=2;source=pass\n> SMM_GARDEN chest contents=black_thorn_whip\n> SMM_GARDEN loam crop=rock before=1 after=2\n");
+    check(passDay["rose.source"]=="pass" && passDay["rose.age"]=="2" && passDay["rose.chests"]=="1" && passDay["rose.pass"]=="1" && passDay["rose.chest"]=="black_thorn_whip" && passDay["loam"]=="rock:1>2","a day-pass maze by age, what a chest held and a loam trial ("+smmGardenLedgerEncode(passDay)+")");
+    check(passDay["swaps"]=="" && two["rose.source"]=="" && two["rose.chests"]=="1","a pass is no swap, and a planted rose has no source");
     // Who pays: the next adventure's number tells, less adventures gained when counting down.
     check(smmGLPaid(100,99,0,true) && !smmGLPaid(100,100,0,true) && smmGLPaid(100,100,1,true) && !smmGLPaid(100,115,15,true),"counting down: paid, free, paid with an adventure gained, free before a meal");
     check(smmGLPaid(100,101,0,false) && !smmGLPaid(100,100,5,false),"counting up: paid, and free whatever was eaten");
