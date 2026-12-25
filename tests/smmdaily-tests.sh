@@ -618,7 +618,7 @@ VERIFY_ENTRIES=(
 	smmdaily.ash smmDailyMetrics.ash GodLobster.ash apriling.ash pr.ash
 	smmHallo.ash fr.ash gbc.ash smmRecovery.ash smmUnrestricted.ash dc.ash
 	targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash smmLearnSkills.ash
-	measure.ash gardenledger.ash
+	measure.ash gardenledger.ash smmAsdon.ash smmPreAdventure.ash
 	smmSweepChoice.ash smmFaxChat.ash
 )
 for entry in "${VERIFY_ENTRIES[@]}"; do
@@ -646,6 +646,7 @@ ASH_TESTS=(
 	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyCrimboTailTest smmDailyCrimboWatchTest smmDailyCrimboYieldTest smmDailyOrderTest
 	smmDailyCrimboPickaxeTest smmDailyCrimboTammyTest smmDailyCrimboTowerTest smmDailySafeFinishTest smmDailyStoreAfterLabTest
 	smmDailyCrimboCloseTest smmLearnSkillsTest smmDailyEudoraTest smmOwnershipTest smmGardenPlannerTest smmGardenLedgerTest smmDailyWorkshedTest
+	smmAsdonLoadTest
 )
 
 TEST_SHARDS="$MAX_JOBS"

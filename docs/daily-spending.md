@@ -201,7 +201,7 @@ Each yes/no prompt can be answered ahead of time with `smm.dailyGrind.<name> = t
 Other settings:
 
 - `smm.dailyGrind.incomeReport = true` brings back the `currentIncome` and `incomeCalculator` reports, which are now off by default because they spend a turn of Asdon fuel and two outfit changes to print numbers.
-- `smm.dailyGrind.asdonTurns` is no longer read: the workshed return never drives the Asdon (#611). Its load is the visit scheduler's (#612).
+- `smm.dailyGrind.asdonTurns` is no longer read: the workshed return never drives the Asdon (#611). The visit scheduler's Asdon load (#612) burns only base booze already held and spends no Meat.
 
 ## Museum-led choices
 
