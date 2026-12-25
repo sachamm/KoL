@@ -5,6 +5,7 @@ since r26333;
 import <smmUtils.ash>
 import <smmRunReserve.ash>
 import <smmSpend.ash>
+import <smmMuseumTransfer.ash>
 import <smmIotmItems.ash>
 string __dc_version = "1.0";
 
@@ -24,7 +25,6 @@ int gkDCOvershootAmount = get_property("smm.dcOvershootAmount") == "" ? 11 : get
 
 
 
-boolean dcTransferTestMode;
 int [int,string] dcTestRankings;
 int [item] dcTestShelf;
 int [int,string] dcRankings(item it) { return dcTransferTestMode ? dcTestRankings : lookupCollection(it,false); }
@@ -36,57 +36,11 @@ void dcPrintTransferReceipt(int [item] receipt,boolean dryRun) {
  else printReceipt(receipt);
 }
 int dcAcquireCost(item it) { return dcTransferTestMode ? 100 : acquireCost(it,false); }
-record DCOwnedStock { int inventory; int closet; int storage; int displayed; boolean storageAllowed; boolean hasDisplay; };
-DCOwnedStock dcTestStock;
 int dcTestReserved;
-string dcTestTransferAction;
-DCOwnedStock dcReadStock(item it) {
- if (dcTransferTestMode) return dcTestStock;
- return new DCOwnedStock(item_amount(it),closet_amount(it),storage_amount(it),display_amount(it),can_interact(),have_display());
-}
-int dcLooseOwned(DCOwnedStock stock) { return max(0,stock.inventory)+max(0,stock.closet)+(stock.storageAllowed ? max(0,stock.storage) : 0); }
 // A run reserve (data/smm-run-reserve.txt) is never displayed (Sacha, 2026-12-14),
 // and smm.IR.keepItem.<id> replaces the default operating keep (#428): the same
 // rule as the route's Museum step (smmMuseumKeep).
 int dcSaveAmount(item it) { return dcTransferTestMode ? dcTestReserved : smmMuseumKeep(it); }
-boolean dcMoveOwned(string operation,int quantity,item it) {
- if (quantity<1 || it==$item[none]) return false;
- if (dcTransferTestMode) {
-  if (dcTestTransferAction=="") abort("Display Case transfer fixture needs an action callback");
-  string action=dcTestTransferAction;
-  return call boolean action(operation,quantity,it);
- }
- switch(operation) {
- case "storage": return take_storage(quantity,it);
- case "closet": return take_closet(quantity,it);
- case "deposit": return put_display(quantity,it);
- case "withdraw": return take_display(quantity,it);
- }
- return false;
-}
-int dcTransferDelta(item it,int delta,boolean dryRun) {
- if (it==$item[none] || delta==0) return 0;
- DCOwnedStock stock=dcReadStock(it);
- if (!stock.hasDisplay) return 0;
- int before=stock.displayed;
- delta=delta>0 ? min(delta,dcLooseOwned(stock)) : -min(-delta,max(0,before));
- if (dryRun || delta==0) return delta;
- if (delta<0) {
-  boolean ok=dcMoveOwned("withdraw",-delta,it);
-  return -min(-delta,max(0,before-dcReadStock(it).displayed));
- }
- int missing=max(0,delta-stock.inventory);
- if (missing>0 && stock.storageAllowed && stock.storage>0) {
-  boolean ok=dcMoveOwned("storage",min(missing,stock.storage),it);
- }
- stock=dcReadStock(it); missing=max(0,delta-stock.inventory);
- if (missing>0 && stock.closet>0) {
-  boolean ok=dcMoveOwned("closet",min(missing,stock.closet),it);
- }
- int available=min(delta,max(0,dcReadStock(it).inventory));
- if (available>0) { boolean ok=dcMoveOwned("deposit",available,it); }
- return min(delta,max(0,dcReadStock(it).displayed-before));
-}
 
 void printHelp() {
 	print_html("<h3>dc [<i>options</i>] [<i>command</i>] <i>item</i></h3>");
