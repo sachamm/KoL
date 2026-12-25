@@ -15,8 +15,16 @@ string kSmmHWords = "BOOM|GONE|STUN|LUCK|BUDS|BUFF";
 // Optional explicit override: "false" suppresses Heartstone stealing in smmConsult.ash;
 // unset ("") or "true" steals across all non-garbo combats whenever Heartstone is equipped.
 string kSmmHStealKey = "_smm.completion.heartstoneSteal";
-// words seen completed in heartstoneLetters, kept in case KoLmafia misses the unlock
+// Words seen completed in heartstoneLetters. It keeps a word from being spelled
+// twice; it does not prove the skill. KoLmafia sets the unlock settings of the
+// three fight skills (BOOM, GONE, STUN) from any fight with the Heartstone worn,
+// but those of LUCK, BUDS and BUFF only when skillz.php lists the skill, which it
+// does only while the Heartstone is worn (UseSkillRequest.parseResponse, #649).
+// So a word on this list without its setting is unconfirmed until
+// completion.read has read that page (smmHSettled).
 string kSmmHSpelledKey = "smm.completion.heartstoneSpelled";
+// a finished word still held that skillz.php did not list; cleared by the next letter
+string kSmmHRefusedKey = "smm.completion.heartstoneRefused";
 int kSmmHStealSkill = 7585; // Steal Monster's Heart
 
 // ---------------------------------------------------------------------------
@@ -96,6 +104,83 @@ string smmHLockedOf(string unlocked, string spelled) {
 	return smmHLockedIn(kSmmHWords, unlocked, spelled);
 }
 
+// Words on the spelled record whose skill neither KoLmafia nor the game has shown.
+string smmHUnconfirmedOf(string unlocked, string spelled) {
+	return smmHLockedIn(spelled, unlocked, "");
+}
+
+// What a word unlocks (the skill's description on skillz.php and the KoL wiki).
+string smmHSkillText(string word) {
+	switch (word.to_upper_case()) {
+		case "BOOM": return "a kill, 5 a day";
+		case "GONE": return "a 50-turn banish, 5 a day";
+		case "STUN": return "a stun, 5 a day";
+		case "LUCK": return "Lucky!, once a day";
+		case "BUDS": return "Best Pals, familiar weight, 5 a day (KoLmafia's setting says Pals)";
+		case "BUFF": return "Ultraheart, 5 a day";
+	}
+	return "";
+}
+
+int smmHSkillId(string word) {
+	switch (word.to_upper_case()) {
+		case "BOOM": return 7586;
+		case "GONE": return 7587;
+		case "STUN": return 7588;
+		case "LUCK": return 7589;
+		case "BUDS": return 7590;
+		case "BUFF": return 7591;
+	}
+	return 0;
+}
+
+// The words whose skill skillz.php lists.
+string smmHPageWords(string page) {
+	string listed = "";
+	foreach i, word in split_string(kSmmHWords, "\\|")
+		if (page.contains_text("rel=\"" + smmHSkillId(word) + "\"")) listed += (listed == "" ? "" : "|") + word;
+	return listed;
+}
+
+// Whether the page can settle a missing word: it lists at least one Heartstone
+// skill, and every one KoLmafia has seen. Anything else (a login page, a cut-off
+// page, the Heartstone not worn) proves nothing.
+boolean smmHPageTrusted(string page, string unlocked) {
+	string listed = smmHPageWords(page);
+	return listed != "" && smmHLockedIn(unlocked, listed, "") == "";
+}
+
+// KoLmafia's settings and the spelled record together.
+record SmmHRecord {
+	string letters;  // heartstoneLetters
+	string unlocked; // words whose unlock setting is true
+	string spelled;  // kSmmHSpelledKey
+	string refused;  // kSmmHRefusedKey
+};
+
+// Notes a complete word in the letters on the spelled record.
+SmmHRecord smmHNoteLetters(SmmHRecord was) {
+	SmmHRecord r = new SmmHRecord(was.letters, was.unlocked, was.spelled, was.refused);
+	if (r.letters != r.refused) r.refused = "";
+	if (r.letters != "" && r.letters != r.refused && smmHListed(kSmmHWords, r.letters) && !smmHListed(r.spelled, r.letters))
+		r.spelled += (r.spelled == "" ? "" : "|") + r.letters;
+	return r;
+}
+
+// Makes both records match a skillz.php page read with the Heartstone worn: the
+// spelled record becomes the words it lists, and KoLmafia's settings with it
+// (KoLmafia sets them itself as it loads the page). A word taken off the record
+// is locked again. A page that settles nothing changes nothing.
+SmmHRecord smmHSettled(SmmHRecord was, string page) {
+	SmmHRecord r = new SmmHRecord(was.letters, was.unlocked, was.spelled, was.refused);
+	if (!smmHPageTrusted(page, r.unlocked)) return r;
+	r.unlocked = smmHPageWords(page);
+	r.spelled = r.unlocked;
+	// A finished word still held in the letters would go straight back on.
+	if (smmHListed(kSmmHWords, r.letters) && !smmHListed(r.spelled, r.letters)) r.refused = r.letters;
+	return r;
+}
+
 // Active locked words with Tier-1 priority (docs/maximize-daily-goals-plan.md §3.4):
 // - If held letters (length 1-3) already form a non-empty prefix of a locked
 //   Tier-2 word and NOT of any locked Tier-1 word, finish that Tier-2 word so
@@ -116,33 +201,50 @@ string smmHActiveLockedOf(string letters, string unlocked, string spelled) {
 // ---------------------------------------------------------------------------
 // Game state
 
-// Reads unlocked preferences and records any complete word in heartstoneLetters
-// into kSmmHSpelledKey, so a word is never spelled twice if KoLmafia missed it.
-string smmHUnlockedRecorded() {
-	string spelled = get_property(kSmmHSpelledKey);
-	string letters = get_property("heartstoneLetters").to_upper_case();
-	string unlocked = "";
-	foreach i, word in split_string(kSmmHWords, "\\|") {
-		if (letters == word && !smmHListed(spelled, word)) {
-			spelled += (spelled == "" ? "" : "|") + word;
-			set_property(kSmmHSpelledKey, spelled);
-		}
-		if (get_property(smmHUnlockKey(word)) == "true") unlocked += (unlocked == "" ? "" : "|") + word;
-	}
-	return unlocked;
+// Both records as they stand in the settings.
+SmmHRecord smmHLoad() {
+	SmmHRecord r;
+	r.letters = get_property("heartstoneLetters").to_upper_case();
+	r.spelled = get_property(kSmmHSpelledKey);
+	r.refused = get_property(kSmmHRefusedKey);
+	foreach i, word in split_string(kSmmHWords, "\\|")
+		if (get_property(smmHUnlockKey(word)) == "true") r.unlocked += (r.unlocked == "" ? "" : "|") + word;
+	return r;
+}
+
+void smmHSave(SmmHRecord r) {
+	if (get_property(kSmmHSpelledKey) != r.spelled) set_property(kSmmHSpelledKey, r.spelled);
+	if (get_property(kSmmHRefusedKey) != r.refused) set_property(kSmmHRefusedKey, r.refused);
+	foreach i, word in split_string(r.unlocked, "\\|")
+		if (word != "" && get_property(smmHUnlockKey(word)) != "true") set_property(smmHUnlockKey(word), "true");
+}
+
+// Both records, with any word that now stands complete in heartstoneLetters
+// noted, so that it is not spelled twice while KoLmafia's setting is unset.
+SmmHRecord smmHRecordNow() {
+	SmmHRecord r = smmHNoteLetters(smmHLoad());
+	smmHSave(r);
+	return r;
 }
 
 // All six words whose skill is still locked (regardless of tier), for reporting.
 string smmHAllLocked() {
-	string unlocked = smmHUnlockedRecorded();
-	return smmHLockedOf(unlocked, get_property(kSmmHSpelledKey));
+	SmmHRecord r = smmHRecordNow();
+	return smmHLockedOf(r.unlocked, r.spelled);
+}
+
+// Words spelled but not confirmed: neither locked (no letter is spent on them)
+// nor counted as unlocked.
+string smmHUnconfirmed() {
+	SmmHRecord r = smmHRecordNow();
+	return smmHUnconfirmedOf(r.unlocked, r.spelled);
 }
 
 // Active locked words prioritized by Tier-1 (BOOM|GONE|LUCK) before Tier-2
 // (STUN|BUDS|BUFF), preserving any in-progress Tier-2 prefix in heartstoneLetters.
 string smmHLocked() {
-	string unlocked = smmHUnlockedRecorded();
-	return smmHActiveLockedOf(get_property("heartstoneLetters"), unlocked, get_property(kSmmHSpelledKey));
+	SmmHRecord r = smmHRecordNow();
+	return smmHActiveLockedOf(r.letters, r.unlocked, r.spelled);
 }
 
 string smmHWantedNow() {

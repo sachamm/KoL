@@ -12,6 +12,12 @@ void check(boolean ok, string what) {
 	}
 }
 
+// One skill of skillz.php as the game shows it, trimmed; player id and hash removed.
+string heartRow(int id, string word, string kind) {
+	return "<div class=\"skill " + kind + " \" rel=\"" + id + "\"><table><tr><td><a href=\"runskillz.php?action=Skillz&whichskill=" + id
+		+ "&targetplayer=0&pwd=x&quantity=1\"><img alt=\"Heartstone: " + word + "\" title=\"Heartstone: " + word + "\" /></a></td><td><b>Heartstone: " + word + "</b></td></tr></table></div>";
+}
+
 void main() {
  check(smmCTattooCurrencyRecipe($item[seal tooth])=="","an item without a native seller has no invented currency recipe and never calls sell_cost(none)");
  check(smmCTattooCurrencyRecipe($item[super-heated leaf])=="11111 inflammable leaves","non-coinmaster leaf crafting retains its explicit input recipe");
@@ -274,6 +280,53 @@ void main() {
 	check(smmHWantsMonster($monster[spooky vampire], "XV") && !smmHWantsMonster($monster[spooky vampire], "BG") && !smmHWantsMonster($monster[spooky vampire], "")
 		&& !smmHWantsMonster($monster[none], "V"), "a monster is wanted for its middle letter");
 	check(smmHStealMacro($monster[spooky vampire]) == "", "nothing is stolen outside a completionism fight");
+
+	// Heartstone: the spelled record against the skill page (#649). The page is
+	// skillz.php with the Heartstone worn, trimmed; player id and hash removed.
+	string heartOther = "<html><div class=\"skill  \" rel=\"1007\"><b>Tongue of the Otter</b></div>";
+	string heartCast = heartRow(7590, "BUDS", "") + heartRow(7591, "BUFF", "") + heartRow(7589, "LUCK", "");
+	string heartFight = heartRow(7586, "BOOM", "combat") + heartRow(7587, "GONE", "combat") + heartRow(7588, "STUN", "combat");
+	check(smmHPageWords(heartOther + heartCast + heartFight) == kSmmHWords, "a page with all six skills lists every word");
+	check(smmHPageWords(heartOther + heartFight) == "BOOM|GONE|STUN" && smmHPageWords(heartOther) == "" && smmHPageWords("") == "", "only the skills on the page count");
+	check(smmHPageTrusted(heartOther + heartFight, "BOOM|GONE") && !smmHPageTrusted(heartOther + heartCast, "BOOM|GONE")
+		&& !smmHPageTrusted(heartOther, "") && !smmHPageTrusted("Please log in", "BOOM"), "a page that misses a skill KoLmafia has seen, or shows none, settles nothing");
+	check(smmHUnconfirmedOf("BOOM|GONE|STUN", "BOOM|BUFF|BUDS|STUN|GONE|LUCK") == "BUFF|BUDS|LUCK" && smmHUnconfirmedOf(kSmmHWords, "LUCK") == "" && smmHUnconfirmedOf("", "") == "",
+		"spelled words without KoLmafia's unlock setting are unconfirmed");
+	foreach i, word in split_string(kSmmHWords, "\\|") check(to_skill(smmHSkillId(word)) != $skill[none] && smmHSkillText(word) != "", word + " names a real skill and says what it gives");
+	check(to_skill(smmHSkillId("BUDS")).to_string().contains_text("pals") && smmHUnlockKey("BUDS") == "heartstonePalsUnlocked", "BUDS is KoLmafia's Pals skill");
+
+	// The state found on 2026-12-24.
+	SmmHRecord heart = new SmmHRecord("LUCK", "BOOM|GONE|STUN", "BOOM|BUFF|BUDS|STUN|GONE|LUCK", "");
+	SmmHRecord noted = smmHNoteLetters(heart);
+	check(noted.spelled == heart.spelled && smmHUnconfirmedOf(noted.unlocked, noted.spelled) == "BUFF|BUDS|LUCK" && smmHLockedOf(noted.unlocked, noted.spelled) == "",
+		"the 2026-12-24 record: three words unconfirmed, and none spelled again meanwhile");
+	check(smmCHeartstoneState("", "BUFF|BUDS|LUCK", "LUCK") == "3 of 6 skills unlocked, BUFF|BUDS|LUCK spelled but not confirmed, letters held: 'LUCK'", "the report does not count an unconfirmed word as unlocked");
+	foreach i, page in split_string("~" + heartOther + "~" + heartOther + heartCast, "~") {
+		SmmHRecord same = smmHSettled(heart, page);
+		check(same.spelled == heart.spelled && same.unlocked == heart.unlocked && same.refused == "", "an unreadable or partial page changes neither record (" + i + ")");
+		check(smmCHeartstonePageRow("BUFF|BUDS|LUCK", heart.unlocked, page)[1].contains_text("BUFF|BUDS|LUCK stays unconfirmed"), "and the report says so (" + i + ")");
+	}
+	SmmHRecord allSix = smmHNoteLetters(smmHSettled(heart, heartOther + heartCast + heartFight));
+	check(allSix.unlocked == kSmmHWords && allSix.spelled == kSmmHWords && allSix.refused == "", "a page with all six makes both records agree");
+	check(smmCHeartstonePageRow("BUFF|BUDS|LUCK", heart.unlocked, heartOther + heartCast + heartFight)[0] == "lists BOOM|GONE|STUN|LUCK|BUDS|BUFF; the spelled record and KoLmafia's settings now agree with it"
+		&& smmCHeartstonePageRow("BUFF|BUDS|LUCK", heart.unlocked, heartOther + heartCast + heartFight)[1] == "", "and the report says so in one line");
+	check(smmCHeartstoneState("", "", "LUCK") == "6 of 6 skills unlocked, letters held: 'LUCK'", "after which it counts six of six");
+	string heartFour = heartOther + heartRow(7590, "BUDS", "") + heartFight;
+	SmmHRecord four = smmHNoteLetters(smmHSettled(heart, heartFour));
+	check(four.spelled == "BOOM|GONE|STUN|BUDS" && four.unlocked == four.spelled && smmHLockedOf(four.unlocked, four.spelled) == "LUCK|BUFF", "a word the page does not list is locked again, although its letters are still held");
+	check(smmCHeartstonePageRow("BUFF|BUDS|LUCK", heart.unlocked, heartFour)[1] == "not listed, so taken off the spelled record: BUFF|LUCK", "the report names the words taken off");
+	check(smmHWanted(four.letters, smmHActiveLockedOf(four.letters, four.unlocked, four.spelled)) == "L", "and the first letter of LUCK is wanted next");
+	foreach i, held in split_string("L|LU|LUC|LUCK", "\\|") {
+		four.letters = held;
+		four = smmHNoteLetters(four);
+	}
+	check(smmHUnconfirmedOf(four.unlocked, four.spelled) == "LUCK" && smmHLockedOf(four.unlocked, four.spelled) == "BUFF", "spelled again, it is recorded again as unconfirmed");
+	SmmHRecord fresh = smmHNoteLetters(new SmmHRecord("BOO", "", "", ""));
+	check(fresh.spelled == "" && smmHNoteLetters(new SmmHRecord("BOOM", "", "", "")).spelled == "BOOM" && smmHNoteLetters(new SmmHRecord("XQZW", "", "", "")).spelled == "", "only a complete word is noted");
+	check(smmCHeartstoneState("LUCK|BUFF", "", "") == "4 of 6 skills unlocked, letters held: ''", "missing words are counted");
+	smmCHeartstoneMissingRows("LUCK|BUFF");
+	smmCHeartstoneMissingRows("");
+	check(smmCHeartstonePage() == "", "logged out, nothing is worn or read");
 	float [monster] heartRates;
 	heartRates[$monster[spooky vampire]] = 40.0;
 	heartRates[$monster[fluffy bunny]] = 35.0;

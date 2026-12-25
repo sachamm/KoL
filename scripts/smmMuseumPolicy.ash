@@ -279,6 +279,15 @@ boolean smmMuseumDepositConfirmed(int quantity, int case_before, int case_after,
     return quantity>0 && case_after>=case_before+quantity && stock_after<=stock_before-quantity;
 }
 
+// Books a confirmed deposit: releases the copies held for it and appends it
+// to the day's deposit record.
+void smmMuseumBookDeposit(item it, int quantity) {
+    if (quantity<1) return;
+    set_property("smm.IR.museumHold."+it.to_int(),max(0,get_property("smm.IR.museumHold."+it.to_int()).to_int()-quantity));
+    set_property("smm.IR.lastMuseumDeposit",get_property("smm.IR.lastMuseumDeposit")+it.to_int()+":"+quantity+";");
+    print("Museum: added "+quantity+" "+it+"; case now "+smmMuseumDisplay(it),"blue");
+}
+
 boolean smmMuseumDeposit(item it, int quantity) {
     if (quantity<1 || quantity>smmMuseumDepositAmount(it)) return false;
     int previous=smmMuseumDisplay(it); int stock=item_amount(it);
@@ -288,9 +297,7 @@ boolean smmMuseumDeposit(item it, int quantity) {
         smmMuseumRecount();
         if (!smmMuseumDepositConfirmed(quantity,previous,smmMuseumDisplay(it),stock,item_amount(it))) return false;
     }
-    set_property("smm.IR.museumHold."+it.to_int(),max(0,get_property("smm.IR.museumHold."+it.to_int()).to_int()-quantity));
-    set_property("smm.IR.lastMuseumDeposit",get_property("smm.IR.lastMuseumDeposit")+it.to_int()+":"+quantity+";");
-    print("Museum: added "+quantity+" "+it+"; case now "+smmMuseumDisplay(it),"blue");
+    smmMuseumBookDeposit(it,quantity);
     return true;
 }
 
