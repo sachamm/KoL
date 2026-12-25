@@ -27,7 +27,7 @@ void smmWorkshedStatus() {
 void smmWorkshedOffers() {
 	if (get_workshed() != $item[cold medicine cabinet]) { print("The cold medicine cabinet is not installed.", "red"); return; }
 	if (current_round() > 0 || !smmWorkshedLeaveChoice()) { print("A fight or a choice is open.", "red"); return; }
-	string state = smmCabinetStateNow();
+	string state = smmWorkshedCabinetLook();
 	boolean left = smmWorkshedLeaveChoice();
 	string offers = smmWorkshedField(state, "offers");
 	if (offers == "") print("No offers were shown (KoLmafia counts a consult as " + (smmWorkshedField(state, "ready") == "true" ? "due" : "not due yet") + ").", "orange");

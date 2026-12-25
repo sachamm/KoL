@@ -76,7 +76,7 @@ string fxIo(string op, string arg) {
 		}
 		case "drunk": return fxDrunk.to_string();
 		case "worth": return (fxChoice != 0 ? 0 : 1) * to_int(0.9 * ((fxPrice contains arg.to_int()) ? fxPrice[arg.to_int()] : 0)) + "|9";
-		case "cabinet": if (fxOffers != "") fxChoice = 1455; return "ready=" + (fxOffers != "") + ";offers=" + (fxOffers == "unread" ? "" : fxOffers) + ";consults=0;next=0;env=iiii;mus=3;mys=2;mox=1;damage=";
+		case "cabinet": if (fxProps[kSmmWorkshedLockProp] != "") return "ready=false;offers="; if (fxOffers != "") fxChoice = 1455; return "ready=" + (fxOffers != "") + ";offers=" + (fxOffers == "unread" ? "" : fxOffers) + ";consults=0;next=0;env=iiii;mus=3;mys=2;mox=1;damage=";
 		case "take": fxChoice = 1455; return fxTakeFails == "" ? arg : "failed: " + fxTakeFails;
 		case "supplies": return fxSupplies;
 		case "craft": return fxCraft;
@@ -361,6 +361,8 @@ void testCabinet() {
 	check(reading.half == "evening" && reading.drunk && reading.turns == 1000 && reading.taken == "10829" && smmWorkshedField(reading.state, "offers") == "10816,10819,10829,10833,10824"
 		&& smmWorkshedField(reading.state, "mus") == "3", "all five offers and what decides them are kept in the readings file");
 	check(fxChoice == 0, "the cabinet's choice is left");
+	check(smmWorkshedField(smmWorkshedCabinetLook(), "offers") == fxOffers && fxProps[kSmmWorkshedLockProp] == cabinet.to_int().to_string(), "a look by hand lifts the guard of a scheduled visit and puts it back");
+	fxChoice = 0;
 	check(called("take:10829") && calls("worth") == 4, "the offer worth most is taken; equipment, gone at rollover, is not priced");
 	check(lockClears >= 1, "the KoLUtils guard is lifted for the scheduler's own consult");
 	rollover("20261226");

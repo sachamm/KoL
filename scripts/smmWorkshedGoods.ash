@@ -96,7 +96,7 @@ float smmWorkshedCopyValueFrom(SmmWorkshedMarket m, int wanted) {
 
 boolean smmWorkshedStartedFrom(string raw, int id) {
     string list=raw=="" ? kSmmWorkshedStartedDefault : raw;
-    foreach i, part in split_string(list,"\\s*,\\s*") if (is_integer(part) && part.to_int()==id) return true;
+    foreach i, part in split_string(replace_string(list," ",""),",") if (is_integer(part) && part.to_int()==id) return true;
     return false;
 }
 
@@ -200,19 +200,23 @@ string smmCabinetStateNow() {
         +";damage="+smmCabinetDamageFrom(get_property(kSmmCabinetDamageProp),get_property("_lastCombatStarted"));
 }
 
+void smmCabinetWalkAway() {
+    if (handling_choice() && last_choice()==1455 && can_walk_from_choice()) visit_url("main.php");
+}
+
 // Takes one offer: the item id received, or "failed: <why>". The screen is
 // opened afresh, because pricing the offers loads other pages.
 string smmCabinetTakeNow(item want) {
     string unused=smmCabinetStateNow();
-    if (!(smmCabinetOptions contains want)) return "failed: "+want+" was not offered";
+    if (!(smmCabinetOptions contains want)) { smmCabinetWalkAway(); return "failed: "+want+" was not offered"; }
     if (!handling_choice() || last_choice()!=1455) return "failed: its choice is not open";
     int option=smmCabinetOptions[want];
-    if (!(available_choice_options() contains option)) return "failed: option "+option+" is not there";
+    if (!(available_choice_options() contains option)) { smmCabinetWalkAway(); return "failed: option "+option+" is not there"; }
     int consults=get_property("_coldMedicineConsults").to_int();
     int [item] held;
     foreach it in smmCabinetOptions held[it]=item_amount(it);
     run_choice(option);
-    if (handling_choice() && last_choice()==1455 && can_walk_from_choice()) visit_url("main.php");
+    smmCabinetWalkAway();
     foreach it, n in held if (item_amount(it)>n) return it.to_int().to_string();
     if (get_property("_coldMedicineConsults").to_int()>consults) return "failed: a consult was counted, but no offered item arrived";
     return "failed: it was not counted";
@@ -351,6 +355,7 @@ string [item] smmTakerRecipesNow() {
 string smmTakerCraftNow() {
     if (get_workshed()!=$item[TakerSpace letter of Marque]) return "|the TakerSpace is not installed";
     if (!get_property("_takerSpaceSuppliesDelivered").to_boolean()) return "|today's delivery has not been seen";
+    smmIRWalkAway(1537); // the products are priced with no choice open
     string [item] recipes=smmTakerRecipesNow();
     float [item] worth; int [item] cap;
     string supplies=smmTakerFreeNow();
@@ -365,7 +370,7 @@ string smmTakerCraftNow() {
     string made; string problem;
     foreach it, n in smmTakerPlan(supplies,recipes,worth,cap) {
         smmIRWalkAway(1537);
-        if (handling_choice() || current_round()>0) { problem="a fight or a choice is open"; break; }
+        if (handling_choice() || current_round()>0) { problem+=(problem=="" ? "" : "; ")+"a fight or a choice is open"; break; }
         if (!smmIRTakerSupplyReady(it,n)) { problem+=(problem=="" ? "" : "; ")+"the supplies for "+n+" "+it+" are reserved or gone"; continue; }
         int turns=total_turns_played(); int meat=my_meat();
         int got=smmIRCreateBatch(n,it);

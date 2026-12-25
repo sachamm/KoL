@@ -28,7 +28,7 @@ void testRule() {
 	m.started = true;
 	v = smmWorkshedVerdictFrom(m);
 	check(v.level == "first" && v.need == 61 && round(v.cost) == 724680, "but a started item stays in under 840,000: " + v.cost);
-	check(smmWorkshedStartedFrom("", 11706) && !smmWorkshedStartedFrom("", 10829) && smmWorkshedStartedFrom("1, 10829", 10829) && !smmWorkshedStartedFrom("10829", 11706), "the anchor bomb is started by default; a setting replaces the list");
+	check(smmWorkshedStartedFrom("", 11706) && !smmWorkshedStartedFrom("", 10829) && smmWorkshedStartedFrom(" 1, 10829 ", 10829) && !smmWorkshedStartedFrom("10829", 11706), "the anchor bomb is started by default; a setting replaces the list");
 	m = market(0, 0, 100, 500, 10000, 50000, 5);
 	v = smmWorkshedVerdictFrom(m);
 	check(v.level == "sell" && v.keep == 0 && round(v.cost) == 1100000, "a top ten over the line is sold, priced no higher than the ceiling: " + v.cost);

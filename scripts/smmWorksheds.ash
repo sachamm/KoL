@@ -416,6 +416,18 @@ SmmWorkshedHarvest smmWorkshedHarvestCabinet(item visitor) {
     return h;
 }
 
+// Reads the cabinet by hand (workshed offers), taking nothing. As in the
+// harvest, the KoLUtils guard is lifted for it, or a scheduled visitor's
+// consult would read as not due.
+string smmWorkshedCabinetLook() {
+    string state;
+    string guard=smmWorkshedIo("get", kSmmWorkshedLockProp);
+    smmWorkshedSet(kSmmWorkshedLockProp, "");
+    try { state=smmWorkshedIo("cabinet", ""); }
+    finally { smmWorkshedSet(kSmmWorkshedLockProp, guard); }
+    return state;
+}
+
 // Harvests what takes no turn: the TakerSpace delivery and its crafts, or a
 // ready cabinet consult. The Asdon has nothing to harvest (its load is the
 // evening's). The scheduler's own harvest is not automatic, so the KoLUtils
