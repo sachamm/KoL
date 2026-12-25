@@ -4,6 +4,7 @@ import <smmCCS.ash>
 import <smmConsult.ash>
 import <smmDailyGate.ash>
 import <smmLucky.ash>
+import <smmCodpiece.ash>
 
 string __smm_automation_version = "0.3";
 
@@ -1353,6 +1354,8 @@ void dressup(location advLocation, string selector, string familiarSelector, str
 		maxString = additionalMaxString;
 
 	maxString = chooseFamiliar(familiarSelector, advLocation, $monster[none], maxString);
+	// a gem held in the Eternity Codpiece cannot be worn as its own accessory (smmCodpiece.ash, #642)
+	maxString = smmCodpieceExcludeHeld(maxString);
 
 	print("after: at location: " + advLocation + ", max string: " + maxString, "blue");
 
@@ -3059,6 +3062,7 @@ void maximizeForItemDrop(int turns, location aLocation) {
 
 	string maxString = maximizeStringForItemDrop();
 	maxString = chooseFamiliar("item", aLocation, $monster[none], maxString);
+	maxString = smmCodpieceExcludeHeld(maxString);
 
 	clearAutomateDressup();
 	maximize(maxString, false);

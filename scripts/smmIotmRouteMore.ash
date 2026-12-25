@@ -592,7 +592,7 @@ boolean smmIRMoreDispatch(SmmIRWork work) {
             || work.option<1 || !smmIRZirconiaSpecValid(work.cast,work.product,work.counter)) return false;
         int casts=get_property(work.counter).to_int();
         if (!smmIRZirconiaAllowed(casts,smmIRSetting("bczCasts",3).to_int())) return false;
-        if (available_amount($item[blood cubic zirconia])<1 || !can_equip($item[blood cubic zirconia]) || smmIRSubstats()<=work.option) return false;
+        if (smmWearableAmount($item[blood cubic zirconia])<1 || !can_equip($item[blood cubic zirconia]) || smmIRSubstats()<=work.option) return false;
         if (!smmIREquip($item[blood cubic zirconia]) || !have_skill(work.cast)) return false;
         int before=item_amount(work.product); int stats=smmIRSubstats();
         int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat();

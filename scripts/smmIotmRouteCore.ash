@@ -4,6 +4,7 @@ import <smmSpend.ash>
 import <smmTargets.ash>
 import <smmMobius.ash>
 import <smmConditionalDrops.ash>
+import <smmCodpiece.ash>
 
 // Executable, incremental aftercore route. Prices are estimates, not booked sales.
 string __smm_iotm_route_version = "1.1";
@@ -446,9 +447,12 @@ boolean smmIRRestorePendingGear() {
     return restored;
 }
 
+// A copy in The Eternity Codpiece's gem slots is neither worn nor wearable (#642).
 boolean smmIREquip(item it) {
-    if (equipped_amount(it)>0) return true;
-    if (available_amount(it)<1 || !can_equip(it)) return false;
+    if (smmWornAmount(it)>0) return true;
+    string held=smmCodpieceHeldNote(it);
+    if (held!="") { print(held,"orange"); return false; }
+    if (smmWearableAmount(it)<1 || !can_equip(it)) return false;
     return smmIROwnedRetrieve(1,it) && equip(it);
 }
 
@@ -1177,7 +1181,7 @@ float smmIRZoneIncome(location zone) {
 
 
 void smmIRGenerateHeart() {
-    if (available_amount($item[Heartstone])<1 || my_adventures()<1) return;
+    if (smmWearableAmount($item[Heartstone])<1 || my_adventures()<1) return;
     if (get_property("heartstonePalsUnlocked").to_boolean() && have_effect($effect[Best Pals])<min(25,my_adventures()) && my_mp()>=mp_cost(to_skill(7590))) {
         float gain;
         familiar fam=my_familiar(); item eq=equipped_item($slot[familiar]);
