@@ -102,12 +102,20 @@ int smmMuseumKeep(item it) {
     return smmMuseumKeeps[it];
 }
 
-// Per-item Museum pause (#579, #590): smm.IR.museumPause.<item ID>. The level
-// "buy" keeps smmSpend from buying the item; owned copies still count and are
-// still deposited. Until #590 builds the levels that also stop deposits, any
-// other value counts as "buy", so a typo never buys. "off" lifts a default.
-// The Black and White Apron Meal Kit is paused by default: its first place is
-// over 45,000 copies past second, with no place in between.
+// Per-item Museum pause (#579, #590): smm.IR.museumPause.<item ID>.
+//   buy    smmSpend never buys the item, on any path. Owned copies are still
+//          deposited, and a surplus can still be listed.
+//   all    no automatic step deposits the item, and the Display Case
+//          portfolio neither buys nor lists it. Other smmSpend purchases (the
+//          buy map, a guarded buy) still go through.
+//   top10  the same as all, but only once the case holds the top ten. Until
+//          then copies are deposited, and the portfolio buys only the gap to
+//          the top ten, never toward first place.
+// Owned copies still count as stock (smmMuseumStock) and can still be used or
+// sold by hand. "off" lifts a default; blank uses it. Any other value counts
+// as every level at once, so a typo neither buys nor deposits.
+// The Black and White Apron Meal Kit is paused by default ("buy"): its first
+// place is over 45,000 copies past second, with no place in between.
 int kSmmMuseumApronKit = 11472;
 string smmMuseumPauseDefault(int id) { return id == kSmmMuseumApronKit ? "buy" : ""; }
 string smmMuseumPauseFrom(string explicit, string byDefault) {
@@ -118,6 +126,32 @@ string smmMuseumPauseFrom(string explicit, string byDefault) {
 string smmMuseumPause(item it) {
     int id=it.to_int();
     return smmMuseumPauseFrom(smmMuseumTestMode ? smmMuseumTestPause[id] : get_property("smm.IR.museumPause."+id),smmMuseumPauseDefault(id));
+}
+// Whether the level stops every smmSpend purchase: "buy", and any unknown value.
+boolean smmMuseumPauseBlocksBuy(string pause) { return pause!="" && pause!="all" && pause!="top10"; }
+// Whether the level can stop deposits: "all", "top10" and any unknown value.
+boolean smmMuseumPauseStopsDeposits(string pause) { return pause!="" && pause!="buy"; }
+// The Display Case count automatic deposits may reach under the pause, never
+// above first place: first place with no pause or "buy", the top ten for
+// "top10", and the current case (nothing more) for "all" or an unknown value.
+int smmMuseumPauseTargetFrom(string pause, int first, int tenth, int display) {
+    if (!smmMuseumPauseStopsDeposits(pause)) return first;
+    if (pause=="top10") return min(first,tenth);
+    return min(first,display);
+}
+int smmMuseumPauseTarget(item it, SmmMuseumGoal goal) {
+    return smmMuseumPauseTargetFrom(smmMuseumPause(it),goal.first,goal.tenth,smmMuseumDisplay(it));
+}
+// Whether the pause holds now, stopping deposits, portfolio purchases and
+// listings: "all" (or an unknown value) always, "top10" once the case holds
+// the top ten.
+boolean smmMuseumPauseHoldsFrom(string pause, int display, int tenth) {
+    if (!smmMuseumPauseStopsDeposits(pause)) return false;
+    if (pause=="top10") return display>=tenth;
+    return true;
+}
+boolean smmMuseumPauseHolds(item it, SmmMuseumGoal goal) {
+    return smmMuseumPauseHoldsFrom(smmMuseumPause(it),smmMuseumDisplay(it),goal.tenth);
 }
 
 int smmMuseumStock(item it) {
@@ -133,7 +167,9 @@ int smmMuseumMissing(item it, SmmMuseumGoal goal) {
 boolean smmMuseumNeedsCopy(item it) {
     if (!smmMuseumEnabled() || it==$item[none] || !is_displayable(it)) return false;
     SmmMuseumGoal goal=smmMuseumGoal(it);
-    return !goal.known || smmMuseumMissing(it,goal)>0;
+    // A paused item needs no copy past what its pause lets the case take (#590).
+    if (!goal.known) return smmMuseumPause(it)=="top10" || !smmMuseumPauseStopsDeposits(smmMuseumPause(it));
+    return smmMuseumPauseTarget(it,goal)-smmMuseumDisplay(it)-smmMuseumStock(it)>0;
 }
 
 float smmMuseumMoney(item it, int quantity, float sale, float replacement) {
@@ -163,6 +199,8 @@ float smmMuseumProgress(item it, float quantity) {
     int missing=max(0,goal.first_minimum-stock);
     if (missing<1) return 0;
     int milestone=stock<goal.tenth ? goal.tenth : goal.first_minimum;
+    // A milestone the pause keeps out of the case is no progress (#590).
+    if (milestone>smmMuseumPauseTarget(it,goal)) return 0;
     float rank_value=smmMuseumRankValue();
     return rank_value*min(quantity,max(0,milestone-stock))/max(1,milestone-stock);
 }
@@ -173,18 +211,25 @@ int smmMuseumHeld(item it) {
     if (held<1) return 0;
     SmmMuseumGoal goal=smmMuseumGoal(it);
     if (goal.known) {
-        held=min(held,max(0,goal.first-smmMuseumDisplay(it)));
+        held=min(held,max(0,smmMuseumPauseTarget(it,goal)-smmMuseumDisplay(it)));
         // Write only a change: this runs inside the portfolio's candidate loop.
         if (!smmMuseumCacheOnly && get_property("smm.IR.museumHold."+it.to_int()).to_int()!=held) set_property("smm.IR.museumHold."+it.to_int(),held);
     }
     return held;
 }
 
+// Copies an automatic step may deposit: the inventory above the operating
+// keep, up to the pause's target (first place with no pause, #590).
+int smmMuseumDepositAmountFrom(int inventory, int keep, int display, int target) {
+    return min(max(0,inventory-keep),max(0,target-display));
+}
+
 int smmMuseumDepositAmount(item it) {
     if (!smmMuseumEnabled() || !have_display() || get_property("smm.IR.museumDeposit")=="false") return 0;
     SmmMuseumGoal goal=smmMuseumGoal(it);
-    if (goal.known) smmMuseumHeld(it);
-    return goal.known ? min(max(0,item_amount(it)-smmMuseumKeep(it)),max(0,goal.first-smmMuseumDisplay(it))) : 0;
+    if (!goal.known) return 0;
+    smmMuseumHeld(it);
+    return smmMuseumDepositAmountFrom(item_amount(it),smmMuseumKeep(it),smmMuseumDisplay(it),smmMuseumPauseTarget(it,goal));
 }
 
 int smmMuseumConsumptionReserve(item it) {
@@ -236,9 +281,12 @@ void smmMuseumRetainGains(int [item] before) {
         if (gained<1 || !is_displayable(it)) continue;
         SmmMuseumGoal goal=smmMuseumGoal(it);
         int previous_hold=smmMuseumHeld(it);
-        if (goal.known && smmMuseumDisplay(it)>=goal.first) continue; // surplus stays available for Meat funding
+        // Copies of a paused item are not held for a deposit that will not come (#590).
+        if (!smmMuseumNeedsCopy(it) && !goal.known) continue;
+        int target=goal.known ? smmMuseumPauseTarget(it,goal) : 0;
+        if (goal.known && smmMuseumDisplay(it)>=target) continue; // surplus stays available for Meat funding
         int held=previous_hold+gained;
-        if (goal.known) held=min(held,max(0,goal.first-smmMuseumDisplay(it)));
+        if (goal.known) held=min(held,max(0,target-smmMuseumDisplay(it)));
         set_property("smm.IR.museumHold."+it.to_int(),min(item_amount(it),held));
         // Placement is a competing worker in the next solve. Do not deposit
         // noodles/ingredients before comparing their more valuable conversions.
