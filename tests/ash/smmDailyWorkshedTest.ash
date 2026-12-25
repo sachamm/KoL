@@ -1,0 +1,464 @@
+// The workshed visit scheduler (workshed plan 4.1 to 4.3 and 9, issue #611):
+// the safe return, the evening install, interrupted visits, walk-away
+// choices, failure reporting, the stop rule and the visit ledger, against a
+// stand-in for the game. Also the keeper list of #647.
+import <smmDailyTasks.ash>
+
+int checks;
+int failures;
+void check(boolean ok, string what) { checks += 1; if (!ok) { failures += 1; print("FAIL: " + what, "red"); } }
+
+item train = $item[model train set];
+item taker = $item[TakerSpace letter of Marque];
+item asdon = $item[Asdon Martin keyfob (on ring)];
+item cabinet = $item[cold medicine cabinet];
+item cube = $item[diabolic pizza cube];
+
+// --- the stand-in for the game ------------------------------------------------
+int fxWorkshed;
+boolean fxUsed;
+string fxToday;
+boolean fxFight;
+int fxChoice;
+boolean fxCanWalk;
+int fxTurns;
+string [string] fxProps;
+int [int] fxCopies;
+boolean fxInstallRefuse;
+boolean fxInstallUnconfirmed; // installs, but reports false
+boolean fxDelivered;
+boolean fxCollectFails;
+string fxConsult;
+int [int] fxPrice;
+string fxAsdonDue;
+string fxAsdonLoad;
+string [int] fxCalls;
+string [int] fxSaid;
+
+string fxIo(string op, string arg) {
+	fxCalls[count(fxCalls)] = op + (arg == "" ? "" : ":" + arg);
+	switch (op) {
+		case "workshed": return fxWorkshed.to_string();
+		case "used": return fxUsed.to_string();
+		case "today": return fxToday;
+		case "get": return (fxProps contains arg) ? fxProps[arg] : "";
+		case "set": {
+			int at = index_of(arg, "=");
+			fxProps[substring(arg, 0, at)] = substring(arg, at + 1);
+			return "true";
+		}
+		case "fight": return fxFight.to_string();
+		case "choice": return fxChoice.to_string();
+		case "canWalk": return fxCanWalk.to_string();
+		case "main": if (fxCanWalk) fxChoice = 0; return "true";
+		case "turns": return fxTurns.to_string();
+		case "copies": return ((fxCopies contains arg.to_int()) ? fxCopies[arg.to_int()] : 0).to_string();
+		case "install": {
+			if (fxInstallRefuse || fxUsed || fxChoice != 0 || fxFight) return "false";
+			fxWorkshed = arg.to_int(); fxUsed = true;
+			return (!fxInstallUnconfirmed).to_string();
+		}
+		case "delivered": return fxDelivered.to_string();
+		case "collect": if (fxCollectFails) return "false"; fxDelivered = true; return "true";
+		case "consult": return fxConsult;
+		case "price": return ((fxPrice contains arg.to_int()) ? fxPrice[arg.to_int()] : 0).to_string();
+		case "say": fxSaid[count(fxSaid)] = arg; return "true";
+		case "asdon": return arg == "due" ? fxAsdonDue : fxAsdonLoad;
+	}
+	abort("fxIo: unknown operation " + op);
+	return "";
+}
+
+boolean called(string prefix) { foreach i, c in fxCalls if (c.starts_with(prefix)) return true; return false; }
+int calls(string prefix) { int n = 0; foreach i, c in fxCalls if (c.starts_with(prefix)) n += 1; return n; }
+boolean said(string text) { foreach i, s in fxSaid if (s.contains_text(text)) return true; return false; }
+
+void emptyLedger() { SmmWorkshedVisit [int] none; map_to_file(none, smmWorkshedLedgerFile); }
+SmmWorkshedVisit lastRow() {
+	SmmWorkshedVisit [int] rows = smmWorkshedLedger();
+	SmmWorkshedVisit last; int at = -1;
+	foreach i, r in rows if (i > at) { at = i; last = r; }
+	return last;
+}
+int rowCount() { return count(smmWorkshedLedger()); }
+
+// A fresh account: the train set in, today's change unused, everything held.
+void fresh(string today) {
+	clear(fxProps); clear(fxCopies); clear(fxCalls); clear(fxSaid); clear(fxPrice);
+	fxProps["smm.workshed.target"] = "model train set";
+	fxWorkshed = train.to_int(); fxUsed = false; fxToday = today; fxFight = false; fxChoice = 0; fxCanWalk = true;
+	fxTurns = 1000; fxInstallRefuse = false; fxInstallUnconfirmed = false; fxDelivered = false; fxCollectFails = false;
+	fxConsult = ""; fxAsdonDue = "not due"; fxAsdonLoad = "";
+	foreach it in $items[TakerSpace letter of Marque, Asdon Martin keyfob (on ring), cold medicine cabinet, diabolic pizza cube] fxCopies[it.to_int()] = 1;
+	fxPrice[$item[anchor bomb].to_int()] = 10000;
+	fxPrice[$item[Extrovermectin].to_int()] = 10000;
+	emptyLedger();
+}
+// Rollover: a new game day, a new change, nothing open in the game.
+void rollover(string today) {
+	fxToday = today; fxUsed = false; fxDelivered = false; fxFight = false; fxChoice = 0;
+	clear(fxCalls); clear(fxSaid);
+}
+
+// --- pure rules ---------------------------------------------------------------
+void testKeeperAndVisitors() {
+	check(!(kSmmWorkshedAllowed contains $item[portable Mayo Clinic]), "#647: the unowned portable Mayo Clinic is off the keeper list");
+	check(count(kSmmWorkshedAllowed) == 5 && (kSmmWorkshedAllowed contains train) && (kSmmWorkshedAllowed contains taker) && (kSmmWorkshedAllowed contains asdon)
+		&& (kSmmWorkshedAllowed contains cabinet) && (kSmmWorkshedAllowed contains cube), "#647: the keeper list is the five owned worksheds other than the Choir");
+	check(!(kSmmWorkshedAllowed contains $item[Hell's Bell Choir]), "#647: the Choir is never on the keeper list");
+	string src = file_to_buffer("scripts/smmWorksheds.ash").to_string();
+	check(src.contains_text("foreach it in kSmmWorkshedAllowed\n        owned[it]=smmWorkshedOwnedCopies(item_amount(it),closet_amount(it),storage_amount(it),can_interact())>0;"),
+		"#647: the values-file owned map counts every allowed workshed, storage included");
+
+	check(smmWorkshedKeeperFrom("model train set") == train && smmWorkshedKeeperFrom(" model train set ") == train, "the keeper is smm.workshed.target");
+	check(smmWorkshedKeeperFrom("") == train, "a blank target means the plan's keeper, the model train set");
+	check(smmWorkshedKeeperFrom("keep") == $item[none] && smmWorkshedKeeperFrom("None") == $item[none] && smmWorkshedKeeperFrom("seal tooth") == $item[none], "keep, none or a non-workshed target has no keeper");
+	check(smmWorkshedKeeperFrom("portable Mayo Clinic") == $item[none], "#647: the Mayo Clinic cannot be the keeper");
+	check(smmWorkshedFallbackFrom(taker, "", taker.to_int().to_string()) == train && smmWorkshedFallbackFrom(taker, "", "") == taker
+		&& smmWorkshedFallbackFrom(asdon, "", "") == train && smmWorkshedFallbackFrom(taker, "keep", taker.to_int().to_string()) == taker
+		&& smmWorkshedFallbackFrom(cabinet, "", taker.to_int().to_string()) == cabinet, "the stage 3 backstop returns a scheduled visitor even with a blank target");
+
+	check(smmWorkshedIsVisitorFrom(taker, train, true, 0) && smmWorkshedIsVisitorFrom(cube, train, true, 0), "with the target named, any other allowed workshed is a visitor");
+	check(!smmWorkshedIsVisitorFrom(taker, train, false, 0) && smmWorkshedIsVisitorFrom(asdon, train, false, 0), "with it blank, only the Asdon (the legacy fallback) is returned");
+	check(smmWorkshedIsVisitorFrom(taker, train, false, taker.to_int()), "a scheduled visitor is always returned");
+	check(!smmWorkshedIsVisitorFrom(train, train, true, 0) && !smmWorkshedIsVisitorFrom($item[none], train, true, 0)
+		&& !smmWorkshedIsVisitorFrom($item[Hell's Bell Choir], train, true, 0) && !smmWorkshedIsVisitorFrom(taker, $item[none], true, 0),
+		"the keeper, an empty shed, the Choir and a missing keeper are never returned");
+
+	check(smmWorkshedReturnActionFrom(true, false) == "return" && smmWorkshedReturnActionFrom(true, true) == "tonight" && smmWorkshedReturnActionFrom(false, false) == "none",
+		"a used change means tonight's visitor, not a missed return");
+
+	check(smmWorkshedChoice(1455) && smmWorkshedChoice(1485) && smmWorkshedChoice(1537) && !smmWorkshedChoice(1643) && !smmWorkshedChoice(1324),
+		"the workshed choices walked away from are the cabinet's, the train set's and the TakerSpace's");
+	check(smmDWalkAwayChoice(1455) && smmDWalkAwayChoice(1485) && smmDWalkAwayChoice(1537) && !smmDWalkAwayChoice(1643),
+		"smmdaily walks away from the same three");
+
+	SmmWorkshedOpen o = smmWorkshedOpenFrom("11702|20261225|installed");
+	check(o.visitor == 11702 && o.day == "20261225" && o.step == "installed", "the open visit is read back");
+	check(smmWorkshedOpenFrom("").visitor == 0 && smmWorkshedOpenFrom("x|20261225|installed").visitor == 0 && smmWorkshedOpenFrom("1|2026|installed").visitor == 0,
+		"a malformed open visit is no visit");
+	check(smmWorkshedDaysBetween("20261231", "20270101") == 1 && smmWorkshedDaysBetween("20261225", "20261225") == 0 && smmWorkshedDaysBetween("x", "20261225") == -1, "days between");
+}
+
+void testGates() {
+	check(smmWorkshedEveningGateFrom(false, train, train, "20261225", "20261225", 3600, false) == "", "the evening gate passes");
+	check(smmWorkshedEveningGateFrom(true, train, train, "20261225", "20261225", 3600, false).contains_text("change"), "a used change: no visit");
+	check(smmWorkshedEveningGateFrom(false, taker, train, "20261225", "20261225", 3600, false).contains_text("keeper"), "the keeper must be in");
+	check(smmWorkshedEveningGateFrom(false, train, train, "20261224", "20261225", 3600, false).contains_text("game day"), "a run that crossed rollover installs nothing");
+	check(smmWorkshedEveningGateFrom(false, train, train, "20261225", "20261225", 899, false).contains_text("15 minutes")
+		&& smmWorkshedEveningGateFrom(false, train, train, "20261225", "20261225", 900, false) == "", "15 minutes before rollover");
+	check(smmWorkshedEveningGateFrom(false, train, train, "20261225", "20261225", 3600, true).contains_text("fight"), "no fight or choice open");
+	check(smmWorkshedEveningGateFrom(false, train, $item[none], "20261225", "20261225", 3600, false).contains_text("keeper"), "no keeper: no visit");
+
+	check(smmDWVModeFrom("") == "off" && smmDWVModeFrom("ACT") == "act" && smmDWVModeFrom("report") == "report" && smmDWVModeFrom("actt") == "report", "a typo is report, never act");
+	check(smmDSettings["workshedVisit"].fallback == "off", "visits ship off");
+	check(smmDWVNightReadyFrom(false, true, true).contains_text("nightcap") && smmDWVNightReadyFrom(true, true, false).contains_text("goodnight")
+		&& smmDWVNightReadyFrom(true, true, true) == "" && smmDWVNightReadyFrom(true, false, false) == "", "after the nightcap and goodnight");
+	check(smmDWVReadyFrom("off", "", false, "", "20261225", "20261225", 3600, false).contains_text("off"), "off waits");
+	check(smmDWVReadyFrom("act", "the nightcap is not in yet", false, "", "20261225", "20261225", 3600, false).contains_text("nightcap"), "waits for the nightcap");
+	check(smmDWVReadyFrom("act", "", false, "today's workshed change is used", "20261225", "20261225", 3600, false).contains_text("change"), "the gate decides an install");
+	check(smmDWVReadyFrom("act", "", true, "today's workshed change is used", "20261225", "20261225", 3600, false) == "",
+		"an interrupted visit is finished although today's change is spent");
+	check(smmDWVReadyFrom("act", "", true, "", "20261225", "20261225", 600, false).contains_text("15 minutes")
+		&& smmDWVReadyFrom("act", "", true, "", "20261224", "20261225", 3600, false).contains_text("game day")
+		&& smmDWVReadyFrom("act", "", true, "", "20261225", "20261225", 3600, true).contains_text("fight"),
+		"finishing keeps the same time and encounter checks");
+	SmmWorkshedOpen o = new SmmWorkshedOpen(taker.to_int(), "20261225", "installed");
+	check(smmDWVNeedsFinishFrom(o, "20261225") && !smmDWVNeedsFinishFrom(o, "20261226"), "an unfinished visit is finished on its own day only");
+	o.step = "harvested";
+	check(!smmDWVNeedsFinishFrom(o, "20261225") && smmDWVVisitedTodayFrom(o, "20261225") && !smmDWVVisitedTodayFrom(o, "20261226"), "a harvested visit is today's visit");
+}
+
+void testStopRuleAndPick() {
+	SmmWorkshedVisit [int] rows;
+	check(smmWorkshedStopFrom(rows, "20261230", "") == "", "no lost day, no stop");
+	rows[0] = new SmmWorkshedVisit("20261225", taker.to_int(), "lost", "", "", 0, 0, -1, "");
+	check(smmWorkshedStopFrom(rows, "20261230", "") == "asdon", "one lost day in 14 stops visits other than the Asdon");
+	rows[1] = new SmmWorkshedVisit("20261228", cabinet.to_int(), "lost", "", "", 0, 0, -1, "");
+	check(smmWorkshedStopFrom(rows, "20261230", "") == "all", "two stop all visits");
+	check(smmWorkshedStopFrom(rows, "20270108", "") == "asdon" && smmWorkshedStopFrom(rows, "20270111", "") == "", "a lost day counts for 14 days");
+	check(smmWorkshedStopFrom(rows, "20261230", "20261225") == "asdon" && smmWorkshedStopFrom(rows, "20261230", "20261228") == "", "a cleared cause stops counting");
+	rows[2] = new SmmWorkshedVisit("20261229", taker.to_int(), "returned", "", "", 20000, 0, 10, "20261230");
+	check(smmWorkshedStopFrom(rows, "20261230", "20261228") == "", "returned visits are not lost days");
+
+	boolean [item] have; int [item] measured; float [item] mean;
+	have[asdon] = true; have[cabinet] = true; have[taker] = true; have[cube] = true;
+	check(smmWorkshedPickVisitorFrom("", "", have, measured, mean, $item[none]).visitor == asdon, "the Asdon first when its load is due");
+	check(smmWorkshedPickVisitorFrom("asdon", "", have, measured, mean, $item[none]).visitor == asdon, "one lost day still allows the Asdon");
+	check(smmWorkshedPickVisitorFrom("all", "", have, measured, mean, $item[none]).visitor == $item[none], "two lost days stop it too");
+	check(smmWorkshedPickVisitorFrom("", "not due", have, measured, mean, $item[none]).visitor == cabinet, "then a cabinet visit to read its offers");
+	check(smmWorkshedPickVisitorFrom("asdon", "not due", have, measured, mean, $item[none]).visitor == $item[none], "one lost day stops the others");
+	measured[cabinet] = 1; mean[cabinet] = 18000;
+	check(smmWorkshedPickVisitorFrom("", "not due", have, measured, mean, $item[none]).visitor == taker, "then a TakerSpace visit");
+	measured[taker] = 1; mean[taker] = 22000;
+	check(smmWorkshedPickVisitorFrom("", "not due", have, measured, mean, $item[none]).visitor == taker, "then the better measured one");
+	mean[taker] = 9000; mean[cabinet] = 8000;
+	SmmWorkshedChoiceOf floor = smmWorkshedPickVisitorFrom("", "not due", have, measured, mean, $item[none]);
+	check(floor.visitor == $item[none] && floor.why.contains_text("10000"), "none when nothing clears 10,000");
+	have[cabinet] = false; measured[cabinet] = 0;
+	mean[taker] = 22000;
+	check(smmWorkshedPickVisitorFrom("", "not due", have, measured, mean, $item[none]).visitor == taker, "an unheld visitor is skipped");
+	check(smmWorkshedPickVisitorFrom("", "not due", have, measured, mean, cube).visitor == cube, "a forced visitor");
+	check(smmWorkshedPickVisitorFrom("", "not due", have, measured, mean, asdon).visitor == $item[none], "a forced Asdon still needs its load to be due");
+	check(smmWorkshedPickVisitorFrom("asdon", "not due", have, measured, mean, cube).visitor == $item[none], "the stop rule binds a forced visitor");
+	check(smmWorkshedForcedFrom("auto", train) == $item[none] && smmWorkshedForcedFrom("", train) == $item[none] && smmWorkshedForcedFrom("model train set", train) == $item[none]
+		&& smmWorkshedForcedFrom("seal tooth", train) == $item[none] && smmWorkshedForcedFrom(" TakerSpace letter of Marque ", train) == taker, "forced visitor names");
+}
+
+// --- the safe return ----------------------------------------------------------
+void testReturn() {
+	// a scheduled TakerSpace visit, the morning after
+	fresh("20261225");
+	check(smmWorkshedVisitInstall(taker, "test").starts_with("visited"), "the evening install");
+	check(fxWorkshed == taker.to_int() && fxDelivered, "the visitor is in and its first delivery collected");
+	check(fxProps[kSmmWorkshedLockProp] == taker.to_int().to_string(), "the scheduled visitor is guarded for KoLUtils");
+	check(smmWorkshedOpenNow().step == "harvested", "the open visit is harvested");
+	SmmWorkshedVisit row = lastRow();
+	check(row.status == "open" && row.visitor == taker.to_int() && row.day == "20261225" && row.products.contains_text("TakerSpace delivery") && row.value == 9000,
+		"the ledger records the install and the first harvest");
+	check(smmWorkshedReturn("test").starts_with("left"), "the same evening the visitor is tonight's");
+
+	rollover("20261226");
+	fxTurns = 1003;
+	check(smmWorkshedReturn("run start") == "returned", "the morning return");
+	check(fxWorkshed == train.to_int() && fxUsed && fxDelivered, "the keeper is back and the second delivery was collected");
+	check(!called("asdon") && !called("buy"), "the return neither drives nor buys");
+	check(fxProps[kSmmWorkshedLockProp] == "" && fxProps[kSmmWorkshedOpenProp] == "", "the guard and the open visit are cleared");
+	row = lastRow();
+	check(row.status == "returned" && row.returnDay == "20261226" && row.returnTurns == 1003 && row.installTurns == 1000 && row.value == 18000,
+		"the ledger closes the visit: two deliveries, three turns from install to return");
+	check(smmWorkshedReturn("test") == "", "a second return has nothing to do");
+	check(rowCount() == 1, "one ledger row per visit");
+
+	// the Asdon, left in by hand: put back without driving
+	fresh("20261225");
+	fxWorkshed = asdon.to_int();
+	check(smmWorkshedReturn("workshed") == "returned" && fxWorkshed == train.to_int(), "the Asdon is put back");
+	check(!called("asdon") && !called("collect") && !called("consult"), "nothing is driven or harvested for the Asdon");
+	check(rowCount() == 0, "a visitor installed by hand writes no ledger row");
+
+	// a blank target leaves a TakerSpace installed by hand, as before
+	fresh("20261225");
+	fxProps["smm.workshed.target"] = "";
+	fxWorkshed = taker.to_int();
+	check(smmWorkshedReturn("test") == "" && fxWorkshed == taker.to_int(), "a blank target keeps the legacy Asdon-only fallback");
+	fxProps["smm.workshed.target"] = "keep";
+	fxWorkshed = asdon.to_int();
+	check(smmWorkshedReturn("test") == "" && fxWorkshed == asdon.to_int(), "keep: nothing is put back");
+
+	// an open workshed choice is walked away from first
+	fresh("20261225");
+	fxWorkshed = taker.to_int(); fxChoice = 1537;
+	check(smmWorkshedReturn("test") == "returned" && called("main") && fxChoice == 0, "the TakerSpace choice is left by loading the main page");
+	fresh("20261225");
+	fxWorkshed = taker.to_int(); fxChoice = 1537; fxCanWalk = false;
+	string r = smmWorkshedReturn("test");
+	check(r.starts_with("failed") && fxWorkshed == taker.to_int() && !called("install") && !called("main"), "a choice the game will not let go of stops the return softly");
+	fresh("20261225");
+	fxWorkshed = taker.to_int(); fxChoice = 1324;
+	check(smmWorkshedReturn("test").starts_with("failed") && !called("main"), "another choice is not walked away from");
+	fresh("20261225");
+	fxWorkshed = taker.to_int(); fxFight = true;
+	check(smmWorkshedReturn("test").starts_with("failed") && !called("install"), "a fight stops the return softly");
+
+	// the harvest fails: the keeper goes in anyway
+	fresh("20261225");
+	fxWorkshed = taker.to_int(); fxCollectFails = true;
+	r = smmWorkshedReturn("test");
+	check(r == "returned" && fxWorkshed == train.to_int() && said("not collected"), "a failed harvest does not stop the keeper's install");
+
+	// the install fails: a scheduled visitor stays guarded, its visit stays open
+	fresh("20261225");
+	smmWorkshedVisitInstall(cabinet, "test");
+	rollover("20261226");
+	fxInstallRefuse = true;
+	r = smmWorkshedReturn("run start");
+	check(r.starts_with("failed") && fxWorkshed == cabinet.to_int(), "a refused keeper install is a failure");
+	check(fxProps[kSmmWorkshedLockProp] == cabinet.to_int().to_string() && smmWorkshedOpenNow().visitor == cabinet.to_int(), "the visitor stays guarded and its visit open");
+	row = lastRow();
+	check(row.status == "open" && row.steps.contains_text("return failed"), "the ledger records the failed return");
+	fxInstallRefuse = false;
+	check(smmWorkshedReturn("workshed") == "returned" && lastRow().status == "returned", "the backstop's return closes it");
+
+	// the keeper is already back (by hand): the open visit is closed
+	fresh("20261225");
+	smmWorkshedVisitInstall(taker, "test");
+	rollover("20261226");
+	fxWorkshed = train.to_int(); fxUsed = true;
+	check(smmWorkshedReturn("test") == "" && lastRow().status == "returned" && fxProps[kSmmWorkshedOpenProp] == "", "a visit returned by hand is closed");
+}
+
+void testCabinet() {
+	fresh("20261225");
+	fxConsult = $item[Extrovermectin].to_int() + "|Extrovermectin, Homebodyl, Breathitin, Fleshazole, Special Reserve Wine";
+	check(smmWorkshedVisitInstall(cabinet, "test").starts_with("visited"), "a cabinet visit");
+	SmmWorkshedVisit row = lastRow();
+	check(row.products.contains_text($item[Extrovermectin] + " (offers: Extrovermectin, Homebodyl") && row.value == 9000, "the consult and all its offers are recorded: " + row.products + " = " + row.value);
+	int lockClears = 0;
+	foreach i, c in fxCalls if (c == "set:" + kSmmWorkshedLockProp + "=") lockClears += 1;
+	check(lockClears >= 1, "the KoLUtils guard is lifted for the scheduler's own consult");
+	rollover("20261226");
+	fxConsult = "";
+	check(smmWorkshedReturn("test") == "returned", "the morning return without a ready consult");
+	check(lastRow().products.contains_text("no cabinet consult was ready") && lastRow().status == "returned", "a consult that was not ready is recorded, not a failure");
+}
+
+// --- the evening install and interrupted visits --------------------------------
+void testEvening() {
+	fresh("20261225");
+	fxInstallRefuse = true;
+	string r = smmWorkshedVisitInstall(taker, "test");
+	check(r.starts_with("failed") && fxWorkshed == train.to_int() && lastRow().status == "failed" && fxProps[kSmmWorkshedOpenProp] == "",
+		"a refused install: no visit today, the ledger says why");
+
+	fresh("20261225");
+	fxInstallUnconfirmed = true;
+	r = smmWorkshedVisitInstall(taker, "test");
+	check(r.starts_with("visited") && smmWorkshedOpenNow().step == "harvested", "an install that went in but was not confirmed cleanly is finished as installed");
+
+	// the run stopped after the install, before the harvest
+	fresh("20261225");
+	fxWorkshed = taker.to_int(); fxUsed = true;
+	fxProps[kSmmWorkshedOpenProp] = smmWorkshedOpenText(taker.to_int(), "20261225", "installed");
+	fxProps[kSmmWorkshedLockProp] = taker.to_int().to_string();
+	SmmWorkshedVisit [int] rows;
+	rows[0] = new SmmWorkshedVisit("20261225", taker.to_int(), "open", "installing (test)", "", 0, 1000, -1, "");
+	map_to_file(rows, smmWorkshedLedgerFile);
+	r = smmWorkshedVisitFinish("workshed.visit");
+	check(r.starts_with("visited") && fxDelivered && smmWorkshedOpenNow().step == "harvested" && !called("install"), "a later run finishes the interrupted visit without a change");
+	check(rowCount() == 1 && lastRow().products.contains_text("TakerSpace delivery"), "into the same ledger row");
+	check(smmWorkshedVisitFinish("workshed.visit") == "", "a finished visit is not finished twice");
+
+	// the run stopped between writing the open visit and the install
+	fresh("20261225");
+	fxProps[kSmmWorkshedOpenProp] = smmWorkshedOpenText(taker.to_int(), "20261225", "installing");
+	r = smmWorkshedVisitFinish("workshed.visit");
+	check(r.starts_with("failed") && fxProps[kSmmWorkshedOpenProp] == "" && lastRow().status == "failed", "an install that never happened is closed as failed");
+
+	// an interrupted visit from yesterday is the morning return's
+	fresh("20261225");
+	fxWorkshed = taker.to_int(); fxUsed = true;
+	fxProps[kSmmWorkshedOpenProp] = smmWorkshedOpenText(taker.to_int(), "20261225", "installed");
+	rollover("20261226");
+	check(smmWorkshedVisitFinish("workshed.visit") == "" && !called("collect"), "yesterday's unfinished visit is left to the return");
+
+	// the Asdon's evening step is its load (#612's hook)
+	fresh("20261225");
+	fxAsdonLoad = "";
+	r = smmWorkshedVisitInstall(asdon, "test");
+	check(r.starts_with("visited") && called("asdon:load") && lastRow().products.contains_text("Asdon load"), "the Asdon visit runs its load");
+	fresh("20261225");
+	fxAsdonLoad = "fuel ran short";
+	r = smmWorkshedVisitInstall(asdon, "test");
+	check(smmWorkshedOpenNow().step == "harvested" && lastRow().steps.contains_text("fuel ran short") && said("fuel ran short"),
+		"a failed load is a ledger note and a warning, and the visit goes on to its return");
+	check(fxProps[kSmmWorkshedLockProp] == asdon.to_int().to_string(), "the loaded Asdon is guarded afterwards");
+
+	// with no #612 hook the Asdon is never chosen
+	string savedIo = smmWorkshedTestIo;
+	smmWorkshedTestIo = "";
+	check(smmWorkshedIo("asdon", "due").contains_text("#612"), "without its loader the Asdon load is never due");
+	smmWorkshedTestIo = savedIo;
+
+	// the choice of visitor reads the ledger
+	fresh("20261225");
+	SmmWorkshedChoiceOf pick = smmWorkshedPickVisitor(train, "auto", "");
+	check(pick.visitor == cabinet, "auto picks the cabinet first");
+	smmWorkshedVisitInstall(cabinet, "test");
+	rollover("20261226"); smmWorkshedReturn("test");
+	rollover("20261227");
+	check(smmWorkshedPickVisitor(train, "auto", "").visitor == taker, "then the TakerSpace");
+	fxCopies[taker.to_int()] = 0;
+	check(smmWorkshedPickVisitor(train, "auto", "").visitor == $item[none], "a measured cabinet below the floor is not visited again");
+	fxAsdonDue = "";
+	check(smmWorkshedPickVisitor(train, "auto", "").visitor == asdon, "a due Asdon load comes first");
+}
+
+// --- before garbo -------------------------------------------------------------
+void testBeforeGarbo() {
+	fresh("20261225");
+	check(smmWorkshedBeforeGarbo() == "", "no warning with the keeper in");
+	fxWorkshed = taker.to_int();
+	check(smmWorkshedBeforeGarbo().contains_text("no train income") && rowCount() == 0, "a warning, but no lost day, for a visitor installed by hand");
+	fresh("20261225");
+	smmWorkshedVisitInstall(taker, "test");
+	rollover("20261226");
+	fxUsed = true; // the return was missed and something else spent today's change
+	string warn = smmWorkshedBeforeGarbo();
+	check(warn.contains_text("lost day"), "a scheduled visitor left in at garbo is a lost day");
+	smmWorkshedBeforeGarbo();
+	int lost = 0;
+	foreach i, r in smmWorkshedLedger() if (r.status == "lost") lost += 1;
+	check(lost == 1, "recorded once a day");
+	check(smmWorkshedStopFrom(smmWorkshedLedger(), "20261226", "") == "asdon", "and the stop rule counts it");
+}
+
+// --- smmdaily -----------------------------------------------------------------
+void testDaily() {
+	check(smmDTaskIndex contains "workshed.visit", "the evening task is registered");
+	SmmDTask t = smmDTasks[smmDTaskIndex["workshed.visit"]];
+	check(t.phase == 7 && t.nobuy && !t.spends_turns && t.ready_fn == "smmDWVReady" && t.done_fn == "smmDWVDone", "in the closing phase, buying nothing");
+	check(smmDTaskIndex["workshed.visit"] > smmDTaskIndex["goodnight"] && smmDTaskIndex["workshed.visit"] < smmDTaskIndex["close.spend"], "after goodnight, before the closing buys");
+	check(smmDHookRunStart == "smmDTRunStart", "the run-start hook runs the return");
+
+	// report mode prints the visitor and changes nothing
+	fresh("20261225");
+	smmDTestProps["smm.daily.workshedVisit"] = "report";
+	smmDWV();
+	check(fxWorkshed == train.to_int() && !called("install"), "report installs nothing");
+	smmDTestProps["smm.daily.workshedVisit"] = "act";
+	smmDWV();
+	check(fxWorkshed == cabinet.to_int() && smmDWVDone(), "act installs the chosen visitor and the task is done");
+	smmDTestProps["smm.daily.workshedVisit"] = "";
+
+	// the run-start return
+	rollover("20261226");
+	smmDWVRunStart();
+	check(fxWorkshed == train.to_int(), "the run start puts the keeper back");
+	fresh("20261225");
+	fxWorkshed = taker.to_int();
+	smmDTestProps["smm.daily.task.workshed"] = "off";
+	smmDWVRunStart();
+	check(fxWorkshed == taker.to_int(), "the workshed task's off also turns off the run-start return");
+	smmDTestProps["smm.daily.task.workshed"] = "";
+
+	// walking away from a workshed choice before the run starts
+	smmDTestInEncounter = true; smmDTestChoice = 1537; smmDTestCanWalk = true; clear(smmDTestChoiceTaken);
+	check(smmDLeaveKnownChoice("test") && smmDTestChoiceTaken[0] == 0, "the TakerSpace choice is walked away from");
+	smmDTestInEncounter = true; smmDTestChoice = 1455; smmDTestCanWalk = false; clear(smmDTestChoiceTaken);
+	check(!smmDLeaveKnownChoice("test") && count(smmDTestChoiceTaken) == 0, "not when the game does not allow it");
+	smmDTestInEncounter = true; smmDTestChoice = 1643; smmDTestCanWalk = true; clear(smmDTestChoiceTaken);
+	check(!smmDLeaveKnownChoice("test"), "the Choir's choice waits for its follow-up (#647)");
+	smmDTestInEncounter = false; smmDTestCanWalk = true;
+}
+
+// --- the source no longer drives or aborts ----------------------------------------
+void testSources() {
+	string shed = file_to_buffer("scripts/smmWorksheds.ash").to_string();
+	check(!shed.contains_text("fueled_asdonmartin") && !shed.contains_text("asdonTurns"), "no workshed switch drives the Asdon");
+	check(!shed.contains_text("abort(\"smmWorkshed") || shed.contains_text("unknown operation"), "the return has no abort of its own");
+	string unrestricted = file_to_buffer("scripts/smmUnrestricted.ash").to_string();
+	check(!unrestricted.contains_text("assert(smmWorkshedSwitch()"), "smmUnrestricted no longer aborts on a workshed switch");
+	string tasks = file_to_buffer("scripts/smmDailyTasks.ash").to_string();
+	check(tasks.contains_text("smmDWVBeforeGarbo(task);"), "garbo is warned about a missing keeper");
+}
+
+void main() {
+	smmDTestMode = true;
+	smmDTestEpoch = "20261225:1:1";
+	smmDTestSecondsToRollover = 3600;
+	smmWorkshedTestIo = "fxIo";
+	smmWorkshedLedgerFile = "smm-workshed-visits-test.txt";
+	testKeeperAndVisitors();
+	testGates();
+	testStopRuleAndPick();
+	testReturn();
+	testCabinet();
+	testEvening();
+	testBeforeGarbo();
+	testDaily();
+	testSources();
+	emptyLedger();
+	if (failures == 0) print("PASS smmDailyWorkshedTest: " + checks + " checks");
+	else print("FAILED smmDailyWorkshedTest: " + failures + " of " + checks);
+}

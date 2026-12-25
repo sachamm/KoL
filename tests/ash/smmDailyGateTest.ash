@@ -984,7 +984,7 @@ void testRegistry() {
 	check(smmDTaskIndex["day.open"] == 0, "the day opens first");
 	check(smmDTaskIndex["ask.fax"] < smmDTaskIndex["mp.bootstrap"] && smmDTaskIndex["ask.fax"] < smmDTaskIndex["completion.fax"], "the fax question is asked at the start of the run (Sacha, 2026-12-11)");
 	same(smmDHookBeforeTask, "smmDMpHook", "the MP check runs before each task");
-	same(smmDHookRunStart, "smmDLRunStart", "prompt setup runs from the run-start hook");
+	same(smmDHookRunStart, "smmDTRunStart", "prompt setup and the safe workshed return (#611) run from the run-start hook");
 
 	check(count(smmDTSettingWarnings()) >= 1, "setting warnings can be computed logged out");
 }

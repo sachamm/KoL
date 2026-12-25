@@ -8465,7 +8465,9 @@ void dailyGrind() {
 		grindDolphinItem();
 	}
 
-	if (smmWorkshedReady()=="") assert(smmWorkshedSwitch(),"couldn't confirm the preferred owned workshed installation");
+	// The safe return (workshed plan 4.1, #611): the switch puts the keeper back
+	// through it, without buying, driving or aborting.
+	if (smmWorkshedReady()=="" && !smmWorkshedSwitch()) print("couldn't confirm the preferred owned workshed installation; the installed workshed stays", "orange");
 
     int [int, string] leaderboard = gingerbreadLeaderboard();
     boolean winSprinkles = leaderboard.rank1Amount() <= 3000; // we can get to 3000 in 30 turns
