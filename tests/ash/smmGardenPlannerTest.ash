@@ -207,7 +207,7 @@ void reviewTests() {
     // Very tall grass as the daily crop, worth no more than a fresh patch.
     fresh(); everything(); planted("grass",8); visited(); roseDone(); setp("smm.IR.museumSpend.9761","true");
     SmmGardenState tall=smmGardenObserve("open");
-    tall.standing=tall.fresh;
+    tall.standing=tall.fresh; tall.rockDone=true;
     check(tall.dailyCrop=="grass" && smmGardenOpenStep(tall).action=="harvest","very tall grass left to step 5 is harvested, not patched ("+smmGardenOpenStep(tall).action+")");
     // garden.open missed: a held crop is harvested even when a fresh one is worth more.
     fresh(); everything(); own("thanksgarden"); planted("thanksgarden",1); setp("smm.IR.gardenHeld","thanksgarden|absence|20270110");
