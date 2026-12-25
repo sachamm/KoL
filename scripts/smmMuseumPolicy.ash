@@ -316,6 +316,15 @@ int smmMuseumHeld(item it) {
     return held;
 }
 
+// Garden seed packets and the black garden rose plant the one garden slot, and
+// one copy ties for first in most cases. They are never deposited
+// automatically, whatever smm.IR.keepItem says (garden.md section 7, #593):
+// the Thanksgarden packet goes into the case by hand.
+boolean smmMuseumGardenSeed(item it) {
+    return $items[packet of pumpkin seeds, Peppermint Pip Packet, packet of dragon's teeth, packet of beer seeds, packet of winter seeds,
+        packet of thanksgarden seeds, packet of tall grass seeds, packet of mushroom spores, packet of rock seeds, black garden rose] contains it;
+}
+
 // Copies an automatic step may deposit: the inventory above the operating
 // keep, up to the pause's target (first place with no pause, #590).
 int smmMuseumDepositAmountFrom(int inventory, int keep, int display, int target) {
@@ -323,7 +332,7 @@ int smmMuseumDepositAmountFrom(int inventory, int keep, int display, int target)
 }
 
 int smmMuseumDepositAmount(item it) {
-    if (!smmMuseumEnabled() || !have_display() || get_property("smm.IR.museumDeposit")=="false") return 0;
+    if (!smmMuseumEnabled() || !have_display() || get_property("smm.IR.museumDeposit")=="false" || smmMuseumGardenSeed(it)) return 0;
     SmmMuseumGoal goal=smmMuseumGoal(it);
     if (!goal.known) return 0;
     smmMuseumHeld(it);

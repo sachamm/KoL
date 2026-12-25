@@ -14,6 +14,12 @@ Spacegate Research	repeatable		Spacegate exploration (grindSpacegate)	currency f
 filthy lucre	repeatable	3	Bounty hunting (doBounty)	one per completed bounty; currency for the Bounty Hunter Hunter
 fat loot token	repeatable	1	Daily Dungeon (grindDailyDungeon)	currency for the Vending Machine
 Shore Inc. Ship Trip Scrip	repeatable		Shore trip: 3 adventures and 500 Meat each	costs turns as well as Meat
+free-range mushroom	repeatable	1	Mushroom garden pick at level 1, or a broken-down plump (garden.open, garden.md 5.2)	one pick a day shared by every size; untradeable although the spores are
+plump free-range mushroom	repeatable	1	Mushroom garden pick at level 2, or a broken-down bulky (garden.open, garden.md 5.2)	one pick a day shared by every size
+bulky free-range mushroom	repeatable	1	Mushroom garden pick at level 3, or a broken-down giant (garden.open, garden.md 5.2)	one pick a day shared by every size
+giant free-range mushroom	repeatable	1	Mushroom garden pick at level 4, or a broken-down immense (garden.open, garden.md 5.2)	one pick a day shared by every size
+immense free-range mushroom	repeatable	1	Mushroom garden pick at levels 5 to 10, or a broken-down colossal (garden.open, garden.md 5.2)	one pick a day shared by every size
+house-sized mushroom	repeatable		Breaking down a colossal free-range mushroom (garden.md R7)	a colossal takes 11 days of the garden, or about 1M Meat in the mall
 worthless trinket	buyable		chewing gum on a string	
 worthless gewgaw	buyable		chewing gum on a string	
 worthless knick-knack	buyable		chewing gum on a string	

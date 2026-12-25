@@ -747,7 +747,7 @@ boolean [item] smmIRExpectedOutputs(SmmIRWork work) {
         }
         if (companion==$familiar[Skeleton of Crimbo Past] && smmIRSkeleton(foe)) result[$item[knucklebone]]=true;
     }
-    if (work.kind=="collection.farm" || work.kind=="pasta.summon" || work.kind=="garden.harvest" || work.kind=="garden.mushroom"
+    if (work.kind=="collection.farm" || work.kind=="pasta.summon" || work.kind=="garden.mushroom"
         || work.kind=="coin.buy" || work.kind=="bones.buy" || work.kind=="craft" || work.kind=="cupid.collect"
         || work.kind=="extra.coin.sale" || work.kind=="extra.coin.unique" || work.kind=="extra.coin.collection"
         || work.kind=="more.cast" || work.kind=="more.buy" || work.kind=="more.kiwi" || work.kind=="more.create"
@@ -771,7 +771,6 @@ float smmIRWorkProgress(SmmIRWork work) {
     if (work.kind=="ember.hulk") return smmMuseumProgress($item[embering hunk],1);
     if (work.kind=="collection.farm") return work.option/1000000.0*smmMuseumProgress(work.product,1);
     if (work.kind=="pasta.summon") return smmMuseumProgress(work.product,work.option);
-    if (work.kind=="garden.harvest") return smmMuseumProgress(work.product,work.choice_id);
     if (work.kind=="garden.mushroom") return smmIRMonsterProgress($monster[piranha plant])+smmMuseumProgress(work.product,work.choice_id);
     if (work.kind=="coin.buy" || work.kind=="bones.buy" || work.kind=="craft"
         || work.kind=="extra.coin.sale" || work.kind=="extra.coin.unique" || work.kind=="extra.coin.collection"
@@ -926,7 +925,6 @@ void smmIRAdd(string id, string description, SmmIRWork work, float benefits, flo
 int smmIRGuaranteedCopies(SmmIRWork work) {
     if (work.product==$item[none]) return 0;
     if (work.kind=="pasta.summon") return max(0,work.option);
-    if (work.kind=="garden.harvest") return max(0,work.choice_id);
     if (($strings[coin.buy,bones.buy,craft,extra.coin.sale,extra.coin.unique,extra.coin.collection,more.cast,more.buy,more.kiwi,more.create,more.photo,more.catalogue,more.shopgear,cupid.collect,ember.hulk]) contains work.kind) return 1;
     return 0;
 }

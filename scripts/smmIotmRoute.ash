@@ -39,9 +39,6 @@ SmmRPResource [string] smmIRResources(boolean seedOnly) {
         familiar fam=to_familiar(substring(resource,12).to_int());
         pools[resource]=new SmmRPResource("Daily Cupid equipment: "+fam,have_familiar(fam) && smmIRCupidFightsLeft(fam)>0 ? 1 : 0,true,"");
     }
-    pools["route.gardenChange"]=new SmmRPResource("Single garden change today",smmIRGardenMayChange() ? 1 : 0,true,"");
-    pools["route.mushroom"]=new SmmRPResource("Selected garden's mushroom visit",my_garden_type()=="mushroom" && !get_property("_mushroomGardenVisited").to_boolean() ? 1 : 0,true,"");
-    for plot from 0 to 2 pools["route.harvest."+plot]=new SmmRPResource("Selected garden harvest",1,true,"");
     pools["route.coinWallet"]=new SmmRPResource("Shared coin wallet (retain one coin)",max(0,item_amount($item[Interesting Coin])-1),true,"");
     pools["route.meat"]=new SmmRPResource("Owned Meat",max(0,my_meat()),true,"");
     boolean [monster] locket;
@@ -166,7 +163,7 @@ SmmRPPlan smmIRGenerate() {
             if (!smmIRSkipSwordSeed) smmIRGenerateSwordSeed(false);
             smmIRGeneratePasta(); smmIRGenerateBaseball(); smmIRGenerateSpade();
             smmIRGenerateHeart(); smmIRGenerateFarming(); smmIRGenerateCollectionFarming(); smmIRGenerate2025(); smmIRGenerateRecovery(); smmIRGenerateLocket();
-            smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateEmber(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateSea(); smmIRGenerateClub(); smmIRGenerateTattoos(); smmIRGenerateMuseumDeposits();
+            smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateEmber(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateSea(); smmIRGenerateClub(); smmIRGenerateTattoos(); smmIRGenerateMuseumDeposits();
         }
     } finally {
         smmIRPoolSnapshotValid=false;
@@ -184,7 +181,9 @@ string smmIRCombatPrefix(monster foe) {
     skill sk=to_skill(id);
     if (!have_skill(sk) || smmIRMPAvailable()<mp_cost(sk) || smmRPAllowedSkillUses(sk,1)<1) return "";
     if (id==7597) return smmIRMaidenPrefix(foe);
-    if (id==7593) {
+    if (id==7527) { // Tear Away your Pants!, against a plant, in the pants (garden.md 5.1)
+        if (!smmIRTearawayFight(foe,equipped_item($slot[pants])==$item[tearaway pants],get_property("_tearawayPantsAdvs").to_int())) return "";
+    } else if (id==7593) {
         if (my_familiar()!=$familiar[Sword of S Words] || foe.to_int()!=get_property("smm.IR.seedMonster").to_int()
             || !foe.copyable || foe.boss || get_property("_swordOfSWordsMonsterChanged").to_int()>=3) return "";
     } else if (id==7568) {
@@ -489,7 +488,7 @@ string smmIRStateSignature() {
 // comparison nor the state signature can see.
 boolean smmIREnabler(string kind) {
     return kind=="coin.buy" || kind.starts_with("extra.coin.") || kind=="bones.buy" || kind=="pasta.summon"
-        || kind=="more.taker.collect" || kind=="more.leaves.jump" || kind=="more.photo.buff" || kind=="garden.switch" || kind=="cupid.collect";
+        || kind=="more.taker.collect" || kind=="more.leaves.jump" || kind=="more.photo.buff" || kind=="cupid.collect";
 }
 
 // A stale plan must not get a worker blocked for a gate the generators would
@@ -621,13 +620,21 @@ void smmIRReport(SmmRPPlan plan) {
     if (!plan.optimal) print("Search limit reached: this is a feasible route, without an optimality claim.","gray");
 }
 
-void smmIRRestoreSettings() {
-    string packed=get_property("smm.IR.savedSettings");
-    if (packed=="") return;
+// The user's settings packed by smmIRCombatBegin, by name.
+string [string] smmIRSavedSettings(string packed) {
+    string [string] saved;
     foreach i, entry in split_string(packed,"\\|") {
         int equals=index_of(entry,"=");
         if (equals<0) continue;
-        string key=url_decode(substring(entry,0,equals)); string value=url_decode(substring(entry,equals+1));
+        saved[url_decode(substring(entry,0,equals))]=url_decode(substring(entry,equals+1));
+    }
+    return saved;
+}
+
+void smmIRRestoreSettings() {
+    string packed=get_property("smm.IR.savedSettings");
+    if (packed=="") return;
+    foreach key, value in smmIRSavedSettings(packed) {
         if (key=="routeAutoAttack") smmIRSetAutoAttack(value.to_int());
         else if (key=="currentMood") cli_execute("mood "+value);
         else set_property(key,value);
@@ -654,6 +661,55 @@ void smmIRRecoverStaleGear() {
     set_property("smm.IR.combatSkill","");
 }
 
+// The repair of an interrupted earlier route, shared by the route and the
+// garden schedule, whichever runs first in the day (garden.md 5.1). A lock
+// from an earlier day or ascension cannot belong to a running route: it was
+// left by an interrupted session. Recover as iotmroute reset does, so one
+// interruption does not block every later daily run. A lock from today is
+// left for the caller to judge.
+boolean smmIRStaleLock(string active, string epoch, boolean busy) { return active!="" && active!=epoch && !busy; }
+
+void smmIRRepairInterrupted(boolean execute) {
+    string active=get_property("smm.IR.activeEpoch");
+    if (smmIRStaleLock(active,smmRPEpoch(),handling_choice() || current_round()>0)) {
+        print("Clearing an IoTM route lock left by an interrupted earlier session ("+active+").","orange");
+        if (!smmIRRestorePendingGear()) abort("Could not restore the outfit saved by an interrupted IoTM route; inspect smm.IR.pendingGear, then use iotmroute reset.");
+        smmIRRestoreSettings();
+        set_property("smm.IR.combatSkill",""); set_property("smm.IR.activeEpoch","");
+    }
+    if (execute) smmIRRecoverStaleGear(); // plan calls stay read-only
+}
+
+// The fight setup the route's workers need: its combat script, no moods,
+// recovery, buying or other scripts, and the smm.IR.activeEpoch lock. The
+// user's settings are saved in smm.IR.savedSettings and come back in
+// smmIRCombatEnd, or in smmIRRepairInterrupted after an interrupted session.
+// Shared by the route and the garden schedule's fights. Call both inside one
+// try/finally.
+void smmIRCombatBegin() {
+    string [string] saved;
+    foreach i, prop in split_string("customCombatScript|battleAction|beforeAdventureScript|betweenBattleScript|afterAdventureScript|autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|autoSatisfyWithStash|autoSatisfyWithStorage|autoSatisfyWithCloset|autoSatisfyWithShop|buyScript|autoBuyPriceLimit|familiarScript|currentMood|recoveryScript|manaBurningThreshold|manaBurningTrigger|hpAutoRecovery|mpAutoRecovery","\\|") saved[prop]=get_property(prop);
+    string packed;
+    foreach prop, value in saved packed+=url_encode(prop)+"="+url_encode(value)+"|";
+    packed+="routeAutoAttack="+get_auto_attack();
+    set_property("smm.IR.savedSettings",packed);
+    set_property("smm.IR.activeEpoch",smmRPEpoch());
+    set_property("customCombatScript","smm-iotm-route"); set_property("battleAction","custom combat script"); smmIRSetAutoAttack(0);
+    foreach prop, value in saved {
+        if (prop.starts_with("autoSatisfyWith") && prop!="autoSatisfyWithCloset" && prop!="autoSatisfyWithStorage") set_property(prop,false);
+        if (prop.ends_with("AdventureScript") || prop=="betweenBattleScript" || prop=="buyScript") set_property(prop,"");
+        if (prop=="autoBuyPriceLimit") set_property(prop,"-1");
+    }
+    cli_execute("mood apathetic"); set_property("recoveryScript","");
+    set_property("manaBurningThreshold",-0.05); set_property("manaBurningTrigger",-0.05);
+    set_property("familiarScript", ""); set_property("hpAutoRecovery",-0.05); set_property("mpAutoRecovery",-0.05);
+}
+
+void smmIRCombatEnd() {
+    smmIRRestoreSettings();
+    set_property("smm.IR.combatSkill",""); set_property("smm.IR.activeEpoch","");
+}
+
 SmmRPPlan smmIRPrepareRoute(boolean free_only, boolean execute) {
     if (!smmIREnabled()) { if (execute) smmIRGardenBreakfast(false); return new SmmRPPlan(); }
     if (inRonin() || my_path()!=$path[none]) { print("IoTM route requires unrestricted aftercore.","gray"); return new SmmRPPlan(); }
@@ -662,20 +718,10 @@ SmmRPPlan smmIRPrepareRoute(boolean free_only, boolean execute) {
     // chiefly the locket fights held back for this pass (smmIRGenerateLocket).
     boolean overdrunk=my_inebriety()>inebriety_limit();
     if (overdrunk) { free_only=true; print("IoTM route: overdrunk pass (no zones; locket fights and other item/skill work).","blue"); }
-    string active=get_property("smm.IR.activeEpoch");
     if (execute && get_property("smm.IR.clubPendingReview")!="" && get_property("clubEmNextWeekMonster")!="")
         abort("An interrupted club copy is still pending; resolve its landing before starting another route block.");
     if (get_property("clubEmNextWeekMonster")=="") set_property("smm.IR.clubPendingReview","");
-    if (active!="" && active!=smmRPEpoch() && !handling_choice() && current_round()==0) {
-        // A lock from an earlier day or ascension cannot belong to a running
-        // route: it was left by an interrupted session. Recover as iotmroute
-        // reset does, so one interruption does not block every later daily run.
-        print("Clearing an IoTM route lock left by an interrupted earlier session ("+active+").","orange");
-        if (!smmIRRestorePendingGear()) abort("Could not restore the outfit saved by an interrupted IoTM route; inspect smm.IR.pendingGear, then use iotmroute reset.");
-        smmIRRestoreSettings();
-        set_property("smm.IR.combatSkill",""); set_property("smm.IR.activeEpoch","");
-    }
-    if (execute) smmIRRecoverStaleGear(); // plan calls stay read-only
+    smmIRRepairInterrupted(execute);
     if (get_property("smm.IR.activeEpoch")!="") abort("IoTM route is already active, or was interrupted. Use iotmroute reset after resolving the encounter.");
     if (get_property("smm.IR.pendingGear")!="") abort("An interrupted IoTM outfit is waiting to be restored. Resolve the encounter and use iotmroute reset.");
     smmIRNoPaidTurns=free_only;
@@ -692,25 +738,10 @@ SmmRPPlan smmIRPrepareRoute(boolean free_only, boolean execute) {
 
 void smmIRRunPlan(SmmRPPlan plan) {
     if (!plan.valid) return;
-    string [string] saved;
-    foreach i, prop in split_string("customCombatScript|battleAction|beforeAdventureScript|betweenBattleScript|afterAdventureScript|autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|autoSatisfyWithStash|autoSatisfyWithStorage|autoSatisfyWithCloset|autoSatisfyWithShop|buyScript|autoBuyPriceLimit|familiarScript|currentMood|recoveryScript|manaBurningThreshold|manaBurningTrigger|hpAutoRecovery|mpAutoRecovery","\\|") saved[prop]=get_property(prop);
-    string packed;
-    foreach prop, value in saved packed+=url_encode(prop)+"="+url_encode(value)+"|";
-    packed+="routeAutoAttack="+get_auto_attack();
-    set_property("smm.IR.savedSettings",packed);
     string epoch=smmRPEpoch();
     buffer log;
     try {
-        set_property("smm.IR.activeEpoch",epoch);
-        set_property("customCombatScript","smm-iotm-route"); set_property("battleAction","custom combat script"); smmIRSetAutoAttack(0);
-        foreach prop, value in saved {
-            if (prop.starts_with("autoSatisfyWith") && prop!="autoSatisfyWithCloset" && prop!="autoSatisfyWithStorage") set_property(prop,false);
-            if (prop.ends_with("AdventureScript") || prop=="betweenBattleScript" || prop=="buyScript") set_property(prop,"");
-            if (prop=="autoBuyPriceLimit") set_property(prop,"-1");
-        }
-        cli_execute("mood apathetic"); set_property("recoveryScript","");
-        set_property("manaBurningThreshold",-0.05); set_property("manaBurningTrigger",-0.05);
-        set_property("familiarScript", ""); set_property("hpAutoRecovery",-0.05); set_property("mpAutoRecovery",-0.05);
+        smmIRCombatBegin();
         // The solved plan is a work queue. It is rebuilt only when something
         // material changed (see smmIRMaterialChange), and once more when the
         // queue empties, to pick up actions the day's results made possible.
@@ -768,8 +799,7 @@ void smmIRRunPlan(SmmRPPlan plan) {
         if (max_steps>0 && steps>=max_steps) print("IoTM route step limit reached; inspect the receipt before continuing.","orange");
     } finally {
         log.buffer_to_file("smm-iotm-route-last.txt");
-        smmIRRestoreSettings();
-        set_property("smm.IR.combatSkill",""); set_property("smm.IR.activeEpoch","");
+        smmIRCombatEnd();
     }
 }
 
