@@ -206,7 +206,7 @@ record SmmWorkshedChoiceOf {
 };
 
 string smmWorkshedTestIo;   // tests only: string fn(string op, string arg)
-string smmWorkshedAsdonHook; // #612: string fn(string op); op "due" -> "" when a load is due, else why not; op "load" -> "" when loaded, else the problem
+string smmWorkshedAsdonHook; // #612: string fn(string op); op "due" -> "" when a load is due, else why not; op "load" -> "" when loaded, else the problem; op "result" -> "<value>|<what the load did>" or ""
 
 string smmWorkshedIo(string op, string arg) {
     if (smmWorkshedTestIo != "") return call string smmWorkshedTestIo(op, arg);
@@ -240,7 +240,7 @@ string smmWorkshedIo(string op, string arg) {
         case "supplies": return smmTakerSuppliesNow();
         case "craft": return smmTakerCraftNow();
         case "say": print("smmWorkshed: "+arg, "orange"); return "true";
-        case "asdon": return smmWorkshedAsdonHook=="" ? "the Asdon load is not built yet (#612)" : call string smmWorkshedAsdonHook(arg);
+        case "asdon": return smmWorkshedAsdonHook=="" ? "the Asdon loader (smmAsdonLoad.ash, #612) is not imported" : call string smmWorkshedAsdonHook(arg);
     }
     abort("smmWorkshedIo: unknown operation "+op);
     return "";
@@ -619,7 +619,12 @@ string smmWorkshedVisitFinish(string caller) {
         string problem;
         try { problem=smmWorkshedIo("asdon", "load"); }
         finally { smmWorkshedSet(kSmmWorkshedLockProp, o.visitor.to_string()); }
-        if (problem=="") h.products="Asdon load"; else h.problem="the Asdon load did not finish: "+problem;
+        if (problem!="") h.problem="the Asdon load did not finish: "+problem;
+        // a load that stopped part way still counts for what it added
+        string did=smmWorkshedIo("asdon", "result");
+        int bar=index_of(did, "|");
+        if (bar>0) { h.value=substring(did, 0, bar).to_int(); h.products="Asdon load: "+substring(did, bar+1); }
+        else if (problem=="") h.products="Asdon load";
     } else h=smmWorkshedHarvest(visitor);
     smmWorkshedLeaveChoice();
     smmWorkshedSet(kSmmWorkshedLockProp, o.visitor.to_string());
