@@ -146,6 +146,9 @@ void main() {
   "only buy (or a typo) stops every smmSpend purchase");
  check(smmMuseumDepositAmountFrom(6, 2, 3, 20) == 4 && smmMuseumDepositAmountFrom(30, 2, 3, 20) == 17, "deposits: inventory above the keep, up to the target");
  check(smmMuseumDepositAmountFrom(6, 2, 3, 3) == 0 && smmMuseumDepositAmountFrom(6, 2, 7, 5) == 0, "nothing at or past the target");
+ check(smmMuseumHeldFrom(6, 4, true, 20, 3, false) == 4 && smmMuseumHeldFrom(2, 4, false, 0, 0, false) == 2, "a hold is the recorded copies, at most the inventory");
+ check(smmMuseumHeldFrom(6, 4, true, 3, 3, false) == 0 && smmMuseumHeldFrom(6, 4, true, 5, 3, false) == 2, "a ranked hold is cut to what the pause's target still needs");
+ check(smmMuseumHeldFrom(6, 4, false, 0, 0, true) == 0, "an unranked item paused in full drops a hold made before the pause");
 
  // A fully paused item with stock and an open gap: no deposit, no hold, no need, no progress.
  set_property("smm.IR.museumRankValue", "30000");

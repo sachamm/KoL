@@ -66,7 +66,7 @@ void main() {
   smmIRReplacementPrices[key]=0;
   check(!smmMuseumNeedsCopy(key) || smmIRReplacementPrices[key]>0,"so the chest worker may use it even with no replacement price");
  } finally {
-  smmIRPropTestMode=false; clear(smmIRTestProps); remove smmMuseumKeeps[key];
+  smmIRPropTestMode=false; clear(smmIRTestProps); remove smmMuseumKeeps[key]; remove smmIRReplacementPrices[key];
   clear(smmMuseumTestPause); remove smmMuseumGoals[key]; remove smmMuseumTestDisplay[key]; remove smmMuseumTestHeld[key];
   smmMuseumTestMode=false;
  }

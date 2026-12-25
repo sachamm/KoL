@@ -144,14 +144,14 @@ int smmMuseumPauseTarget(item it, SmmMuseumGoal goal) {
 }
 // Whether the pause holds now, stopping deposits, portfolio purchases and
 // listings: "all" (or an unknown value) always, "top10" once the case holds
-// the top ten.
+// the top ten (or first place, if that takes fewer copies).
 boolean smmMuseumPauseHoldsFrom(string pause, int display, int tenth) {
     if (!smmMuseumPauseStopsDeposits(pause)) return false;
     if (pause=="top10") return display>=tenth;
     return true;
 }
 boolean smmMuseumPauseHolds(item it, SmmMuseumGoal goal) {
-    return smmMuseumPauseHoldsFrom(smmMuseumPause(it),smmMuseumDisplay(it),goal.tenth);
+    return smmMuseumPauseHoldsFrom(smmMuseumPause(it),smmMuseumDisplay(it),min(goal.first,goal.tenth));
 }
 
 int smmMuseumStock(item it) {
@@ -205,16 +205,26 @@ float smmMuseumProgress(item it, float quantity) {
     return rank_value*min(quantity,max(0,milestone-stock))/max(1,milestone-stock);
 }
 
+// Copies held for a deposit: the recorded hold, at most the inventory. A
+// ranked item holds no more than its pause's target still needs. An unranked
+// item paused in full holds none: its hold may predate the pause (#590).
+int smmMuseumHeldFrom(int inventory, int recorded, boolean known, int target, int display, boolean pausedUnranked) {
+    int held=min(inventory,max(0,recorded));
+    if (held<1) return 0;
+    if (known) return min(held,max(0,target-display));
+    return pausedUnranked ? 0 : held;
+}
+
 int smmMuseumHeld(item it) {
     if (!smmMuseumEnabled()) return 0;
-    int held=min(item_amount(it),max(0,get_property("smm.IR.museumHold."+it.to_int()).to_int()));
-    if (held<1) return 0;
+    int recorded=get_property("smm.IR.museumHold."+it.to_int()).to_int();
+    if (min(item_amount(it),recorded)<1) return 0;
     SmmMuseumGoal goal=smmMuseumGoal(it);
-    if (goal.known) {
-        held=min(held,max(0,smmMuseumPauseTarget(it,goal)-smmMuseumDisplay(it)));
-        // Write only a change: this runs inside the portfolio's candidate loop.
-        if (!smmMuseumCacheOnly && get_property("smm.IR.museumHold."+it.to_int()).to_int()!=held) set_property("smm.IR.museumHold."+it.to_int(),held);
-    }
+    string pause=smmMuseumPause(it);
+    boolean pausedUnranked=!goal.known && smmMuseumPauseStopsDeposits(pause) && pause!="top10";
+    int held=smmMuseumHeldFrom(item_amount(it),recorded,goal.known,goal.known ? smmMuseumPauseTarget(it,goal) : 0,smmMuseumDisplay(it),pausedUnranked);
+    // Write only a change: this runs inside the portfolio's candidate loop.
+    if ((goal.known || pausedUnranked) && !smmMuseumCacheOnly && recorded!=held) set_property("smm.IR.museumHold."+it.to_int(),held);
     return held;
 }
 

@@ -266,7 +266,7 @@ void testBuyBlock() {
 	string portfolio = src.substring(pAt, src.index_of("\n}", pAt));
 	check(portfolio.contains_text("smmSpendPausedGap(") && !portfolio.contains_text("smmSpendCrimboSellBlocked("), "the portfolio asks the pause for its gaps and listings");
 	int gaps;
-	foreach i, line in split_string(portfolio, "\r?\n") if (line.contains_text("smmMuseumMissing(") && !line.contains_text("smmSpendPausedGap(") && !line.contains_text("smmSpendPlacePrice(")) gaps += 1; // the price of a place already bought is no gap
+	foreach i, line in split_string(portfolio, "\\r?\\n") if (line.contains_text("smmMuseumMissing(") && !line.contains_text("smmSpendPausedGap(") && !line.contains_text("smmSpendPlacePrice(")) gaps += 1; // the price of a place already bought is no gap
 	check(gaps == 0, "every portfolio gap passes smmSpendPausedGap, found " + gaps + " that do not");
 	int buys;
 	foreach i, line in split_string(src, "\\r?\\n") {
