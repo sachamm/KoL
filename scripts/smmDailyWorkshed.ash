@@ -100,11 +100,17 @@ string smmDWVReady() {
 	if (mode == "off") return "smm.daily.workshedVisit is off";
 	if (!smmDWVLive()) return "the game is not available";
 	string today = smmWorkshedIo("today", "");
+	boolean finishing = smmDWVNeedsFinishFrom(smmWorkshedOpenNow(), today);
+	// no new visitor without a way back: the return is the workshed task's
+	if (!finishing && smmDTaskIndex contains "workshed") {
+		string back = smmDConfiguredMode(smmDTasks[smmDTaskIndex["workshed"]]);
+		if (back == "off" || back == "dry") return "the workshed task is " + back + ", so nothing would put the keeper back";
+	}
 	boolean encounter = smmWorkshedIo("fight", "") == "true" || smmWorkshedIo("choice", "").to_int() != 0;
 	int seconds = smmDSecondsToRollover();
 	string gate = smmWorkshedEveningGateFrom(smmWorkshedIo("used", "") == "true", smmWorkshedInstalled(), smmWorkshedKeeper(),
 		smmDWVRunDay(), today, seconds, encounter);
-	return smmDWVReadyFrom(mode, smmDWVNightReady(), smmDWVNeedsFinishFrom(smmWorkshedOpenNow(), today), gate, smmDWVRunDay(), today, seconds, encounter);
+	return smmDWVReadyFrom(mode, smmDWVNightReady(), finishing, gate, smmDWVRunDay(), today, seconds, encounter);
 }
 
 // Tonight's visit is in. The task itself repeats and is held by its readiness

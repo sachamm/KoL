@@ -218,8 +218,10 @@ string smmWorkshedConsultNow() {
     ChoiceRecord [] offers=coldMedicineCabinet(false);
     string seen="";
     item best=$item[none];
+    int [item] held;
     foreach i, cr in offers {
         item it=cr.choiceString.to_item();
+        if (it!=$item[none]) held[it]=item_amount(it);
         seen+=(seen=="" ? "" : ", ")+cr.choiceString;
         if (it!=$item[none] && (best==$item[none] || mall_price(it)>mall_price(best))) best=it;
     }
@@ -227,6 +229,7 @@ string smmWorkshedConsultNow() {
     getColdMedicineCabinetMedication();
     if (handling_choice() && last_choice()==1455 && can_walk_from_choice()) visit_url("main.php");
     if (get_property("_coldMedicineConsults").to_int()<=before) return "failed: it was not counted";
+    foreach it, n in held if (item_amount(it)>n) best=it; // what was really taken
     return best.to_int()+"|"+seen;
 }
 
@@ -432,7 +435,7 @@ string smmWorkshedReturn(string caller) {
     }
     boolean named=smmWorkshedTrim(smmWorkshedIo("get", "smm.workshed.target"))!="";
     boolean scheduled=o.visitor>0 && o.visitor==current.to_int();
-    string action=smmWorkshedReturnActionFrom(smmWorkshedIsVisitorFrom(current, keeper, named, o.visitor), smmWorkshedIo("used", "")=="true");
+    string action=smmWorkshedReturnActionFrom(smmWorkshedIsVisitorFrom(current, keeper, named, smmWorkshedScheduledId().to_int()), smmWorkshedIo("used", "")=="true");
     if (action=="none") return "";
     if (action=="tonight") return "left: today's workshed change is used, so "+current+" is tonight's visitor";
     if (!smmWorkshedLeaveChoice()) {
@@ -457,7 +460,7 @@ string smmWorkshedReturn(string caller) {
         // an open record for a visitor that is no longer installed
         smmWorkshedLedgerNote(o, "failed", "the visitor was replaced before its return ("+caller+")", none);
         smmWorkshedClearOpen();
-    }
+    } else if (smmWorkshedIo("get", kSmmWorkshedLockProp)!="") smmWorkshedClearOpen();
     smmWorkshedSay(caller+": put "+keeper+" back in place of "+current+(h.products=="" ? "" : "; harvest: "+h.products)
         +(h.problem=="" ? "" : "; "+h.problem));
     return "returned";

@@ -107,6 +107,7 @@ void testKeeperAndVisitors() {
 		&& (kSmmWorkshedAllowed contains cabinet) && (kSmmWorkshedAllowed contains cube), "#647: the keeper list is the five owned worksheds other than the Choir");
 	check(!(kSmmWorkshedAllowed contains $item[Hell's Bell Choir]), "#647: the Choir is never on the keeper list");
 	string src = file_to_buffer("scripts/smmWorksheds.ash").to_string();
+	src = src.replace_string("\r\n", "\n");
 	check(src.contains_text("foreach it in kSmmWorkshedAllowed\n        owned[it]=smmWorkshedOwnedCopies(item_amount(it),closet_amount(it),storage_amount(it),can_interact())>0;"),
 		"#647: the values-file owned map counts every allowed workshed, storage included");
 
@@ -247,6 +248,13 @@ void testReturn() {
 	fxProps["smm.workshed.target"] = "keep";
 	fxWorkshed = asdon.to_int();
 	check(smmWorkshedReturn("test") == "" && fxWorkshed == asdon.to_int(), "keep: nothing is put back");
+
+	// blank target, open visit lost, guard still set: the scheduled visitor is returned
+	fresh("20261225");
+	fxProps["smm.workshed.target"] = "";
+	fxWorkshed = taker.to_int();
+	fxProps[kSmmWorkshedLockProp] = taker.to_int().to_string();
+	check(smmWorkshedReturn("test") == "returned" && fxWorkshed == train.to_int() && fxProps[kSmmWorkshedLockProp] == "", "the guard alone marks a scheduled visitor, and is cleared by its return");
 
 	// an open workshed choice is walked away from first
 	fresh("20261225");
@@ -477,6 +485,20 @@ void testDaily() {
 	smmDTestProps["smm.daily.runner"] = "true";
 	smmDWVRunStart();
 	check(fxWorkshed == train.to_int(), "the runner's run puts it back");
+
+	// no evening visit when nothing would put the keeper back
+	fresh("20261225");
+	smmDTestProps["smm.daily.workshedVisit"] = "act";
+	foreach mode in $strings[off, dry] {
+		smmDTestProps["smm.daily.task.workshed"] = mode;
+		check(smmDWVReady().contains_text("the workshed task is " + mode), "no visit while the workshed task is " + mode);
+	}
+	fxProps[kSmmWorkshedOpenProp] = smmWorkshedOpenText(taker.to_int(), "20261225", "installed");
+	check(!smmDWVReady().contains_text("the workshed task is"), "but a visit already begun may finish");
+	smmDTestProps["smm.daily.task.workshed"] = "";
+	fxProps[kSmmWorkshedOpenProp] = "";
+	check(!smmDWVReady().contains_text("the workshed task is"), "and with the task on it does not object");
+	smmDTestProps["smm.daily.workshedVisit"] = "";
 
 	// walking away from a workshed choice before the run starts
 	smmDTestInEncounter = true; smmDTestChoice = 1537; smmDTestCanWalk = true; clear(smmDTestChoiceTaken);
