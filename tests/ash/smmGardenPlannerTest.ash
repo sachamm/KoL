@@ -731,7 +731,7 @@ void passTests() {
     fresh(); everything(); planted("rock",3); visited(); smmGardenFakePasses=2; setp("smm.IR.gardenRosePasses","2");
     maze("monster,food,fountain,monster,booze"); smmGardenTestMaze[4].reachable=false; smmGardenFakeBehind[4]=3;
     smmGardenOpen();
-    check(did()=="use pass|"+kRockHarvest+"|census|maze food 1|maze monster 0|maze monster 3|maze booze 4|plant grass","an approved pass: used first, its maze worked, the fountain left ("+did()+")");
+    check(did()=="use pass|census|maze food 1|maze monster 0|maze monster 3|maze booze 4|"+kRockHarvest+"|plant grass","an approved pass: used first, its maze worked, the fountain left ("+did()+")");
     check(prop("smm.IR.gardenRosePassesUsed")=="1" && smmGardenFakePasses==1,"one pass a day, counted");
     check(prop("smm.IR.gardenPassHistory")==pass("20270110",1,5,2,2,0),"day one is recorded ("+prop("smm.IR.gardenPassHistory")+")");
     check(prop("_garbo_blackRoseFightsDone")=="true" && prop("_garbo_roseGardenLooted")=="true","garbo's two rose settings are set");
@@ -792,6 +792,11 @@ void passPhotoTests() {
     smmGardenTestMaze[2].label="Fight giant flamingo statue"; smmGardenTestLocket[$monster[giant flamingo statue]]=true;
     smmGardenOpen();
     check(did().starts_with("use pass|census|photo rose golem|maze food 1|maze monster 2|"),"a pass maze: the missing monster with the locket on, then the rest ("+did()+")");
+    // Behind a monster the locket settings leave alone: that one without the locket, the missing one with it.
+    fresh(); everything(); planted("rock",1); visited(); setp("_blackRoseGardenToday","true"); setp("smm.daily.completionLocketExclude","giant flamingo statue"); maze("monster,monster,food");
+    smmGardenTestMaze[1].label="Fight giant flamingo statue"; smmGardenTestMaze[0].reachable=false; smmGardenTestMaze[2].reachable=false; smmGardenFakeBehind[0]=1; smmGardenFakeBehind[2]=0; smmGardenTestLocket[$monster[fluffy bunny]]=true;
+    smmGardenOpen();
+    check(did().starts_with("census|maze monster 1|photo rose golem|maze food 2|") && prop("_smm.garden.mazeWorked")=="true","a missing monster freed by a plain fight still gets the locket ("+did()+")");
     // The ghost without a spell stays unfought.
     fresh(); everything(); planted("rock",1); visited(); setp("_blackRoseGardenToday","true"); smmGardenFakeNoSpell=true; maze("monster,monster");
     smmGardenTestMaze[0].label="Fight rose garden ghost"; smmGardenTestLocket[$monster[fluffy bunny]]=true; smmGardenTestLocket[$monster[rose golem]]=true;

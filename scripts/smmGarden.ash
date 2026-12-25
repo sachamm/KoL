@@ -527,6 +527,9 @@ SmmGardenStep smmGardenOpenStep(SmmGardenState s) {
         }
         return smmGardenStep("photo",s.dayPass ? "" : "black_rose",s.photoFoe);
     }
+    // The pass maze is worked before anything is harvested too: a harvest may shrink it (R3).
+    if (s.dayPass && !s.roseDone) return smmGardenStep("census","","a day pass is active: its maze, and no rose is planted today");
+    if (s.dayPass && !s.mazeWorked) return smmGardenStep("workMaze","","the day-pass maze: its items, fights and chests");
     // 1. A held crop first; then a crop left from a missed day.
     if (s.held!="") {
         if (s.current!=s.held) return smmGardenStep("clearHeld","","the held "+s.held+" is no longer planted");
@@ -542,11 +545,9 @@ SmmGardenStep smmGardenOpenStep(SmmGardenState s) {
         return smmGardenStep("harvest",s.current,"a missed day: "+s.age+" days of "+s.current+" ("+round(s.standing)+") beat a fresh crop ("+round(s.fresh)+")");
     // 2. The rose, before anything is harvested today.
     if (!s.roseDone) {
-        if (s.dayPass) return smmGardenStep("census","","a day pass is active: its maze, and no rose is planted today");
         if (!s.seeds["black_rose"]) return smmGardenStep("skipRose","","no black garden rose on hand");
         return smmGardenPlantOr(s,"black_rose",smmGardenStep("census","black_rose","open the maze and record its points"));
     }
-    if (s.dayPass && !s.mazeWorked) return smmGardenStep("workMaze","","the day-pass maze: its items, fights and chests");
     // 3. The day's harvest: rock, unless tall grass is the daily crop (step 5) or the harvest is settled.
     if (!s.rockDone) {
         if (s.harvested) return smmGardenStep("skipRock","","today's harvest is settled");
@@ -1354,13 +1355,16 @@ int [item] smmGardenChestCounts() {
 
 // Works a day-pass or held maze: items, fights behind the gate, and chests
 // when a key may be spent. smm.IR.gardenChests keeps what each chest held.
-void smmGardenWorkMaze() {
+// False when a fight won here opened the way to a monster the locket lacks: the
+// photo step takes that one, then this goes on.
+boolean smmGardenWorkMaze() {
     // A rerun after an interruption between the census and this step has no maze in memory.
     if (!smmGardenTestMode && count(smmIRGarden)==0) smmGardenCensus();
     boolean [int] tried;
     for guard from 1 to 40 {
         SmmIRGardenPoint [int] points=smmGardenMaze();
         boolean fight=smmGardenFightReady();
+        if (fight && !smmGardenFlag("_smm.garden.photoSkipped") && smmGardenPhotoFoe(smmGardenHp())!="") return false;
         // The ghost is left while no affordable spell can finish it (#596).
         boolean [monster] tooHard=smmGardenTooHard(points,fight ? smmGardenHp() : smmGardenMaxHp());
         foreach i, point in points if (tooHard contains smmGardenPointFoe(point)) tried[i]=true;
@@ -1385,8 +1389,8 @@ void smmGardenWorkMaze() {
         }
         if (!smmGardenTestMode && (handling_choice() || current_round()>0)) break;
     }
-    if (smmGardenDayPass()) return;
-    smmGardenMazeFlags(smmGardenMaze());
+    if (!smmGardenDayPass()) smmGardenMazeFlags(smmGardenMaze());
+    return true;
 }
 
 // One loam on fresh rock, before the harvest, with the plots read before and
@@ -1542,8 +1546,7 @@ boolean smmGardenDo(SmmGardenStep step, SmmGardenState s) {
         smmGardenNote(step.why);
         return true;
     case "workMaze":
-        smmGardenSet("_smm.garden.mazeWorked","true");
-        smmGardenWorkMaze();
+        if (smmGardenWorkMaze()) smmGardenSet("_smm.garden.mazeWorked","true");
         return true;
     case "loam":
         smmGardenSet("_smm.garden.loamTried","true");
