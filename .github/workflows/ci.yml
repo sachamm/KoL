@@ -56,7 +56,7 @@ jobs:
       - name: Check out pinned script dependencies
         run: |-
           git clone --quiet --no-checkout https://github.com/sachamm/KoLUtils.git "$RUNNER_TEMP/kol-offline/ext/KoLUtils"
-          git -C "$RUNNER_TEMP/kol-offline/ext/KoLUtils" checkout --quiet --detach 6f934f6779a7bdf792f7a92735ee0277eb2f2aec
+          git -C "$RUNNER_TEMP/kol-offline/ext/KoLUtils" checkout --quiet --detach 0f92474d8ecfd1ab59c8207a37fc9649e54eec1d
           git clone --quiet --no-checkout https://github.com/Ezandora/Voting-Booth.git "$RUNNER_TEMP/kol-offline/ext/Voting-Booth"
           git -C "$RUNNER_TEMP/kol-offline/ext/Voting-Booth" checkout --quiet --detach 631538efacd268be879e5afe87fe0ebbe90cd76b
           git clone --quiet --no-checkout https://github.com/Ezandora/Bastille.git "$RUNNER_TEMP/kol-offline/ext/Bastille"
