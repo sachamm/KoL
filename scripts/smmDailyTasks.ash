@@ -1075,13 +1075,46 @@ boolean smmDTFinishGoesOn(string id, boolean exhausted) {
 	return smmDTFinishGoesOnFrom(id, exhausted, day);
 }
 
-// Every garbo start of the day: the fence, the protected preferences and the BEGIN/END log markers that attribute garbo's
+// garbo cannot beat a Rufus boss: it escapes, or loses a turn and stops (#604).
+// Hands in a beaten boss, then takes an artifact quest if none is active; garbo
+// finishes that itself. A boss still to be beaten cannot be dropped, so it is
+// only journaled. A problem here never keeps garbo from starting.
+void smmDTRufusQuestForGarbo(string task) {
+	if (smmDTestMode && rufusCallTestAction == "") return; // no Rufus state while logged out
+	string problem = rufusTurnInProblem();
+	if (problem != "") {
+		smmDLog(task, "NOTE", "the finished Rufus quest was not handed in, garbo can do it: " + problem);
+		return;
+	}
+	boolean ready = readyRufusQuestForGarbo();
+	string quest = rufusQuestStage() < 0 ? "none active"
+		: rufusProperty("rufusQuestType") + " (" + rufusProperty("rufusQuestTarget") + "), " + rufusProperty("questRufus");
+	smmDLog(task, "NOTE", ready ? "Rufus quest for garbo: " + quest
+		: "a Rufus boss quest is still active and cannot be dropped, garbo may meet the boss: " + quest);
+}
+
+// forced.nc beats the morning's boss quest before garbo starts. When it will
+// not (the Yachtzee plan leaves its forces to garbo, or it is off, done or has
+// nothing left), the day's first quest must not be a boss either: postAdventure
+// takes one after the first adventure (2026-12-22 and 2026-12-23).
+string smmDTRufusQuestReadyFrom(boolean forcedNcPending, int forces, boolean yachtzeeActive) {
+	if (forcedNcPending && forces > 0 && !yachtzeeActive) return "forced.nc beats the boss quest before garbo starts";
+	return "";
+}
+string smmDTRufusQuestReady() {
+	if (available_amount($item[closed-circuit pay phone]) <= 0) return "no closed-circuit pay phone for Rufus's quest";
+	return smmDTRufusQuestReadyFrom(smmDTaskPending("forced.nc"), smmDTForcedNoncombatsLeft(), smmDLYachtzeePlanNow(3).active);
+}
+void smmDTRufusQuest() { smmDTRufusQuestForGarbo("rufus.quest"); }
+
+// Every garbo start of the day: the Rufus quest, the fence, the protected preferences and the BEGIN/END log markers that attribute garbo's
 // purchases. sink is the overdrunk excess burn's garbo sink (#416): a sink
 // that does not finish is not the day's garbo failing, since the caller then
 // tries the next sink, so it sets no stop and no task problem. Unreconciled
 // fenced items stop the run either way. Returns whether the command finished.
 // rolloverMin > 0 raises garbo_rolloverBuffer to it for this call (1.12 a).
 boolean smmDTGarboRunFor(string task, string command, boolean sink, int rolloverMin) {
+	smmDTRufusQuestForGarbo(task);
 	int operatingBefore = smmDBookPurchases(true);
 	int garboBefore = smmDTGarboSpendSnapshot();
 	int turnsBefore = total_turns_played();
@@ -2336,6 +2369,8 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(1, "eudora", "the correspondent (smm.daily.eudora: off, report or act): read the owned list and the setting, record the delivery, VIP total and quest, and set the slot plan's default", "smmDEReady", "", "smmDERun", "", "nobuy", "off", "on");
 	smmDTAdd(1, "reserve.stock", "buy each item the run uses up to its run reserve (data/smm-run-reserve.txt), at most 2x the mall price, 2x the average sale price and any item cap", "", "smmRunReserveStocked", "smmDTReserveStock", "", "", "on", "on");
 	smmDTAdd(1, "mp.bootstrap", "restore MP from free sources, then repeat any breakfast summon that failed", "", "smmDTBootstrapDone", "smmDTBootstrap", "", "nobuy", "on", "on");
+	// before the first adventure, after which postAdventure would take a boss quest (#604)
+	smmDTAdd(1, "rufus.quest", "on a day garbo starts before forced.nc has beaten a Rufus boss, take an artifact quest instead of a boss quest", "smmDTRufusQuestReady", "", "smmDTRufusQuest", "", "nobuy", "off", "on");
 	smmDTAdd(1, "breakfast.second", "second breakfast: collections, mood, outfit, daily buffs", "", "smmDLSecondBreakfastDone", "smmDNSecondBreakfast", "smmDLSecondBreakfast", "", "legacy", "on");
 	smmDTAdd(1, "drip.prep", "drippy nugget and drippy wine, before the diet fills the organs", "smmDLDripPrepReady", "smmDNDripPrepDone", "smmDNDripPrep", "smmDLDripPrep", "", "legacy", "on");
 	smmDTAdd(1, "crimbo.grimoires", "read approved Crimbo 2026 sin grimoire copy #1 for its skill before diet (Gluttony +1 fullness, Sloth +5 rests)", "smmDCGrimoiresReady", "smmDCGrimoiresDone", "smmDCReadGrimoires", "", "nobuy", "off", "on");

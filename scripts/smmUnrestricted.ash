@@ -5164,23 +5164,43 @@ void useRufusLodestone() {
 // postAdventure in smmUtils.ash does the same after an adventure, but a quest
 // finished on a turn it did not see stays at step1: on 2026-12-02
 // beforeOverdrunkGoodNight found it there and stopped.
+// Returns what went wrong, "" when it worked or there was nothing to hand in.
+string rufusTurnInProblem() {
+	if (rufusQuestStage() != 1) return "";
+	print("turnInRufusQuest: questRufus is " + rufusProperty("questRufus") + "; handing it in to Rufus", "green");
+	string pageString = rufusCall(1);
+	if (!rufusHave($item[Rufus's shadow lodestone])) return "turnInRufusQuest: no lodestone after calling Rufus back, page: " + pageString;
+	if (rufusQuestStage() >= 0) return "turnInRufusQuest: handed the quest in, but questRufus is still " + rufusProperty("questRufus");
+	return "";
+}
+
 void turnInRufusQuest() {
-	if (questStage("questRufus") != 1) return;
-	print("turnInRufusQuest: questRufus is " + get_property("questRufus") + "; handing it in to Rufus", "green");
-	visit_url("/inv_use.php?pwd&which=3&whichitem=11169", true, false);
-	string pageString = run_choice(1);
-	assert(have_item($item[Rufus's shadow lodestone]), "turnInRufusQuest: no lodestone after calling Rufus back, page: " + pageString);
-	assert(questStage("questRufus") < 0, "turnInRufusQuest: handed the quest in, but questRufus is still " + get_property("questRufus"));
+	string problem = rufusTurnInProblem();
+	assert(problem == "", problem);
+}
+
+boolean forcedNcRiftForceComing();
+
+// Takes the next Rufus quest, if none is active. A boss quest (two shadow items)
+// only when a later force will beat it: Rufus has no way to drop a quest, and
+// garbo cannot beat a boss. In December 2026 the boss garbo met was usually the
+// one taken here right after the day's last force (#604). Otherwise an artifact
+// quest, which garbo finishes itself, and postAdventure takes artifact quests
+// for the rest of the day too.
+void takeNextRufusQuest() {
+	if (forcedNcRiftForceComing()) {
+		if (rufusQuestStage() < 0) getRufusQuest(1);
+	} else if (!readyRufusQuestForGarbo())
+		print("takeNextRufusQuest: no force is left for the boss quest that is active; garbo may meet the boss", "orange");
 }
 
 void grindRufusAndTheShadowRiftsForFreeHelper() {
 	// postadv should return the quest, but not every finishing turn goes through it
 	turnInRufusQuest();
-	if (have_item($item[Rufus's shadow lodestone]))
+	if (rufusHave($item[Rufus's shadow lodestone]))
 		useRufusLodestone();
 
-	if (questStage("questRufus") < 0)
-		getRufusQuest(1);
+	takeNextRufusQuest();
 
 	while (have_effect($effect[Shadow Affinity]) > 0 && my_adventures() > 0) {
 		int affinityBefore = have_effect($effect[Shadow Affinity]);
@@ -5466,10 +5486,9 @@ boolean forcedNcPaidFightAllowed(string paidTurnsPref, int adventures, int inebr
 		measuredValueRaw, measuredAtRaw, measuredEvidence, now, maxAgeDays) > 0.0;
 }
 
-boolean forcedNcPaidFightAllowed(string usesPref) {
+boolean forcedNcPaidFightAllowed(string usesPref, boolean shadowAffinityToday) {
 	int paidTurns = forcedNcPaidTurnsPerForce();
 	int spendable = smmRPSpendable("turns.paid", smmRPOwner(), smmRPLiveResources(), smmRPReservations());
-	boolean shadowAffinityToday = smmDGet("_shadowAffinityToday").to_boolean();
 	string prefix = smmForcedNcProfile(usesPref, "paid");
 	string measuredVal = prefix != "" ? smmDGet(prefix + "shadowValue") : "";
 	string measuredAt = prefix != "" ? smmDGet(prefix + "shadowMeasuredAt") : "";
@@ -5494,6 +5513,10 @@ boolean forcedNcPaidFightAllowed(string usesPref) {
 	);
 }
 
+boolean forcedNcPaidFightAllowed(string usesPref) {
+	return forcedNcPaidFightAllowed(usesPref, smmDGet("_shadowAffinityToday").to_boolean());
+}
+
 boolean forcedNcPaidFightAllowed() {
 	return forcedNcPaidFightAllowed("");
 }
@@ -5508,7 +5531,7 @@ boolean forcedNcPaidFight(string key, string what, int usedBefore, string usesPr
 	AdventureRecord carrier;
 	if (!forcedNcTryLaunch(key, what, usesPref, "paid", carrier)) return false;
 	if (forcedNcCarrierTarget(usesPref,"paid",carrier)) return forcedNcFailure=="";
-	grindRufusAndTheShadowRifts(1); // should be the boss
+	grindRufusAndTheShadowRifts(1); // the boss, or the Labyrinth of Shadows on an artifact quest
 	grindRufusAndTheShadowRiftsForFreeHelper();
 	return true;
 }
@@ -5788,6 +5811,77 @@ boolean forcedNcNothingLeft() {
 	return !spikes && !avalanches && !forcedNcFiestaPossible();
 }
 
+// Fiesta Exits (60 cinch each) that readyCinch can still pay for: the cinch and
+// free rests left, without what the resource planner holds for others.
+int forcedNcFiestaExits(int cinch, int held, int rests, int restsUsed) {
+	if (held + 60 > 100) return 0;
+	int total = max(0, cinch - max(0, held));
+	for i from 0 upto rests - 1
+		total += max(5, min(30, 50 - (restsUsed + i) * 5));
+	return total / 60;
+}
+
+int forcedNcFiestaExitsNow() {
+	if (available_amount($item[Cincho de Mayo]) <= 0) return 0;
+	SmmCinchRecoveryState state = smmCinchRecoveryState();
+	return forcedNcFiestaExits(state.cinch, state.held, min(state.free, state.allowed), cinchRestsUsed());
+}
+
+// Fiesta Exits that forcedNcTargets may cast somewhere better than the Rift.
+// A measured values file picks its targets one at a time, so with one set any
+// exit may go elsewhere.
+int forcedNcTargetExits() {
+	if (smmForcedNcTrim(get_property("smm.forcedNC.valuesFile")) != "") return kMaxInt;
+	int exits = 0;
+	foreach i, entry in forcedNcTargetList().split_string("\\|") {
+		if (forcedNcTrim(entry) == "") continue;
+		ForcedNcTarget t = parseForcedNcTarget(entry);
+		if (forcedNcTargetProblem(t) != "" || get_property("_smm.forcedNC.missed." + i).to_boolean()) continue;
+		exits += max(0, t.perDay - get_property("_smm.forcedNC.done." + i).to_int());
+	}
+	return exits;
+}
+
+// True when a measured target may take this source's forces from the Rift
+// (forcedNcCarrierTarget).
+boolean forcedNcMeasuredTargetSet(string usesPref) {
+	foreach kind in $strings[free, kill, paid]
+		if (smmForcedNcTrim(get_property(smmForcedNcProfile(usesPref, kind) + "valuesFile")) != "") return true;
+	return false;
+}
+
+// True when grindRufusAndTheShadowRiftsForFree will aim at least one more force
+// at the Shadow Rift, so that a boss quest taken now is beaten before garbo
+// runs. A force that is left but will not be used does not count: spikes and
+// Avalanches need a free fight, a free kill or an allowed paid fight to carry
+// them, and some Fiesta Exits go to better targets. When unsure this says no:
+// that costs a boss's two shadow items, not a stopped garbo.
+boolean forcedNcRiftForceComing(int adventures, int spikes, int avalanches, int freeFights, int freeKills,
+		boolean paidSpikes, boolean paidAvalanches, int fiestaExits, int targetExits) {
+	if (adventures <= 0) return false;
+	if ((spikes > 0 || avalanches > 0) && (freeFights > 0 || freeKills > 0)) return true;
+	if ((spikes > 0 && paidSpikes) || (avalanches > 0 && paidAvalanches)) return true;
+	return fiestaExits > targetExits;
+}
+
+string forcedNcTestRiftForce; // tests only: "true" or "false" stands in for the forces left
+
+boolean forcedNcRiftForceComing() {
+	if (smmDTestMode && forcedNcTestRiftForce != "") return forcedNcTestRiftForce == "true";
+	int spikes = available_amount($item[Jurassic Parka]) > 0 && !forcedNcMeasuredTargetSet("_spikolodonSpikeUses")
+		? max(0, 5 - spikolodonSpikesUsed()) : 0;
+	int avalanches = available_amount($item[McHugeLarge left ski]) > 0 && !forcedNcMeasuredTargetSet("_mcHugeLargeAvalancheUses")
+		? max(0, 3 - avalanchesUsed()) : 0;
+	boolean carried = spikes > 0 || avalanches > 0;
+	// Taking today's first quest grants Shadow Affinity, so the paid fights that
+	// follow are judged as if it had been granted.
+	return forcedNcRiftForceComing(my_adventures(), spikes, avalanches,
+		carried ? forcedNcFreeCount() : 0, carried ? instaKillsAvailable() : 0,
+		spikes > 0 && forcedNcPaidFightAllowed("_spikolodonSpikeUses", true),
+		avalanches > 0 && forcedNcPaidFightAllowed("_mcHugeLargeAvalancheUses", true),
+		forcedNcFiestaExitsNow(), forcedNcTargetExits());
+}
+
 void grindRufusAndTheShadowRiftsForFree() {
 	forcedNcFailure = "";
 	clear(forcedNcRejectedFree);
@@ -5822,7 +5916,7 @@ void grindRufusAndTheShadowRiftsForFree() {
 		}
 
 		if (forcedNcCarrierTarget("_spikolodonSpikeUses","free",ar)) { if (forcedNcFailure!="") return; continue; }
-		grindRufusAndTheShadowRifts(1); // should be the boss
+		grindRufusAndTheShadowRifts(1); // the boss, or the Labyrinth of Shadows on an artifact quest
 		grindRufusAndTheShadowRiftsForFreeHelper();
 
 		assert(questStage("questRufus") == 0, "grindRufusAndTheShadowRiftsForFree: Spikes on free combats: we haven't started the quest!");
@@ -5834,7 +5928,7 @@ void grindRufusAndTheShadowRiftsForFree() {
 		AdventureRecord carrier;
 		if (!forcedNcTryLaunch(kSpikolodonNextCombatKey, "spikolodon spikes", "_spikolodonSpikeUses", "kill", carrier)) return;
 		if (forcedNcCarrierTarget("_spikolodonSpikeUses","kill",carrier)) { if (forcedNcFailure!="") return; continue; }
-		grindRufusAndTheShadowRifts(1); // should be the boss
+		grindRufusAndTheShadowRifts(1); // the boss, or the Labyrinth of Shadows on an artifact quest
 		grindRufusAndTheShadowRiftsForFreeHelper();
 
 		assert(questStage("questRufus") == 0, "grindRufusAndTheShadowRiftsForFree: Spikes on Instakills: we haven't started the quest!");
@@ -5865,7 +5959,7 @@ void grindRufusAndTheShadowRiftsForFree() {
 			return;
 		}
 		if (forcedNcCarrierTarget("_mcHugeLargeAvalancheUses",kind,carrier)) { if (forcedNcFailure!="") return; continue; }
-		grindRufusAndTheShadowRifts(1); // should be the boss
+		grindRufusAndTheShadowRifts(1); // the boss, or the Labyrinth of Shadows on an artifact quest
 		grindRufusAndTheShadowRiftsForFreeHelper();
 		assert(questStage("questRufus") == 0, "grindRufusAndTheShadowRiftsForFree: Avalanche: we haven't started the quest!");
 	}
@@ -5889,7 +5983,7 @@ void grindRufusAndTheShadowRiftsForFree() {
 		if (!forcedNcEnsureNotBeatenUp("Fiesta Exit", "fiesta")) return;
 		if (!readyCinch(60)) break;
 		if (!forcedNcFiesta()) return;
-		grindRufusAndTheShadowRifts(1); // should be the boss
+		grindRufusAndTheShadowRifts(1); // the boss, or the Labyrinth of Shadows on an artifact quest
 		grindRufusAndTheShadowRiftsForFreeHelper();
 
 		equip($item[Cincho de Mayo]);
