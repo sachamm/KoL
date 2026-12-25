@@ -5812,13 +5812,24 @@ boolean forcedNcNothingLeft() {
 }
 
 // Fiesta Exits (60 cinch each) that readyCinch can still pay for: the cinch and
-// free rests left, without what the resource planner holds for others.
+// free rests left, never going below what the resource planner holds for
+// others. Like readyCinch it rests only when short, and a rest stops at 100.
 int forcedNcFiestaExits(int cinch, int held, int rests, int restsUsed) {
-	if (held + 60 > 100) return 0;
-	int total = max(0, cinch - max(0, held));
-	for i from 0 upto rests - 1
-		total += max(5, min(30, 50 - (restsUsed + i) * 5));
-	return total / 60;
+	int need = max(0, held) + 60;
+	if (need > 100) return 0;
+	int exits = 0;
+	int now = cinch;
+	int rested = 0;
+	while (true) {
+		if (now >= need) {
+			now -= 60;
+			exits += 1;
+		} else if (rested < rests) {
+			now = min(100, now + max(5, min(30, 50 - (restsUsed + rested) * 5)));
+			rested += 1;
+		} else return exits;
+	}
+	return exits;
 }
 
 int forcedNcFiestaExitsNow() {

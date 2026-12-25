@@ -1082,11 +1082,12 @@ boolean smmDTFinishGoesOn(string id, boolean exhausted) {
 void smmDTRufusQuestForGarbo(string task) {
 	if (smmDTestMode && rufusCallTestAction == "") return; // no Rufus state while logged out
 	string problem = rufusTurnInProblem();
+	boolean ready = readyRufusQuestForGarbo(); // also after a failed hand-in: the next quest must be no boss
 	if (problem != "") {
-		smmDLog(task, "NOTE", "the finished Rufus quest was not handed in, garbo can do it: " + problem);
+		print(problem, "orange"); // holds Rufus's page, so it stays out of the journal
+		smmDLog(task, "NOTE", "the finished Rufus quest was not handed in, garbo can do it");
 		return;
 	}
-	boolean ready = readyRufusQuestForGarbo();
 	string quest = rufusQuestStage() < 0 ? "none active"
 		: rufusProperty("rufusQuestType") + " (" + rufusProperty("rufusQuestTarget") + "), " + rufusProperty("questRufus");
 	smmDLog(task, "NOTE", ready ? "Rufus quest for garbo: " + quest

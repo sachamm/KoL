@@ -111,6 +111,8 @@ void rufusQuestTests() {
  check(forcedNcFiestaExits(100, 0, 0, 0) == 1 && forcedNcFiestaExits(59, 0, 0, 0) == 0, "one exit takes 60 cinch");
  check(forcedNcFiestaExits(40, 0, 1, 0) == 1 && forcedNcFiestaExits(40, 0, 1, 7) == 0, "a free rest restores 30 cinch at first and less later");
  check(forcedNcFiestaExits(100, 40, 0, 0) == 1 && forcedNcFiestaExits(100, 41, 9, 0) == 0, "cinch the planner holds for others is not spent");
+ check(forcedNcFiestaExits(10, 30, 2, 0) == 0 && forcedNcFiestaExits(10, 30, 3, 0) == 1, "rests refill the held cinch before they pay for an exit");
+ check(forcedNcFiestaExits(85, 30, 3, 4) == 1, "a rest stops at 100 cinch");
  foreach rests in $ints[0, 1, 5, 17, 31] foreach used in $ints[0, 40, 100]
   check(forcedNcFiestaExits(100 - used, 0, rests, 0) == smmDLFiestaExitsLeft(used, 0, rests), "with nothing held the count is the journal's: " + rests + " rests, " + used + " cinch used");
 
@@ -133,8 +135,9 @@ void rufusQuestTests() {
   check(rufusFakeCalls == 1 && rufusFakeChoice == 2 && !rufusBossActive(), "after the last force the helper takes an artifact quest");
   check(rufusQuestStage() == 0, "which is started, as the routine's asserts need");
   rufusTestState["questRufus"] = "unstarted"; rufusTestState["rufusQuestType"] = "";
+  rufusFakeChoice = 0;
   takeRufusQuestIfNone();
-  check(rufusFakeChoice == 2 && !rufusBossActive(), "and postAdventure takes no boss quest later that day");
+  check(rufusFakeChoice == 2 && rufusQuestStage() == 0 && !rufusBossActive(), "and postAdventure takes no boss quest later that day");
   rufusFakeStart("started", "entity");
   grindRufusAndTheShadowRiftsForFreeHelper();
   check(rufusFakeCalls == 0 && rufusQuestChoice() == 2, "a boss that no force will beat stays, but the quest after it is an artifact quest");
