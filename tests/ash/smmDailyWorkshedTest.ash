@@ -13,6 +13,7 @@ item taker = $item[TakerSpace letter of Marque];
 item asdon = $item[Asdon Martin keyfob (on ring)];
 item cabinet = $item[cold medicine cabinet];
 item cube = $item[diabolic pizza cube];
+item choir = $item[Hell's Bell Choir];
 
 // --- the stand-in for the game ------------------------------------------------
 int fxWorkshed;
@@ -37,6 +38,13 @@ string fxCraft;
 int [int] fxPrice;
 string fxAsdonDue;
 string fxAsdonLoad;
+string fxBells;          // the Choir's bells in the game
+boolean fxStatusBlind;   // the game's status leaves the bells out
+boolean fxPageBlind;     // so does the workshed page
+boolean fxSilenceStuck;  // hellsbells none does not change the bells
+boolean fxChoirStuck;    // choice 1643 cannot be left
+boolean fxHarvestAborts;
+int fxWanted;
 string fxAsdonResult;
 string [int] fxCalls;
 string [int] fxSaid;
@@ -64,7 +72,16 @@ string fxIo(string op, string arg) {
 			fxWorkshed = arg.to_int(); fxUsed = true;
 			return (!fxInstallUnconfirmed).to_string();
 		}
-		case "delivered": return fxDelivered.to_string();
+		case "status": if (!fxStatusBlind) fxProps["hellsBellChoirBells"] = fxBells; return "true";
+		case "choirPage": if (!fxPageBlind) fxProps["hellsBellChoirBells"] = fxBells; fxChoice = 1643; return "true";
+		case "choirSilence": {
+			fxChoice = 1643; if (fxChoirStuck) fxCanWalk = false;
+			if (!fxSilenceStuck) fxBells = substring(fxBells, 0, 4) + "000";
+			fxProps["hellsBellChoirBells"] = substring(fxBells, 0, 4) + "000"; // KoLmafia writes what it sent
+			return (!fxSilenceStuck).to_string();
+		}
+		case "choirWanted": return fxWanted.to_string();
+		case "delivered": if (fxHarvestAborts) return (1 / fxWanted).to_string(); return fxDelivered.to_string();
 		case "collect": {
 			if (fxCollectFails) return "false";
 			fxDelivered = true;
@@ -112,6 +129,7 @@ void fresh(string today) {
 	foreach it in $items[TakerSpace letter of Marque, Asdon Martin keyfob (on ring), cold medicine cabinet, diabolic pizza cube] fxCopies[it.to_int()] = 1;
 	fxPrice[$item[anchor bomb].to_int()] = 10000;
 	fxPrice[$item[Extrovermectin].to_int()] = 10000;
+	fxBells = "1001000"; fxStatusBlind = false; fxPageBlind = false; fxSilenceStuck = false; fxChoirStuck = false; fxHarvestAborts = false; fxWanted = 0;
 	emptyLedger();
 	SmmWorkshedReading [int] noReadings; map_to_file(noReadings, smmWorkshedReadingsFile);
 }
@@ -144,16 +162,17 @@ void testKeeperAndVisitors() {
 	check(!smmWorkshedIsVisitorFrom(taker, train, false, 0) && smmWorkshedIsVisitorFrom(asdon, train, false, 0), "with it blank, only the Asdon (the legacy fallback) is returned");
 	check(smmWorkshedIsVisitorFrom(taker, train, false, taker.to_int()), "a scheduled visitor is always returned");
 	check(!smmWorkshedIsVisitorFrom(train, train, true, 0) && !smmWorkshedIsVisitorFrom($item[none], train, true, 0)
-		&& !smmWorkshedIsVisitorFrom($item[Hell's Bell Choir], train, true, 0) && !smmWorkshedIsVisitorFrom(taker, $item[none], true, 0),
-		"the keeper, an empty shed, the Choir and a missing keeper are never returned");
+		&& !smmWorkshedIsVisitorFrom(taker, $item[none], true, 0),
+		"the keeper, an empty shed and a missing keeper are never returned");
+	check(smmWorkshedIsVisitorFrom(choir, train, false, 0) && smmWorkshedIsVisitorFrom(choir, train, true, 0), "#647: an installed Choir is always a visitor");
 
 	check(smmWorkshedReturnActionFrom(true, false) == "return" && smmWorkshedReturnActionFrom(true, true) == "tonight" && smmWorkshedReturnActionFrom(false, false) == "none",
 		"a used change means tonight's visitor, not a missed return");
 
-	check(smmWorkshedChoice(1455) && smmWorkshedChoice(1485) && smmWorkshedChoice(1537) && !smmWorkshedChoice(1643) && !smmWorkshedChoice(1324),
-		"the workshed choices walked away from are the cabinet's, the train set's and the TakerSpace's");
-	check(smmDWalkAwayChoice(1455) && smmDWalkAwayChoice(1485) && smmDWalkAwayChoice(1537) && !smmDWalkAwayChoice(1643),
-		"smmdaily walks away from the same three");
+	check(smmWorkshedChoice(1455) && smmWorkshedChoice(1485) && smmWorkshedChoice(1537) && smmWorkshedChoice(1643) && !smmWorkshedChoice(1324),
+		"the workshed choices walked away from are the cabinet's, the train set's, the TakerSpace's and the Choir's");
+	check(smmDWalkAwayChoice(1455) && smmDWalkAwayChoice(1485) && smmDWalkAwayChoice(1537) && smmDWalkAwayChoice(1643),
+		"smmdaily walks away from the same four");
 
 	SmmWorkshedOpen o = smmWorkshedOpenFrom("11702|20261225|installed");
 	check(o.visitor == 11702 && o.day == "20261225" && o.step == "installed", "the open visit is read back");
@@ -584,8 +603,194 @@ void testDaily() {
 	smmDTestInEncounter = true; smmDTestChoice = 1455; smmDTestCanWalk = false; clear(smmDTestChoiceTaken);
 	check(!smmDLeaveKnownChoice("test") && count(smmDTestChoiceTaken) == 0, "not when the game does not allow it");
 	smmDTestInEncounter = true; smmDTestChoice = 1643; smmDTestCanWalk = true; clear(smmDTestChoiceTaken);
-	check(!smmDLeaveKnownChoice("test"), "the Choir's choice waits for its follow-up (#647)");
+	check(smmDLeaveKnownChoice("test") && smmDTestChoiceTaken[0] == 0, "the Choir's choice is walked away from (#647)");
 	smmDTestInEncounter = false; smmDTestCanWalk = true;
+	remove smmDTestProps["smm.daily.runner"];
+}
+
+// --- Hell's Bell Choir (#647) ---------------------------------------------------
+// The Choir in since yesterday evening, its bells at `bells` in the game.
+void choirIn(string bells) {
+	fresh("20261226");
+	fxWorkshed = choir.to_int(); fxBells = bells;
+	fxProps[kSmmWorkshedOpenProp] = smmWorkshedOpenText(choir.to_int(), "20261225", "harvested");
+	fxProps[kSmmWorkshedLockProp] = choir.to_int().to_string();
+}
+
+void testChoirRules() {
+	check(smmChoirSilentFrom("1001000", "") && smmChoirSilentFrom("0000000", "false"), "000 in the demon bells is silent, whatever the left bells");
+	check(!smmChoirSilentFrom("1001001", "") && !smmChoirSilentFrom("1001100", ""), "any demon bell is not");
+	foreach raw in $strings[unread, 000, 10010000, 100100a] check(!smmChoirSilentFrom(raw, ""), "anything but seven binary digits counts as not silent: " + raw);
+	check(!smmChoirSilentFrom("", "") && !smmChoirSilentFrom("1001000", "true"), "so do an empty setting and the unconfirmed mark");
+	check(smmChoirProblemFrom(false, "1001111", "true") == "" && smmChoirProblemFrom(true, "1001000", "") == "", "no problem without the Choir installed, or with it silent");
+	check(smmChoirProblemFrom(true, "1001001", "") != "" && smmChoirProblemFrom(true, "1001000", "true") != "", "a problem otherwise");
+	location noob = $location[Noob Cave]; location barf = $location[Barf Mountain];
+	check(smmChoirAdventureFrom(true, "1001001", "", "20261226", "20261226", noob) == "", "the armed morning allows the block's zone");
+	check(smmChoirAdventureFrom(true, "1001001", "", "20261226", "20261226", barf) != "" && smmChoirAdventureFrom(true, "1001001", "", "20261226", "20261226", $location[none]) != "", "and no other place");
+	check(smmChoirAdventureFrom(true, "1001001", "", "20261227", "20261226", noob) != "" && smmChoirAdventureFrom(true, "1001001", "", "", "", noob) != "", "an unarmed or wrongly armed morning allows none");
+	check(smmChoirAdventureFrom(false, "", "", "", "", barf) == "", "and without the Choir nothing is checked");
+	check(smmChoirNextDay("20261225") == "20261226" && smmChoirNextDay("20261231") == "20270101" && smmChoirNextDay("20270228") == "20270301"
+		&& smmChoirNextDay("20280228") == "20280229" && smmChoirNextDay("x") == "" && smmChoirNextDay("20261301") == "" && smmChoirNextDay("20260230") == "", "the next game day");
+	foreach t in $strings[, keep, none, TakerSpace letter of Marque]
+		check(smmWorkshedDefaultFallback(choir, t) == train && smmWorkshedFallbackFrom(choir, t, choir.to_int().to_string()) == train, "no target keeps the Choir in: '" + t + "'");
+	check(!(kSmmWorkshedAllowed contains choir) && !(kSmmWorkshedVisitorOnly contains $item[boxed Hell's Bell Choir]) && !smmWorkshedVisitorAllowed($item[boxed Hell's Bell Choir]) && smmWorkshedKeeperFrom("Hell's Bell Choir") == $item[none],
+		"the Choir is no keeper, and the box is on no list");
+}
+
+void testChoirSilence() {
+	choirIn("1001011");
+	check(smmWorkshedChoirSilence() == "" && fxBells == "1001000" && fxProps[kSmmChoirBellsProp] == "1001000" && fxChoice == 0, "the bells are silenced, confirmed and the choice left");
+	check(calls("status") == 2 && calls("choirPage") == 0 && calls("choirSilence") == 1, "with a status refresh before and after, and no page read");
+	choirIn("1001011");
+	fxStatusBlind = true; fxProps[kSmmChoirBellsProp] = "";
+	check(smmWorkshedChoirSilence() == "" && calls("choirPage") == 2 && fxChoice == 0, "a status without the bells falls back to the workshed page");
+	choirIn("1001011");
+	fxSilenceStuck = true;
+	check(smmWorkshedChoirSilence().contains_text("1001011") && fxProps[kSmmChoirUnconfirmedProp] == "true" && calls("choirSilence") == 2, "bells that stay on are tried twice, then marked");
+	check(!smmChoirSilentFrom(fxProps[kSmmChoirBellsProp], fxProps[kSmmChoirUnconfirmedProp]), "and read as not silent");
+	fxSilenceStuck = false;
+	check(smmWorkshedChoirSilence() == "" && fxProps[kSmmChoirUnconfirmedProp] == "", "a later confirmation clears the mark");
+	choirIn("1001011");
+	fxStatusBlind = true; fxPageBlind = true; fxProps[kSmmChoirBellsProp] = "1001011";
+	check(smmWorkshedChoirSilence() != "" && fxProps[kSmmChoirBellsProp] == "1001011" && fxProps[kSmmChoirUnconfirmedProp] == "true" && calls("choirSilence") == 1, "bells that cannot be read back are not believed; the first value returns");
+	choirIn("1001011");
+	fxChoirStuck = true;
+	check(smmWorkshedChoirSilence().contains_text("could not be left") && fxProps[kSmmChoirUnconfirmedProp] == "true", "a choice that cannot be left is a failure");
+	choirIn("1001011");
+	fxFight = true;
+	check(smmWorkshedChoirSilence() != "" && !called("choirSilence") && fxProps[kSmmChoirUnconfirmedProp] == "true", "nothing is sent in a fight");
+}
+
+void testChoirReturn() {
+	choirIn("1001011");
+	fxProps[kSmmChoirDemonsProp] = "7"; fxProps[kSmmChoirMorningProp] = "20261226";
+	check(smmWorkshedReturn("test") == "returned" && fxWorkshed == train.to_int() && fxBells == "1001000", "the Choir is silenced and the train set put back");
+	int silenced = -1; int installed = -1;
+	foreach i, c in fxCalls { if (c == "choirSilence" && silenced < 0) silenced = i; if (c.starts_with("install")) installed = i; }
+	check(silenced >= 0 && silenced < installed, "in that order");
+	check(fxProps[kSmmChoirMorningProp] == "" && lastRow().status == "returned" && lastRow().steps.contains_text("7 demons"), "the morning is disarmed and the block recorded");
+	choirIn("1001011");
+	fxSilenceStuck = true;
+	check(smmWorkshedReturn("test") == "returned" && fxWorkshed == train.to_int(), "the Choir goes out even when silencing fails");
+	check(lastRow().status == "partial" && lastRow().steps.contains_text("no demon was fought"), "a morning without a demon is no measurement");
+	foreach t in $strings[keep, none, TakerSpace letter of Marque] {
+		choirIn("1001011");
+		fxProps["smm.workshed.target"] = t;
+		check(smmWorkshedReturn("test") == "returned" && fxWorkshed == train.to_int(), "target " + t + " does not keep it in");
+	}
+	choirIn("1001011");
+	fxProps[kSmmChoirMorningProp] = "20261226";
+	check(smmWorkshedReturn("test").starts_with("left") && fxWorkshed == choir.to_int() && !called("set") && !called("choirSilence"), "an armed morning before the first demon changes nothing");
+	choirIn("1001011");
+	fxCanWalk = false; fxChoice = 1643;
+	check(smmWorkshedReturn("test").starts_with("failed") && fxProps[kSmmChoirUnconfirmedProp] == "true", "a Choir that could not be reached is unconfirmed");
+}
+
+void testChoirPick() {
+	fresh("20261225");
+	fxWanted = 7; fxCopies[choir.to_int()] = 1;
+	check(smmWorkshedPickVisitor(train, "auto", "").visitor == cabinet, "unarmed, the Choir is never picked");
+	fxProps[kSmmChoirMorningProp] = "20261225";
+	check(smmWorkshedPickVisitor(train, "auto", "").visitor == cabinet && smmWorkshedPickVisitor(train, "Hell's Bell Choir", "").visitor == $item[none], "nor when armed for another day, even forced");
+	fxProps[kSmmChoirMorningProp] = "20261226";
+	check(smmWorkshedPickVisitor(train, "auto", "").visitor == choir && smmWorkshedPickVisitor(train, "Hell's Bell Choir", "").visitor == choir, "armed for tomorrow, the block goes first");
+	fxAsdonDue = "";
+	check(smmWorkshedPickVisitor(train, "auto", "").visitor == asdon, "but after a due Asdon load");
+	fxAsdonDue = "not due"; fxCopies[choir.to_int()] = 0;
+	check(smmWorkshedPickVisitor(train, "auto", "").visitor == cabinet, "a Choir that is not held (or still boxed) is not picked");
+	fxCopies[choir.to_int()] = 1; fxWanted = 0;
+	check(smmWorkshedPickVisitor(train, "auto", "").visitor == cabinet, "nor for a block with no demon wanted");
+	fxWanted = 2;
+	SmmWorkshedVisit [int] rows;
+	rows[0] = new SmmWorkshedVisit("20261201", choir.to_int(), "returned", "", "", 0, 0, 10, "20261202");
+	map_to_file(rows, smmWorkshedLedgerFile);
+	check(smmWorkshedPickVisitor(train, "auto", "").visitor == choir, "a skipped demon keeps one more block open");
+	rows[1] = new SmmWorkshedVisit("20261203", choir.to_int(), "returned", "", "", 0, 0, 10, "20261204");
+	map_to_file(rows, smmWorkshedLedgerFile);
+	check(smmWorkshedPickVisitor(train, "auto", "").visitor == cabinet, "and a third is Sacha's question");
+	rows[2] = new SmmWorkshedVisit("20261205", choir.to_int(), "returned", "", "", 90000, 0, 0, "20261206");
+	rows[3] = new SmmWorkshedVisit("20261207", cabinet.to_int(), "returned", "", "", 20000, 0, 0, "20261208");
+	rows[4] = new SmmWorkshedVisit("20261209", taker.to_int(), "returned", "", "", 30000, 0, 0, "20261210");
+	map_to_file(rows, smmWorkshedLedgerFile);
+	check(smmWorkshedPickVisitor(train, "auto", "").visitor == choir, "a measured Choir morning competes on its value");
+	fxProps[kSmmChoirMorningProp] = "";
+	check(smmWorkshedPickVisitor(train, "auto", "").visitor == taker, "only when armed");
+	// the evening install silences straight after
+	fresh("20261225");
+	fxCopies[choir.to_int()] = 1; fxBells = "1001011";
+	check(smmWorkshedVisitInstall(choir, "test").starts_with("visited") && fxBells == "1001000" && fxWorkshed == choir.to_int(), "the evening install silences the Choir");
+	check(smmWorkshedVisitInstall($item[boxed Hell's Bell Choir], "test").starts_with("failed"), "the box is never a visitor");
+}
+
+int choirTaskRuns;
+void choirTask() { choirTaskRuns += 1; }
+
+void testChoirDaily() {
+	smmDTestProps["smm.daily.runner"] = "true";
+	choirIn("1001011");
+	smmDStopRun = "";
+	smmDWVRunStart();
+	check(fxWorkshed == train.to_int() && smmDStopRun == "", "the run start silences and returns the Choir, and the run goes on");
+	choirIn("1001011"); fxUsed = true;
+	smmDWVRunStart();
+	check(fxWorkshed == choir.to_int() && fxBells == "1001000" && smmDStopRun == "", "with today's change used it is silenced and left in");
+	choirIn("1001011");
+	smmDTestProps["smm.daily.task.workshed"] = "off";
+	smmDWVRunStart();
+	check(fxWorkshed == choir.to_int() && fxBells == "1001000" && smmDStopRun == "", "the workshed task's off does not turn off the silencing");
+	smmDTestProps["smm.daily.task.workshed"] = "";
+	choirIn("1001011"); fxUsed = true; fxSilenceStuck = true;
+	smmDWVRunStart();
+	check(smmDStopRun.contains_text("not confirmed silent"), "a Choir that will not be silenced stops the run");
+	string aborted;
+	choirIn("1001000");
+	fxProps[kSmmChoirBellsProp] = "1001000";
+	aborted = catch { smmDWVBeforeGarbo("garbo"); };
+	check(aborted == "", "a silent Choir only warns before garbo");
+	choirIn("1001011"); fxProps[kSmmChoirMorningProp] = "20261226";
+	smmDStopRun = "";
+	smmDWVRunStart();
+	check(smmDStopRun == kSmmChoirArmedText && fxWorkshed == choir.to_int() && !called("set") && !called("choirSilence"), "an armed block morning stops the run and changes nothing");
+
+	// an error inside the return is a note, not the end of the run
+	fresh("20261225"); fxWorkshed = taker.to_int(); fxHarvestAborts = true;
+	smmDStopRun = "";
+	aborted = catch { smmDWVRunStart(); };
+	check(aborted == "" && smmDStopRun == "" && fxWorkshed == taker.to_int(), "an error inside the return does not stop the run: " + aborted);
+
+	// smmdaily run <task> with the bells on: no task runs
+	SmmDTask t = smmDNewTask("t.choir", 9, "a task that must not run");
+	t.do_fn = "choirTask"; t.mode_plan = "on"; t.mode_legacy = "on";
+	smmDRegister(t);
+	string savedStart = smmDHookRunStart; string savedEnd = smmDHookRunEnd;
+	smmDHookRunStart = "smmDWVRunStart"; smmDHookRunEnd = "";
+	smmDTestInEncounter = false;
+	choirIn("1001011"); fxUsed = true; fxSilenceStuck = true;
+	aborted = catch { smmDRun("t.choir"); };
+	check(aborted == "" && choirTaskRuns == 0 && smmDGet("_smm.daily.haltKind") == "INVARIANT" && smmDGet("smm.daily.active") == "", "a run with the bells on stops before its first task, and ends cleanly: " + aborted);
+	fresh("20261225");
+	aborted = catch { smmDRun("t.choir"); };
+	check(aborted == "" && choirTaskRuns == 1, "the same run without the Choir does its task: " + aborted);
+	smmDHookRunStart = savedStart; smmDHookRunEnd = savedEnd;
+	smmDStopRun = "";
+
+	// the arm and disarm command
+	fresh("20261225");
+	check(smmDWVChoir("arm tomorrow").contains_text("not armed") && fxProps[kSmmChoirMorningProp] == "", "no arming without an opened Choir");
+	fxCopies[choir.to_int()] = 1;
+	check(smmDWVChoir("arm today").contains_text("not armed") && fxProps[kSmmChoirMorningProp] == "", "nor for today without it installed");
+	check(smmDWVChoir(" Arm Tomorrow ").contains_text("20261226") && fxProps[kSmmChoirMorningProp] == "20261226", "arm tomorrow writes the next game day");
+	check(smmDWVChoir("").contains_text("20261226") && smmDWVChoir("arm").starts_with("Use"), "the status and the usage");
+	check(smmDWVChoir("disarm").contains_text("disarmed") && fxProps[kSmmChoirMorningProp] == "", "disarm clears it");
+	fxWorkshed = choir.to_int();
+	check(smmDWVChoir("arm today").contains_text("20261225") && fxProps[kSmmChoirMorningProp] == "20261225", "arm today writes today's game day");
+
+	// the checks outside smmdaily's hook
+	smmChoirTestState = "true|1001001||20261225|20261225";
+	check(!burnOverdrunkSinkRun("test sink", "ash print(\"UNSAFE_CHOIR_SINK\")"), "no overdrunk sink starts with the bells on");
+	check(smmChoirAdventureProblem($location[Noob Cave]) == "" && smmChoirAdventureProblem($location[Barf Mountain]) != "", "and an adventure only in the armed block's zone");
+	smmChoirTestState = "";
+	check(smmChoirProblem() == "", "without the Choir nothing is checked");
 	remove smmDTestProps["smm.daily.runner"];
 }
 
@@ -601,6 +806,9 @@ void testSources() {
 	check(!unrestricted.contains_text("assert(smmWorkshedSwitch()"), "smmUnrestricted no longer aborts on a workshed switch");
 	string tasks = file_to_buffer("scripts/smmDailyTasks.ash").to_string();
 	check(tasks.contains_text("smmDWVBeforeGarbo(task);"), "garbo is warned about a missing keeper");
+	check(shed.contains_text("if (get_workshed()==$item[Hell's Bell Choir]) return $item[model train set]; // nor does a values file"), "a values file cannot keep the Choir in");
+	string pre = file_to_buffer("scripts/smmPreAdventure.ash").to_string();
+	check(pre.index_of("smmChoirAdventureProblem(") > 0 && pre.index_of("smmChoirAdventureProblem(") < pre.index_of("preAdventureChecks()"), "the pre-adventure script checks the Choir first");
 }
 
 void main() {
@@ -619,6 +827,11 @@ void main() {
 	testEvening();
 	testBeforeGarbo();
 	testDaily();
+	testChoirRules();
+	testChoirSilence();
+	testChoirReturn();
+	testChoirPick();
+	testChoirDaily();
 	testSources();
 	emptyLedger();
 	if (failures == 0) print("PASS smmDailyWorkshedTest: " + checks + " checks");

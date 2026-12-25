@@ -784,7 +784,7 @@ int smmDSafeExitOption(int choice, string [int] options) {
 // set (1485) and TakerSpace (1537), have no exit option; they are left by
 // loading the main page, and only when the game allows walking away
 // (can_walk_from_choice). smmWorksheds.ash keeps the same list.
-boolean smmDWalkAwayChoice(int choice) { return choice == 1455 || choice == 1485 || choice == 1537; }
+boolean smmDWalkAwayChoice(int choice) { return choice == 1455 || choice == 1485 || choice == 1537 || choice == 1643; }
 
 int smmDTestChoice;                   // tests only: the open choice
 string [int] smmDTestChoiceOptions;   // tests only: its options
@@ -1291,6 +1291,13 @@ void smmDRun(string selector) {
 	}
 		if (!dry && smmDHookRunStart != "") call void smmDHookRunStart();
 		smmDRequireEpoch(epoch);
+		if (!dry && smmDStopRun != "") {
+			// the hook itself stops the run, before any task (#647)
+			smmDSetHaltKind("INVARIANT");
+			smmDLog("run", "STOP", smmDStopRun);
+			print("smmDaily: stopped before the first task: " + smmDStopRun, "red");
+			return;
+		}
 		int [int] deferred;          // task indexes moved behind a later anchor
 		string [int] deferredAnchor; // and that anchor's id
 		boolean stopped = false;

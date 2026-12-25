@@ -13,6 +13,7 @@ script "smmdaily";
 //   smmdaily audit               price check and unused daily resources
 //   smmdaily unfence             take fenced items back out of the closet
 //   smmdaily settings            every smm.daily.* setting and its value
+//   smmdaily choir [arm today|tomorrow | disarm]   the Hell's Bell Choir block morning (#647)
 //   smmdaily reset               clear the run lock, no-buy fence and grind marker a crashed run left
 
 import <smmDailyTasks.ash>
@@ -104,6 +105,9 @@ void smmDailyCommand(string command) {
 	case "income":
 		smmIncomeReport(smmSpendLiquidMeat(), smmDTodaysLog());
 		break;
+	case "choir":
+		print("smmDaily: " + smmDWVChoir(rest));
+		break;
 	case "settings":
 		smmDPrintSettings();
 		break;
@@ -117,7 +121,7 @@ void smmDailyCommand(string command) {
 		print("smmDaily: cleared the run lock, lifted any no-buy fence a stopped run left and cleared its collection-grind marker. Finished tasks, daily counters and spending were kept.");
 		break;
 	default:
-		abort("Use smmdaily plan | dry | run [phase|task] | status | decisions | journal [n] | retry <task> | book | audit | income | fence-status | unfence [accept-missing] | settings | reset");
+		abort("Use smmdaily plan | dry | run [phase|task] | status | decisions | journal [n] | retry <task> | book | audit | income | fence-status | unfence [accept-missing] | choir [arm today|tomorrow | disarm] | settings | reset");
 	}
 }
 

@@ -1,5 +1,7 @@
 import <smmUtils.ash>
 import <smmWorkshedGoods.ash>
+import <smmChoir.ash>
+import <smmLocketRefusals.ash>
 
 record SmmWorkshedValue {
     int horizon;
@@ -25,8 +27,9 @@ item smmWorkshedPick(item current,SmmWorkshedValue [item] values,boolean [item] 
 string smmWorkshedContext() {
     // Values-file forecasts are one-off installs in an exact context. Leaving
     // the Asdon no longer drives first (#611): fuel and driving belong to the
-    // visit's own load, never to a switch.
-    return my_id()+":"+my_path().to_int()+":"+get_workshed().to_int()+":"+get_property("_workshedItemUsed")
+    // visit's own load, never to a switch. "return" marks forecasts made under
+    // that rule, so older ones no longer match.
+    return "return:"+my_id()+":"+my_path().to_int()+":"+get_workshed().to_int()+":"+get_property("_workshedItemUsed")
         +":"+get_property("_takerSpaceSuppliesDelivered")+":"+get_property("takerSpaceSpice")+":"+get_property("takerSpaceRum")
         +":"+get_property("takerSpaceAnchor")+":"+get_property("takerSpaceMast")+":"+get_property("takerSpaceSilk")+":"+get_property("takerSpaceGold")
         +":"+get_property("trainsetPosition")+":"+get_property("trainsetConfiguration");
@@ -34,8 +37,8 @@ string smmWorkshedContext() {
 
 // The worksheds a script may install (#647): the five owned workshed IoTMs
 // other than Hell's Bell Choir. The portable Mayo Clinic is not owned (#626).
-// The Choir is never a keeper; it gets its own visitor list with the Choir
-// follow-up of the workshed plan (follow-up 9).
+// The Choir is never a keeper: it is on kSmmWorkshedVisitorOnly, which only the
+// visit scheduler reads. The boxed Choir is on no list (#615).
 boolean [item] kSmmWorkshedAllowed = $items[
     model train set,
     TakerSpace letter of Marque,
@@ -43,6 +46,8 @@ boolean [item] kSmmWorkshedAllowed = $items[
     cold medicine cabinet,
     diabolic pizza cube
 ];
+boolean [item] kSmmWorkshedVisitorOnly = $items[Hell's Bell Choir];
+boolean smmWorkshedVisitorAllowed(item it) { return (kSmmWorkshedAllowed contains it) || (kSmmWorkshedVisitorOnly contains it); }
 
 string smmWorkshedTrim(string s) {
     matcher m = create_matcher("^\\s*(.*?)\\s*$", s);
@@ -50,6 +55,8 @@ string smmWorkshedTrim(string s) {
 }
 
 item smmWorkshedDefaultFallback(item current, string configuredTarget) {
+    // no setting keeps the Choir in
+    if (current == $item[Hell's Bell Choir]) return $item[model train set];
     string trimmed = smmWorkshedTrim(configuredTarget);
     string clean = to_lower_case(trimmed);
     if (clean == "keep" || clean == "none") return current;
@@ -65,6 +72,7 @@ int smmWorkshedOwnedCopies(int invCount, int closetCount, int storageCount, bool
 }
 
 item smmWorkshedTarget(item fallback) {
+    if (get_workshed()==$item[Hell's Bell Choir]) return $item[model train set]; // nor does a values file
     string file=get_property("smm.workshed.valuesFile");
     if (file=="") return fallback;
     if (my_id()<1 || get_property("_workshedItemUsed").to_boolean()) return $item[none];
@@ -95,6 +103,7 @@ string smmWorkshedScheduledId();
 // The fallback target: with a scheduled visitor installed (#611), the keeper,
 // so the stage 3 task is the return's backstop even with a blank target.
 item smmWorkshedFallbackFrom(item current, string configuredTarget, string scheduledVisitor) {
+    if (current==$item[Hell's Bell Choir]) return $item[model train set];
     item keeper=smmWorkshedKeeperFrom(configuredTarget);
     if (keeper!=$item[none] && current!=$item[none] && current!=keeper && scheduledVisitor==current.to_int().to_string()) return keeper;
     return smmWorkshedDefaultFallback(current, configuredTarget);
@@ -102,6 +111,8 @@ item smmWorkshedFallbackFrom(item current, string configuredTarget, string sched
 
 string smmWorkshedReady() {
     item current=get_workshed();
+    if (current==$item[Hell's Bell Choir] && smmChoirPendingFrom(get_property(kSmmChoirMorningProp), smmGameDate(), get_property(kSmmChoirDemonsProp)))
+        return kSmmChoirArmedText;
     item fallback=smmWorkshedFallbackFrom(current, get_property("smm.workshed.target"), smmWorkshedScheduledId());
     item target=smmWorkshedTarget(fallback);
     int owned=target==$item[none] ? 0 : smmWorkshedOwnedCopies(item_amount(target), closet_amount(target), storage_amount(target), can_interact());
@@ -172,9 +183,10 @@ int kSmmWorkshedMarginSeconds = 900;     // the evening install keeps 15 minutes
 int kSmmWorkshedFloor = 10000;           // the risk charge a visit must clear (4.1)
 int kSmmWorkshedStopWindowDays = 14;     // the stop rule's window (4.2)
 
-// The workshed choices: cabinet 1455, train set 1485, TakerSpace 1537. Each
+// The workshed choices: cabinet 1455, train set 1485, TakerSpace 1537,
+// Hell's Bell Choir 1643. Each
 // is left by loading the main page when the game allows walking away.
-boolean smmWorkshedChoice(int choice) { return choice == 1455 || choice == 1485 || choice == 1537; }
+boolean smmWorkshedChoice(int choice) { return choice == 1455 || choice == 1485 || choice == 1537 || choice == 1643; }
 
 record SmmWorkshedVisit {
     string day;        // game day (yyyyMMdd) of the install, or of a lost day
@@ -239,6 +251,11 @@ string smmWorkshedIo(string op, string arg) {
         case "take": return smmCabinetTakeNow(arg.to_int().to_item());
         case "supplies": return smmTakerSuppliesNow();
         case "craft": return smmTakerCraftNow();
+        // Hell's Bell Choir (#647)
+        case "status": { boolean ok=cli_execute("refresh status"); return ok.to_string(); }
+        case "choirPage": visit_url("campground.php?action=workshed"); return "true";
+        case "choirSilence": { boolean ok=cli_execute("hellsbells none"); return ok.to_string(); }
+        case "choirWanted": return count(smmLRChoirWanted(get_locket_monsters(), smmLRParse(get_property(kSmmLRKey)))).to_string();
         case "say": print("smmWorkshed: "+arg, "orange"); return "true";
         case "asdon": return smmWorkshedAsdonHook=="" ? "the Asdon loader (smmAsdonLoad.ash, #612) is not imported" : call string smmWorkshedAsdonHook(arg);
     }
@@ -260,14 +277,18 @@ item smmWorkshedKeeperFrom(string configuredTarget) {
     item want=trimmed.to_item();
     return (kSmmWorkshedAllowed contains want) ? want : $item[none];
 }
-item smmWorkshedKeeper() { return smmWorkshedKeeperFrom(smmWorkshedIo("get", "smm.workshed.target")); }
+// With the Choir installed the train set is always the keeper, whatever the target.
+item smmWorkshedKeeper() {
+    if (smmWorkshedInstalled()==$item[Hell's Bell Choir]) return $item[model train set];
+    return smmWorkshedKeeperFrom(smmWorkshedIo("get", "smm.workshed.target"));
+}
 
 // A visitor the return puts back. With smm.workshed.target naming the keeper,
 // any other allowed workshed; with it blank, as before only the Asdon, and a
 // visitor the scheduler installed.
 boolean smmWorkshedIsVisitorFrom(item current, item keeper, boolean targetNamed, int scheduled) {
-    if (keeper==$item[none] || current==$item[none] || current==keeper || !(kSmmWorkshedAllowed contains current)) return false;
-    return targetNamed || current==$item[Asdon Martin keyfob (on ring)] || current.to_int()==scheduled;
+    if (keeper==$item[none] || current==$item[none] || current==keeper || !smmWorkshedVisitorAllowed(current)) return false;
+    return (kSmmWorkshedVisitorOnly contains current) || targetNamed || current==$item[Asdon Martin keyfob (on ring)] || current.to_int()==scheduled;
 }
 
 // What the return does with a visitor: "none" (nothing to put back),
@@ -428,9 +449,47 @@ string smmWorkshedCabinetLook() {
     return state;
 }
 
+// Hell's Bell Choir (4.1): silences the demon bells and confirms it, without a
+// turn. The setting can be stale, and KoLmafia writes it from the form it sent,
+// so it is read from the game before and, after "unread" is put in its place,
+// again afterwards. "" once the bells are confirmed 000; otherwise the problem,
+// with smm.workshed.choirBellsUnconfirmed set, which every check reads as not
+// silent. A stop part way leaves "unread", which reads the same.
+string smmWorkshedChoirRead() {
+    smmWorkshedIo("status", "");
+    string bells=smmWorkshedIo("get", kSmmChoirBellsProp);
+    if (smmChoirBellsValid(bells)) return bells;
+    smmWorkshedIo("choirPage", "");
+    smmWorkshedLeaveChoice();
+    return smmWorkshedIo("get", kSmmChoirBellsProp);
+}
+string smmWorkshedChoirSilence() {
+    string problem;
+    if (!smmWorkshedLeaveChoice()) problem="a fight or another choice is open";
+    else {
+        string first=smmWorkshedChoirRead();
+        string bells;
+        for tries from 1 to 2 {
+            boolean sent=smmWorkshedIo("choirSilence", "")=="true";
+            if (!smmWorkshedLeaveChoice()) { problem="the Choir's choice could not be left"; break; }
+            smmWorkshedSet(kSmmChoirBellsProp, "unread");
+            bells=smmWorkshedChoirRead();
+            if (!smmWorkshedLeaveChoice()) { problem="the Choir's choice could not be left"; break; }
+            if (smmChoirSilentFrom(bells, "")) { problem=""; break; }
+            problem=(sent ? "" : "hellsbells none failed, and ")+"the bells read "+bells;
+            if (!smmChoirBellsValid(bells)) break; // no value from the game to send against
+        }
+        if (bells=="unread") smmWorkshedSet(kSmmChoirBellsProp, first);
+    }
+    smmWorkshedSet(kSmmChoirUnconfirmedProp, problem=="" ? "" : "true");
+    return problem=="" ? "" : "Hell's Bell Choir was not silenced: "+problem;
+}
+
 // Harvests what takes no turn: the TakerSpace delivery and its crafts, or a
 // ready cabinet consult. The Asdon has nothing to harvest (its load is the
-// evening's). The scheduler's own harvest is not automatic, so the KoLUtils
+// evening's). The Choir's harvest is its morning block, which takes turns and is
+// not run from here; its step is the silencing, after the install and before the
+// removal. The scheduler's own harvest is not automatic, so the KoLUtils
 // guard is lifted for it and put back even when the harvest aborts.
 SmmWorkshedHarvest smmWorkshedHarvest(item visitor) {
     SmmWorkshedHarvest h;
@@ -439,6 +498,10 @@ SmmWorkshedHarvest smmWorkshedHarvest(item visitor) {
     try {
         if (visitor==$item[TakerSpace letter of Marque]) h=smmWorkshedHarvestTaker(visitor);
         else if (visitor==$item[cold medicine cabinet]) h=smmWorkshedHarvestCabinet(visitor);
+        else if (visitor==$item[Hell's Bell Choir]) {
+            h.problem=smmWorkshedChoirSilence();
+            if (h.problem=="") h.products="bells silenced";
+        }
     } finally { smmWorkshedSet(kSmmWorkshedLockProp, guard); }
     return h;
 }
@@ -467,6 +530,9 @@ string smmWorkshedReturn(string caller) {
     item current=smmWorkshedInstalled();
     SmmWorkshedOpen o=smmWorkshedOpenNow();
     SmmWorkshedHarvest none;
+    boolean choir=current==$item[Hell's Bell Choir];
+    string demons=choir ? smmWorkshedIo("get", kSmmChoirDemonsProp) : "";
+    if (choir && smmChoirPendingFrom(smmWorkshedIo("get", kSmmChoirMorningProp), smmWorkshedIo("today", ""), demons)) return "left: "+kSmmChoirArmedText;
     if (keeper!=$item[none] && current==keeper) {
         // Not a measurement: the install never happened, or the visitor was
         // taken out by hand and its morning harvest was not seen.
@@ -482,6 +548,7 @@ string smmWorkshedReturn(string caller) {
     if (action=="tonight") return "left: today's workshed change is used, so "+current+" is tonight's visitor";
     if (!smmWorkshedLeaveChoice()) {
         string why="a fight or a choice other than the workshed's is open";
+        if (choir) smmWorkshedSet(kSmmChoirUnconfirmedProp, "true"); // it could not be silenced either
         if (scheduled) smmWorkshedLedgerNote(o, "", "return failed ("+caller+"): "+why, none);
         return "failed: "+smmWorkshedSay(caller+": "+current+" is still installed: "+why);
     }
@@ -495,8 +562,12 @@ string smmWorkshedReturn(string caller) {
         return "failed: "+smmWorkshedSay(caller+": "+keeper+" could not be installed in place of "+current+"; the visitor stays"
             +(h.problem=="" ? "" : " ("+h.problem+")"));
     }
+    if (choir && smmChoirArmedFrom(smmWorkshedIo("get", kSmmChoirMorningProp), smmWorkshedIo("today", ""))) smmWorkshedSet(kSmmChoirMorningProp, "");
     if (scheduled) {
-        smmWorkshedLedgerNote(o, smmWorkshedClosedStatus(o), smmWorkshedJoin("returned ("+caller+")"+(o.step=="harvested" ? "" : "; no evening harvest"), h.problem), h);
+        // a Choir morning with no demon fought is no block and no measurement
+        boolean unfought=choir && demons.to_int()<1;
+        smmWorkshedLedgerNote(o, unfought ? "partial" : smmWorkshedClosedStatus(o), smmWorkshedJoin("returned ("+caller+")"+(o.step=="harvested" ? "" : "; no evening harvest")
+            +(unfought ? "; no demon was fought" : choir ? "; "+demons+" demons fought" : ""), h.problem), h);
         smmWorkshedClearOpen();
     } else if (o.visitor>0) {
         // an open record for a visitor that is no longer installed
@@ -535,38 +606,57 @@ string smmWorkshedStopFrom(SmmWorkshedVisit [int] rows, string today, string cle
     return lost>=2 ? "all" : lost==1 ? "asdon" : "";
 }
 
-// Which visitor (4.1): the Asdon when its load is due; then, until both are
+// The Choir may be tonight's visitor: Sacha armed tomorrow morning, and the
+// opened Choir is held.
+boolean smmWorkshedChoirArmedTomorrow(string morning, string today) { return morning!="" && morning==smmChoirNextDay(today); }
+
+// Rule 0 (4.1): the Choir's locket block, wanted while a demon is missing from
+// the locket and not on the refusal list, for at most two blocks; a third is
+// Sacha's question. available holds the Choir only when the morning is armed.
+int kSmmWorkshedChoirBlocks = 2;
+boolean smmWorkshedChoirBlockDue(boolean armed, int demonsWanted, int blocksDone) {
+    return armed && demonsWanted>0 && blocksDone<kSmmWorkshedChoirBlocks;
+}
+
+// Which visitor (4.1): the Asdon when its load is due; then the Choir's locket
+// block, when due; then, until both are
 // measured, a cabinet visit and then a TakerSpace visit; then the one with
 // the better measured value, when it clears the 10,000 floor. A forced
 // visitor (smm.daily.workshedVisitor) replaces the measured choice.
-SmmWorkshedChoiceOf smmWorkshedPickVisitorFrom(string stop, string asdonDue, boolean [item] available, int [item] measured, float [item] meanValue, item forced) {
+SmmWorkshedChoiceOf smmWorkshedPickVisitorFrom(string stop, string asdonDue, boolean [item] available, int [item] measured, float [item] meanValue, item forced, boolean choirBlock) {
+    item choir=$item[Hell's Bell Choir];
     item asdon=$item[Asdon Martin keyfob (on ring)];
     item cabinet=$item[cold medicine cabinet];
     item taker=$item[TakerSpace letter of Marque];
     if (stop=="all") return new SmmWorkshedChoiceOf($item[none], "the stop rule: two days in 14 were lost to missed returns; fix the cause, then set smm.daily.workshedVisitStopCleared");
     if (forced!=$item[none]) {
-        if (!available[forced]) return new SmmWorkshedChoiceOf($item[none], "the forced visitor "+forced+" is not held");
+        if (!available[forced]) return new SmmWorkshedChoiceOf($item[none], "the forced visitor "+forced+(forced==choir ? " is not held opened, or tomorrow is not armed (smmdaily choir arm tomorrow)" : " is not held"));
         if (forced==asdon && asdonDue!="") return new SmmWorkshedChoiceOf($item[none], "no Asdon load: "+asdonDue);
         if (forced!=asdon && stop=="asdon") return new SmmWorkshedChoiceOf($item[none], "the stop rule: a day in 14 was lost, so only Asdon visits");
         return new SmmWorkshedChoiceOf(forced, "forced by smm.daily.workshedVisitor");
     }
     if (available[asdon] && asdonDue=="") return new SmmWorkshedChoiceOf(asdon, "the Asdon load is due");
     if (stop=="asdon") return new SmmWorkshedChoiceOf($item[none], "the stop rule: a day in 14 was lost, so only Asdon visits");
+    if (available[choir] && choirBlock) return new SmmWorkshedChoiceOf(choir, "the Choir's locket block, armed for tomorrow morning");
     if (available[cabinet] && measured[cabinet]<1) return new SmmWorkshedChoiceOf(cabinet, "the first cabinet visit, to read its offers");
     if (available[taker] && measured[taker]<1) return new SmmWorkshedChoiceOf(taker, "the first TakerSpace visit");
     item best=$item[none];
-    foreach it in $items[cold medicine cabinet, TakerSpace letter of Marque]
+    foreach it in $items[cold medicine cabinet, TakerSpace letter of Marque, Hell's Bell Choir]
         if (available[it] && measured[it]>0 && (best==$item[none] || meanValue[it]>meanValue[best])) best=it;
     if (best==$item[none]) return new SmmWorkshedChoiceOf($item[none], "no visitor is held");
     if (meanValue[best]<kSmmWorkshedFloor) return new SmmWorkshedChoiceOf($item[none], "nothing is expected to clear "+kSmmWorkshedFloor+" Meat (best: "+best+" at "+to_int(meanValue[best])+")");
     return new SmmWorkshedChoiceOf(best, "the best measured visit ("+to_int(meanValue[best])+" Meat)");
 }
 
+SmmWorkshedChoiceOf smmWorkshedPickVisitorFrom(string stop, string asdonDue, boolean [item] available, int [item] measured, float [item] meanValue, item forced) {
+    return smmWorkshedPickVisitorFrom(stop, asdonDue, available, measured, meanValue, forced, false);
+}
+
 item smmWorkshedForcedFrom(string raw, item keeper) {
     string trimmed=smmWorkshedTrim(raw);
     if (trimmed=="" || to_lower_case(trimmed)=="auto") return $item[none];
     item it=trimmed.to_item();
-    return (kSmmWorkshedAllowed contains it) && it!=keeper ? it : $item[none];
+    return smmWorkshedVisitorAllowed(it) && it!=keeper ? it : $item[none];
 }
 
 SmmWorkshedChoiceOf smmWorkshedPickVisitor(item keeper, string forcedRaw, string cleared) {
@@ -579,14 +669,24 @@ SmmWorkshedChoiceOf smmWorkshedPickVisitor(item keeper, string forcedRaw, string
     SmmWorkshedReading [int] notes=smmWorkshedReadings();
     boolean [item] available; int [item] measured; float [item] total; float [item] meanValue;
     foreach it in kSmmWorkshedAllowed if (it!=keeper) available[it]=smmWorkshedIo("copies", it.to_int().to_string()).to_int()>0;
+    // the opened Choir only, and only for a morning Sacha armed
+    item choir=$item[Hell's Bell Choir];
+    boolean armed=smmWorkshedChoirArmedTomorrow(smmWorkshedIo("get", kSmmChoirMorningProp), smmWorkshedIo("today", ""));
+    available[choir]=armed && smmWorkshedIo("copies", choir.to_int().to_string()).to_int()>0;
+    int blocks;
     foreach i, r in rows {
         if (r.status!="returned") continue;
         item it=r.visitor.to_item();
+        if (it==choir) {
+            blocks+=1;
+            if (r.value<1) continue; // fought, but its goods were not recorded
+        }
         measured[it]+=1; total[it]+=smmWorkshedNetFrom(r.value, r.installTurns, r.returnTurns, smmWorkshedCostFrom(notes, r.visitor, r.day));
     }
     foreach it, n in measured meanValue[it]=total[it]/n;
     string asdonDue=available[$item[Asdon Martin keyfob (on ring)]] ? smmWorkshedIo("asdon", "due") : "the Asdon is not held";
-    return smmWorkshedPickVisitorFrom(smmWorkshedStopFrom(rows, smmWorkshedIo("today", ""), cleared), asdonDue, available, measured, meanValue, forced);
+    return smmWorkshedPickVisitorFrom(smmWorkshedStopFrom(rows, smmWorkshedIo("today", ""), cleared), asdonDue, available, measured, meanValue, forced,
+        available[choir] && smmWorkshedChoirBlockDue(armed, smmWorkshedIo("choirWanted", "").to_int(), blocks));
 }
 
 // Finishes the open visit's evening step on the day of its install: the
@@ -637,7 +737,7 @@ string smmWorkshedVisitFinish(string caller) {
 // Installs the visitor in the evening and takes its first harvest. The caller
 // has checked smmWorkshedEveningGateFrom and the visit setting.
 string smmWorkshedVisitInstall(item visitor, string caller) {
-    if (visitor==$item[none] || !(kSmmWorkshedAllowed contains visitor)) return "failed: no visitor";
+    if (visitor==$item[none] || !smmWorkshedVisitorAllowed(visitor)) return "failed: no visitor";
     string today=smmWorkshedIo("today", "");
     SmmWorkshedVisit [int] rows=smmWorkshedLedger();
     rows[smmWorkshedLedgerNext(rows)]=new SmmWorkshedVisit(today, visitor.to_int(), "open", "installing ("+caller+")", "", 0, smmWorkshedIo("turns", "").to_int(), -1, "");
@@ -692,7 +792,7 @@ boolean smmWorkshedSwitch() {
     item target=smmWorkshedTarget(fallback);
     // Putting the keeper back is the safe return's: it never buys, drives or
     // aborts (#611). It also leaves an open workshed choice itself.
-    if (target==smmWorkshedKeeper()) {
+    if (target==smmWorkshedKeeper() || get_workshed()==$item[Hell's Bell Choir]) {
         string returned=smmWorkshedReturn("workshed");
         if (returned!="") return returned=="returned";
     }

@@ -1,11 +1,15 @@
 import <smmUtils.ash>
 import <smmDailyGate.ash>
+import <smmChoir.ash>
 string __smmPreAdventure_version = "0.1";
 
 
 
 void main() {
 	smmDRequireActiveDay();
+	// Hell's Bell Choir with its demon bells on (#647): nothing adventures but the armed block
+	string choir = smmChoirAdventureProblem(get_property("nextAdventure").to_location());
+	if (choir != "") abort(choir);
 	preAdventureChecks();
 	// KoLmafia sets nextAdventure for a zone and clears it before item fights.
 	// This hook is also the entry point for plain native adventures after manual outfit setup.
