@@ -14,7 +14,7 @@ boolean smmIRPeridotZone(location zone) {
 }
 
 boolean smmIRPeridotReady(location zone) {
-    return my_id()>0 && item_amount($item[Peridot of Peril])+equipped_amount($item[Peridot of Peril])>0 && can_equip($item[Peridot of Peril]) && my_inebriety()<=inebriety_limit()
+    return my_id()>0 && item_amount($item[Peridot of Peril])+smmWornAmount($item[Peridot of Peril])>0 && can_equip($item[Peridot of Peril]) && my_inebriety()<=inebriety_limit()
         && have_effect($effect[Lucky!])<1 && smmIRPeridotZone(zone)
         && !smmIRPeridotUsed(zone,get_property("_perilLocations")) && can_adventure(zone);
 }
@@ -65,11 +65,11 @@ boolean smmIRPeridotOffered(string page,monster foe) {
 }
 
 void smmIRGeneratePeridot() {
-    if (my_id()<1 || item_amount($item[Peridot of Peril])+equipped_amount($item[Peridot of Peril])<1 || smmIRPaidRemaining()<1
+    if (my_id()<1 || item_amount($item[Peridot of Peril])+smmWornAmount($item[Peridot of Peril])<1 || smmIRPaidRemaining()<1
         || my_inebriety()>inebriety_limit() || my_hp()<my_maxhp()/3 || my_mp()<30
         || get_property("noncombatForcers")!="") return;
     string [int] outfits;
-    if (equipped_amount($item[Peridot of Peril])>0) outfits[0]="";
+    if (smmWornAmount($item[Peridot of Peril])>0) outfits[0]="";
     else foreach at in $slots[acc1,acc2,acc3] {
         string quote=smmIRPeridotQuote(at);
         if (quote!="") outfits[count(outfits)]=quote;
@@ -114,7 +114,7 @@ boolean smmIRPeridotDispatch(SmmIRWork work) {
         if (smmIRPeridotQuote(at)!=work.parameters || !equip(at,$item[Peridot of Peril])) return false;
         if (smmIRPeridotMagnitude(item_drop_modifier()-fields[2].to_float())>0.001 || smmIRPeridotMagnitude(meat_drop_modifier()-fields[3].to_float())>0.001) return false;
     }
-    if (equipped_amount($item[Peridot of Peril])<1 || !can_adventure(work.zone)) return false;
+    if (smmWornAmount($item[Peridot of Peril])<1 || !can_adventure(work.zone)) return false;
     string choice=get_property("choiceAdventure1557"); int autoattack=get_auto_attack(); int turns=smmIRTurns();
     string mobius=get_property("choiceAdventure1562");
     string page; boolean selected;
