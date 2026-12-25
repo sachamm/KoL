@@ -363,11 +363,18 @@ float smmIRInputValue(item it, int quantity) {
 
 float smmIRInputValue(item it) { return smmIRInputValue(it,1); }
 
-boolean smmIRMayConsume(item it, int amount) {
-    if (it==$item[none]) return false;
+// The copies the route keeps back before using an item: smm.IR.keepItem, the
+// Museum's operating keep and copies held for an unranked deposit.
+int smmIRConsumeKeep(item it) {
     int keep=max(0,smmIRSetting("keepItem."+it.to_int(),0).to_int());
     if (smmMuseumEnabled()) keep=max(keep,max(smmMuseumConsumptionReserve(it),smmMuseumKeep(it)));
-    if (item_amount(it)-keep<amount) return false;
+    return keep;
+}
+boolean smmIRMayConsume(item it, int amount) {
+    if (it==$item[none]) return false;
+    if (item_amount(it)-smmIRConsumeKeep(it)<amount) return false;
+    // A copy the case still needs is used only when it can be bought back.
+    // A paused item needs none past its pause (smmMuseumNeedsCopy, #590).
     if (smmMuseumNeedsCopy(it)) {
         smmIRSaleValue(it);
         if (smmIRReplacementPrices[it]<=0) return false;
