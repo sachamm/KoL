@@ -98,6 +98,7 @@ int [item] smmGardenFakeLoose;     // inventory, closet and storage
 int [item] smmGardenFakeCase;
 int [item] smmGardenFakeShop;
 int smmGardenFakeShopPrice;
+boolean smmGardenFakeShopFails;    // our shop cannot be read
 SmmMuseumGoal [item] smmGardenTestGoals;
 string smmGardenFakeBreak = "ok";  // ok | nothing | odd (one use gives something else)
 int smmGardenFakeRankAge;          // days since the oldest ranking
@@ -569,7 +570,15 @@ int smmGardenLoose(item it) {
     return smmGardenTestMode ? smmGardenFakeLoose[it] : item_amount(it)+closet_amount(it)+storage_amount(it);
 }
 int smmGardenCase(item it) { return smmGardenTestMode ? smmGardenFakeCase[it] : display_amount(it); }
-int smmGardenShop(item it) { return smmGardenTestMode ? smmGardenFakeShop[it] : shop_amount(it); }
+// Our shop, read again before each decision that counts on it: a listed copy
+// may have sold since. Copies in a shop that could not be read count as none,
+// so the last colossal is never broken down on a stale count.
+boolean smmGardenShopKnown;
+boolean smmGardenReadShop() {
+    smmGardenShopKnown=smmGardenTestMode ? !smmGardenFakeShopFails : have_shop() && refresh_shop();
+    return smmGardenShopKnown;
+}
+int smmGardenShop(item it) { return !smmGardenShopKnown ? 0 : smmGardenTestMode ? smmGardenFakeShop[it] : shop_amount(it); }
 // Stored rankings only: a first lookup lets the route deposit the item, so it
 // waits for the item's Museum pause (section 7).
 SmmMuseumGoal smmGardenGoal(item it) {
@@ -595,6 +604,8 @@ boolean smmGardenBreakdownsOn() {
     return true;
 }
 
+boolean smmGardenBreakdownsReady() { return smmGardenBreakdownsOn() && !smmGardenFlag("_smm.garden.breakdownStop"); }
+
 int smmGardenSlabsForTattoo() {
     int folded;
     foreach piece in $items[mushroom cap, mushroom shield, mushroom pants, mushroom badge]
@@ -607,7 +618,7 @@ int smmGardenSlabsForTattoo() {
 SmmIRMushroomPlan smmGardenMushroomPlan(int aside) {
     if (smmGardenTestMode && !smmGardenTestStock) return smmGardenTestMushroom;
     SmmIRMushroomPlan plan;
-    plan.breakdowns=smmGardenBreakdownsOn();
+    plan.breakdowns=smmGardenBreakdownsReady();
     foreach size, it in kSmmIRMushroomSizes if (size<=4) {
         SmmMuseumGoal goal=smmGardenTestMode ? smmGardenGoal(it) : smmMuseumGoal(it);
         if (!goal.known) continue;
@@ -617,9 +628,14 @@ SmmIRMushroomPlan smmGardenMushroomPlan(int aside) {
     }
     item slab=$item[mushroom slab];
     SmmMuseumGoal slabGoal=smmGardenGoal(slab);
-    // The tattoo's need is passed as pieces already folded (4 less the need).
-    plan.slabsCovered=smmIRSlabsCovered(smmGardenLoose(slab),smmGardenLoose($item[immense free-range mushroom])-aside,
-        false,4-smmGardenSlabsForTattoo(),smmGardenGet("smm.IR.gardenSlabTopTen")=="false",smmGardenCase(slab),slabGoal.known ? slabGoal.tenth : 5);
+    int slabTenth=slabGoal.known ? slabGoal.tenth : 5;
+    boolean givenUp=smmGardenGet("smm.IR.gardenSlabTopTen")=="false";
+    int folded=4-smmGardenSlabsForTattoo(); // a settled tattoo counts as all four
+    // Only immense mushrooms that may be broken down hold slabs for us.
+    item immense=$item[immense free-range mushroom];
+    int supply=max(0,smmGardenLoose(immense)-smmGardenReserve(immense)-aside);
+    plan.slabsCovered=smmIRSlabsCovered(smmGardenLoose(slab),supply,false,folded,givenUp,smmGardenCase(slab),slabTenth);
+    plan.slabsLoose=smmIRSlabsCovered(smmGardenLoose(slab),0,false,folded,givenUp,smmGardenCase(slab),slabTenth);
     plan.slabsSell=smmGardenGet("smm.IR.gardenSlabsSell")!="false";
     item colossal=$item[colossal free-range mushroom];
     plan.colossals=smmGardenLoose(colossal)+smmGardenShop(colossal);
@@ -732,12 +748,11 @@ boolean smmGardenBreakTo(int size, int stop) {
     return true;
 }
 
-boolean smmGardenBreakdownsReady() { return smmGardenBreakdownsOn() && !smmGardenFlag("_smm.garden.breakdownStop"); }
-
 // Today's pick first, to the size chosen before it was picked; then surplus
 // colossals and held immense mushrooms, with the plan worked out again each time.
 void smmGardenBreakdowns() {
     if ((smmGardenTestMode && !smmGardenTestStock) || !smmGardenBreakdownsReady()) return;
+    if (!smmGardenReadShop()) smmGardenNote("our mall shop could not be read: its colossals are not counted");
     string [int] pick=split_string(smmGardenGet("_smm.garden.breakdown"),":");
     if (count(pick)==2) {
         smmGardenSet("_smm.garden.breakdown","");
@@ -780,7 +795,7 @@ void smmGardenDeposits() {
     item slab=$item[mushroom slab];
     SmmMuseumGoal goal=smmGardenGoal(slab);
     if (goal.known && smmIRSlabsForCase(smmGardenLoose(slab),smmGardenSlabsForTattoo(),!smmGardenFlag("smm.IR.gardenSlabTopTen"),smmGardenCase(slab),goal.tenth)>0) {
-        int moved=smmGardenCloseCase(slab);
+        if (smmGardenCloseCase(slab)<1) smmGardenNote("the mushroom slabs reach the top ten but were not deposited: check smm.IR.keepItem."+slab.to_int()+" and its Museum pause");
     }
 }
 
@@ -788,10 +803,10 @@ void smmGardenDeposits() {
 void smmGardenListColossal() {
     item it=kSmmIRMushroomSizes[11];
     if ((smmGardenTestMode && !smmGardenTestStock) || !smmGardenFlag("smm.IR.museumSell."+it.to_int())) return;
+    if (!smmGardenReadShop()) { smmGardenNote("our mall shop could not be read: no colossal listed"); return; }
     int free=max(0,smmGardenLoose(it)-smmGardenReserve(it));
-    if (free+smmGardenShop(it)<1) return;
-    if (!smmGardenTestMode && (!have_shop() || !refresh_shop())) { smmGardenNote("our mall shop could not be read: no colossal listed"); return; }
     int inShop=smmGardenShop(it);
+    if (free+inShop<1) return;
     string least=smmGardenGet("smm.IR.colossalFloor");
     int shopPrice=smmGardenTestMode ? smmGardenFakeShopPrice : inShop>0 ? shop_price(it) : 0;
     float average=smmGardenTestMode ? smmGardenFakeAverage : smmSpendAveragePrice(it);
@@ -945,6 +960,7 @@ boolean smmGardenCensus() {
 boolean smmGardenMushroomVisit() {
     smmGardenRefreshRankings();
     smmGardenBreakdowns(); // held stock costs no visits, so it fills gaps first (5.2 step 3)
+    if (smmGardenBreakdownsOn()) { boolean read=smmGardenReadShop(); } // the crop rule counts listed colossals
     SmmIRMushroomPlan plan=smmGardenMushroomPlan();
     int size; string action; boolean made; // made: today's choice was recorded
     if (smmGardenTestMode) {

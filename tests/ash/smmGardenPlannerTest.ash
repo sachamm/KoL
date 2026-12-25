@@ -49,7 +49,7 @@ void fresh() {
     smmGardenTestMushroom=new SmmIRMushroomPlan();
     smmGardenTestStock=false; smmGardenFakeBreak="ok"; smmGardenFakeRankAge=0; smmGardenFakeFetchFails=false; smmGardenFakeNextHeal="";
     clear(smmGardenFakeLoose); clear(smmGardenFakeCase); clear(smmGardenFakeShop); clear(smmGardenTestGoals);
-    smmGardenFakeShopPrice=0; smmGardenFakeAverage=0; smmGardenFakeSales=0; smmGardenFakeMall=0;
+    smmGardenFakeShopFails=false; smmGardenShopKnown=false; smmGardenFakeShopPrice=0; smmGardenFakeAverage=0; smmGardenFakeSales=0; smmGardenFakeMall=0;
     clear(smmGardenTestPrices);
     foreach it in $items[groveling gravel, milestone, whet stone] smmGardenTestPrices[it]=100;
     foreach it in $items[fruity pebble, bolder boulder, hard rock] smmGardenTestPrices[it]=1000;
@@ -407,7 +407,7 @@ void stockTests() {
     check(smmIRMushroomStop(p,5,true)==3 && smmIRMushroomStop(p,5,false)==3,"no gap: bulky while bulky's #1 is open");
     p.slabsCovered=true;
     check(smmIRMushroomStop(p,5,true)==3,"the same with the slabs covered");
-    p.bulkyFirst=0;
+    p.bulkyFirst=0; p.slabsLoose=true;
     check(smmIRMushroomStop(p,5,true)==5 && smmIRMushroomStop(p,5,false)==0,"nothing open: a held immense is kept, a surplus pick goes all the way while slabs sell");
     p.slabsSell=false;
     check(smmIRMushroomStop(p,5,false)==5,"slabs covered and unsold: the pick is kept");
@@ -421,6 +421,7 @@ void stockTests() {
     SmmIRColossalListing l=smmIRColossalListing(1,0,0,0,1000000,2,1050000,181000);
     check(l.list==1 && l.price==1000000 && l.why=="","two sales in 14 days: a colossal is listed at the recent sale price ("+l.price+", "+l.why+")");
     check(smmIRColossalListing(1,0,0,0,1000000,2,900000,181000).price==900000 && smmIRColossalListing(1,0,0,0,1000000,2,2000000,181000).price==1800000,"never above a lower mall price, never more than 10% under the market");
+    check(smmIRColossalListing(1,0,0,0,1000000,1,1000000,181000).list==1,"one recorded sale is enough");
     check(smmIRColossalListing(1,0,0,0,1000000,0,1000000,181000).list==0 && smmIRColossalListing(1,0,0,0,0,2,1000000,181000).list==0 && smmIRColossalListing(1,0,0,0,1000000,2,0,181000).list==0
         && smmIRColossalListing(1,0,0,0,150000,2,150000,181000).list==0,"no sale, no price or a price under the breakdown's worth: nothing listed");
     l=smmIRColossalListing(1,1,1500000,1500000,1000000,2,1000000,181000);
@@ -456,6 +457,28 @@ void stockTests() {
     stockDay(); approve(); remove smmGardenTestGoals[kImmense]; goal(kGiant,4,42,3); smmGardenFakeLoose[kImmense]=2; visited();
     smmGardenOpen();
     check(left(kImmense)==2,"an unknown ranking keeps them all");
+    // A backlog of held ones is broken down until the loose slabs are enough.
+    int [int] backlog={6:0, 2:7};
+    foreach held, loose in backlog {
+        stockDay(); approve(); smmGardenFakeLoose[kImmense]=held; smmGardenFakeLoose[kSlab]=loose; visited();
+        smmGardenOpen();
+        check(left(kSlab)==(held==6 ? 10 : 9) && left(kImmense)==1,"no gap, "+held+" immense and "+loose+" slabs held: broken down until nine are loose ("+left(kSlab)+", "+left(kImmense)+")");
+    }
+    // Copies the immense's own top ten needs are no slab supply.
+    stockDay(); approve(); slabsSettled(); goal(kSlab,5,20,0); goal(kImmense,3,129,0); smmGardenFakeLoose[kImmense]=3;
+    check(!smmGardenMushroomPlan().slabsCovered,"reserved immense mushrooms do not cover the slabs");
+    goal(kImmense,3,129,3);
+    check(smmGardenMushroomPlan().slabsCovered && !smmGardenMushroomPlan().slabsLoose,"free ones do");
+    // Our shop is read before a colossal is broken down.
+    stockDay(); approve(); smmGardenFakeLoose[kColossal]=1; smmGardenFakeShop[kColossal]=1; visited(); smmGardenFakeShopFails=true;
+    smmGardenOpen();
+    check(left(kColossal)==1 && noted("could not be read"),"an unread shop: the only loose colossal is never broken down");
+    stockDay(); approve(); smmGardenFakeLoose[kColossal]=1; smmGardenFakeShop[kColossal]=1; visited();
+    smmGardenOpen();
+    check(left(kColossal)==0 && smmGardenFakeShop[kColossal]==1,"a shop read again: the listed one counts, the loose one is broken down");
+    stockDay(); setp("smm.IR.museumSell.10488","true"); setp("smm.IR.gardenColossalAsk","1500000"); smmGardenFakeShop[kColossal]=1; smmGardenFakeShopPrice=1500000;
+    smmGardenFakeAverage=1000000; smmGardenFakeSales=2; smmGardenFakeMall=1000000; stockOnly();
+    check(did()=="reprice colossal at 1000000","none loose, one listed: our ask still follows the price ("+did()+")");
     // Today's pick goes to the size chosen before it was picked.
     stockDay(); approve(); goal(kPlump,6,323,5); smmGardenFakePage=5; setp("mushroomGardenCropLevel","5"); setp("smm.IR.gardenMushroomGap","2");
     smmGardenOpen();

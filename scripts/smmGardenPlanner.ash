@@ -220,6 +220,7 @@ record SmmIRMushroomPlan {
     int [int] missing; // copies still short of top ten, by size level 1-4 (free-range .. giant)
     boolean breakdowns;   // smm.IR.mushroomBreakdown: F7 question 3 approved and F3's worker live
     boolean slabsCovered; // smmIRSlabsCovered
+    boolean slabsLoose;   // the loose slabs alone cover them, with nothing left to break down
     boolean slabsSell;    // slabs still have a buyer (smm.IR.gardenSlabsSell, default true)
     int colossals;        // colossal free-range mushrooms held, our shop's listings included
     boolean anyLevel;     // pick at any level: the ascension date, or the last day before an absence
@@ -352,7 +353,7 @@ int [item] smmIRMushroomYield(int size) {
 //   slabs short: the first open gap in the order bulky, plump, giant, free-range
 //   slabs covered: the largest open gap it can supply
 //   no gap: bulky while bulky's first place is open; then all the way, but a
-//   mushroom already in stock is kept once the slabs are covered.
+//   mushroom already in stock is kept once the loose slabs alone are enough.
 int smmIRMushroomStop(SmmIRMushroomPlan plan, int size, boolean stock) {
     if (size<5) { // a small pick supplies the largest open gap, or stays whole
         for level from 4 downto 1 if (level<=size && smmIRMushroomGap(plan,level)) return level;
@@ -363,7 +364,8 @@ int smmIRMushroomStop(SmmIRMushroomPlan plan, int size, boolean stock) {
         foreach i, level in order if (smmIRMushroomGap(plan,level)) return level;
     } else for level from 4 downto 1 if (smmIRMushroomGap(plan,level)) return level;
     if (plan.bulkyFirst>0) return 3;
-    return plan.slabsCovered && (stock || !plan.slabsSell) ? 5 : 0;
+    if (stock) return plan.slabsLoose ? 5 : 0;
+    return plan.slabsCovered && !plan.slabsSell ? 5 : 0;
 }
 
 // Colossals that may be broken down: past the one for sale, and one spare once
