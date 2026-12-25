@@ -563,7 +563,7 @@ void smmDTDietPreGarbo() {
 boolean [item] kSmmDTPokeItems = $items[amulet coin, luck incense, muscle band, razor fang, shell bell, smoke ball];
 
 boolean smmDTDeedGardenDone() {
- // the shared IoTM route harvests the garden when it is on
+ // the garden schedule (smmGarden.ash) owns the slot when the IoTM route is on
  if (my_garden_type() != "grass" || smmIREnabled()) return true;
  foreach it in kSmmDTPokeItems if (available_amount(it) > 0) return true;
  return false;
@@ -1081,7 +1081,10 @@ boolean smmDTFinishGoesOn(string id, boolean exhausted) {
 // tries the next sink, so it sets no stop and no task problem. Unreconciled
 // fenced items stop the run either way. Returns whether the command finished.
 // rolloverMin > 0 raises garbo_rolloverBuffer to it for this call (1.12 a).
+// Every garbo start, the overdrunk sink included, plants tall grass first,
+// after the day's harvest (smmGardenEnsureGrass, garden.md 5.1).
 boolean smmDTGarboRunFor(string task, string command, boolean sink, int rolloverMin) {
+	if (!smmDTestMode) smmGardenEnsureGrass();
 	int operatingBefore = smmDBookPurchases(true);
 	int garboBefore = smmDTGarboSpendSnapshot();
 	int turnsBefore = total_turns_played();
@@ -1411,7 +1414,7 @@ boolean smmDTGarboFinalSpendDownNow() { return smmDTLabSpendDownNow("garbo.final
 int smmDTCrimboSplitProtectNow(boolean f){return f?smmDTMuseumTurnsRemainingNow():smmDTProtectedTurnsNow();}
 int smmDTCrimboSplitTurnsNow(boolean f){return smmDCSTurnsFrom(my_adventures(),smmDTStopPoint(get_property("_smm.diet.stopAt")),smmDTCrimboSplitProtectNow(f),my_inebriety()<=inebriety_limit());}
 void smmDTCrimboLabyrinthSolveNow(int t){if (smmDCLSplitOn()) smmDCLSolveSplitNow("crimbo.labyrinth","labyrinth",t);}
-void smmDTCrimboLabyrinth(){smmDMarkLabyrinthDay();smmDTCrimboLabyrinthSolveNow(smmDTCrimboSplitTurnsNow(false));smmDCLabyrinth();}
+void smmDTCrimboLabyrinth(){if (!smmDTestMode) smmGardenEnsureGrass();smmDMarkLabyrinthDay();smmDTCrimboLabyrinthSolveNow(smmDTCrimboSplitTurnsNow(false));smmDCLabyrinth();}
 
 // Plan v5 1.12(d) (#524): crimbo.store, with 3.2's conversion, also runs right
 // after crimbo.labyrinth, so the night's gems are converted and listed hours
@@ -1728,6 +1731,26 @@ void smmDTRolloverOutfit() {
 	if (!smmGoodNightDressRollover()) smmDTaskProblem = "the rollover dress-up did not succeed";
 	else smmDLog("close.outfit", "NOTE", "dressed for rollover" + (smmDTOverdrunk() ? "" : " without the nightcap"));
 }
+
+// The garden schedule (garden.md 5.1, #593). garden.open runs steps 1 to 5
+// just before the route; garden.close plants the night's crop only once the
+// day's fighting is over: goodnight is done, rollover or last call is here,
+// or the run has skipped to teardown after an exhausted critical task. Their
+// notes never fail the task or the day.
+void smmDTGardenNotes(string task, string why) {
+	foreach i, note in smmGardenNotes smmDLog(task, "NOTE", note);
+	if (why != "") smmDLog(task, "NOTE", why);
+}
+void smmDTGardenOpen() { smmDTGardenNotes("garden.open", smmGardenOpen()); }
+string smmDTGardenCloseReadyFrom(boolean goodnightDone, int secondsToCutoff, boolean teardownOnly) {
+	return smmGardenCloseReady(goodnightDone, secondsToCutoff, teardownOnly) ? ""
+		: "the day's fighting is not over (goodnight not done, rollover and last call not here)";
+}
+string smmDTGardenCloseReady() {
+	return smmDTGardenCloseReadyFrom(smmDTaskIndex contains "goodnight" && smmDTaskDone(smmDTasks[smmDTaskIndex["goodnight"]]),
+		smmDSecondsToCutoff(), smmDTeardownOnly);
+}
+void smmDTGardenClose() { smmDTGardenNotes("garden.close", smmGardenClose()); }
 
 // Daily resources that still have uses left. Each line is
 //   label | preference that counts uses | uses a day | what must be owned
@@ -2342,6 +2365,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(1, "diet", "diet.ash: buy and consume the first part of the day's diet", "smmDTDietReady", "", "smmDTDiet", "", "", "on", "on");
 	// 2 free
 	smmDTAdd(2, "cyber.free", "remaining OVERCLOCK fights in Cyberzone 1, including its free halfway choice", "smmDCyberReady", "smmDCyberDone", "smmDCyber", "", "", "on", "on");
+	smmDTAdd(2, "garden.open", "the garden schedule (garden.md 5.1): held crop, rose census, rock harvest, mushroom visit and spade digs, then tall grass", "", "smmGardenOpenDone", "smmDTGardenOpen", "", "nobuy", "on", "on");
 	smmDTAdd(2, "route", "the IoTM route (legacy: all of it; on: free actions only)", "", "smmDLRouteDone", "smmDLRouteFree", "smmDLRouteAll", "turns on-free", "legacy", "on");
 	smmDTAdd(2, "deeds", "daily deeds that cost no adventures", "", "smmDTDeedsDone", "smmDTDeeds", "smmDLDeeds", "", "legacy", "on");
 	smmDTAdd(2, "crimbo.vapor", "one chicken vapor a day (+5 adventures) from a spare copy, 10 spare Hell rubies at A Demonic Store or the mall, when it costs less than 5 effective turns", "smmDCVaporReady", "smmDCVaporDone", "smmDTDCVapor", "", "", "off", "on");
@@ -2418,6 +2442,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "close.unfence", "take back anything still closeted from a garbo run", "", "smmDTUnfenceDone", "smmDTUnfence", "", "repeat nobuy", "on", "on");
 	// plan v5 1.12(c): before any closing buy, also on a day cut before the nightcap
 	smmDTAdd(7, "close.outfit", "the rollover outfit when the run ends without goodnight's (no nightcap, last call, a failed garbo.final)", "smmDTRolloverOutfitReady", "", "smmDTRolloverOutfit", "", "repeat nobuy", "on", "on");
+	smmDTAdd(7, "garden.close", "the night's garden crop (garden.md 5.1), once the day's fighting is over: spores until the test night has passed, then the daily crop; an absence crop when one is declared", "smmDTGardenCloseReady", "", "smmDTGardenClose", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "crimbo.shop.close", "Crimbo 2026: A Demonic Store 1/10/100-gem Museum & arbitrage crafts after today's gems and garbo Meat", "smmDCShopReady", "smmDCShopDone", "smmDCShop", "", "", "off", "on");
 	smmDTAdd(7, "crimbo.store", "Crimbo 2026: Display Case deposits up to the Museum target, spare copies listed within the daily sales caps", "smmDCStoreReady", "", "smmDCStore", "", "repeat nobuy", "off", "on");

@@ -1,0 +1,397 @@
+// Offline tests for the garden schedule (scripts/smmGarden.ash) and the
+// mushroom rule (scripts/smmGardenPlanner.ash): docs/slot-plans/garden.md 5.1
+// and 5.2, #593. A fake garden stands in for the game (smmGardenTestMode).
+import <smmDailyTasks.ash>
+
+int checks;
+int failures;
+void check(boolean ok, string why) {
+    checks+=1;
+    if (!ok) { failures+=1; print("FAIL: "+why,"red"); }
+}
+
+string did() {
+    string out;
+    foreach i, what in smmGardenFakeLog out+=(out=="" ? "" : "|")+what;
+    return out;
+}
+string prop(string key) { return smmGardenGet(key); }
+void setp(string key, string value) { smmGardenTestProps[key]=value; }
+boolean noted(string part) {
+    foreach i, text in smmGardenNotes if (text.contains_text(part)) return true;
+    return false;
+}
+
+void own(string crops) {
+    foreach i, crop in split_string(crops,",") if (crop!="") smmGardenFakeSeeds[crop]=true;
+}
+void rock(int age) { smmGardenFakeRock[0]=age; smmGardenFakeRock[1]=age; smmGardenFakeRock[2]=age; }
+void planted(string crop, int age) {
+    smmGardenFakeType=crop;
+    if (crop=="rock") rock(age); else smmGardenFakeAge=age;
+}
+
+SmmIRGardenPoint point(string kind, boolean done) {
+    SmmIRGardenPoint p; p.kind=kind; p.label=kind=="monster" ? "Fight rose golem" : kind; p.done=done; p.reachable=true;
+    return p;
+}
+
+// A fresh day: nothing planted, nothing owned, rock (300 a day) worth more
+// than a tall grass patch (100).
+void fresh() {
+    smmGardenTestMode=true;
+    clear(smmGardenTestProps); clear(smmGardenFakeSeeds); clear(smmGardenFakeLog); clear(smmGardenTestMaze); clear(smmGardenNotes);
+    smmGardenFakeType="none"; rock(0); smmGardenFakeAge=0;
+    smmGardenFakeRefuse=false; smmGardenFakeHarvestFails=false; smmGardenFakePage=0; smmGardenFakeVisit="ok";
+    smmGardenFakeSpade=0; smmGardenFakeFertilizer=0; smmGardenFakeHeal="";
+    smmGardenTestGate=true; smmGardenTestOverdrunk=false; smmGardenTestCloseReady=false;
+    smmGardenTestMushroom=new SmmIRMushroomPlan();
+    clear(smmGardenTestPrices);
+    foreach it in $items[groveling gravel, milestone, whet stone] smmGardenTestPrices[it]=100;
+    foreach it in $items[fruity pebble, bolder boulder, hard rock] smmGardenTestPrices[it]=1000;
+    foreach it in $items[lodestone, molehill mountain, strange stalagmite] smmGardenTestPrices[it]=5000;
+    smmGardenTestPrices[$item[cornucopia]]=200;
+    smmGardenTestPrices[$item[megacopia]]=10000;
+    smmGardenTestPrices[to_item(kSmmGardenFertilizer)]=2000;
+    smmGardenTestPrices[$item[none]]=20000; // very tall grass
+    setp("smm.IR.gardenPatchValue","100");
+}
+void everything() { own("black_rose,rock,mushroom,grass"); }
+void roseDone() { setp("_smm.garden.roseDone","true"); }
+void visited() { setp("_mushroomGardenVisited","true"); }
+
+string kRockHarvest = "harvest rock plot 1|harvest rock plot 2|harvest rock plot 3";
+
+SmmIRMushroomPlan plan(boolean breakdowns, int level) {
+    SmmIRMushroomPlan p; p.breakdowns=breakdowns; p.level=level; p.slabsSell=true;
+    return p;
+}
+string act(SmmIRMushroomPlan p, int level) { p.level=level; return smmIRMushroomAction(p); }
+string acts(SmmIRMushroomPlan p) {
+    string out;
+    foreach level in $ints[3, 4, 5, 6, 10, 11] out+=(out=="" ? "" : " ")+level+":"+substring(act(p,level),0,1);
+    return out;
+}
+
+void scheduleTests() {
+    // Rock planted: the rose first, then rock, the mushroom visit and tall grass.
+    fresh(); everything(); planted("rock",1);
+    smmGardenTestMaze[0]=point("monster",false); smmGardenTestMaze[1]=point("food",true);
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|plant rock|"+kRockHarvest+"|plant mushroom|mushroom visit|plant grass","rock planted: the day's sequence ("+did()+")");
+    check(prop("_smm.garden.swaps")=="4" && smmGardenFakeType=="grass","four verified swaps end on tall grass");
+    check(prop("_smm.garden.harvested")=="true" && smmGardenOpenDone(),"the harvest is recorded and garden.open is done");
+    check(prop("_garbo_roseGardenLooted")=="true" && prop("_garbo_blackRoseFightsDone")=="","the census leaves garbo the open fight and marks the loot gone");
+    check(prop("_smm.garden.census").contains_text("fights=1;open=1") && prop("_smm.garden.census").contains_text("foes=rose golem"),"the census line counts the maze ("+prop("_smm.garden.census")+")");
+    // Rock not planted.
+    fresh(); everything(); planted("grass",1);
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|plant rock|"+kRockHarvest+"|plant mushroom|mushroom visit|plant grass","rock not planted: one patch of grass is not harvested first ("+did()+")");
+    // Already harvested.
+    fresh(); everything(); planted("rock",0); setp("_smm.garden.harvested","true"); roseDone(); visited();
+    smmGardenOpen();
+    check(did()=="plant grass","already harvested: only tall grass goes in ("+did()+")");
+    // A missed day: ages 1, 2, 3, 4 and 7, the large rocks filling a Museum gap.
+    foreach age in $ints[1, 2, 3, 4, 7] {
+        fresh(); everything(); planted("rock",age); visited();
+        smmGardenOpen();
+        string log=did();
+        if (age==1) check(log.starts_with("plant black_rose|census|plant rock|"+kRockHarvest),"rock age 1: a fresh crop, after the rose ("+log+")");
+        else check(log.starts_with(kRockHarvest+"|plant black_rose|census|plant grass") && !log.contains_text("plant rock"),"rock age "+age+": harvested before the rose, not replanted ("+log+")");
+    }
+    // Overdrunk, a day pass, no rose.
+    fresh(); everything(); planted("rock",1); smmGardenTestOverdrunk=true;
+    smmGardenOpen();
+    check(did()=="","overdrunk: garden.open changes nothing");
+    fresh(); everything(); planted("rock",1); visited(); setp("_blackRoseGardenToday","true");
+    smmGardenOpen();
+    check(did().starts_with(kRockHarvest) && prop("_garbo_blackRoseFightsDone")=="true" && prop("_garbo_roseGardenLooted")=="true","a day pass: no rose, garbo told the maze is done ("+did()+")");
+    fresh(); own("rock,grass"); planted("rock",1); visited();
+    smmGardenOpen();
+    check(did()==kRockHarvest+"|plant grass","no rose on hand: the rose step is skipped ("+did()+")");
+}
+
+void gateTests() {
+    // Gate failed: the visit is owed, a note, and the nightcap retry makes it.
+    fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestGate=false;
+    smmGardenOpen();
+    check(!did().contains_text("mushroom") && did().ends_with("plant grass"),"gate failed: no visit, tall grass still planted ("+did()+")");
+    check(prop("_smm.garden.mushroomSkipped")=="true" && noted("gate failed") && smmGardenOpenDone(),"the owed visit is a note and garden.open is done");
+    smmGardenTestGate=true; clear(smmGardenFakeLog);
+    smmGardenRetryMushroom();
+    check(did()=="plant mushroom|mushroom visit|plant grass","nightcap.before retries the owed visit ("+did()+")");
+    // Low HP with a free heal, and without.
+    fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestGate=false; smmGardenFakeHeal="Cannelloni Cocoon";
+    smmGardenOpen();
+    check(did().contains_text("heal Cannelloni Cocoon|plant mushroom|mushroom visit"),"low HP: a free heal, then the visit ("+did()+")");
+    fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestGate=false;
+    smmGardenOpen();
+    check(!did().contains_text("heal") && !did().contains_text("mushroom visit"),"low HP with no heal: no Meat is spent, the visit is owed");
+    check(smmGardenHealSource(20,100,false,100,10,20,true,3)=="bat wings","a free bat-wing rest comes first");
+    check(smmGardenHealSource(20,100,false,100,10,20,false,0)=="Cannelloni Cocoon" && smmGardenHealSource(20,100,false,15,-1,10,false,0)=="Tongue of the Walrus","then a healing skill from spare MP");
+    check(smmGardenHealSource(20,100,false,5,10,20,true,11)=="" && smmGardenHealSource(90,100,false,100,10,20,true,0)=="","no heal without a source, none when HP is fine");
+    check(smmGardenHealSource(100,100,true,100,10,20,true,0)=="Tongue of the Walrus" && smmGardenHealSource(100,100,true,5,10,20,true,0)=="","Beaten Up needs the Walrus");
+    check(smmGardenGate(false,false,10,50,100,100,false) && !smmGardenGate(false,false,10,50,20,100,false) && !smmGardenGate(false,false,10,50,100,100,true)
+        && !smmGardenGate(false,true,10,50,100,100,false) && !smmGardenGate(false,false,0,50,100,100,false) && !smmGardenGate(false,false,10,20,100,100,false),"the gate: adventures, sobriety, MP, HP and Beaten Up");
+    // The spade's digs while the mushroom garden is planted.
+    fresh(); everything(); planted("rock",1); roseDone(); smmGardenFakeSpade=2;
+    smmGardenOpen();
+    check(did().ends_with("plant mushroom|mushroom visit|spade dig|spade dig|plant grass"),"the spade digs while the mushroom garden is the last zone ("+did()+")");
+}
+
+void swapTests() {
+    // Garbo left another garden: smmGardenEnsureGrass puts tall grass back.
+    fresh(); everything(); planted("black_rose",0); setp("_smm.garden.harvested","true");
+    smmGardenEnsureGrass();
+    check(did()=="plant grass","garbo left the rose: tall grass goes back ("+did()+")");
+    fresh(); everything(); planted("mushroom",3); setp("_smm.garden.harvested","true");
+    smmGardenEnsureGrass();
+    check(did()=="plant grass","garbo left spores: tall grass goes back");
+    // The cap.
+    fresh(); everything(); planted("rock",1); setp("_smm.garden.swaps","10");
+    smmGardenOpen();
+    check(did()=="" && prop("_smm.garden.stopped").contains_text("cap") && smmGardenOpenDone(),"cap reached: no planting, garden work stops, the day goes on");
+    // An unconfirmed swap leaves the day complete.
+    fresh(); everything(); planted("rock",1); smmGardenFakeRefuse=true;
+    smmGardenOpen();
+    check(did()=="plant black_rose" && prop("_smm.garden.stopped").contains_text("not confirmed"),"an unconfirmed swap stops garden work ("+did()+")");
+    check(smmGardenOpenDone() && prop("_smm.garden.openDone")=="true","garden.open is done, not failed");
+    smmGardenEnsureGrass(); smmGardenTestCloseReady=true; smmGardenClose();
+    check(did()=="plant black_rose","nothing more is planted that day");
+    // A harvest that is not confirmed.
+    fresh(); everything(); planted("rock",3); smmGardenFakeHarvestFails=true;
+    smmGardenEnsureGrass();
+    check(prop("_smm.garden.stopped").contains_text("garbo's own harvest") && !did().contains_text("plant"),"an unconfirmed harvest is left for garbo");
+}
+
+void grassTests() {
+    // A rock set worth less than one fertilizer, with question 5 approved, refused and stopped.
+    fresh(); everything(); planted("rock",1); setp("smm.IR.museumSpend.9761","true");
+    check(smmGardenObserve("open").dailyCrop=="grass","question 5 approved: a patch at a fertilizer's price beats the rock set");
+    fresh(); everything(); planted("rock",1);
+    check(smmGardenObserve("open").dailyCrop=="rock","question 5 refused: berries (set at 100) lose to rock");
+    setp("smm.IR.museumSpend.9761","true"); setp("smm.IR.gardenGrassStop","true");
+    check(smmGardenObserve("open").dailyCrop=="rock" && smmGardenFertilizerLeft()==0,"question 5 stopped: rock again, no fertilizer used");
+    fresh(); everything(); remove smmGardenTestProps["smm.IR.gardenPatchValue"];
+    check(smmGardenPatchValue()==3900.0,"a patch counts 3,900 without question 5");
+    check(smmGardenDailyCrop(300,100,200,true,true,true)=="rock" && smmGardenDailyCrop(300,400,200,true,true,true)=="grass"
+        && smmGardenDailyCrop(300,100,900,true,true,true)=="thanksgarden" && smmGardenDailyCrop(300,900,0,true,false,false)=="rock","the daily crop: the owned crop worth most, rock on ties");
+    // Tall grass the daily crop, with yesterday's fertilizer.
+    fresh(); everything(); planted("grass",1); visited(); setp("smm.IR.museumSpend.9761","true");
+    setp("smm.IR.gardenFertilizer","20270109:2"); smmGardenFakeFertilizer=5;
+    smmGardenOpen();
+    check(did()=="plant black_rose|census|plant grass|harvest grass|use fertilizer|harvest grass|use fertilizer|harvest grass","grass: a fresh patch, then one per fertilizer ("+did()+")");
+    check(prop("_smm.garden.fertilizerUsed")=="2" && smmGardenFakeFertilizer==3,"only yesterday's drops are used");
+    // Standing grass: one patch is left for step 5, after the rose; two and three are harvested first.
+    foreach age in $ints[1, 2, 3] {
+        fresh(); everything(); planted("grass",age); visited(); setp("smm.IR.museumSpend.9761","true");
+        smmGardenOpen();
+        string first=""; for n from 1 to age first+="harvest grass|";
+        if (age==1) check(did()=="plant black_rose|census|plant grass|harvest grass","one standing patch: taken in step 5 ("+did()+")");
+        else check(did()==first+"plant black_rose|census|plant grass","standing grass, "+age+" patches: harvested first ("+did()+")");
+        // garden.open missed: smmGardenEnsureGrass harvests what stands.
+        fresh(); everything(); planted("grass",age); setp("smm.IR.museumSpend.9761","true");
+        smmGardenEnsureGrass();
+        check(did()==substring(first,0,length(first)-1),"garden.open missed, "+age+" patches: harvested before the paid fights ("+did()+")");
+    }
+}
+
+void heldTests() {
+    fresh(); everything(); planted("rock",3); visited(); setp("smm.IR.gardenHeld","rock|absence|20270110");
+    smmGardenOpen();
+    check(did().starts_with(kRockHarvest+"|plant black_rose|census|plant grass") && prop("smm.IR.gardenHeld")=="","a held rock is harvested first and released ("+did()+")");
+    fresh(); everything(); planted("grass",7); visited(); setp("smm.IR.gardenHeld","grass|absence|20270110");
+    smmGardenOpen();
+    check(did().starts_with("harvest grass|harvest grass|harvest grass|harvest grass|harvest grass|harvest grass|harvest grass|plant black_rose"),"held tall grass, seven patches: each patch taken ("+did()+")");
+    fresh(); everything(); planted("grass",8); visited(); setp("smm.IR.gardenHeld","grass|absence|20270110");
+    smmGardenOpen();
+    check(did().starts_with("harvest grass|plant black_rose"),"held very tall grass: one harvest ("+did()+")");
+    fresh(); everything(); planted("black_rose",1); visited(); setp("smm.IR.gardenHeld","black_rose|absence|20270110");
+    smmGardenOpen();
+    check(did()=="census|plant rock|"+kRockHarvest+"|plant grass" && prop("smm.IR.gardenHeld")=="","a held rose: its census, no second rose ("+did()+")");
+    fresh(); everything(); planted("black_rose",1); visited();
+    smmGardenOpen();
+    check(did()=="census|plant rock|"+kRockHarvest+"|plant grass" && prop("_smm.garden.swaps")=="2","a leftover rose: census without planting ("+did()+")");
+    fresh(); everything(); planted("grass",0); visited(); setp("smm.IR.gardenHeld","rock|absence|20270110");
+    smmGardenOpen();
+    check(prop("smm.IR.gardenHeld")=="" && did().starts_with("plant black_rose"),"a held crop no longer planted is released");
+    // garden.open missed, with rock planted and with a held Thanksgarden.
+    fresh(); everything(); planted("rock",1);
+    smmGardenEnsureGrass();
+    check(did()==kRockHarvest+"|plant grass","garden.open missed with rock: harvest, then tall grass ("+did()+")");
+    fresh(); everything(); own("thanksgarden"); planted("thanksgarden",3); setp("smm.IR.gardenHeld","thanksgarden|absence|20270110");
+    smmGardenEnsureGrass();
+    check(did()=="harvest thanksgarden|plant grass" && prop("smm.IR.gardenHeld")=="" && noted("Display Case"),"garden.open missed with a held Thanksgarden ("+did()+")");
+    // A held rose is left alone before garbo.
+    fresh(); everything(); planted("black_rose",1); setp("smm.IR.gardenHeld","black_rose|absence|20270110");
+    smmGardenEnsureGrass();
+    check(did()=="","a held rose is not replaced before garbo");
+}
+
+void mushroomRuleTests() {
+    // Breakdowns off (until F7 is answered): colossal, and every open gap on the way.
+    SmmIRMushroomPlan p=plan(false,0);
+    check(acts(p)=="3:f 4:f 5:f 6:f 10:f 11:p","breakdowns off, no gap: grow to colossal ("+acts(p)+")");
+    p.missing[4]=1;
+    check(acts(p)=="3:f 4:p 5:f 6:f 10:f 11:p","breakdowns off, a giant gap: pick at 4 ("+acts(p)+")");
+    p=plan(false,0); p.missing[2]=1; p.missing[3]=1;
+    check(act(p,3)=="pick" && act(p,2)=="pick","plump and bulky open, level 3: pick");
+    p=plan(false,0); p.missing[1]=3; p.missing[3]=1;
+    check(smmIRMushroomTarget(p)==1 && act(p,1)=="pick","the gap with the fewest visits comes first (3 x 1 = 3 = 1 x 3: the smaller)");
+    p=plan(false,0); p.anyLevel=true;
+    check(act(p,3)=="pick","an ascension or the last day before an absence: pick at any level");
+    check(act(plan(false,0),0)=="fertilize","an unreadable level only fertilizes");
+    // Breakdowns on.
+    p=plan(true,0);
+    check(acts(p)=="3:f 4:f 5:f 6:f 10:f 11:p","breakdowns on, no colossal held: grow one ("+acts(p)+")");
+    p.colossals=1;
+    check(acts(p)=="3:f 4:f 5:p 6:f 10:f 11:p","breakdowns on, a colossal held, slabs short: immense picks ("+acts(p)+")");
+    p.slabsCovered=true;
+    check(acts(p)=="3:f 4:f 5:f 6:f 10:f 11:p","slabs covered, the only colossal listed in our shop: grow a spare ("+acts(p)+")");
+    p.colossals=2;
+    check(acts(p)=="3:f 4:f 5:p 6:f 10:f 11:p","a colossal and a spare: immense picks while slabs sell ("+acts(p)+")");
+    p.slabsSell=false;
+    check(acts(p)=="3:f 4:f 5:f 6:f 10:f 11:p","a colossal and a spare, slabs no longer sell: colossal ("+acts(p)+")");
+    p=plan(true,0); p.missing[2]=1; p.missing[4]=1;
+    check(smmIRMushroomTarget(p)==2 && acts(p)=="3:f 4:f 5:p 6:f 10:f 11:p","breakdowns on, slabs short: grow to immense, break down to the plump gap ("+acts(p)+")");
+    p.slabsCovered=true;
+    check(smmIRMushroomTarget(p)==2 && act(p,2)=="pick" && act(p,3)=="pick","slabs covered: pick at the gap, or above it (F3 breaks down)");
+    // The rule reads no horizon: it is the same before any route pass.
+    smmIRGardenHorizon=0; p=plan(false,0);
+    check(act(p,10)=="fertilize" && act(p,11)=="pick","the rule is the same with no horizon set (before any route pass)");
+    // The slab count.
+    check(!smmIRSlabsCovered(8,0,false,0,false,0,5) && smmIRSlabsCovered(9,0,false,0,false,0,5),"slabs: just below and at the number wanted (four for the tattoo, five for the top ten)");
+    check(!smmIRSlabsCovered(1,0,true,4,false,0,5),"tattoo claimed, four pieces folded, one slab held: not covered");
+    check(!smmIRSlabsCovered(3,0,false,0,true,2,5),"tattoo unclaimed, top ten given up, some displayed, fewer than four loose: not covered");
+    check(smmIRSlabsCovered(1,2,false,0,true,0,5) && smmIRSlabsCovered(0,0,true,0,true,0,5),"each held immense counts two slabs; nothing wanted is covered");
+    check(smmIRSlabsCovered(2,0,true,0,false,3,5),"displayed slabs count against the top ten");
+    // The page decides.
+    check(smmIRMushroomPageLevel("You walk around inside the mushroom")==11 && smmIRMushroomPageLevel("an immense mushroom")==5 && smmIRMushroomPageLevel("<img src=mushgrow4.gif>")==4
+        && smmIRMushroomPageLevel("a bulky mushroom")==3 && smmIRMushroomPageLevel("a plump mushroom")==2 && smmIRMushroomPageLevel("a decent-sized mushroom")==1 && smmIRMushroomPageLevel("nothing")==0,"the page's level");
+    check(smmIRMushroomLevel(1,4)==1 && smmIRMushroomCorrectedPreference(1,4)==1,"preference 4 with a page at level 1: level 1, the preference corrected");
+    check(smmIRMushroomLevel(5,11)==10 && smmIRMushroomCorrectedPreference(5,11)==10,"preference 11 with an immense page: level 10");
+    check(smmIRMushroomLevel(5,7)==7 && smmIRMushroomLevel(0,11)==10 && smmIRMushroomLevel(11,3)==11,"inside the immense band the preference places the level; an unreadable page never says colossal");
+    check(smmIRMushroomVisits(3)==3 && smmIRMushroomVisits(7)==5 && smmIRMushroomVisits(11)==11,"visits per size");
+    // Through the executor.
+    fresh(); planted("mushroom",1); setp("mushroomGardenCropLevel","4"); smmGardenFakePage=1;
+    check(smmGardenMushroomVisit() && smmIRMushroomLast.corrected==1 && smmIRMushroomLast.action=="fertilize" && prop("mushroomGardenCropLevel")=="2","preference 4, page 1: fertilize from level 1");
+    check(prop("smm.IR.gardenMushroomSize")=="20270110:2" && prop("_smm.garden.mushroom")=="fertilize:1:4:2","the size after the visit is recorded");
+    fresh(); planted("mushroom",10); setp("mushroomGardenCropLevel","11"); smmGardenFakePage=5;
+    check(smmGardenMushroomVisit() && smmIRMushroomLast.action=="fertilize" && prop("mushroomGardenCropLevel")=="11","preference 11, immense page: fertilize, no pick");
+    fresh(); planted("mushroom",4); setp("mushroomGardenCropLevel","4"); smmGardenFakePage=4; smmGardenTestMushroom.missing[4]=1;
+    check(smmGardenMushroomVisit() && smmIRMushroomLast.action=="pick" && prop("mushroomGardenCropLevel")=="1" && prop("smm.IR.gardenMushroomSize")=="20270110:1","a pick at a gap starts over at level 1");
+    // The tearaway pants.
+    check(smmIRTearawayFight($monster[piranha plant],true,0) && smmIRTearawayFight($monster[rose golem],true,0),"tearaway pants owned and worn: torn away against the plants");
+    check(!smmIRTearawayFight($monster[piranha plant],false,0),"tearaway pants not owned: the plain fight");
+    check(!smmIRTearawayFight($monster[piranha plant],true,1) && !smmIRTearawayFight($monster[fluffy bunny],true,0),"only until today's adventure has come, only against plants");
+}
+
+void nightTests() {
+    check(smmGardenTestNightTonight("",true,2) && smmGardenTestNightTonight("",true,3),"the test night runs at level 2 or 3 after the visit");
+    check(!smmGardenTestNightTonight("",true,4) && !smmGardenTestNightTonight("",false,2) && !smmGardenTestNightTonight("passed",true,2),"not at other levels, without a visit, or twice");
+    check(smmGardenTestNightResult("pending:20270109:3","20270110",3)=="passed" && smmGardenTestNightResult("pending:20270109:3","20270110",4)=="passed","the same size or larger next morning: passed");
+    check(smmGardenTestNightResult("pending:20270109:3","20270110",2)=="failed","smaller: failed");
+    check(smmGardenTestNightResult("pending:20270110:3","20270110",1)=="pending:20270110:3" && smmGardenTestNightResult("pending:20270109:3","20270110",0)=="pending:20270109:3","judged only the next morning, on a readable page");
+    check(smmGardenNightCrop("","",false,"rock")=="mushroom" && smmGardenNightCrop("","failed",false,"rock")=="mushroom","spores until the test night passes, and for good if it fails");
+    check(smmGardenNightCrop("","",true,"rock")=="rock" && smmGardenNightCrop("","passed",false,"rock")=="rock" && smmGardenNightCrop("thanksgarden","passed",false,"rock")=="thanksgarden","rock on the test night and after it passes; an absence crop first");
+    check(smmGardenAbsenceCrop(0)=="" && smmGardenAbsenceCrop(2)=="rock" && smmGardenAbsenceCrop(3)=="thanksgarden" && smmGardenAbsenceCrop(5)=="thanksgarden" && smmGardenAbsenceCrop(6)=="grass","absence crops by missed days");
+    // Close: the test night not yet passed plants spores.
+    fresh(); everything(); planted("grass",0); visited(); setp("smm.IR.gardenMushroomSize","20270110:4"); setp("_pokeGrowFertilizerDrops","3");
+    smmGardenTestCloseReady=true; smmGardenClose();
+    check(did()=="plant mushroom" && prop("_smm.garden.closed")=="true" && prop("smm.IR.gardenFertilizer")=="20270110:3","close: spores for the night, today's fertilizer drops kept for tomorrow ("+did()+")");
+    smmGardenClose();
+    check(did()=="plant mushroom","close runs once");
+    // The test night itself.
+    fresh(); everything(); planted("grass",0); visited(); setp("smm.IR.gardenMushroomSize","20270110:2");
+    smmGardenTestCloseReady=true; smmGardenClose();
+    check(did()=="plant rock" && prop("smm.IR.gardenTestNight")=="pending:20270110:2","the test night: rock, compared with tonight's size ("+prop("smm.IR.gardenTestNight")+")");
+    // Next morning, judged on the page before the choice.
+    fresh(); planted("mushroom",2); setp("smm.IR.gardenTestNight","pending:20270109:2"); smmGardenFakePage=2;
+    smmGardenMushroomVisit();
+    check(prop("smm.IR.gardenTestNight")=="passed" && noted("rock stays overnight"),"the size held: passed");
+    fresh(); planted("mushroom",1); setp("smm.IR.gardenTestNight","pending:20270109:2"); smmGardenFakePage=1;
+    smmGardenMushroomVisit();
+    check(prop("smm.IR.gardenTestNight")=="failed","the size dropped: failed");
+    fresh(); everything(); planted("grass",0); visited(); setp("smm.IR.gardenTestNight","passed");
+    smmGardenTestCloseReady=true; smmGardenClose();
+    check(did()=="plant rock","after a passed test night the daily crop stays overnight");
+    // A declared absence.
+    fresh(); everything(); planted("grass",0); setp("smm.IR.gardenAbsence","20270113");
+    smmGardenTestCloseReady=true; smmGardenClose();
+    check(did()=="plant rock" && prop("smm.IR.gardenHeld")=="rock|absence|20270113","a two-day absence: rock, held until the return");
+    fresh(); everything(); planted("grass",0); setp("smm.IR.gardenAbsence","20270115");
+    smmGardenTestCloseReady=true; smmGardenClose();
+    check(did()=="plant rock" && noted("Thanksgarden packet is not on hand"),"a four-day absence without the Thanksgarden packet: rock, and a note");
+    fresh(); everything(); own("thanksgarden"); planted("grass",0); setp("smm.IR.gardenAbsence","20270115");
+    smmGardenTestCloseReady=true; smmGardenClose();
+    check(did()=="plant thanksgarden","a four-day absence: the Thanksgarden");
+    fresh(); everything(); planted("rock",0); setp("smm.IR.gardenAbsence","20270120");
+    smmGardenTestCloseReady=true; smmGardenClose();
+    check(did()=="plant grass","a nine-day absence: tall grass");
+    // Close waits for the fighting to end.
+    fresh(); everything(); planted("grass",0);
+    smmGardenClose();
+    check(did()=="" && prop("_smm.garden.closed")=="","close before the fighting is over plants nothing");
+    check(smmDTGardenCloseReadyFrom(false,3600,false)!="","garbo unfinished: garden.close waits");
+    check(smmDTGardenCloseReadyFrom(true,3600,false)=="","goodnight done: garden.close runs");
+    check(smmDTGardenCloseReadyFrom(false,0,false)=="" && smmDTGardenCloseReadyFrom(false,-60,false)=="","past last call or the rollover cutoff: garden.close runs");
+    check(smmDTGardenCloseReadyFrom(false,3600,true)=="","after an exhausted critical task: garden.close runs in teardown");
+    check(kSmmDTeardownTaskIds contains "garden.close" && smmDCapacityLockAllowsTask("garden.close") && !smmDCapacityLockAllowsTask("garden.open"),"garden.close runs under the capacity lock and in teardown; garden.open does not");
+}
+
+void wiringTests() {
+    check((smmDTaskIndex contains "garden.open") && (smmDTaskIndex contains "garden.close"),"both garden tasks are registered");
+    SmmDTask open=smmDTasks[smmDTaskIndex["garden.open"]];
+    SmmDTask close=smmDTasks[smmDTaskIndex["garden.close"]];
+    check(open.phase==2 && smmDTaskIndex["garden.open"]+1==smmDTaskIndex["route"],"garden.open runs in the free phase, just before the route");
+    check(close.phase==7 && smmDTaskIndex["close.outfit"]<smmDTaskIndex["garden.close"] && smmDTaskIndex["garden.close"]<smmDTaskIndex["close.book"]
+        && smmDTaskIndex["garden.close"]<smmDTaskIndex["close.spend"],"garden.close runs in the close phase after close.outfit, before close.book and close.spend");
+    check(!smmDSpendsTurns(open) && !smmDSpendsTurns(close),"neither task spends turns");
+    // Seeds are never deposited by the route.
+    check(smmMuseumGardenSeed($item[packet of rock seeds]) && smmMuseumGardenSeed($item[packet of thanksgarden seeds]) && smmMuseumGardenSeed($item[black garden rose]) && !smmMuseumGardenSeed($item[mushroom slab]),"seed packets and the rose are kept out of route deposits");
+    check(smmMuseumDepositAmount($item[packet of tall grass seeds])==0,"a seed packet's deposit amount is 0");
+    // Spores planted with the visit owed: the route offers no garden action of its own.
+    string route=file_to_buffer("scripts/smmIotmRoute.ash").to_string()+file_to_buffer("scripts/smmIotmRouteCore.ash").to_string()+file_to_buffer("scripts/smmGardenPlanner.ash").to_string();
+    check(length(route)>10000,"the route sources were read");
+    string [int] gones={"\"route.mushroom\"", "\"route.gardenChange\"", "route.harvest.", "\"garden.switch\"", "\"garden.harvest\"", "smmIRGardenMayChange", "smmIRGardenShouldPick", "smmIRGardenGenerate"};
+    foreach i, gone in gones
+        check(!route.contains_text(gone),"the route no longer has "+gone);
+    check(!route.contains_text("kind=\"garden.mushroom\""),"only the garden schedule builds a mushroom visit");
+    string daily=file_to_buffer("scripts/smmDailyTasks.ash").to_string();
+    check(daily.contains_text("if (!smmDTestMode) smmGardenEnsureGrass();\n\tint operatingBefore") || daily.contains_text("if (!smmDTestMode) smmGardenEnsureGrass();\r\n\tint operatingBefore"),"every garbo start plants tall grass first");
+    check(daily.contains_text("void smmDTCrimboLabyrinth(){if (!smmDTestMode) smmGardenEnsureGrass();"),"so does crimbo.labyrinth");
+    string legacy=file_to_buffer("scripts/smmDailyLegacy.ash").to_string();
+    check(legacy.contains_text("void smmDLRoutePaid() {\n\tsmmGardenEnsureGrass();") || legacy.contains_text("void smmDLRoutePaid() {\r\n\tsmmGardenEnsureGrass();"),"so does route.paid");
+}
+
+// A stale route lock from an earlier session: the user's settings come back.
+// Logged out, user settings do not read back, so the parts are tested apart.
+void repairTests() {
+    check(smmIRStaleLock("20270109:0","20270110:0",false),"a lock from an earlier day is stale");
+    check(!smmIRStaleLock("20270110:0","20270110:0",false) && !smmIRStaleLock("","20270110:0",false),"a lock from today, or none, is left alone");
+    check(!smmIRStaleLock("20270109:0","20270110:0",true),"not inside a fight or choice");
+    string [string] saved=smmIRSavedSettings("betweenBattleScript="+url_encode("my between.ash")+"|autoBuyPriceLimit=12345|routeAutoAttack=0");
+    check(saved["betweenBattleScript"]=="my between.ash" && saved["autoBuyPriceLimit"]=="12345" && (saved contains "routeAutoAttack") && count(saved)==3,"the saved settings unpack to the user's values");
+    string src=file_to_buffer("scripts/smmIotmRoute.ash").to_string();
+    int at=index_of(src,"void smmIRRepairInterrupted(boolean execute) {");
+    string body=at<0 ? "" : substring(src,at,min(length(src),at+900));
+    check(body.contains_text("smmIRRestorePendingGear()") && body.contains_text("smmIRRestoreSettings();") && body.contains_text("set_property(\"smm.IR.activeEpoch\",\"\")"),"the repair restores the outfit and the settings, then clears the lock");
+    string open=file_to_buffer("scripts/smmGarden.ash").to_string();
+    check(open.contains_text("smmIRRepairInterrupted(true);"),"garden.open repairs an interrupted route before its fights");
+}
+
+void main() {
+    smmDTestMode=true;
+    scheduleTests();
+    gateTests();
+    swapTests();
+    grassTests();
+    heldTests();
+    mushroomRuleTests();
+    nightTests();
+    wiringTests();
+    repairTests();
+    smmGardenTestMode=false;
+    if (failures==0) print("PASS smmGardenPlannerTest: "+checks+" checks","green");
+    else print("FAIL smmGardenPlannerTest: "+failures+" of "+checks+" checks failed","red");
+}

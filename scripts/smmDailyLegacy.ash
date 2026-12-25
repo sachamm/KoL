@@ -10,6 +10,7 @@
 
 import <smmUnrestricted.ash>
 import <smmDailyGate.ash>
+import <smmGarden.ash>
 
 int smmDLMaxPerTurnCost() {
 	return my_class() == $class[seal clubber] ? 0 : 100; // Batter Up! is a beast
@@ -59,11 +60,14 @@ void smmDLRoute(boolean free_only, string key) {
     if (get_property("smm.IR.clubPendingReview")!="" && get_property("clubEmNextWeekMonster")!="") smmDTaskProblem="an interrupted club copy still needs its landing confirmed";
 }
 
+// The paid passes plant tall grass first, after the day's harvest (garden.md 5.1).
 void smmDLRouteAll() {
+	smmGardenEnsureGrass();
 	smmDLRoute(false, "_smm.daily.routeClean.all");
 }
 
 void smmDLRoutePaid() {
+	smmGardenEnsureGrass();
 	// Stage 3 never seeds, including when the Phase 5 task is dry or done.
 	boolean prevSkip = smmIRSkipSwordSeed;
 	boolean prevReserve = smmIRReserveSwordSeed;
