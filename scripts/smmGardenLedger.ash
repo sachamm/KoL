@@ -156,7 +156,7 @@ string [string] smmGardenLedgerParse(string log) {
                 else early[fightPart]+=1;
             }
             zone=header.group(2); lastTurn=turn; gained=0;
-            fight=false; rose=zone=="The Black Rose Garden";
+            fight=false; chose=false; rose=zone=="The Black Rose Garden";
             continue;
         }
         matcher more=create_matcher("^(?:Round [0-9]+: |After Battle: )?You gain ([0-9,]+) Adventures?\\b",line);
@@ -170,7 +170,7 @@ string [string] smmGardenLedgerParse(string log) {
         // Plantings: "use 1 <seed>", then the packet it gives back.
         matcher plant=create_matcher("^use 1 (.+?)\\s*$",line);
         if (plant.find() && (kSmmGLSeeds contains entity_decode(plant.group(1)))) {
-            smmGLAdd(row,"plantings",1);
+            smmGLAdd(row,"plantings",1); chose=false;
             if (firstReturned=="" && row["plantings"]=="1") expectReturn=true;
             crop=kSmmGLSeeds[entity_decode(plant.group(1))];
             continue;
@@ -465,9 +465,9 @@ int smmGardenLedgerBaseline(string player, string first, string last) {
     string [int] shop=get_shop_log();
     string [string] ledger=smmGardenLedgerLoad();
     int written;
-    for (string date=first; date<=last; date=smmGardenLedgerShift(date,1)) {
-        // An unfinished row of a past day is rebuilt.
-        if ((ledger contains date) && (date>=smmGardenToday() || smmGardenLedgerDecode(ledger[date])["complete"]=="true")) continue;
+    for (string date=first; date<=last && date<smmGardenToday(); date=smmGardenLedgerShift(date,1)) { // today's log is not finished
+        // An unfinished row is rebuilt.
+        if ((ledger contains date) && smmGardenLedgerDecode(ledger[date])["complete"]=="true") continue;
         string [string] row=smmGardenLedgerDay(player,date,shop,"baseline",true);
         if (row["log"]=="missing") continue;
         if (ledger contains date) smmGardenLedgerKeepPaused(row,smmGardenLedgerDecode(ledger[date]));

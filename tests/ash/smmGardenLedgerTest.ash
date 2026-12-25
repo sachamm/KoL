@@ -97,15 +97,23 @@ void main() {
     check((ledger contains "20270109") && smmGardenLedgerDecode(ledger["20270109"])["source"]=="rebuilt" && smmGardenLedgerComplete("20270109"),"yesterday is rebuilt from its whole log");
     check(smmGardenLedgerClose(dayTwo,"20270110")=="" && count(smmGardenLedgerLoad())==2,"a second close changes no other day");
     // The baseline leaves rows alone and skips days with no log.
+    smmGardenTestMode=true; // today is 2027-01-10: its log is not finished
+    map_to_file(none,smmGardenLedgerFile());
+    check(smmGardenLedgerBaseline("SmmGarden","20270108","20270111")==1 && !(smmGardenLedgerLoad() contains "20270110"),"the baseline never writes today's row");
+    smmGardenTestToday="20270111";
     map_to_file(none,smmGardenLedgerFile());
     check(smmGardenLedgerBaseline("SmmGarden","20270108","20270110")==2,"the baseline writes one row per day with a log");
     check(smmGardenLedgerBaseline("SmmGarden","20270108","20270110")==0,"and none twice");
-    smmGardenTestMode=true; // today is 2027-01-10
     string [string] half={"20270109":"complete=false|source=close"};
     map_to_file(half,smmGardenLedgerFile());
     check(smmGardenLedgerBaseline("SmmGarden","20270109","20270109")==(1),"an unfinished row of a past day is rebuilt");
-    smmGardenTestMode=false;
     map_to_file(none,smmGardenLedgerFile()); smmGardenLedgerBaseline("SmmGarden","20270108","20270110");
+    smmGardenTestMode=false;
+    // A level change after another adventure or planting is not the visit's.
+    string visit="[100] Your Mushroom Garden\nTook choice 1410/1: Fertilize\n";
+    string change="Preference mushroomGardenCropLevel changed from 5 to 1\n";
+    check(smmGardenLedgerParse(visit+change)["mushroom.after"]=="1" && smmGardenLedgerParse(visit+"[99] The Haiku Dungeon\n"+change)["mushroom.after"]==""
+        && smmGardenLedgerParse(visit+"use 1 packet of tall grass seeds\n"+change)["mushroom.after"]=="","a later level change is not the visit's");
     // The 14-day report.
     string [int] report=smmGardenLedgerReport(smmGardenLedgerLoad(),"20270108","20270110");
     string all;

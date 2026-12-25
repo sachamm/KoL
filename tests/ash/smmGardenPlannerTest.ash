@@ -201,6 +201,19 @@ void reviewTests() {
     // The maze's age.
     fresh(); own("black_rose"); planted("none",0); smmGardenRun("open");
     check(prop("smm.IR.gardenRosePlanted")=="20270110","planting a rose records its day");
+    fresh(); own("rock"); planted("black_rose",0); setp("smm.IR.gardenRosePlanted","20270109");
+    SmmGardenState other=smmGardenObserve("open");
+    check(smmGardenPlant("rock",other) && prop("smm.IR.gardenRosePlanted")=="","planting another crop clears the rose's day");
+    // Very tall grass as the daily crop, worth no more than a fresh patch.
+    fresh(); everything(); planted("grass",8); visited(); roseDone(); setp("smm.IR.museumSpend.9761","true");
+    SmmGardenState tall=smmGardenObserve("open");
+    tall.standing=tall.fresh;
+    check(tall.dailyCrop=="grass" && smmGardenOpenStep(tall).action=="harvest","very tall grass left to step 5 is harvested, not patched ("+smmGardenOpenStep(tall).action+")");
+    // garden.open missed: a held crop is harvested even when a fresh one is worth more.
+    fresh(); everything(); own("thanksgarden"); planted("thanksgarden",1); setp("smm.IR.gardenHeld","thanksgarden|absence|20270110");
+    SmmGardenState kept=smmGardenObserve("ensure");
+    kept.fresh=kept.standing+1;
+    check(smmGardenEnsureStep(kept).action=="harvest" && smmGardenEnsureStep(kept).crop=="thanksgarden","a held crop is harvested before it is replaced");
     // Older crops.
     check(smmGardenOlderAge("pumpkin",5)==5 && smmGardenOlderAge("skeleton",5)==5 && smmGardenOlderAge("skeleton",6)==0,"older crops keep their stage; a grown skeleton garden is a fight");
     foreach crop in $strings[pumpkin, peppermint, skeleton, beer, winter] check(smmGardenSeed(crop)!=$item[none] && smmMuseumGardenSeed(smmGardenSeed(crop)),"the "+crop+" seed is known");
