@@ -175,6 +175,29 @@ void reviewTests() {
     fresh(); everything(); planted("grass",0); roseDone(); visited(); setp("smm.IR.museumSpend.9761","true"); setp("smm.IR.gardenFertilizer","20270109:1"); smmGardenFakeFertilizer=1;
     smmGardenOpen();
     check(did()=="use fertilizer|harvest grass" && prop("_smm.garden.stopped")=="" && smmGardenOpenDone(),"tall grass harvested by hand: yesterday's fertilizer is still used ("+did()+")");
+    // Yesterday's fertilizer only: a day without garden.close leaves none to use.
+    fresh(); setp("smm.IR.museumSpend.9761","true"); smmGardenFakeFertilizer=9; setp("smm.IR.gardenFertilizer","20270109:3");
+    check(smmGardenFertilizerLeft()==3,"yesterday's drops may be used");
+    setp("smm.IR.gardenFertilizer","20270108:3");
+    check(smmGardenFertilizerLeft()==0,"an older record is not used again");
+    // A rerun after garden.close: tonight's crop goes back.
+    fresh(); everything(); planted("grass",0); visited(); setp("_smm.garden.harvested","true"); setp("smm.IR.gardenMushroomSize","20270110:2"); smmGardenTestCloseReady=true;
+    smmGardenClose(); smmGardenEnsureGrass(); smmGardenClose();
+    check(did()=="plant rock|plant grass|plant rock" && prop("_smm.garden.closed")=="true" && prop("smm.IR.gardenTestNight")=="pending:20270110:2","close, a paid fight, close again: the test night's rock is back ("+did()+")");
+    fresh(); own("mushroom,grass"); planted("grass",0); visited(); setp("smm.IR.gardenMushroomSize","20270110:2"); smmGardenTestCloseReady=true;
+    smmGardenClose();
+    check(did()=="plant mushroom" && prop("smm.IR.gardenTestNight")=="","no rock seeds: spores, and no test night");
+    // Overdrunk there is nothing to do, and nothing is marked.
+    fresh(); everything(); planted("grass",0); smmGardenTestOverdrunk=true;
+    smmGardenOpen();
+    check(smmGardenOpenDone() && prop("_smm.garden.openDone")=="","overdrunk: done for now, without the day's mark");
+    // Beaten Up, then low HP: two heals.
+    fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestGate=false; smmGardenFakeHeal="Tongue of the Walrus"; smmGardenFakeNextHeal="bat wings";
+    smmGardenOpen();
+    check(did().contains_text("heal Tongue of the Walrus|heal bat wings|plant mushroom|mushroom visit"),"Beaten Up and low HP: the Walrus, then a rest ("+did()+")");
+    fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestGate=false; smmGardenFakeHeal="bat wings"; smmGardenFakeNextHeal="bat wings";
+    smmGardenOpen();
+    check(did().contains_text("heal bat wings") && !did().contains_text("heal bat wings|heal") && smmGardenOpenDone(),"the same heal is not repeated");
     // Older crops.
     check(smmGardenOlderAge("pumpkin",5)==5 && smmGardenOlderAge("skeleton",5)==5 && smmGardenOlderAge("skeleton",6)==0,"older crops keep their stage; a grown skeleton garden is a fight");
     foreach crop in $strings[pumpkin, peppermint, skeleton, beer, winter] check(smmGardenSeed(crop)!=$item[none] && smmMuseumGardenSeed(smmGardenSeed(crop)),"the "+crop+" seed is known");
