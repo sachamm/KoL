@@ -287,7 +287,9 @@ void testReturn() {
 	smmWorkshedVisitInstall(taker, "test");
 	rollover("20261226");
 	fxWorkshed = train.to_int(); fxUsed = true;
-	check(smmWorkshedReturn("test") == "" && lastRow().status == "returned" && fxProps[kSmmWorkshedOpenProp] == "", "a visit returned by hand is closed");
+	check(smmWorkshedReturn("test") == "" && lastRow().status == "partial" && lastRow().returnDay == "20261226" && lastRow().returnTurns == 1000 && fxProps[kSmmWorkshedOpenProp] == "",
+		"a visit returned by hand is closed as partial: its morning harvest was not seen");
+	check(smmWorkshedPickVisitor(train, "TakerSpace letter of Marque", "").visitor == taker && lastRow().value == 9000, "its half value is kept in the ledger, but is no measurement");
 
 	// a visit that never reached its evening harvest is not a measurement
 	fresh("20261225");
@@ -307,7 +309,7 @@ void testReturn() {
 	fxProps[kSmmWorkshedOpenProp] = smmWorkshedOpenText(taker.to_int(), "20261225", "installed");
 	fxProps[kSmmWorkshedLockProp] = taker.to_int().to_string();
 	rollover("20261226");
-	check(smmWorkshedReturn("run start") == "returned" && lastRow().status == "partial" && fxWorkshed == train.to_int(), "an interrupted visit is returned, but recorded as partial");
+	check(smmWorkshedReturn("run start") == "returned" && lastRow().status == "partial" && lastRow().returnDay == "20261226" && lastRow().returnTurns == 1000 && fxWorkshed == train.to_int(), "an interrupted visit is returned, but recorded as partial");
 	check(smmWorkshedPickVisitor(train, "auto", "").visitor == cabinet && smmWorkshedPickVisitor(train, "", "").why.contains_text("first cabinet"),
 		"a partial visit does not count as a measurement");
 
@@ -332,6 +334,13 @@ void testCabinet() {
 	fxConsult = "";
 	check(smmWorkshedReturn("test") == "returned", "the morning return without a ready consult");
 	check(lastRow().products.contains_text("no cabinet consult was ready") && lastRow().status == "returned", "a consult that was not ready is recorded, not a failure");
+	fresh("20261225");
+	fxConsult = "failed: it was not counted";
+	smmWorkshedVisitInstall(cabinet, "test");
+	check(lastRow().steps.contains_text("consult failed: it was not counted") && said("not counted") && lastRow().value == 0, "a ready consult that was not taken is a reported problem");
+	check(smmWorkshedScheduledId() == cabinet.to_int().to_string(), "the scheduled visitor is known");
+	fxProps[kSmmWorkshedLockProp] = "";
+	check(smmWorkshedScheduledId() == cabinet.to_int().to_string(), "from the open visit too, when an abort lost the guard");
 }
 
 // --- the evening install and interrupted visits --------------------------------
@@ -433,7 +442,7 @@ void testBeforeGarbo() {
 void testDaily() {
 	check(smmDTaskIndex contains "workshed.visit", "the evening task is registered");
 	SmmDTask t = smmDTasks[smmDTaskIndex["workshed.visit"]];
-	check(t.phase == 7 && t.nobuy && !t.spends_turns && t.ready_fn == "smmDWVReady" && t.done_fn == "smmDWVDone", "in the closing phase, buying nothing");
+	check(t.phase == 7 && t.nobuy && !t.spends_turns && t.ready_fn == "smmDWVReady" && t.done_fn == "" && t.repeatable, "in the closing phase, buying nothing");
 	check(smmDTaskIndex["workshed.visit"] > smmDTaskIndex["goodnight"] && smmDTaskIndex["workshed.visit"] < smmDTaskIndex["close.spend"], "after goodnight, before the closing buys");
 	check(smmDHookRunStart == "smmDTRunStart", "the run-start hook runs the return");
 
@@ -442,9 +451,10 @@ void testDaily() {
 	smmDTestProps["smm.daily.workshedVisit"] = "report";
 	smmDWV();
 	check(fxWorkshed == train.to_int() && !called("install"), "report installs nothing");
+	check(!smmDWVDone() && smmDTaskProblem == "", "and is neither a visit nor a task problem");
 	smmDTestProps["smm.daily.workshedVisit"] = "act";
 	smmDWV();
-	check(fxWorkshed == cabinet.to_int() && smmDWVDone(), "act installs the chosen visitor and the task is done");
+	check(fxWorkshed == cabinet.to_int() && smmDWVDone() && smmDWVReady() != "", "act installs the chosen visitor and the task is not ready again tonight");
 	smmDTestProps["smm.daily.workshedVisit"] = "";
 
 	// the run-start return, on the runner (anywhere else a run is dry)

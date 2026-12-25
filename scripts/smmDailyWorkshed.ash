@@ -107,6 +107,8 @@ string smmDWVReady() {
 	return smmDWVReadyFrom(mode, smmDWVNightReady(), smmDWVNeedsFinishFrom(smmWorkshedOpenNow(), today), gate, smmDWVRunDay(), today, seconds, encounter);
 }
 
+// Tonight's visit is in. The task itself repeats and is held by its readiness
+// (the change is used), so a report or an evening with no visitor is no failure.
 boolean smmDWVDone() {
 	return smmDWVLive() && smmDWVVisitedTodayFrom(smmWorkshedOpenNow(), smmWorkshedIo("today", ""));
 }

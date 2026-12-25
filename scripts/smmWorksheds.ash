@@ -89,6 +89,7 @@ string smmWorkshedReadyFrom(boolean usedToday, item current, item target, int ow
 }
 
 item smmWorkshedKeeperFrom(string configuredTarget);
+string smmWorkshedScheduledId();
 
 // The fallback target: with a scheduled visitor installed (#611), the keeper,
 // so the stage 3 task is the return's backstop even with a blank target.
@@ -100,7 +101,7 @@ item smmWorkshedFallbackFrom(item current, string configuredTarget, string sched
 
 string smmWorkshedReady() {
     item current=get_workshed();
-    item fallback=smmWorkshedFallbackFrom(current, get_property("smm.workshed.target"), get_property("smm.workshed.scheduledVisitor"));
+    item fallback=smmWorkshedFallbackFrom(current, get_property("smm.workshed.target"), smmWorkshedScheduledId());
     item target=smmWorkshedTarget(fallback);
     int owned=target==$item[none] ? 0 : smmWorkshedOwnedCopies(item_amount(target), closet_amount(target), storage_amount(target), can_interact());
     return smmWorkshedReadyFrom(
@@ -177,7 +178,7 @@ boolean smmWorkshedChoice(int choice) { return choice == 1455 || choice == 1485 
 record SmmWorkshedVisit {
     string day;        // game day (yyyyMMdd) of the install, or of a lost day
     int visitor;       // item id
-    string status;     // open, returned, failed or lost
+    string status;     // open, returned, partial, failed or lost
     string steps;      // what was done, in order
     string products;   // what the harvests gave
     int value;         // estimated Meat value of the products (recent average price less 10%)
@@ -209,7 +210,8 @@ string smmWorkshedAsdonHook; // #612: string fn(string op); op "due" -> "" when 
 int smmWorkshedPriceNow(item it) { return it==$item[none] ? 0 : max(0, historical_price(it)); }
 
 // A ready cabinet consult, taken as KoLUtils takes it (the dearest offer).
-// "<item id>|<the offers>" when one was taken, "" otherwise.
+// "<item id>|<the offers>" when one was taken, "" when none was ready, and
+// "failed: <why>" when a ready one was not taken.
 string smmWorkshedConsultNow() {
     if (!canConsultColdMedicineCabinet()) return "";
     int before=get_property("_coldMedicineConsults").to_int();
@@ -221,10 +223,10 @@ string smmWorkshedConsultNow() {
         seen+=(seen=="" ? "" : ", ")+cr.choiceString;
         if (it!=$item[none] && (best==$item[none] || mall_price(it)>mall_price(best))) best=it;
     }
-    if (best==$item[none]) return "";
+    if (best==$item[none]) return "failed: its offers were not read";
     getColdMedicineCabinetMedication();
     if (handling_choice() && last_choice()==1455 && can_walk_from_choice()) visit_url("main.php");
-    if (get_property("_coldMedicineConsults").to_int()<=before) return "";
+    if (get_property("_coldMedicineConsults").to_int()<=before) return "failed: it was not counted";
     return best.to_int()+"|"+seen;
 }
 
@@ -339,7 +341,7 @@ void smmWorkshedLedgerNote(SmmWorkshedOpen o, string status, string step, SmmWor
     rows[at].steps=smmWorkshedJoin(rows[at].steps, step);
     rows[at].products=smmWorkshedJoin(rows[at].products, h.products);
     rows[at].value+=h.value;
-    if (status=="returned" || status=="failed") {
+    if (status=="returned" || status=="partial" || status=="failed") {
         rows[at].returnTurns=smmWorkshedIo("turns", "").to_int();
         rows[at].returnDay=smmWorkshedIo("today", "");
     }
@@ -367,11 +369,13 @@ int smmWorkshedSaleValue(item it, int copies) {
 // Harvests what takes no turn: the TakerSpace delivery and a ready cabinet
 // consult. The Asdon has nothing to harvest (its load is the evening's), and
 // crafting TakerSpace supplies is follow-up 5's (#613). The scheduler's own
-// harvest is not automatic, so the KoLUtils guard is lifted for it; whoever
-// keeps the visitor installed sets it again.
+// harvest is not automatic, so the KoLUtils guard is lifted for it and put back
+// even when the harvest aborts.
 SmmWorkshedHarvest smmWorkshedHarvest(item visitor) {
     SmmWorkshedHarvest h;
+    string guard=smmWorkshedIo("get", kSmmWorkshedLockProp);
     smmWorkshedSet(kSmmWorkshedLockProp, "");
+    try {
     if (visitor==$item[TakerSpace letter of Marque]) {
         if (smmWorkshedIo("delivered", "")=="true") h.products="no TakerSpace delivery (already collected today)";
         else if (smmWorkshedIo("collect", "")=="true") {
@@ -382,6 +386,7 @@ SmmWorkshedHarvest smmWorkshedHarvest(item visitor) {
     } else if (visitor==$item[cold medicine cabinet]) {
         string got=smmWorkshedIo("consult", "");
         if (got=="") h.products="no cabinet consult was ready";
+        else if (got.starts_with("failed")) h.problem="the cabinet consult "+got;
         else {
             int bar=index_of(got, "|");
             item it=(bar<0 ? got : substring(got, 0, bar)).to_int().to_item();
@@ -389,7 +394,14 @@ SmmWorkshedHarvest smmWorkshedHarvest(item visitor) {
             h.value=smmWorkshedSaleValue(it, 1);
         }
     }
+    } finally { smmWorkshedSet(kSmmWorkshedLockProp, guard); }
     return h;
+}
+
+// The scheduled visitor's item id: the open visit's, else the guard's, else "".
+string smmWorkshedScheduledId() {
+    SmmWorkshedOpen o=smmWorkshedOpenNow();
+    return o.visitor>0 ? o.visitor.to_string() : smmWorkshedIo("get", kSmmWorkshedLockProp);
 }
 
 // How a returned visit is closed: "returned" (a full visit, which counts as a
@@ -411,10 +423,10 @@ string smmWorkshedReturn(string caller) {
     SmmWorkshedOpen o=smmWorkshedOpenNow();
     SmmWorkshedHarvest none;
     if (keeper!=$item[none] && current==keeper) {
-        // A visit that never reached its evening harvest is not a measurement:
-        // the install never happened, or the visitor was taken out first.
-        if (o.visitor>0) smmWorkshedLedgerNote(o, smmWorkshedClosedStatus(o), "the keeper was already back ("+caller+")"
-            +(o.step=="installing" ? "; the install was not confirmed" : o.step!="harvested" ? "; no evening harvest" : ""), none);
+        // Not a measurement: the install never happened, or the visitor was
+        // taken out by hand and its morning harvest was not seen.
+        if (o.visitor>0) smmWorkshedLedgerNote(o, o.step=="installing" ? "failed" : "partial", "the keeper was already back ("+caller+")"
+            +(o.step=="installing" ? "; the install was not confirmed" : o.step!="harvested" ? "; no evening harvest" : "; no morning harvest seen"), none);
         if (o.visitor>0 || smmWorkshedIo("get", kSmmWorkshedLockProp)!="") smmWorkshedClearOpen();
         return "";
     }
@@ -558,7 +570,9 @@ string smmWorkshedVisitFinish(string caller) {
     SmmWorkshedHarvest h;
     if (visitor==$item[Asdon Martin keyfob (on ring)]) {
         smmWorkshedSet(kSmmWorkshedLockProp, "");
-        string problem=smmWorkshedIo("asdon", "load");
+        string problem;
+        try { problem=smmWorkshedIo("asdon", "load"); }
+        finally { smmWorkshedSet(kSmmWorkshedLockProp, o.visitor.to_string()); }
         if (problem=="") h.products="Asdon load"; else h.problem="the Asdon load did not finish: "+problem;
     } else h=smmWorkshedHarvest(visitor);
     smmWorkshedLeaveChoice();
@@ -579,6 +593,8 @@ string smmWorkshedVisitInstall(item visitor, string caller) {
     smmWorkshedLedgerSave(rows);
     SmmWorkshedOpen o=new SmmWorkshedOpen(visitor.to_int(), today, "installing");
     smmWorkshedSet(kSmmWorkshedOpenProp, smmWorkshedOpenText(o.visitor, o.day, o.step));
+    // guarded from before the install, so an abort inside it leaves no gap
+    smmWorkshedSet(kSmmWorkshedLockProp, o.visitor.to_string());
     if (smmWorkshedIo("install", visitor.to_int().to_string())!="true") {
         SmmWorkshedHarvest none;
         if (smmWorkshedInstalled()==visitor) {
@@ -621,7 +637,7 @@ string smmWorkshedBeforeGarbo() {
 
 boolean smmWorkshedSwitch() {
     if (smmWorkshedReady()!="") return false;
-    item fallback=smmWorkshedFallbackFrom(get_workshed(), get_property("smm.workshed.target"), get_property("smm.workshed.scheduledVisitor"));
+    item fallback=smmWorkshedFallbackFrom(get_workshed(), get_property("smm.workshed.target"), smmWorkshedScheduledId());
     item target=smmWorkshedTarget(fallback);
     // Putting the keeper back is the safe return's: it never buys, drives or
     // aborts (#611). It also leaves an open workshed choice itself.
