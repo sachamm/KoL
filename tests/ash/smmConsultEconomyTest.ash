@@ -99,6 +99,16 @@ void main() {
 	check(!smmToddlerSuppressedByPendingForce(false,false),"Army of Toddlers is not suppressed when no forced noncombat is pending");
 	check(smmToddlerSuppressedByPendingForce(true,false),"pending spikolodon spikes suppress Army of Toddlers so it cannot kill the foe before launching");
 	check(smmToddlerSuppressedByPendingForce(false,true),"pending McHugeLarge Avalanche suppresses Army of Toddlers so it cannot kill the foe before launching");
+	// One forced noncombat a fight, never a spent one (#636)
+	string spikesMacro="if hasskill Launch spikolodon spikes;skill Launch spikolodon spikes;endif;";
+	string avalancheMacro="if hasskill McHugeLarge Avalanche;skill McHugeLarge Avalanche;endif;";
+	check(smmSpikesCanArm(4,false) && !smmSpikesCanArm(5,false) && !smmSpikesCanArm(0,true),"spikes are armed only when one is left and no Avalanche is armed");
+	check(smmForceCastMacro(true,4,false,false)==spikesMacro,"an armed spike with one left is cast");
+	check(smmForceCastMacro(true,5,false,false)=="","a spent spike is never put in the macro");
+	check(smmForceCastMacro(false,0,true,true)==avalancheMacro,"an armed Avalanche with the ski on is cast");
+	check(smmForceCastMacro(true,5,true,true)==avalancheMacro,"spent spikes cannot block an armed Avalanche (2026-12-24)");
+	check(smmForceCastMacro(true,0,true,true)==avalancheMacro,"a fight casts one force at most, the armed Avalanche first");
+	check(smmForceCastMacro(true,0,true,false)=="" && smmForceCastMacro(false,0,false,true)=="","no cast without the ski, or with nothing armed");
 	check(!canStagger($monster[Naughty Sorceress]),"a boss is never planned around a stagger");
 	check(canStagger($monster[fluffy bunny]),"an ordinary monster at no added ML can be staggered");
 	// Everfull Dart Holster Bullseye guard & macro ordering (#271)
