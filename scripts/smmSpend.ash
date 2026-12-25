@@ -1554,8 +1554,9 @@ void smmSpendPortfolio() {
   if (smmSpendSalesVolume(it)<smmSpendMinSales()) continue;
   SmmSpendQuote quote;
   quote.it=it; quote.average=average;
-  quote.toTen=smmSpendTenGap(it,goal)>0;
-  quote.gap=smmSpendBuyableGap(smmSpendPausedGap(it,quote.toTen ? smmSpendTenGap(it,goal) : smmMuseumMissing(it,goal),smmSpendTenGap(it,goal)),smmSpendBuyBlock(it));
+  int tenGap=smmSpendTenGap(it,goal);
+  quote.toTen=tenGap>0;
+  quote.gap=smmSpendBuyableGap(smmSpendPausedGap(it,quote.toTen ? tenGap : smmMuseumMissing(it,goal),tenGap),smmSpendBuyBlock(it));
   if (quote.gap<=0) continue;
   quote.price=mall_price(it);
   if (quote.price>0) quotes[count(quotes)]=quote;

@@ -168,7 +168,8 @@ boolean smmMuseumNeedsCopy(item it) {
     if (!smmMuseumEnabled() || it==$item[none] || !is_displayable(it)) return false;
     SmmMuseumGoal goal=smmMuseumGoal(it);
     // A paused item needs no copy past what its pause lets the case take (#590).
-    if (!goal.known) return smmMuseumPause(it)=="top10" || !smmMuseumPauseStopsDeposits(smmMuseumPause(it));
+    string pause=smmMuseumPause(it);
+    if (!goal.known) return pause=="top10" || !smmMuseumPauseStopsDeposits(pause);
     return smmMuseumPauseTarget(it,goal)-smmMuseumDisplay(it)-smmMuseumStock(it)>0;
 }
 

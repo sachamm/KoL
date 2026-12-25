@@ -246,9 +246,9 @@ void testBuyBlock() {
 		check(smmSpendListBlocked(tooth, toothGoal) && smmSpendPausedGap(tooth, 13, 0) == 0, "top10 at the top ten: no listing, no purchase toward first place");
 		smmMuseumTestPause[tooth.to_int()] = "buy";
 		check(!smmSpendListBlocked(tooth, toothGoal), "buy: a surplus can still be listed");
-		remove smmMuseumTestDisplay[tooth];
 	} finally {
 		clear(smmMuseumTestPause);
+		clear(smmMuseumTestDisplay);
 		smmMuseumTestMode = false;
 		smmSpendTestMode = false;
 		remove smmSpendAverages[kit];
