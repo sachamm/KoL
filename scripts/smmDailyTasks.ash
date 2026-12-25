@@ -11,6 +11,7 @@ import <smmGardenLedger.ash>
 import <smmCompletion.ash>
 import <smmDailyCyber.ash>
 import <smmDailyEudora.ash>
+import <smmDailyWorkshed.ash>
 import <smmTargets.ash>
 import <smmAuditCalibration.ash>
 import <smmRunReserve.ash>
@@ -1085,6 +1086,7 @@ boolean smmDTFinishGoesOn(string id, boolean exhausted) {
 // Every garbo start, the overdrunk sink included, plants tall grass first,
 // after the day's harvest (smmGardenEnsureGrass, garden.md 5.1).
 boolean smmDTGarboRunFor(string task, string command, boolean sink, int rolloverMin) {
+	smmDWVBeforeGarbo(task); // workshed plan 4.3: warn when the keeper is not installed (#611)
 	if (!smmDTestMode) smmGardenEnsureGrass();
 	int operatingBefore = smmDBookPurchases(true);
 	int garboBefore = smmDTGarboSpendSnapshot();
@@ -2385,6 +2387,14 @@ void smmDTDCVapor() {
 	smmDCVaporWithReserve(smmDTYachtzeeReservedCost());
 }
 
+// The run start: the prompt presets, then the safe workshed return before the
+// first task, so any run (also `smmdaily run garbo`) puts the keeper back
+// (workshed plan 4.1, #611). A failed return is a warning, never an abort.
+void smmDTRunStart() {
+	smmDLRunStart();
+	smmDWVRunStart();
+}
+
 // The legacy clean-up must run even when the correspondent's counts cannot be saved.
 void smmDTRunEnd() {
 	try { smmDESaveCounts(); }
@@ -2437,7 +2447,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(3, "dailyDungeon", "Daily Dungeon", "smmDLDailyDungeonReady", "", "smmDNDailyDungeon", "smmDLDailyDungeon", "turns museum need=15", "on", "on");
 	smmDTAdd(3, "drip", "the Drip", "smmDLDripReady", "", "smmDNDrip", "smmDLDrip", "turns museum need=15", "on", "on");
 	smmDTAdd(3, "dolphin", "dolphin whistle for the waiting item", "smmDNDolphinReady", "", "smmDNDolphin", "smmDLDolphin", "turns", "on", "on");
-	smmDTAdd(3, "workshed", "compare owned worksheds; preserve Asdon driving before a confirmed installation", "smmDLWorkshedReady", "", "smmDLWorkshed", "smmDLWorkshed", "", "on", "on");
+	smmDTAdd(3, "workshed", "the backstop for the safe return: put the keeper (smm.workshed.target, the model train set) back in place of a visitor, without buying, driving or aborting; otherwise the owned-workshed comparison", "smmDLWorkshedReady", "", "smmDLWorkshed", "smmDLWorkshed", "", "on", "on");
 	smmDTAdd(3, "gingerbread", "Gingerbread City items", "smmDNGingerbreadReady", "", "smmDNGingerbread", "smmDLGingerbread", "turns museum need=20", "on", "on");
 	smmDTAdd(3, "route.paid", "the IoTM route's paid-turn actions, after the grinds (excluding sword.seed)", "", "smmDLRoutePaidDone", "smmDLRoutePaid", "smmDLRoutePaid", "turns museum", "off", "on");
 	// 4 completion: the completionism goal, on turns the Museum grinds left and garbo has not taken yet
@@ -2487,6 +2497,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "close.unfence", "take back anything still closeted from a garbo run", "", "smmDTUnfenceDone", "smmDTUnfence", "", "repeat nobuy", "on", "on");
 	// plan v5 1.12(c): before any closing buy, also on a day cut before the nightcap
 	smmDTAdd(7, "close.outfit", "the rollover outfit when the run ends without goodnight's (no nightcap, last call, a failed garbo.final)", "smmDTRolloverOutfitReady", "", "smmDTRolloverOutfit", "", "repeat nobuy", "on", "on");
+	smmDTAdd(7, "workshed.visit", "the evening workshed visit (smm.daily.workshedVisit: off, report or act; workshed plan 4.1): once goodnight is over, with today's change unused, the keeper installed and 15 minutes to rollover, install the visitor and take its first harvest; a stopped visit is finished by a later run the same day", "smmDWVReady", "", "smmDWV", "", "nobuy repeat", "on", "on");
 	smmDTAdd(7, "garden.close", "the night's garden crop (garden.md 5.1), once the day's fighting is over: spores until the test night has passed, then the daily crop; an absence crop when one is declared", "smmDTGardenCloseReady", "", "smmDTGardenClose", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "crimbo.shop.close", "Crimbo 2026: A Demonic Store 1/10/100-gem Museum & arbitrage crafts after today's gems and garbo Meat", "smmDCShopReady", "smmDCShopDone", "smmDCShop", "", "", "off", "on");
@@ -2497,7 +2508,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "smmDTSpendReady", "", "smmDNSpend", "smmDLSpend", "repeat", "legacy", "on");
 	smmDTAdd(7, "close.report", "ledgers, price check and the daily resources still unused", "", "", "smmDTReport", "", "repeat nobuy", "on", "on");
 
-	smmDHookRunStart = "smmDLRunStart";
+	smmDHookRunStart = "smmDTRunStart";
 	smmDHookRunEnd = "smmDTRunEnd";
 	smmDHookInterrupted = "smmCOnInterrupted";
 	smmDHookDeferredAfter = "smmDTDeferredAfter";
