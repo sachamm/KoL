@@ -12,6 +12,18 @@ The amendment for [#628](https://github.com/sachamm/KoL/issues/628) (Hell's Bell
 | 6 | 9.7 | 9.9 | 9.6 | 9.8 | 9.8 | **9.76** |
 | 7 | 9.8 | 9.8 | 9.7 | 9.6 | 9.8 | **9.74** |
 | 8 | 9.7 | 9.8 | 9.9 | 9.7 | 9.8 | **9.78** |
+| 9 | 9.6 | 9.8 | 9.8 | 9.8 | 9.9 | **9.78** |
+| 10 | 9.7 | 9.8 | 9.7 | 9.7 | 9.8 | **9.74** |
+| 11 | 9.8 | 9.9 | 9.7 | 9.8 | 9.9 | **9.82** |
+| 12 | 9.8 | 9.9 | 9.7 | 9.8 | 9.9 | **9.82** |
+| 13 | 9.8 | 9.9 | 9.6 | 9.8 | 9.9 | **9.80** |
+| 14 | 9.8 | 10 | 9.7 | 9.9 | 9.9 | **9.86** |
+| 15 | 9.9 | 10 | 9.3 | 9.9 | 9.9 | **9.80** |
+| 16 | 9.7 | 9.7 | 9.5 | 9.6 | 9.8 | **9.66** |
+| 17 | 9.7 | 9.6 | 9.9 | 9.7 | 9.8 | **9.74** |
+| 18 | 9.8 | 9.9 | 9.8 | 9.8 | 9.8 | **9.82** |
+| 19 | 9.9 | 9.9 | 9.8 | 9.9 | 9.9 | **9.88** |
+| 20 | 9.8 | 9.8 | 9.8 | 9.4 | 9.9 | **9.74** |
 
 ## Round 1
 
@@ -194,3 +206,188 @@ Follow-ups 8 to 11 were filed during this round as #646, #647, #648 and #649, an
 | 10 | The route still places repeat copies toward first place; the keep-and-list step was only in 6.3 (Mu4) | 6.2 Choir bullet, whichever way the box goes |
 | 11 | #614 and #615 bodies carry the pre-amendment text (I1) | Section 10: both scopes replaced on merge, a withdrawal comment on #615, and #646 to #648 refreshed |
 | 12 | KoLmafia r29559 adds `locketMonstersKnown` (I2) | Follow-up 10 |
+
+## Round 9
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | The extra fights' stop rule does not follow the value; best size 30 to 60; break-even about +290% (E1) | 3.4: fight on while the next fight's goods (open gaps only, at the item drop worn, latest sales less 10%) exceed about 4,900; only at +300% or more |
+| 2 | Idle Feel Envy casts are worth about +14,000 each on extra fights (E2, M4) | 3.4: casts not kept for that day's overdressed repeat go on the first extra fights; a repeat without a cast is valued at drop rates |
+| 3 | The price-fall evidence is a one-day spike on 12-20 (E3) | 3.4 *Markets* and *Extra overdressed fights*: equipment easing 5% to 40% a week; base-piece averages overstated |
+| 4 | "300,000 for 130,000" is before the discount (E4) | About 274,000 after the discount (+144,000), only for gaps the block left open |
+| 5 | Section 1 and the section 3 table omit the extra fights (E5) | Both mention about +175,000 or more |
+| 6 | Option (c)'s waiting cost leaves out the extra fights' price exposure (E6) | 0.3 to 0.6 million |
+| 7 | Extra fights show "already a photo", which KoLmafia does not log; the worker would stop (K1) | 3.4 *Then* and follow-up 8: "already a photo" read from the page text, not unknown |
+| 8 | "Each a paid turn" ignores the free vibrating demon (K2, M2, I1) | Corrected |
+| 9 | `_hellsBellChoirDemonsDefeated` counts every demon by any source (K3) | Section 9 |
+| 10 | The retry of `hellsbells none` neither leaves choice 1643 nor repeats the independent confirmation (M1) | 4.1: result checked, leave 1643, repeat the `unread` confirmation |
+| 11 | The stage 3 backstop keeps a Choir in when the target is unset (M3) | Follow-up 9: `smmWorkshedDefaultFallback` falls back to the train set from the Choir |
+| 12 | 6.2 and 6.3 set different stopping points for food and drink copies (Mu1) | Both: fill to first place plus the buffer if the pause is lifted (the step lists surplus); keep `keepItem` and list by hand at sole first place if the pause is kept |
+| 13 | *Return* treats the block's copy of the held Manhabbadon and Sheolive bread as a third copy (Mu2) | Reworded: each makes the two with the block's copy |
+| 14 | Two copies now reach #2 to #7; 21 case sales in about two weeks (Mu3) | Corrected |
+| 15 | No price for listing a dropped case (Mu4) | 6.1: at or near latest sales, never under 90% of the average without Sacha's yes, never with undercut functions |
+
+## Round 10
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | The halved-price figure for a later morning is about +7,000, not +20,000 (E1) | Corrected, with +21,000 if two Feel Envy casts are added |
+| 2 | Since round 9's stop rule, a later equipment morning can pay only if the block's extra fights were skipped or cut short (E2) | 3.4, the section 3 table and 6.4 say so |
+| 3 | The route keeps three of each accessory out of the case (E3) | 6.2: `keepItem` 0 for the six non-outfit accessories before the block; the Cenobite pieces keep the default until the tattoo |
+| 4 | Rule 0's delay cost is stale; "under 1%" is about 1% (E4) | 8,000 to 17,000 a day; about 1% |
+| 5 | The 66 cap leaves at most 59 extra fights (E5, K2) | Corrected |
+| 6 | Keep no cast for an overdressed repeat on the block day (E6) | 3.4 *Then* |
+| 7 | The Everfull Dart Holster's Bullseye would make a paid demon look free and skip the extra fights (K1) | 3.4 *Dress* bans it; a free kill counts as paid for the check; section 9 records what ended each fight; follow-up 8's dress string |
+| 8 | The "I Voted!" sticker brings wanderers (K3) | Added to the gear ban |
+| 9 | The stop comes too late: the route, free fights and realms before the `workshed` task are natural encounters (M1) | 4.1, 4.3, 8 and follow-up 9: the run-start hook silences whenever the Choir is installed and stops before the first task if the bells are not `000`; 6.4 no longer calls them garbo fights |
+| 10 | No rule for a fight giving a different demon from the one set (M2) | 3.4 *Then*: confirm the bells as in 4.1; stop if they differ, or the second time |
+| 11 | Follow-up 7 shortens the silencing (M3) | "Silencing and returning in the order of section 4.1" |
+| 12 | The extra fights' copies have no way into the case: no stored ranks, and the close's ten lookups never reach these items (Mu1) | 3.4 *Finish*: place two of each accessory and Cenobite piece by hand (keeping one of each piece for the tattoo), then `dc refresh` the 16 products |
+| 13 | The pause does not stop a deposit of the box; the default keep does (Mu2) | 6.2: `smm.IR.keepItem.12396` set to 1 |
+| 14 | Selling the box has no listing guard (Mu3) | 6.4 (d): the case's guard |
+| 15 | Follow-up 7's "any other answer" would start the wishes under (c) (I1) | (b) or (d): section 6.3 from the answer; (c): nothing until 2027-01-31 |
+| 16 | 6.3's reason to answer no to `completion.fax` predates #166 (I2) | Answer no while #615 is open because opening makes it unnecessary; under (b) or (d), by hand or by `completion.fax` |
+| 17 | The Artist quest and the garment should be two questions (I3) | Sections 1 and 6.1 |
+
+## Round 11
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | The extra fights' value and stop rule use today's prices for goods that pay out over weeks (E1) | 3.4: stop at about 6,500 (a 25% allowance, as section 5 does for Breathitin), fewer than about four gaps open; +110,000 to +175,000 for 20 fights; Feel Envy +10,600 to +14,000; sections 1, 3 and 3.5 match |
+| 2 | Extra fights would be skipped if the locket refused all four of the first demons, though their value needs no locket (K1) | 3.4 condition covers that case |
+| 3 | HP adds monster level before the three quarters (K2) | 3.4 *Safety* |
+| 4 | Setting `smmDStopRun` in the hook lets the first selected task run (M1) | Follow-up 9: the hook halts with `INVARIANT` and aborts, or `smmDRun` checks `smmDStopRun` right after the hook; a test covers `smmdaily run route` with the bells on |
+| 5 | Raw `restore_hp` can buy MP restorers (M2) | Follow-up 8: `smmSpendRestoreOwnedHP(my_maxhp())`, result and `my_hp()` checked |
+| 6 | Lifting a kept pause with a raised `keepItem` makes the step buy back what is on sale (Mu1) | 6.2: clear the raised `keepItem` and delist before lifting |
+| 7 | Follow-up 1 lacks `smm.IR.keepItem.12396` (Mu2) | Added |
+| 8 | 6.2 and 3.4 *Finish* read as contradicting on the Cenobite pieces (Mu3) | 6.2: "unless the extra fights ran" |
+| 9 | Section 1 and 6.4 present the locket entries as certain (I1) | Hedged as untested |
+| 10 | 6.4 does not say why the spending rules do not hold back the box (I2) | Opening spends no Meat and no turn; the cost is a sale given up |
+
+## Round 12
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | The later morning's +144,000 uses today's prices (E1) | 3.4: about +75,000 to +144,000, the lower with the 25% allowance |
+| 2 | The +300% floor is below the stop rule's break-even (E2) | About +330% |
+| 3 | 6.4's list omits the extra fights (E3) | Added |
+| 4 | "At least 225,000" is at its edge at the newer wish average (E4) | "About 225,000" |
+| 5 | 7,500 HP is KoLmafia's model; loathers.net says up to 10,000 (K1) | Both stated |
+| 6 | The paid-turn bracket and the cap do not fit the four-fight case (K2) | "Each other one a paid turn"; 62 after four |
+| 7 | 6,500 is 4,900 ÷ 0.75, not 4,900 plus 25% (K3) | Reworded |
+| 8 | Follow-up 1 repeats "as in 6.2" (K4, M2, Mu3, I1) | Fixed |
+| 9 | The route's combat script and overdrunk fights skip `doItemsAndBuffs`, so `smm.envy.minGain` cannot make the route cast Feel Envy; round 6's fix was not implementable (M1) | Follow-up 8: queue Feel Envy in the route's own prefix for the overdressed demon, or fight that repeat sober outside the route; 6.3 values the repeat at about 15,000 at drop rates until then; 3.4: the repeat fills the base pieces' share, all ten only with Feel Envy |
+| 10 | `dc refresh 12404` reads a number as a count of stale rankings (Mu1) | 3.4 and 6.2: `dc refresh <item name>`, by name |
+| 11 | Follow-up 1 would buy single copies (Mu2) | Up to two of each Choir product |
+| 12 | Sole first place for the foods and drinks is 13 or 14 copies (Mu4) | Corrected |
+
+## Round 13
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | Without Feel Envy on the route's repeats, the accessories take five to ten weeks, so the window is longer and the low figure lower (E1) | 3.4: both fill times; about +70,000 for 20 extra fights if prices ease 10% a week or more |
+| 2 | Rule 0's daily delay cost is not in 6.4 (E2) | 6.4 gives it |
+| 3 | Wishes at 49,000 are above the price ceiling (E3) | 6.3: the price needs Sacha's approval too |
+| 4 | The golden pet rock's average is stale (I2) | About 18,000 on 12-25 |
+| 5 | The Choir completion row has no text under (a) before opening (I1) | Follow-up 6 |
+| 6 | Sing Along is usually not cast against demons (K1) | 3.4 *Safety* reworded; the full-HP rule stands |
+| 7 | An aborted overdressed fight leaves `smm.envy.minGain` at 1 for good (M1) | Follow-up 8's `finally` clears it whether or not a fight is open; 3.4's abort sentence clears it by hand |
+| 8 | Nothing says what starts the worker or tells the scheduler someone will run the morning (M2) | Follow-up 9 and rule 0: Sacha arms the morning (for example `smm.workshed.choirMorning`); the worker clears it and is started by hand |
+| 9 | The status refresh has no command (M3) | 4.1: `refresh status` |
+| 10 | Follow-up 8 depends on follow-ups 3 and 9 (M4) | Stated, with a Choir-only return as the alternative |
+| 11 | No one buys the second copy of each Cenobite piece; under (a) follow-up 6 could buy a set the block supplied (Mu1) | Follow-up 1 buys the second copy; follow-up 6 buys only pieces neither the block nor the wish supplied |
+| 12 | The older box prices and precedent prices are not in a source paper (Mu2) | amendment-sources.md lists them with item numbers and dates |
+
+## Round 14
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | 6.3's 15,000 for the overdressed repeat is gross while 23,000 is net (E1) | About 9,000 at drop rates, on the same basis as 23,000 |
+| 2 | The belt's average is also inflated by the 12-20 spike (E2) | 3.4 *Markets* |
+| 3 | Five of the six foods and drinks last sold on 12-22 or 12-23 (E3) | Corrected |
+| 4 | 0.3 to 0.6 million is 0.5% to 1% of the box (E4, I2) | Corrected |
+| 5 | Sections 1, 3, 3.5 and 6.4 omit the +70,000 low case (I1) | All say +70,000 to +175,000 |
+| 6 | The block does not check the combat settings, which garbo or an interrupted route can leave changed (M1) | 3.4 *Where*: check `customCombatScript`, `battleAction`, `betweenBattleScript` and `get_auto_attack()`, and restore them first; follow-up 8 takes 3.4's preconditions |
+| 7 | KoLmafia also reads the game's value if the answer page still shows the choice (M2) | 4.1 reworded; the confirmation steps stand |
+| 8 | The arming date is ambiguous (M3) | The block's morning; the evening install accepts tomorrow's date |
+| 9 | The package map is read by three other scripts (M4) | 4.3: used only to list and classify products, never to open a box |
+| 10 | The diet already stored stale ranks for Manhabbadon and Sheolive bread (Mu1) | 6.2 and 3.4 *Finish* say so; the diet is named among the scripts that look ranks up |
+
+## Round 15
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | Major: the Sword of S Words is not considered. `sword.seed` would move the Sword to the overdressed demon (checked: it passes `smmIRSimpleLoot`, and its loot far beats urchin urchin's), and garbo's 100 kills would fill the equipment gaps in about a day (M1) | New 3.4 paragraph and section 7 row: the plan lets the Sword fill the gaps, then excludes the demon from the seed (`smm.IR.swordSeedExclude`, follow-up 8; by hand until then). The extra fights and later Choir mornings run only if the Sword is kept off the demon; sections 1, 3, 3.5 and 6.4 credit the gaps to the Sword |
+| 2 | `smmDRestoreCombatScript` restores only two of the four settings (M2) | 3.4 *Where*: put back each that differs by hand |
+| 3 | A misplaced parenthesis on phylum banishes (M3) | Moved |
+| 4 | The first full heal costs about 1,100 MP; a free hot tub soak could do it (E1) | Follow-up 8 |
+| 5 | 21 case sales are not a lower bound on cases found (Mu1) | amendment-sources.md reworded |
+| 6 | The Cenobite set is about 11,000 at the averages (Mu2) | Corrected |
+| 7 | Which box answer keeps or clears the fax exclusion (I1) | Follow-up 10: kept under (a) and (c) until each demon is settled; cleared under (b) and (d) |
+| 8 | The Choir row reads only `item_amount` (I2) | Follow-up 6 adds `closet_amount` and `storage_amount` |
+
+## Round 16
+
+All five reviewers raised the Sword's exit from the overdressed demon. Checked in `smmIotmRouteCore.ash`: `smmIRGenerateSwordSeed` skips any candidate not worth more than the current target (`old_value`), but that value comes from `smmIRLoot`, which prices copies past the open gaps and a week's sales at autosell (`smmIRRewardValue`, `smmDailyLiquidValue`). After a day of kills the demon is worth about 200 at +800%, against urchin urchin's 550, so the seed should move the Sword off by itself. The exclusion stays as a fallback, made to work on the current target.
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | The exclusion as planned cannot move the Sword off the demon, and a re-seed by hand is undone by the next day's seed (K1, M1, I1); the seed's own valuation should move it off after a day (E1) | 3.4, section 7 and follow-up 8: the seed's valuation moves it off; if not, `smm.IR.swordSeedExclude` counts an excluded current target as worth nothing; until then `smm.daily.task.sword.seed` is set to `off` before re-seeding by hand |
+| 2 | The cost leaves out a day of the current loot (about 55,000), the second reminiscence and the unsold surplus (E2, Mu3); "for nothing" contradicts "one reminiscence and one turn" (I3) | 3.4 lists each cost; the plan no longer says the Sword fills the gaps "for nothing" |
+| 3 | "About a day" holds only on ordinary Barf days (0 to 46 Sword kills on the labyrinth days of 12-16 to 12-24) and at about +520% item drop or more (Mu2) | 3.4 says so; elsewhere "one to four days" |
+| 4 | `dc refresh` runs only after the extra fights, so on the Sword path no ranks are stored (Mu1) | 3.4 *Finish*: unconditional |
+| 5 | The overdressed demon's locket repeat is worth about autosell while the surplus lasts (E1) | 3.4 |
+| 6 | The phylum-banish parenthesis was copied, not moved (E3, K2, M2, Mu4, I2) | The second copy removed |
+
+## Round 17
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | Sections 1 and 3.5 say one reminiscence and one turn; 3.4 counts two. The lost loot is about 550 a kill, about 55,000 in all, not a day (E1, M2, I3, Mu1) | Both: two reminiscences and two turns, about 55,000 in all |
+| 2 | The Sword path is credited with the +70,000 to +175,000 of 20 paid fights; it fills every gap, about +350,000 to +500,000 (E1, Mu1) | Sections 1, 3, 3.4 and 3.5 give both figures, the Sword's as an estimate (gaps of about 622,000 at the latest sales, less the discount and the easing allowance) |
+| 3 | 6.4 counts the Sword's gap fill as a gain of opening, though the wish of 6.3 leads to the same step; 6.3 still values the overdressed repeat at 9,000 to 23,000 while the surplus lasts (E2, I1; round 16 E2's second half) | 6.4: not a difference between the options; 6.3: about autosell until the surplus has sold; option (c)'s reason restated |
+| 4 | Nothing keeps the Sword from being the familiar in a demon fight, where it would swap the drops (K1) | 3.4 *Dress* and follow-up 8: `my_familiar()` checked before each demon fight, including the extra fights and first repeats |
+| 5 | At +520% the base rate only just fills the largest gap on average (K2) | Reworded |
+| 6 | Setting `sword.seed` to `off` does not stop `iotmroute run`, the legacy `route` task or the unrestricted main pass (M1) | 3.4 and section 7: re-seed by hand after any run that moves the Sword back, or do follow-up 8 first |
+| 7 | Section 7 still says "about a day" (I2) | One to four days |
+| 8 | "5 to 7 a day" is the whole market; our share is about one (Mu2, E3) | 3.4 says so |
+| 9 | On the Sword path the route places every Cenobite copy past the three it keeps (Mu3) | Section 6.1's tattoo row says one of each stays |
+| 10 | Discuit or Manhabbadon goes over 700,000 at four or five more copies (Mu4) | 6.2 reworded |
+
+## Round 18
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | Round 17 dropped turning `sword.seed` off, so the stopgap re-seed is undone before garbo each morning (M1) | 3.4 and section 7: `smm.daily.task.sword.seed` set to `off` (the only seeding path in `smmdaily` under the `plan` profile), re-seed by hand, check `swordOfSWordsMonster` after any other seed path, and turn it back on once follow-up 8 is merged |
+| 2 | Later Choir income needs the Sword kept off the demon too (E1) | Section 3's Choir row and 6.4 |
+| 3 | Section 1 item 7 gives no gap figure (E2) | Added |
+| 4 | The 765,000 surplus is after the 10% discount (E3) | Relabelled |
+| 5 | The familiar check is missing from the first repeats of 6.2 and the shut-box fights of 6.3 (K1, I1) | Both, and follow-up 6 |
+| 6 | The shut-box path has no Museum steps, so the Sword's copies would be neither placed nor valued as gaps (Mu1) | 6.3 step 1 and follow-up 6: accessory `keepItem` 0, hand placement and `dc refresh` for the 16 products |
+| 7 | Two copies reach #2 to #8, not #7 (Mu2) | Corrected |
+| 8 | 6.4 counts the block's goods as a gain of opening, though the wishes bring them too (I2) | 6.4: the gain is the cheaper, surer route |
+| 9 | The Cenobite row says buy the four if the box stays shut (I3) | Feel Envy on the wish first; buy only if it fails |
+| 10 | Section 2 could cite loathers.net's "turn the bells off to ensure you can still encounter the desired monster" (K2) | Added |
+
+## Round 19
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | After each `hellsbells` change choice 1643 stays open, and `smmDCombatPrepare` and the pre-adventure script then do nothing (M1) | 3.4 *Then* and follow-up 8: leave 1643 and check `handling_choice()` before the heal and each fight |
+| 2 | Follow-up 9's Choir fallback contradicts itself, since the Asdon branch honours `keep` and `none` (M2) | The train set whenever the Choir is installed, before the target is read |
+| 3 | The Sword's +350,000 to +500,000 reads as gross (E1) | Labelled net in sections 1, 3, 3.4 and 3.5; 3.4 also gives 420,000 to 560,000 before the costs |
+| 4 | The wanderer check misses Monster Habitats and the Spooky VHS Tape, which KoLmafia does not count as counters (K1) | Added, with `_monsterHabitatsFightsLeft` and `spookyVHSTapeMonster` (names checked in KoLmafia's defaults.txt) |
+| 5 | "keepItem above the count held" leaves no margin (Mu1) | 99, as for the case, in 3.4, 6.2 and 6.3 |
+| 6 | The block's timing during the labyrinth is not stated (I1) | 6.4: not the evening before a Crimbo test day, nor the last evening before ordinary days |
+
+## Round 20
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | Major: 6.4 turns the box's value into 29 to 33 milestones as if Meat were the limit; the spending step left 2 to 35 million unspent on 14 of 15 days and Meat rose from about 261 to 601 million, and 1.79 million was one day's dearest gap (Mu1) | 6.4 replaced: a sale adds no milestones by itself, and purchases by hand could already be paid from Meat held; "largest single trade-off" becomes "largest sale value", whose Museum value is small while Meat is not the limit. This strengthens (a) |
+| 2 | About half of the Sword's gap value is the scripts' buffer past sole first place, which rule 3 of 6.2 values at nothing (E1) | Sections 1, 3, 3.4 and 3.5: about +150,000 to sole first place to +500,000 with the buffer, net |
+| 3 | The free test and the extra fights still do not leave choice 1643 (K2, M1) | Both now leave it and restore HP |
+| 4 | Follow-up 8's dress string does not exclude the Peridot of Peril (K1) | Added, with `mappingMonsters` checked false |
+| 5 | KoLmafia does count the Spooky VHS Tape; Be Gregarious is missing (M2) | 3.4 *Where* reworded, with `beGregariousFightsLeft` |
+| 6 | The header's list of changed sections leaves out 6.1, 6.2 and the renumbered 3.5 (I1) | Header reworded |
+| 7 | The council brief dates the Time-Spinner to October 2016; KoLmafia says September (I, note) | The brief corrected; the plan already said September |

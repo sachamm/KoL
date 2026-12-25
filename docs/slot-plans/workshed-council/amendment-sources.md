@@ -66,6 +66,9 @@ The cited facts behind the [#628](https://github.com/sachamm/KoL/issues/628) ame
 | pocketwatch / poppet / swizzle stick / bib / belt / lip coil | 7,255 / 3,326 / 4,256 / 4,313 / 8,026 / 5,207 | 6,666 / 3,545 / 3,333 / 2,995 / 4,995 / 3,500 |
 | black sunglasses case | 38,593,235 (21 sold) | 40,000,000 (12-23), 62,000,000 (12-21), 38,888,888 (12-20) |
 | pocket wish | 42,946 | many at 100 on 12-25 (a bulk buyer); not a real price |
+| Older workshed boxes (read 12-25 about 03:00 UTC): Sealed TakerSpace letter of Marque (11686) / packaged cold medicine cabinet (10814) / packaged model train set (11044) / unopened diabolic pizza cube box (10334) | 79,936,177 / 96,772,642 / 192,377,571 / 279,999,845 | 79,900,000 (12-07) / 95,000,000 (12-21) / 174,999,000 (12-19) / 280,000,000 (09-24) |
+| LI-11 Motor Pool voucher (9507, the Asdon box) | 2,111,111,111 | 2,111,111,111 (11-20), the only sale in a year |
+| The boxes opened on 11-28 (read 12-25): stocking full of bones (12049) / seal-clubbing club loot box (12133) / meat shield toddler (12321) | 103,489,590 / 85,029,503 / 60,023,405 | 90,000,000 (12-24) / 95,800,000 (12-24) / 60,000,000 (12-25) |
 
 - **Sums at the latest sales:** foods 46,966; drinks 33,000; equipment for one overdressed fight at +800% item drop: 0.9 × (512 + 1,999 + 394) = 2,615 for the base pieces, and 0.45 × (2,995 + 6,666 + 3,545 + 3,333 + 2,995 + 4,995 + 3,500) = 12,613 for the accessories, 15,228 in all. Cenobite set: 5,900 to 7,566.
 - **Six wishes** at the average plus a turn each: 6 × (42,946 + 4,600) = 285,276.
@@ -73,7 +76,7 @@ The cited facts behind the [#628](https://github.com/sachamm/KoL/issues/628) ame
 
 ## Search for a sunglasses rate
 
-Web searches on 2026-12-25 (KoL wiki, loathers.net, the KoLmafia repository, forums) found no measured drop rate for the black sunglasses case. loathers.net and a speed guide say only "very rarely". Sales show that at least 21 cases have been found game-wide since 2026-12-01.
+Web searches on 2026-12-25 (KoL wiki, loathers.net, the KoLmafia repository, forums) found no measured drop rate for the black sunglasses case. loathers.net and a speed guide say only "very rarely". Pricegun records 21 sales from 12-10 to 12-23. Resales count again, so fewer distinct cases may have been found, and unsold ones are not seen.
 
 ## Repository evidence
 
