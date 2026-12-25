@@ -91,6 +91,22 @@ void main() {
 	check(count(kSmmCodpieceIotmGems) == 3 && (kSmmCodpieceIotmGems contains heart) && (kSmmCodpieceIotmGems contains bcz)
 		&& (kSmmCodpieceIotmGems contains peridot), "the IoTM gems are the Heartstone, the zirconia and the Peridot");
 
+	// completion.read's codpiece line
+	item [slot] none;
+	string [int] row = smmCodpieceReadRow(none, 0);
+	check(row[0].contains_text("not found") && row[1] == "", "no codpiece and no gems: the line says the gems are unknown");
+	row = smmCodpieceReadRow(none, 1);
+	check(row[0] == "codpiece1 empty, codpiece2 empty, codpiece3 empty, codpiece4 empty, codpiece5 empty; 0 of 5 massive gemstones"
+		&& row[1].contains_text("\"equip codpiece1 massive gemstone\""), "an empty codpiece lists five empty slots and how to fill the first: " + row[0] + " / " + row[1]);
+	row = smmCodpieceReadRow(gems, 1);
+	check(row[0] == "codpiece1 massive gemstone, codpiece2 Peridot of Peril, codpiece3 empty, codpiece4 Heartstone, codpiece5 Heartstone; 1 of 5 massive gemstones",
+		"each slot is listed: " + row[0]);
+	check(row[1].contains_text("Peridot of Peril") && row[1].contains_text("\"unequip codpiece2\""), "an IoTM gem held comes first in the next step: " + row[1]);
+	item [slot] five;
+	foreach s in $slots[codpiece1, codpiece2, codpiece3, codpiece4, codpiece5] five[s] = gemstone;
+	row = smmCodpieceReadRow(five, 0);
+	check(row[0].ends_with("5 of 5 massive gemstones") && row[1] == "", "five massive gemstones need nothing more, even with the codpiece itself unread");
+
 	// --- KoLmafia's maximizer and counts, logged out --------------------------
 	foreach it in $items[The Eternity Codpiece, Mayor Ghost's sash, plastic detective badge, observational glasses, tiny die-cast goose a-laying]
 		cli_execute("test inventory add " + it);

@@ -91,3 +91,35 @@ string smmCodpieceExcludeHeld(string maxString) {
 		if (gem != $item[none]) wearable[gem] = max(0, available_amount(gem) - smmCodpieceHeldIn(gem, gems));
 	return smmCodpieceExcludeHeldFrom(maxString, gems, wearable);
 }
+
+// completion.read's "codpiece" line: what each slot holds and the next step.
+// owned counts the codpieces KoLmafia sees anywhere; the gems are read even
+// without one, since KoLmafia keeps them apart from the item. {0: state, 1: next}
+string [int] smmCodpieceReadRow(item [slot] gems, int owned) {
+	string state;
+	int gemstones = 0;
+	int filled = 0;
+	slot open = $slot[none];
+	slot iotmAt = $slot[none];
+	foreach s in $slots[codpiece1, codpiece2, codpiece3, codpiece4, codpiece5] {
+		item gem = gems[s];
+		state += (state == "" ? "" : ", ") + s + " " + (gem == $item[none] ? "empty" : gem.to_string());
+		if (gem != $item[none]) filled++;
+		if (gem == $item[massive gemstone]) gemstones++;
+		else if (open == $slot[none]) open = s;
+		if ((kSmmCodpieceIotmGems contains gem) && iotmAt == $slot[none]) iotmAt = s;
+	}
+	string [int] row;
+	if (owned < 1 && filled == 0) {
+		row[0] = "not found, so its gems are unknown (see the ownership line)";
+		row[1] = "";
+		return row;
+	}
+	row[0] = state + "; " + gemstones + " of 5 massive gemstones";
+	if (iotmAt != $slot[none])
+		row[1] = "take the " + gems[iotmAt] + " out with \"unequip " + iotmAt + "\": the route and the completion phase wear it as an accessory";
+	else if (gemstones < 5)
+		row[1] = "fill " + open + " and the other slots with massive gemstones (\"equip " + open + " massive gemstone\"; the steps are on #642)";
+	else row[1] = "";
+	return row;
+}
