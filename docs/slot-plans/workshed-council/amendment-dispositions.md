@@ -29,6 +29,10 @@ The amendment for [#628](https://github.com/sachamm/KoL/issues/628) (Hell's Bell
 | 23 | 9.9 | 9.8 | 9.7 | 9.8 | 9.9 | **9.82** |
 | 24 | 9.9 | 9.9 | 9.7 | 9.9 | 9.8 | **9.84** |
 | 25 | 9.9 | 9.7 | 9.9 | 9.9 | 9.8 | **9.84** |
+| 26 | 9.8 | 9.9 | 9.7 | 9.9 | 9.9 | **9.84** |
+| 27 | 9.9 | 9.9 | 9.8 | 9.9 | 9.8 | **9.86** |
+| 28 | 9.6 | 9.8 | 9.8 | 9.7 | 9.8 | **9.74** |
+| 29 | 9.8 | 10 | 9.7 | 9.7 | 9.9 | **9.82** |
 
 ## Round 1
 
@@ -460,3 +464,57 @@ All five reviewers raised the Sword's exit from the overdressed demon. Checked i
 | 5 | "In that case" points at the wrong case, and the later morning's sizing is looser than the stop rule (E1) | Reworded; the extra fights' stop rule applies |
 | 6 | Resetting a hand-listing keep to "unset" leaves out the Cenobite pieces (Mu1) | 0 for them too once the tattoo is claimed |
 | 7 | 6.4 allows opening on an evening that then fails the visit conditions (I2) | Open only on an evening that already meets them, then install at once |
+
+## Round 26
+
+Before applying this round, origin/main (with #650, #651 and #652) was merged into the branch.
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | Follow-up 10 already merged in #652 as `smm.daily.completionLocketExclude`, whose help text says `none` under (b) and (d), against the plan; it does not read `smm.completion.choirBox`; 6.3 and section 7 still call it future work (M1) | Follow-up 10 names the merged settings and says to set the exclusion to the three productive demons under (b) or (d); follow-up 6 corrects the help text and the daily-script line; the box setting is read by the row only; 6.3 and section 7 updated |
+| 2 | #590 and #641 have merged (M2) | 2.1 and 6.2 updated; 6.2 says why the plan keeps `buy` rather than the new `all` or `top10` |
+| 3 | Round 25's armed-morning exception is missing from 4.1 (E2, M3) | Added |
+| 4 | During the labyrinth garbo made only 69 Sword kills in nine days, so "one to four days" holds only on ordinary Barf days (E1) | 3.4 says so; elsewhere "one to four ordinary Barf days" |
+| 5 | The 6.4 opening sentence is hard to follow (K1, I1) | Three sentences in follow-up 7's order |
+| 6 | The Lil' Doctor bag's quest offer is a noncombat (K2) | 3.4: check `questDoctorBag` is not `unstarted`, or exclude the bag |
+| 7 | A case placed unopened gives the same tie and can be sold later (Mu1) | 6.1 |
+
+## Round 27
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | Follow-up 8 lacks the Möbius and Lil' Doctor checks; `questDoctorBag` returns to `unstarted` after every house call (K1, M1) | Follow-up 8: `_mobiusRingPrimed` checked, and `-equip Lil' Doctor™ bag` when the quest is unstarted |
+| 2 | A keep of 0 for the Cenobite pieces leaves no set to wear (+6 familiar experience) (I1) | 1, so one set stays out |
+| 3 | Follow-ups 6 and 10 name different #652 texts; there are three (M2, I2) | Both name the help text, the `completion.read` row and `docs/daily-script.md` |
+| 4 | Follow-up 7 never sets the exclusion, and sets the box setting only under (a) (I3) | Each answer sets both |
+| 5 | An unopened case fills the case's page (12453), not the sunglasses' (12414) (Mu1) | Reworded |
+| 6 | On 12-25 the latest case sale was below 90% of the average, so the two listing rules disagree (Mu2, E2) | List at the higher of the two, lower only with Sacha's yes |
+| 7 | *Later visits* cites the +234% floor; *Dress* sets +250% (E1) | +250%, about 5,900 a fight |
+
+## Round 28
+
+Before applying this round, origin/main (with #656 and #658) was merged into the branch.
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | Round 27's listing fix also replaced the box's sentence in 6.4, so the box showed the case's prices (E2, K1, M1, Mu1) | 6.4: about 59.0 million latest and 52.7 million at 90% of the average |
+| 2 | The wishes are priced as bought, though Tquilla's genie bottle makes three a day (E1) | 3.4, 3.5, 6.3 and 6.4: own wishes at sale value less 10%, about 265,000 with the fax; the block about 200,000 better; buying still needs Sacha's yes |
+| 3 | "One to four ordinary Barf days" does not match a cost of one day; the seed moves once a day (E3) | One or two ordinary Barf days, about 55,000 a day |
+| 4 | Under (b) or (d) the knife-faced demon would leave the exclusion, and the fax step checks only a third of maximum HP (K2) | Follow-ups 6, 7 and 10: it stays excluded until fought by hand under 3.4's rules |
+| 5 | One Cenobite set kept to wear means three copies of each piece for the top ten; 6.1 still places all four (Mu2, I1) | 6.1, 6.2, 3.4 *Finish* and follow-up 1 |
+| 6 | `unrestricted` calls `smmWorkshedSwitch` too, so it could waste an armed morning (M3) | 4.1 and follow-up 9: the switch itself declines to remove the Choir then |
+| 7 | Follow-up 11 (#649) merged in #656 (M2) | Follow-up 11 says so |
+
+## Round 29
+
+Before applying this round, origin/main (with #654, #659 and #661) was merged into the branch.
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | #659 now pauses the do-not-buy list and the 16 Choir products by default (20 at `top10`), but not the box or the case; setting `buy` by hand would weaken a `top10` default, lifting needs `off`, and the 3.4 check fails on a blank setting (M1, Mu1) | Sections 1, 3.4, 6.2 and follow-up 1: defaults described, only 12396 and 12453 set by hand, `off` to lift, the check accepts a blank setting |
+| 2 | Rule 0 and 6.3 step 3 still use bought-wish prices; amendment-sources.md too (E1, I1) | About 43,000 a wish and 130,000 for three; the sources show both bases |
+| 3 | The bought-wish figure uses the average, not the ceiling or latest sale (E2) | Both given |
+| 4 | 560,000 leaves out the easing allowance; a second day on the demon lowers the buffer figure (Mu2, E3) | The bases named; about +300,000 to +500,000 with the buffer |
+| 5 | Declining in `smmWorkshedSwitch` alone makes `unrestricted` abort at its assert (M2) | The decline goes in `smmWorkshedReady` |
+| 6 | "About 6,000 to 11,000 more" is one set, not two (Mu3) | 12,000 to 22,000 |
+| 7 | 6.1's first question still says to place the set (I2) | The copies beyond one wearable set |
