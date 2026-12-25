@@ -619,7 +619,7 @@ VERIFY_ENTRIES=(
 	smmHallo.ash fr.ash gbc.ash smmRecovery.ash smmUnrestricted.ash dc.ash
 	targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash smmLearnSkills.ash
 	measure.ash
-	smmSweepChoice.ash
+	smmSweepChoice.ash smmFaxChat.ash
 )
 for entry in "${VERIFY_ENTRIES[@]}"; do
 	batch_add verify "verify_$entry" "try; verify $entry"
@@ -1136,7 +1136,7 @@ else echo "skip: no node here, so tools/crimbo-replay.cjs was not tested (CI run
 
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyEudora.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyCrimboPiles.ash $REPO/scripts/smmDailyCrimboPickaxe.ash $REPO/scripts/smmDailyCrimboTammy.ash $REPO/scripts/smmDailyCrimboTower.ash $REPO/scripts/smmPickaxeLedger.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmSweepZones.ash $REPO/scripts/smmSweepChoice.ash $REPO/scripts/smmHeartstone.ash $REPO/scripts/smmDailyCrimboClose.ash $REPO/scripts/smmDailyCrimboCloseRules.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyEudora.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyCrimboPiles.ash $REPO/scripts/smmDailyCrimboPickaxe.ash $REPO/scripts/smmDailyCrimboTammy.ash $REPO/scripts/smmDailyCrimboTower.ash $REPO/scripts/smmPickaxeLedger.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmSweepZones.ash $REPO/scripts/smmSweepChoice.ash $REPO/scripts/smmFaxWatch.ash $REPO/scripts/smmFaxChat.ash $REPO/scripts/smmHeartstone.ash $REPO/scripts/smmDailyCrimboClose.ash $REPO/scripts/smmDailyCrimboCloseRules.ash"
 # One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
 # whether to ask the clan about a fax change, with a one-minute timeout whose
 # default is "no", so an unattended run is never held and never says yes.
@@ -1154,6 +1154,11 @@ else pass "the Crimbo P&L never reads garboResultsItems"; fi
 # in it (plan v5 3.4, #525).
 if grep -n -i "crimbo26_chrysalis" "$REPO"/scripts/*.ash "$REPO"/scripts/*.js | grep -v ":[0-9]*:[[:space:]]*//"; then fail "a script names the chrysalis action outside a comment"
 else pass "no script requests Abuela's chrysalis"; fi
+
+# KoLmafia never sends a chat page asked for with visit_url() and returns ""
+# (#166), so a script that tries would always find chat empty.
+if grep -n "newchatmessages\|submitnewchat" "$REPO"/scripts/*.ash "$REPO"/scripts/*.js | grep -v ":[0-9]*:[[:space:]]*//"; then fail "a script asks for a chat page, which KoLmafia never sends"
+else pass "no script asks for a chat page with visit_url"; fi
 
 # Crimbo rerun idempotence against the journal (#393, plan 5.4c).
 if rerun_out="$(node --test "$REPO/tests/crimbo-rerun-tests.cjs" 2>&1)"; then

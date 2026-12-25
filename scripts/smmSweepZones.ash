@@ -248,6 +248,74 @@ string smmCHardnessText(int hardness) {
 }
 
 // ---------------------------------------------------------------------------
+// Clan dungeon zones KoL refused. KoLmafia calls every one of them open without
+// looking (KoLAdventure.canAdventure), so only the refusal tells. No turn is
+// lost by it, but asking again every day is pointless: a zone opens again when
+// the clan starts its dungeon anew, so a refused one is left alone for a week.
+
+string kSmmCClosedZonesKey = "smm.completion.closedZones"; // kept: "<zone>#<yyyyMMdd>#<why>"
+int kSmmCClosedDays = 7;
+
+boolean smmCClanDungeon(string zone) { return $strings[Clan Basement, Hobopolis, Dreadsylvania] contains zone; }
+
+// Why KoL refused a clan dungeon zone, from the clan's basement page and the
+// Hobopolis page. The markers are the ones canadv.ash has long relied on.
+string smmCClosedCause(string name, string zone, string basement, string hobopolis) {
+	if (basement.contains_text("not allowed")) return "the clan does not let this character into its dungeons";
+	string note;
+	if (zone == "Hobopolis") {
+		boolean crossed = hobopolis.contains_text("deeper.gif");
+		if (name == "A Maze of Sewer Tunnels" && crossed) return "this character has already crossed the sewers";
+		// No way past the sewers: not crossed yet, or no Hobopolis at all. The
+		// page alone does not say which, so the pictures are still named.
+		if (name != "A Maze of Sewer Tunnels" && !crossed) note = "no way past the sewers is shown; ";
+	}
+	// Name the pictures, Hobopolis first, so the next log shows what to look for.
+	string seen;
+	int shown = 0;
+	matcher pictures = create_matcher("otherimages/([A-Za-z0-9_/.-]+\\.gif)", hobopolis + basement);
+	while (pictures.find() && shown < 8) {
+		string picture = pictures.group(1);
+		if ((" " + seen + " ").contains_text(" " + picture + " ")) continue;
+		seen += (seen == "" ? "" : " ") + picture;
+		shown += 1;
+	}
+	return note + "no known reason on the clan's pages, which show " + (seen == "" ? "no pictures" : seen);
+}
+
+// Whole days between two yyyyMMdd dates; rounded, as a clock change makes one
+// of them 23 or 25 hours long.
+int smmCDaysBetween(string first, string last) {
+	if (!create_matcher("^\\d{8}$", first).find() || !create_matcher("^\\d{8}$", last).find()) return -1;
+	return round((date_to_timestamp("yyyyMMdd", last) - date_to_timestamp("yyyyMMdd", first)) / 86400000.0);
+}
+
+boolean smmCClosedStill(string date, string today) {
+	int days = smmCDaysBetween(date, today);
+	return days >= 0 && days < kSmmCClosedDays;
+}
+
+// Why a zone is left alone now, "" when it is not.
+string smmCClosedWhy(string list, string name, string today) {
+	foreach i, entry in split_string(list, "\\|") {
+		string [int] part = split_string(entry, "#");
+		if (count(part) == 3 && part[0] == name && smmCClosedStill(part[1], today))
+			return "KoL refused it on " + part[1] + " (" + part[2] + "); it is tried again after " + kSmmCClosedDays + " days";
+	}
+	return "";
+}
+
+// The list with a zone refused today; its older entry and any that ran out go.
+string smmCWithClosed(string list, string name, string today, string why) {
+	string kept;
+	foreach i, entry in split_string(list, "\\|") {
+		string [int] part = split_string(entry, "#");
+		if (count(part) == 3 && part[0] != name && smmCClosedStill(part[1], today)) kept = smmCWithEntry(kept, entry);
+	}
+	return smmCWithEntry(kept, name + "#" + today + "#" + replace_all(create_matcher("[|#]", why), " "));
+}
+
+// ---------------------------------------------------------------------------
 // The hook's work, called by KoLmafia through choiceAdventureScript for every
 // choice met while the locket sweep adventures.
 
