@@ -17,7 +17,8 @@
 // outputs by item; Poké-Gro fertilizer drops (and those after garbo's main
 // run), copies gained and used, tall grass patches taken; paid fights, in tall
 // grass or not, before and after garbo's main run ended, and those after
-// garden.open outside tall grass and the rose and mushroom visits; the
+// garden.open outside tall grass and the rose and mushroom visits (the day's
+// last fight stays unsettled: only the next adventure's number shows its cost); the
 // mushroom visit (action, page level, preference before and after, or why it
 // was skipped); rose fights offered (the census), fought and photographed, and
 // the maze's points; the test night; c* at the end of the day; and for each
@@ -83,6 +84,38 @@ string [string] smmGLFields(string rest) {
 
 void smmGLAdd(string [string] row, string key, int n) { if (n!=0) row[key]=(row[key].to_int()+n).to_string(); }
 
+// KoLmafia numbers an adventure "[N] Zone" before it happens, by turns played
+// or (logReverseOrder) by adventures left. True when this log counts down.
+boolean smmGLCountsDown(string [int] lines) {
+    int last=-1; int up; int down;
+    foreach i, line in lines if (line.starts_with("[")) {
+        matcher header=create_matcher("^\\[([0-9]+)\\] ",line);
+        if (!header.find()) continue;
+        int turn=header.group(1).to_int();
+        if (last>=0 && turn==last+1) up+=1;
+        if (last>=0 && turn==last-1) down+=1;
+        last=turn;
+    }
+    return down>up;
+}
+
+// Whether the adventure numbered `turn` cost a turn, from the next number.
+// Counting down, adventures gained in between are part of the difference.
+boolean smmGLPaid(int turn, int next, int gained, boolean countsDown) {
+    return next!=turn+(countsDown ? gained : 0);
+}
+
+// A paid fight, with the crop planted when it was won.
+void smmGLPaidFight(string [string] row, string part, string crop, boolean outside, int n) {
+    if (crop=="grass") smmGLAdd(row,"fights.grass."+part,n);
+    else if (outside) smmGLAdd(row,"fights.notGrass",n);
+}
+
+string smmGLAfter(string text, string prefix) {
+    if (!text.starts_with(prefix)) return "";
+    return replace_string(substring(text,length(prefix)),"|","/");
+}
+
 // One day's row from its session log.
 string [string] smmGardenLedgerParse(string log) {
     string [string] row;
@@ -93,12 +126,20 @@ string [string] smmGardenLedgerParse(string log) {
     boolean inGarbo=false;
     boolean openRan=false;   // garden.open has run
     int lastTurn=-1;
-    string zone=""; boolean paid=false; boolean fight=false; boolean rose=false;
+    int gained=0;            // adventures gained since the last header
+    string zone=""; boolean rose=false;
+    boolean fight=false;     // a won fight waiting for the next header, which tells whether it was paid
+    string fightCrop; string fightPart; boolean fightOutside;
+    int [string] early; int [string] earlyOutside; // paid fights before the log shows the crop
+    boolean journaled=false; // the schedule's own mushroom line has been read
+    boolean chose=false;     // choice 1410 was just taken (logs from before the schedule)
     int dropsAtSplit=-1; int dropsMax=0;
     string harvestCrop="";   // inside a harvest's item lines
     int [item] harvested;
     int [item] deposited; int [item] used;
-    foreach n, raw in split_string(log,"\n") {
+    string [int] lines=split_string(log,"\n");
+    boolean countsDown=smmGLCountsDown(lines);
+    foreach n, raw in lines {
         string line=raw.replace_string("\r","");
         // A harvest's items follow its journal line or KoLmafia's "Harvesting your garden".
         if (harvestCrop!="") {
@@ -106,23 +147,25 @@ string [string] smmGardenLedgerParse(string log) {
             if (gain.it!=$item[none]) { harvested[gain.it]+=gain.copies; continue; }
             if (!line.starts_with("Preference ") && line!="" && !line.contains_text("campground.php") && !line.starts_with("> SMM_GARDEN harvest")) harvestCrop="";
         }
-        // A new adventure. KoLmafia numbers it by turns played or, as here, by
-        // adventures left: a number that changed means a paid turn, a repeated
-        // one a free fight (food or drink between two fights can blur this).
+        // A new adventure: its number settles the fight before it.
         matcher header=create_matcher("^\\[([0-9]+)\\] (.+)$",line);
         if (header.find()) {
             int turn=header.group(1).to_int();
-            zone=header.group(2); paid=lastTurn>=0 && turn!=lastTurn; lastTurn=turn;
+            if (fight && smmGLPaid(lastTurn,turn,gained,countsDown)) {
+                smmGLAdd(row,"fights.paid."+fightPart,1);
+                if (fightCrop!="") smmGLPaidFight(row,fightPart,fightCrop,fightOutside,1);
+                else if (fightOutside) earlyOutside[fightPart]+=1;
+                else early[fightPart]+=1;
+            }
+            zone=header.group(2); lastTurn=turn; gained=0;
             fight=false; rose=zone=="The Black Rose Garden";
             continue;
         }
-        // A paid fight counts once, with the crop planted when it was won.
-        if (line.starts_with("Round ") && line.contains_text(" wins the fight!") && paid && !fight) {
-            fight=true;
-            string part=afterMain ? "after" : "main";
-            smmGLAdd(row,"fights.paid."+part,1);
-            if (crop=="grass") smmGLAdd(row,"fights.grass."+part,1);
-            else if (openRan && !rose && zone!="Your Mushroom Garden") smmGLAdd(row,"fights.notGrass",1);
+        matcher more=create_matcher("^(?:Round [0-9]+: |After Battle: )?You gain ([0-9,]+) Adventures?\\b",line);
+        if (more.find()) { gained+=more.group(1).to_int(); continue; }
+        if (line.starts_with("Round ") && line.contains_text(" wins the fight!") && lastTurn>=0 && !fight) {
+            fight=true; fightCrop=crop; fightPart=afterMain ? "after" : "main";
+            fightOutside=openRan && !rose && zone!="Your Mushroom Garden";
         }
         if (line.starts_with("Encounter: ") && rose && smmGLRoseFoe(substring(line,11))) smmGLAdd(row,"rose.fought",1);
         if (line.contains_text("photo of your foe appears inside it") && rose) smmGLAdd(row,"rose.photographed",1);
@@ -146,35 +189,53 @@ string [string] smmGardenLedgerParse(string log) {
             string event=index_of(rest," ")<0 ? rest : substring(rest,0,index_of(rest," "));
             string [string] f=smmGLFields(rest);
             switch (event) {
-            case "plant": smmGLAdd(row,"swaps",1); break;
-            case "refused": smmGLAdd(row,"refused",1); break;
-            case "stop": row["stopped"]=replace_string(substring(rest,length("stop reason=")),"|","/"); break;
+            case "plant":
+                smmGLAdd(row,"swaps",1);
+                if (firstReturned=="") firstReturned=f["from"];
+                crop=f["crop"];
+                break;
+            case "refused": // the seed's use line named a crop that was not planted
+                smmGLAdd(row,"refused",1);
+                if (firstReturned=="") firstReturned=f["from"];
+                crop=f["now"]; expectReturn=false;
+                break;
+            case "stop": row["stopped"]=smmGLAfter(rest,"stop reason="); break;
             case "harvest":
                 harvestCrop=f["crop"];
+                if (firstReturned=="" && row["plantings"].to_int()==0) firstReturned=f["crop"];
+                if (crop=="") crop=f["crop"];
                 if (f["crop"]=="grass") smmGLAdd(row,"patches",(f contains "patches") ? f["patches"].to_int() : f["age"].to_int()>=8 ? 1 : f["age"].to_int());
                 if (f["crop"]=="rock") smmGLAdd(row,"harvests",1);
                 break;
             case "census":
                 string [string] c;
-                foreach i, part in split_string(substring(rest,7),";") { int eq=index_of(part,"="); if (eq>0) c[substring(part,0,eq)]=substring(part,eq+1); }
+                foreach i, part in split_string(smmGLAfter(rest,"census "),";") { int eq=index_of(part,"="); if (eq>0) c[substring(part,0,eq)]=substring(part,eq+1); }
                 row["rose.offered"]=c["open"]; row["rose.points"]=c["points"];
                 break;
             case "mushroom":
+                journaled=true;
                 row["mushroom.action"]=f["action"]; row["mushroom.page"]=f["page"];
                 row["mushroom.before"]=f["preference"]; row["mushroom.after"]=f["after"];
                 break;
-            case "mushroomSkipped": row["mushroom.skipped"]=replace_string(substring(rest,length("mushroomSkipped reason=")),"|","/"); break;
+            case "mushroomSkipped": row["mushroom.skipped"]=smmGLAfter(rest,"mushroomSkipped reason="); break;
             case "testnight": if (f contains "result") row["testNight"]=f["result"]; else row["testNight"]="started:"+f["size"]; break;
             case "close": row["closeCrop"]=f["crop"]; break;
             case "fertilizer": break;
             }
             continue;
         }
-        // The mushroom visit in logs from before the schedule.
-        if (line.starts_with("Took choice 1410/1")) { if (row["mushroom.action"]=="") row["mushroom.action"]="fertilize"; continue; }
-        if (line.starts_with("Took choice 1410/2")) { if (row["mushroom.action"]=="") row["mushroom.action"]="pick"; continue; }
+        // The mushroom visit in logs from before the schedule: the choice, then
+        // the one level change that follows it. Later changes are not the visit's.
+        if (line.starts_with("Took choice 1410/") && !journaled) {
+            row["mushroom.action"]=line.starts_with("Took choice 1410/2") ? "pick" : "fertilize"; chose=true;
+            continue;
+        }
         matcher level=create_matcher("^Preference mushroomGardenCropLevel changed from ([0-9]*) to ([0-9]*)",line);
-        if (level.find()) { if (row["mushroom.before"]=="") row["mushroom.before"]=level.group(1); row["mushroom.after"]=level.group(2); continue; }
+        if (level.find()) {
+            if (chose && !journaled) { row["mushroom.before"]=level.group(1); row["mushroom.after"]=level.group(2); }
+            chose=false;
+            continue;
+        }
         // Fertilizer.
         matcher drops=create_matcher("^Preference _pokeGrowFertilizerDrops changed from ([0-9]*) to ([0-9]+)",line);
         if (drops.find()) { int now=drops.group(2).to_int(); if (now>dropsMax) dropsMax=now; continue; }
@@ -184,10 +245,13 @@ string [string] smmGardenLedgerParse(string log) {
             if (smmGLOutput(it)) used[it]+=use.group(1).to_int();
             continue;
         }
-        matcher put=create_matcher("^put in display case: ([0-9,]+) (.+?)\\s*$",line);
-        if (put.find()) {
-            item it=to_item(entity_decode(put.group(2)));
-            if (smmGLOutput(it)) deposited[it]+=put.group(1).to_int();
+        if (line.starts_with("put in display case: ")) { // one or more "N item", comma-separated
+            foreach i, part in split_string(substring(line,21),", (?=[0-9])") {
+                matcher put=create_matcher("^([0-9,]+) (.+?)\\s*$",part);
+                if (!put.find()) continue;
+                item it=to_item(entity_decode(put.group(2)));
+                if (smmGLOutput(it)) deposited[it]+=put.group(1).to_int();
+            }
             continue;
         }
         SmmGLGain gain=smmGLGainFrom(line);
@@ -201,6 +265,14 @@ string [string] smmGardenLedgerParse(string log) {
             int to=index_of(line," to ");
             if (to>0) row["cstar"]=substring(line,to+4);
         }
+    }
+    // The day's last fight has no later number to settle it.
+    if (fight) row["fights.unsettled"]="1";
+    foreach part in $strings[main, after] {
+        if (firstReturned!="") {
+            smmGLPaidFight(row,part,firstReturned,false,early[part]);
+            smmGLPaidFight(row,part,firstReturned,true,earlyOutside[part]);
+        } else smmGLAdd(row,"fights.unknownCrop",early[part]+earlyOutside[part]);
     }
     if (dropsMax>0) row["fertilizer.drops"]=dropsMax.to_string();
     if (dropsAtSplit>=0 && dropsMax>dropsAtSplit) row["fertilizer.dropsAfter"]=(dropsMax-dropsAtSplit).to_string();

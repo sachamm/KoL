@@ -1,12 +1,12 @@
 Preference _mushroomGardenVisited changed from true to false
 > smmDaily: route [on] - the IoTM route (legacy: all of it; on: free actions only)
 
-[100] Your Mushroom Garden
+[105] Your Mushroom Garden
 Encounter: piranha plant
 Round 1: Tester wins the fight!
 You acquire an item: piranha pollen
 
-[100] Your Mushroom Garden
+[105] Your Mushroom Garden
 Took choice 1410/1: Fertilize the mushroom
 choice.php?whichchoice=1410&option=1&pwd
 Preference mushroomGardenCropLevel changed from 3 to 4
@@ -16,7 +16,7 @@ use 1 black garden rose
 You acquire an item: packet of tall grass seeds
 
 Visiting The Black Rose Garden
-[100] The Black Rose Garden
+[105] The Black Rose Garden
 Took choice 1637/1: Fight rose golem at position 3,4
 Encounter: rose golem
 Round 3: Tester wins the fight!
@@ -25,24 +25,34 @@ You acquire an item: black rose bowl
 use 1 packet of tall grass seeds
 You acquire an item: black garden rose
 
-[101] Barf Mountain
+[105] Barf Mountain
 Encounter: garbage tourist
 Round 2: Tester wins the fight!
 Preference _pokeGrowFertilizerDrops changed from 0 to 1
 You acquire an item: Pok&eacute;-Gro fertilizer
 
-[102] Barf Mountain
+[104] Barf Mountain
 Encounter: garbage tourist
 Round 2: Tester wins the fight!
+You gain 1 Adventure
 
-[103] Barf Mountain
+[104] Barf Mountain
 Encounter: angry tourist
 Round 2: Tester wins the fight!
 > This run of garbo, across 3 turns you generated 100,000 meat, with 50,000 raw meat and 50,000 from items
 > smmDaily: goodnight [on] - nightcap
 
-[104] Barf Mountain
+[103] Barf Mountain
 Encounter: garbage tourist
 Round 2: Tester wins the fight!
 Preference _pokeGrowFertilizerDrops changed from 1 to 2
 Preference smm.museum.placePrice changed from 3000000 to 3200000
+Preference mushroomGardenCropLevel changed from 4 to 1
+
+[102] The Neverending Party
+Encounter: party girl
+Round 1: Tester wins the fight!
+
+[102] The Neverending Party
+Encounter: jock
+Round 1: Tester wins the fight!

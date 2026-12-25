@@ -8,7 +8,13 @@
 import <smmGardenLedger.ash>
 
 void main(string args) {
-    string [int] words=split_string(args.to_lower_case()," ");
+    matcher edges=create_matcher("^\\s+|\\s+$",args.to_lower_case());
+    string [int] words=split_string(edges.replace_all(""),"\\s+");
+    // Dates may be written yyyyMMdd or yyyy-MM-dd.
+    if (words[0]=="baseline" || words[0]=="day") foreach i, word in words if (i>0) {
+        words[i]=word.replace_string("-","");
+        if (!create_matcher("^[0-9]{8}$",words[i]).find()) abort("Not a date: "+word+" (use yyyyMMdd).");
+    }
     string command=count(words)>0 ? words[0] : "report";
     string today=smmGameDate();
     switch (command) {

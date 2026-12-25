@@ -29,6 +29,7 @@ void main() {
     check(one["mushroom.action"]=="fertilize" && one["mushroom.before"]=="3" && one["mushroom.after"]=="4","the old visit is read from the choice and the preference");
     check(one["rose.fought"]=="1" && one["rose.photographed"]=="1","one rose fight, photographed");
     check(one["fights.paid.main"]=="3" && one["fights.grass.main"]=="3" && one["fights.paid.after"]=="1" && one["fights.grass.after"]=="1","paid fights in tall grass, split at the end of garbo's main run");
+    check(one["fights.unsettled"]=="1","free fights are not paid ones, and the day's last fight stays unsettled");
     check(one["fights.notGrass"]=="","nothing is counted outside tall grass before garden.open exists");
     check(one["fertilizer.drops"]=="2" && one["fertilizer.dropsAfter"]=="1" && one["fertilizer.got"]=="1","fertilizer drops, those after garbo's main run, and copies gained");
     check(one["cstar"]=="3200000","c* at the end of the day");
@@ -37,7 +38,7 @@ void main() {
     // With the schedule.
     string [string] two=smmGardenLedgerParse(dayTwo);
     check(two["crop.start"]=="grass" && two["crop.end"]=="mushroom" && two["closeCrop"]=="mushroom","day two: spores overnight ("+smmGardenLedgerEncode(two)+")");
-    check(two["plantings"]=="7" && two["swaps"]=="5" && two["refused"]=="1","every planting, our own swaps and a refusal");
+    check(two["plantings"]=="8" && two["swaps"]=="5" && two["refused"]=="1","every planting, our own swaps and a refusal");
     check(two["rose.offered"]=="2" && two["rose.points"]=="5","the census: open fights and points");
     check(two[out($item[groveling gravel],"harvested")]=="1" && two[out($item[milestone],"harvested")]=="1" && two[out($item[whet stone],"harvested")]=="1","one of each small rock");
     check(two[out($item[Egnaro berry],"harvested")]=="1" && two[out($item[Mu],"harvested")]=="2","tall grass outputs, with quantities");
@@ -45,8 +46,22 @@ void main() {
     check(two["fertilizer.used"]=="1","a fertilizer used on the grass");
     check(two["mushroom.action"]=="fertilize" && two["mushroom.page"]=="4" && two["mushroom.before"]=="4" && two["mushroom.after"]=="5","the visit, with the size on the page");
     check(two["fights.paid.main"]=="2" && two["fights.grass.main"]=="1" && two["fights.notGrass"]=="1","a paid fight after garden.open outside tall grass is counted");
-    check(two[out($item[groveling gravel],"deposited")]=="1","copies deposited");
+    check(two[out($item[groveling gravel],"deposited")]=="1" && two[out($item[milestone],"deposited")]=="1","copies deposited, two items on one line");
     check(two[out($item[piranha pollen],"harvested")]=="","the free fight's loot is not a harvest");
+
+    // Who pays: the next adventure's number tells, less adventures gained when counting down.
+    check(smmGLPaid(100,99,0,true) && !smmGLPaid(100,100,0,true) && smmGLPaid(100,100,1,true) && !smmGLPaid(100,115,15,true),"counting down: paid, free, paid with an adventure gained, free before a meal");
+    check(smmGLPaid(100,101,0,false) && !smmGLPaid(100,100,5,false),"counting up: paid, and free whatever was eaten");
+    string win="Encounter: garbage tourist\nRound 2: Tester wins the fight!\n";
+    // Tall grass standing from the night before: the first planting shows what it was.
+    string [string] early=smmGardenLedgerParse("> smmDaily: garden.open [on] - x\n[10] Barf Mountain\n"+win+"[11] Barf Mountain\n"+win+"[12] Barf Mountain\nuse 1 packet of mushroom spores\nYou acquire an item: packet of tall grass seeds\n");
+    check(early["fights.grass.main"]=="2" && early["fights.notGrass"]=="" && early["crop.end"]=="mushroom","paid fights before the first planting ("+smmGardenLedgerEncode(early)+")");
+    // A refused first swap leaves the crop as it was.
+    string [string] refused=smmGardenLedgerParse("> smmDaily: garden.open [on] - x\nuse 1 packet of rock seeds\n> SMM_GARDEN refused crop=rock from=grass now=grass\n[10] Barf Mountain\n"+win+"[11] Barf Mountain\n");
+    check(refused["fights.grass.main"]=="1" && refused["fights.notGrass"]=="" && refused["crop.start"]=="grass" && refused["crop.end"]=="grass","a refused swap keeps the crop ("+smmGardenLedgerEncode(refused)+")");
+    string [string] unknown=smmGardenLedgerParse("[10] Barf Mountain\n"+win+"[11] Barf Mountain\n");
+    check(unknown["fights.paid.main"]=="1" && unknown["fights.unknownCrop"]=="1","a crop the log never shows is said to be unknown");
+    check(smmGardenLedgerParse("> SMM_GARDEN stop\n> SMM_GARDEN census\n> SMM_GARDEN mushroomSkipped\n")["stopped"]=="","a cut-off line stops nothing");
 
     // The store log: sales on the day, garden outputs only.
     string [int] shop={"01/10/27 12:00:00 a buyer bought 2 (milestone) for 1,000 Meat.","01/09/27 12:00:00 a buyer bought 1 (milestone) for 500 Meat.",
@@ -81,7 +96,7 @@ void main() {
     check(all.contains_text("outside tall grass, the rose and the mushroom visit: 1"),"the report: paid fights outside tall grass");
     check(all.contains_text("Mushroom visits: 2 of 2 days") && all.contains_text("unexplained level drops 0"),"the report: mushroom visits");
     check(all.contains_text("Rose fights: 1 on 1 days") && all.contains_text("photographed 1"),"the report: rose fights");
-    check(all.contains_text("1 copies deposited"),"the report: deposits, apart from sales and Meat");
+    check(all.contains_text("2 copies deposited"),"the report: deposits, apart from sales and Meat");
     // A level that drops without a pick is counted; a pick is not a drop.
     string [string] made={"20270101":"mushroom.action=fertilize|mushroom.page=4","20270102":"mushroom.action=fertilize|mushroom.page=2",
         "20270103":"mushroom.action=pick|mushroom.page=3","20270104":"mushroom.action=fertilize|mushroom.page=1",
