@@ -776,9 +776,13 @@ boolean smmGardenDo(SmmGardenStep step, SmmGardenState s) {
     case "skipMushroom":
         smmGardenSet("_smm.garden.mushroomSkipped","true");
         smmGardenNote(step.why);
+        smmGardenJournal("mushroomSkipped reason="+step.why);
         return true;
     case "mushroom":
-        if (!smmGardenMushroomVisit()) smmGardenSet("_smm.garden.mushroomSkipped","true");
+        if (!smmGardenMushroomVisit()) {
+            smmGardenSet("_smm.garden.mushroomSkipped","true");
+            smmGardenJournal("mushroomSkipped reason=the visit did not reach the Mushy Center");
+        }
         return true;
     case "spade":
         if (!smmGardenSpadeDig()) { if (smmGardenTestMode) smmGardenFakeSpade=0; return false; }

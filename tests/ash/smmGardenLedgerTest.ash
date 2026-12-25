@@ -1,0 +1,99 @@
+// Offline tests for the garden ledger (scripts/smmGardenLedger.ash, #594),
+// on two short hand-written logs (tests/fixtures/sessions/SmmGarden_*.txt):
+// one from before the garden schedule, one with its SMM_GARDEN lines.
+import <smmGardenLedger.ash>
+
+int checks;
+int failures;
+void check(boolean ok, string why) {
+    checks+=1;
+    if (!ok) { failures+=1; print("FAIL: "+why,"red"); }
+}
+
+string logOf(string date) {
+    string log;
+    foreach i, text in session_logs("SmmGarden",date,0) log+=text;
+    return log;
+}
+string out(item it, string what) { return "out."+it.to_int()+"."+what; }
+
+void main() {
+    string dayOne=logOf("20270109");
+    string dayTwo=logOf("20270110");
+    check(dayOne!="" && dayTwo!="","the fixture logs are found");
+
+    // Before the schedule: garbo's plantings, the old mushroom visit, the rose and paid fights.
+    string [string] one=smmGardenLedgerParse(dayOne);
+    check(one["crop.start"]=="grass" && one["crop.end"]=="grass" && one["plantings"]=="2","day one: the crop before and after, two plantings ("+smmGardenLedgerEncode(one)+")");
+    check(one["swaps"]=="" && one["refused"]=="","no swaps of our own before the schedule");
+    check(one["mushroom.action"]=="fertilize" && one["mushroom.before"]=="3" && one["mushroom.after"]=="4","the old visit is read from the choice and the preference");
+    check(one["rose.fought"]=="1" && one["rose.photographed"]=="1","one rose fight, photographed");
+    check(one["fights.paid.main"]=="3" && one["fights.grass.main"]=="3" && one["fights.paid.after"]=="1" && one["fights.grass.after"]=="1","paid fights in tall grass, split at the end of garbo's main run");
+    check(one["fights.notGrass"]=="","nothing is counted outside tall grass before garden.open exists");
+    check(one["fertilizer.drops"]=="2" && one["fertilizer.dropsAfter"]=="1" && one["fertilizer.got"]=="1","fertilizer drops, those after garbo's main run, and copies gained");
+    check(one["cstar"]=="3200000","c* at the end of the day");
+    check(one["harvests"]=="" && one[out($item[piranha pollen],"harvested")]=="","a fight's loot is not a harvest");
+
+    // With the schedule.
+    string [string] two=smmGardenLedgerParse(dayTwo);
+    check(two["crop.start"]=="grass" && two["crop.end"]=="mushroom" && two["closeCrop"]=="mushroom","day two: spores overnight ("+smmGardenLedgerEncode(two)+")");
+    check(two["plantings"]=="7" && two["swaps"]=="5" && two["refused"]=="1","every planting, our own swaps and a refusal");
+    check(two["rose.offered"]=="2" && two["rose.points"]=="5","the census: open fights and points");
+    check(two[out($item[groveling gravel],"harvested")]=="1" && two[out($item[milestone],"harvested")]=="1" && two[out($item[whet stone],"harvested")]=="1","one of each small rock");
+    check(two[out($item[Egnaro berry],"harvested")]=="1" && two[out($item[Mu],"harvested")]=="2","tall grass outputs, with quantities");
+    check(two["patches"]=="2" && two["harvests"]=="3","two patches; three harvests in all");
+    check(two["fertilizer.used"]=="1","a fertilizer used on the grass");
+    check(two["mushroom.action"]=="fertilize" && two["mushroom.page"]=="4" && two["mushroom.before"]=="4" && two["mushroom.after"]=="5","the visit, with the size on the page");
+    check(two["fights.paid.main"]=="2" && two["fights.grass.main"]=="1" && two["fights.notGrass"]=="1","a paid fight after garden.open outside tall grass is counted");
+    check(two[out($item[groveling gravel],"deposited")]=="1","copies deposited");
+    check(two[out($item[piranha pollen],"harvested")]=="","the free fight's loot is not a harvest");
+
+    // The store log: sales on the day, garden outputs only.
+    string [int] shop={"01/10/27 12:00:00 a buyer bought 2 (milestone) for 1,000 Meat.","01/09/27 12:00:00 a buyer bought 1 (milestone) for 500 Meat.",
+        "01/10/27 13:00:00 a buyer bought 3 (seal tooth) for 300 Meat."};
+    smmGardenLedgerSales(two,shop,"20270110");
+    check(two[out($item[milestone],"sold")]=="2" && two[out($item[milestone],"meat")]=="1000" && two["meat.received"]=="1000","sales and Meat received, by day and garden output");
+
+    // Encoding.
+    string [string] odd={"stopped":"a|b","x":"1"};
+    check(smmGardenLedgerDecode(smmGardenLedgerEncode(odd))["stopped"]=="a/b" && smmGardenLedgerDecode(smmGardenLedgerEncode(odd))["x"]=="1","a value cannot break the row");
+    check(smmGardenLedgerShift("20270101",-1)=="20261231" && smmGardenLedgerShift("20270228",1)=="20270301","dates move by whole days");
+
+    // close.report: today's row, incomplete; yesterday rebuilt from its log.
+    smmGardenLedgerFileOverride="smm-garden-ledger-test.txt";
+    smmGardenLedgerPlayerOverride="SmmGarden";
+    string [string] none;
+    map_to_file(none,smmGardenLedgerFile());
+    check(smmGardenLedgerClose(dayTwo,"20270110")=="","close writes the ledger");
+    string [string] ledger=smmGardenLedgerLoad();
+    check((ledger contains "20270110") && smmGardenLedgerDecode(ledger["20270110"])["complete"]=="false","today's row is marked incomplete");
+    check((ledger contains "20270109") && smmGardenLedgerDecode(ledger["20270109"])["source"]=="rebuilt" && smmGardenLedgerComplete("20270109"),"yesterday is rebuilt from its whole log");
+    check(smmGardenLedgerClose(dayTwo,"20270110")=="" && count(smmGardenLedgerLoad())==2,"a second close changes no other day");
+    // The baseline leaves rows alone and skips days with no log.
+    map_to_file(none,smmGardenLedgerFile());
+    check(smmGardenLedgerBaseline("SmmGarden","20270108","20270110")==2,"the baseline writes one row per day with a log");
+    check(smmGardenLedgerBaseline("SmmGarden","20270108","20270110")==0,"and none twice");
+    // The 14-day report.
+    string [int] report=smmGardenLedgerReport(smmGardenLedgerLoad(),"20270108","20270110");
+    string all;
+    foreach i, line in report all+=line+"\n";
+    check(all.contains_text("2 days with a row") && all.contains_text("Harvest on 1 of 2 days") && all.contains_text("one of each small rock on 1"),"the report: rows, harvest days and rock sets ("+all+")");
+    check(all.contains_text("outside tall grass, the rose and the mushroom visit: 1"),"the report: paid fights outside tall grass");
+    check(all.contains_text("Mushroom visits: 2 of 2 days") && all.contains_text("unexplained level drops 0"),"the report: mushroom visits");
+    check(all.contains_text("Rose fights: 1 on 1 days") && all.contains_text("photographed 1"),"the report: rose fights");
+    check(all.contains_text("1 copies deposited"),"the report: deposits, apart from sales and Meat");
+    // A level that drops without a pick is counted; a pick is not a drop.
+    string [string] made={"20270101":"mushroom.action=fertilize|mushroom.page=4","20270102":"mushroom.action=fertilize|mushroom.page=2",
+        "20270103":"mushroom.action=pick|mushroom.page=3","20270104":"mushroom.action=fertilize|mushroom.page=1",
+        "20270105":"mushroom.skipped=the gate failed|grassfights=0","20270106":"fights.grass.main=70","20270107":"fights.grass.main=65|fertilizer.drops=1"};
+    string made14;
+    foreach i, line in smmGardenLedgerReport(made,"20270101","20270114") made14+=line+"\n";
+    check(made14.contains_text("unexplained level drops 1"),"an unexplained level drop ("+made14+")");
+    check(made14.contains_text("missed 1 (20270105: the gate failed)"),"a missed visit with its reason");
+    check(made14.contains_text("60 or more paid fights in tall grass: 2, of which 1 without fertilizer"),"fertile days without a drop");
+    map_to_file(none,smmGardenLedgerFile());
+    smmGardenLedgerFileOverride=""; smmGardenLedgerPlayerOverride="";
+
+    if (failures==0) print("PASS smmGardenLedgerTest: "+checks+" checks","green");
+    else print("FAIL smmGardenLedgerTest: "+failures+" of "+checks+" checks failed","red");
+}
