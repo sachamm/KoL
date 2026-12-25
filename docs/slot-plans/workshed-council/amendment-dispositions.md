@@ -24,6 +24,11 @@ The amendment for [#628](https://github.com/sachamm/KoL/issues/628) (Hell's Bell
 | 18 | 9.8 | 9.9 | 9.8 | 9.8 | 9.8 | **9.82** |
 | 19 | 9.9 | 9.9 | 9.8 | 9.9 | 9.9 | **9.88** |
 | 20 | 9.8 | 9.8 | 9.8 | 9.4 | 9.9 | **9.74** |
+| 21 | 9.8 | 9.8 | 9.8 | 9.9 | 9.9 | **9.84** |
+| 22 | 9.8 | 9.9 | 9.8 | 9.9 | 9.9 | **9.86** |
+| 23 | 9.9 | 9.8 | 9.7 | 9.8 | 9.9 | **9.82** |
+| 24 | 9.9 | 9.9 | 9.7 | 9.9 | 9.8 | **9.84** |
+| 25 | 9.9 | 9.7 | 9.9 | 9.9 | 9.8 | **9.84** |
 
 ## Round 1
 
@@ -391,3 +396,67 @@ All five reviewers raised the Sword's exit from the overdressed demon. Checked i
 | 5 | KoLmafia does count the Spooky VHS Tape; Be Gregarious is missing (M2) | 3.4 *Where* reworded, with `beGregariousFightsLeft` |
 | 6 | The header's list of changed sections leaves out 6.1, 6.2 and the renumbered 3.5 (I1) | Header reworded |
 | 7 | The council brief dates the Time-Spinner to October 2016; KoLmafia says September (I, note) | The brief corrected; the plan already said September |
+
+## Round 21
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | The extra fights' stop and their 20-fight and later-morning values still count the buffer past sole first place (E1; round 20 E1's second half) | 3, 3.4 and 3.5: the stop counts gaps to sole first place (about 5 to 21 copies, 11 to 47 fights) unless Sacha values the buffer; 20 fights about +30,000 to +135,000 to sole first place, up to +175,000 with the buffer; the later morning about +15,000 to +105,000 on that basis |
+| 2 | The wish ceiling is about 47,200 (E2) | Corrected, with its basis |
+| 3 | The locket's three daily reminiscences are all used today, so each repeat and each Sword seed replaces a fight (K1) | 3.4 *Later visits*; 6.4's delay cost marked gross |
+| 4 | The 10-Meat bell's 7,100 a day has no label (K2) | Untested; about 128,000 if Meat drop raises it, still under the train set |
+| 5 | The bells checks cover only `smmdaily` and garbo, not `iotmroute run` or `unrestricted` (M1) | 6.4 and follow-up 7: no script that adventures; follow-up 9: a bells check in `smmPreAdventure.ash`, skipped on the armed block morning |
+| 6 | A values file bypasses the fallback fix (M2) | Follow-up 9: `smmWorkshedTarget` checks the Choir first too |
+| 7 | `keepItem.12396` "as for 12397" reads as already set (Mu1) | Reworded |
+| 8 | "(a) open it now" conflicts with the timing (I1) | (a): open it on the evening its block visit is installed |
+
+## Round 22
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | The half-price figures of *Later visits* still use the buffer basis; on the plan's basis the morning loses (E1) | Both bases given: a loss of about 14,000 to 34,000 (1,500 to 24,000 with two casts), or +7,000 and +21,000 with the buffer |
+| 2 | The knife-faced demon's HP formula is ambiguous, and Tquilla's Muscle is above its defence cap (K1) | 3.4 *Safety* reworded |
+| 3 | The morning flag's lifetime is not stated, and a block by hand does not set it (M1) | Follow-up 9: cleared in the worker's `finally` after the silencing; 3.4 *Where*: set it before the free test and clear it in *Finish* once follow-up 9 is merged |
+| 4 | The garbo stop should sit in `smmDTGarboRunFor`, which `garbo`, `garbo.final` and the overdrunk sink share (M2) | 4.1, 4.3, section 8 and follow-up 9 |
+| 5 | "11 to 47 fights" is one gap's fill time, not where the stop ends (Mu1) | About 20 fights to sole first place at the 12-25 gaps, about 40 with the buffer |
+| 6 | The case price is out of date against the 12-25 snapshot (Mu2) | 3.4 and 6.1 give 36.9 million average and 33 million latest on 12-25; 30 to 35 million after the discount |
+| 7 | Nothing frees the Cenobite pieces' default keep once the tattoo is claimed (Mu3) | 6.2: `keepItem` 0 for 12404 to 12407 once claimed |
+| 8 | "Three boxed IoTMs" is loose (I1) | Named: the club loot box and two hatchlings |
+
+## Round 23
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | The pre-adventure guard misses the IoTM route, which empties `betweenBattleScript`, and `unrestricted`'s hand-run garbo sink; in the relay browser it is a warning a click passes (M1) | Follow-up 9: the same check at the start of `smmIRRunPlan` and in `burnOverdrunkSinkRun`; with the Choir installed, garbo only through `smmdaily` |
+| 2 | The dresser adds the June cleaver, the cursed magnifying glass and Kramco unless excluded; the cleaver's noncombat would follow the first fight (K1) | 3.4 *Dress* and follow-up 8: explicit `-equip` terms; *Then*: `_hellsBellChoirDemonsDefeated` checked after each fight |
+| 3 | The block does not confirm the Display Case settings it assumes (Mu1) | 3.4 *Where*: pauses for 12396 to 12413 and 12453, `keepItem.12453` 99, `keepItem` 0 for 12408 to 12413; follow-up 7 (a) confirms them first |
+| 4 | The morning flag is not cleared in *Finish*, and its value is `smmGameDate()`, not the local date (M2) | Both |
+| 5 | Follow-up 7 (a) does not carry 6.4's timing (I2) | Open by hand on the evening of the block's install |
+| 6 | Round 22's case-price fix reached only 3.4 (E2, M3, I1) | 6.1, the probability table, follow-up 8 and amendment-sources.md |
+| 7 | The low end of the 20 fights to sole first place matches no basis (E1) | +20,000 to +135,000 |
+
+## Round 24
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | After a failed silencing the setting is set back to a value that may be a stale `0000000`, which the guards would read as silent (M1) | 4.1: `smm.workshed.choirBellsUnconfirmed` set, cleared by a confirmed `000`; follow-up 9: every bells check treats it, or a malformed setting, as bells on |
+| 2 | Under (b) or (d), clearing the whole fax exclusion lets `completion.fax` fight the productive demons without 6.3's preparation (I1) | Follow-up 10: the overdressed, abdominous and boozehound demons stay excluded until fought as 6.3 says; 6.3: a fax by hand |
+| 3 | "Never start garbo by hand" reached only follow-up 9 (M2) | 4.3 and section 8 |
+| 4 | No command arms the morning; `smmGameDate()` lives outside the repository (M3) | Follow-up 9: an arm and disarm command; 3.4 names it |
+| 5 | The waiver covers every zone (M4) | Only when `nextAdventure` is the block's zone |
+| 6 | No setting records the box answer (I2) | Follow-up 6: `smm.completion.choirBox`, read by the row and follow-up 10; follow-up 7 (a) sets it |
+| 7 | The sunglasses table uses the gross price (E1) | After the 10% discount: 1 in 4,050 to 4,450 and 6,120 to 6,200 at 36.9 million; 1 in 1,650 to 1,810 and 2,490 to 2,520 at 15 million |
+| 8 | The pause check includes the Choir itself, 12397 (K1) | 12396, 12398 to 12413 and 12453 |
+| 9 | Two copies now reach #2 to #7 (Mu1; round 18 found #8) | "About #2 to #8, depending on the day's leaders (#2 to #7 on 12-25)" |
+
+## Round 25
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | The Möbius ring is not excluded; the free fight primes it and its noncombat (choice 1562) would fall inside the block (K1) | 3.4 *Dress* and follow-up 8: `-equip Möbius ring`, `_mobiusRingPrimed` checked false |
+| 2 | The Artist quest is already scheduled by the garden plan's F6(a) (#598) (I1) | Sections 1 and 6.1 and follow-up 6 defer to #598; the questions for Sacha are the pet rock and set, and one garment |
+| 3 | "Dies to one hit" rests on hits against defence 100 (K2) | Probably one to three hits |
+| 4 | An early `smmdaily` run on the armed morning wastes the block (M1) | 4.1 and follow-up 9: the hook stops the run instead, before any demon is fought |
+| 5 | "In that case" points at the wrong case, and the later morning's sizing is looser than the stop rule (E1) | Reworded; the extra fights' stop rule applies |
+| 6 | Resetting a hand-listing keep to "unset" leaves out the Cenobite pieces (Mu1) | 0 for them too once the tattoo is claimed |
+| 7 | 6.4 allows opening on an evening that then fails the visit conditions (I2) | Open only on an evening that already meets them, then install at once |

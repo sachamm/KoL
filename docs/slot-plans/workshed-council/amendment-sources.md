@@ -64,7 +64,7 @@ The cited facts behind the [#628](https://github.com/sachamm/KoL/issues/628) ame
 | Hades Bee's Knees / Manhabbadon / Vesperebus | 15,196 / 26,871 / 20,672 | 5,000 / 18,000 / 10,000 |
 | gimp mask / harness / chaps / face-knife | 879 / 3,792 / 1,806 / 4,615 | 512 / 1,999 / 394 / 2,995 to 4,660 |
 | pocketwatch / poppet / swizzle stick / bib / belt / lip coil | 7,255 / 3,326 / 4,256 / 4,313 / 8,026 / 5,207 | 6,666 / 3,545 / 3,333 / 2,995 / 4,995 / 3,500 |
-| black sunglasses case | 38,593,235 (21 sold) | 40,000,000 (12-23), 62,000,000 (12-21), 38,888,888 (12-20) |
+| black sunglasses case | 38,593,235 (21 sold, to 12-23); about 36.9 million on 12-25 | 33,000,000 (12-25), 40,000,000 (12-23), 62,000,000 (12-21), 38,888,888 (12-20) |
 | pocket wish | 42,946 | many at 100 on 12-25 (a bulk buyer); not a real price |
 | Older workshed boxes (read 12-25 about 03:00 UTC): Sealed TakerSpace letter of Marque (11686) / packaged cold medicine cabinet (10814) / packaged model train set (11044) / unopened diabolic pizza cube box (10334) | 79,936,177 / 96,772,642 / 192,377,571 / 279,999,845 | 79,900,000 (12-07) / 95,000,000 (12-21) / 174,999,000 (12-19) / 280,000,000 (09-24) |
 | LI-11 Motor Pool voucher (9507, the Asdon box) | 2,111,111,111 | 2,111,111,111 (11-20), the only sale in a year |
