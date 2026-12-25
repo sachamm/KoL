@@ -134,8 +134,68 @@ void main() {
  smmMuseumGoals[unranked] = unknown;
  check(smmMuseumSpareCopies(unranked) == 0, "an item with no ranking has no spare copies");
 
+ // ---- #590: the per-item pause (smm.IR.museumPause.<item ID>), levels all / top10 / buy
+ check(smmMuseumPauseTargetFrom("", 20, 5, 3) == 20 && smmMuseumPauseTargetFrom("buy", 20, 5, 3) == 20, "no pause, or buy, deposits toward first place");
+ check(smmMuseumPauseTargetFrom("all", 20, 5, 3) == 3 && smmMuseumPauseTargetFrom("bye", 20, 5, 3) == 3, "all, or a typo, keeps the case where it is");
+ check(smmMuseumPauseTargetFrom("top10", 20, 5, 3) == 5 && smmMuseumPauseTargetFrom("top10", 4, 5, 3) == 4, "top10 stops at the top ten, never past first place");
+ check(smmMuseumPauseTargetFrom("all", 20, 5, 25) == 20, "the target is never above first place");
+ check(!smmMuseumPauseHoldsFrom("", 3, 5) && !smmMuseumPauseHoldsFrom("buy", 30, 5), "buy and no pause never stop deposits or listings");
+ check(smmMuseumPauseHoldsFrom("all", 0, 5) && smmMuseumPauseHoldsFrom("bye", 0, 5), "all holds from the start");
+ check(!smmMuseumPauseHoldsFrom("top10", 4, 5) && smmMuseumPauseHoldsFrom("top10", 5, 5), "top10 holds once the case holds the top ten");
+ check(smmMuseumPauseBlocksBuy("buy") && smmMuseumPauseBlocksBuy("bye") && !smmMuseumPauseBlocksBuy("all") && !smmMuseumPauseBlocksBuy("top10") && !smmMuseumPauseBlocksBuy(""),
+  "only buy (or a typo) stops every smmSpend purchase");
+ check(smmMuseumDepositAmountFrom(6, 2, 3, 20) == 4 && smmMuseumDepositAmountFrom(30, 2, 3, 20) == 17, "deposits: inventory above the keep, up to the target");
+ check(smmMuseumDepositAmountFrom(6, 2, 3, 3) == 0 && smmMuseumDepositAmountFrom(6, 2, 7, 5) == 0, "nothing at or past the target");
+ check(smmMuseumHeldFrom(6, 4, true, 20, 3, false) == 4 && smmMuseumHeldFrom(2, 4, false, 0, 0, false) == 2, "a hold is the recorded copies, at most the inventory");
+ check(smmMuseumHeldFrom(6, 4, true, 3, 3, false) == 0 && smmMuseumHeldFrom(6, 4, true, 5, 3, false) == 2, "a ranked hold is cut to what the pause's target still needs");
+ check(smmMuseumHeldFrom(6, 4, false, 0, 0, true) == 0, "an unranked item paused in full drops a hold made before the pause");
+
+ // A fully paused item with stock and an open gap: no deposit, no hold, no need, no progress.
+ set_property("smm.IR.museumRankValue", "30000");
+ smmMuseumTestDisplay[it] = 3; smmMuseumTestHeld[it] = 6; // stock 4, 13 missing for first place
+ check(smmMuseumMissing(it, goal) == 13 && smmMuseumNeedsCopy(it) && smmMuseumProgress(it, 1) > 0, "unpaused: the gap is open and a copy is progress");
+ smmMuseumTestPause[it.to_int()] = "all";
+ check(smmMuseumPauseTarget(it, goal) == 3, "all: the case may not grow");
+ check(smmMuseumDepositAmountFrom(6, smmMuseumKeep(it), smmMuseumDisplay(it), smmMuseumPauseTarget(it, goal)) == 0, "all: no copy is deposited");
+ check(smmMuseumStock(it) == 4 && smmMuseumMissing(it, goal) == 13, "all: owned copies still count as stock");
+ check(!smmMuseumNeedsCopy(it) && smmMuseumProgress(it, 1) == 0, "all: the route neither needs nor values a copy for the case");
+ // smm.IR.museumSell (KoLUtils' sale override, which lets a paused item be
+ // listed) never lifts the pause: no deposit path reads it. Settings do not
+ // exist logged out, so this is checked in the source.
+ string policySrc = file_to_buffer("scripts/smmMuseumPolicy.ash").to_string();
+ check(policySrc.length() > 0 && !policySrc.contains_text("museumSell"), "the deposit target does not read smm.IR.museumSell");
+ check(smmMuseumPauseHolds(it, goal), "all: the pause holds, whatever the sale override says");
+
+ // top10: deposits stop at the top ten.
+ smmMuseumTestPause[it.to_int()] = "top10";
+ smmMuseumTestDisplay[it] = 2; smmMuseumTestHeld[it] = 2;
+ check(smmMuseumPauseTarget(it, goal) == 5 && smmMuseumDepositAmountFrom(10, 2, 2, smmMuseumPauseTarget(it, goal)) == 3, "top10 below the top ten: deposits up to tenth place only");
+ check(smmMuseumNeedsCopy(it) && smmMuseumProgress(it, 1) > 0 && !smmMuseumPauseHolds(it, goal), "top10 below the top ten: a copy is still progress and the pause does not hold");
+ smmMuseumTestDisplay[it] = 5;
+ check(smmMuseumDepositAmountFrom(10, 2, 5, smmMuseumPauseTarget(it, goal)) == 0 && smmMuseumPauseHolds(it, goal), "top10 at the top ten: nothing more goes in");
+ check(!smmMuseumNeedsCopy(it) && smmMuseumProgress(it, 1) == 0, "top10 at the top ten: first place is not progress");
+ // Section 7: before F7's test is live, a "keep" answer lowers a full pause to top10.
+ smmMuseumTestPause[it.to_int()] = "all"; smmMuseumTestDisplay[it] = 2;
+ check(smmMuseumPauseTarget(it, goal) == 2, "full pause: no deposit");
+ smmMuseumTestPause[it.to_int()] = "top10";
+ check(smmMuseumPauseTarget(it, goal) == 5, "a keep answer (top10) deposits to the top ten and stops there");
+ // buy: deposits go on as before.
+ smmMuseumTestPause[it.to_int()] = "buy";
+ check(smmMuseumPauseTarget(it, goal) == 20 && smmMuseumNeedsCopy(it), "buy still deposits toward first place");
+ smmMuseumTestPause[it.to_int()] = "off";
+ check(smmMuseumPauseTarget(it, goal) == 20, "off is no pause");
+ // An item paused before its lookup needs no copy, unless only top10 is set.
+ smmMuseumTestPause[unranked.to_int()] = "all";
+ check(!smmMuseumNeedsCopy(unranked), "an unranked item paused in full needs no copy");
+ smmMuseumTestPause[unranked.to_int()] = "top10";
+ check(smmMuseumNeedsCopy(unranked), "an unranked top10 item still waits for its ranking");
+ remove smmMuseumTestPause[unranked.to_int()];
+ check(smmMuseumNeedsCopy(unranked), "and so does an unpaused one");
+ clear(smmMuseumTestPause);
+ set_property("smm.IR.museumRankValue", savedRankValue);
+
  smmMuseumTestMode = false;
- clear(smmMuseumTestDisplay); clear(smmMuseumTestHeld);
+ clear(smmMuseumTestDisplay); clear(smmMuseumTestHeld); clear(smmMuseumTestPause);
  remove smmMuseumGoals[it]; remove smmMuseumGoals[unranked]; remove smmMuseumKeeps[it];
  if (failures == 0) print("PASS smmMuseumPolicyTest: " + checks + " checks");
  else print("FAILED smmMuseumPolicyTest: " + failures + " of " + checks + " checks", "red");

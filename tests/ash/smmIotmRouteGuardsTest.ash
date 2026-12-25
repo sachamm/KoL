@@ -48,6 +48,29 @@ void main() {
  check(!smmMuseumDepositConfirmed(0,1057,1057,37,37),"an empty transfer is never confirmed");
  check(!smmMuseumDeposit($item[seal tooth],1),"logged out, no deposit is requested or reported");
 
+ // #590: a chest worker can use a paused key when exactly one is held.
+ item key=$item[black thorn key];
+ // Section 7: keepItem 0 for the consumed ones, or the default keep refuses the
+ // last key. Settings do not exist logged out, so both readers get it directly.
+ smmIRPropTestMode=true; smmIRTestProps["smm.IR.keepItem."+key.to_int()]="0";
+ smmMuseumKeeps[key]=0;
+ smmMuseumTestMode=true;
+ SmmMuseumGoal keyGoal; keyGoal.known=true; keyGoal.first=12; keyGoal.first_minimum=2; keyGoal.tenth=2;
+ smmMuseumGoals[key]=keyGoal;
+ smmMuseumTestDisplay[key]=0; smmMuseumTestHeld[key]=1;
+ try {
+  check(smmMuseumNeedsCopy(key),"unpaused, the one key is wanted for the case");
+  smmMuseumTestPause[key.to_int()]="all";
+  check(smmIRConsumeKeep(key)==0 && 1-smmIRConsumeKeep(key)>=1,"paused with keepItem 0, the one held key is not kept back");
+  check(!smmMuseumNeedsCopy(key),"and the case needs no key, so no replacement price is asked for");
+  smmIRReplacementPrices[key]=0;
+  check(!smmMuseumNeedsCopy(key) || smmIRReplacementPrices[key]>0,"so the chest worker may use it even with no replacement price");
+ } finally {
+  smmIRPropTestMode=false; clear(smmIRTestProps); remove smmMuseumKeeps[key]; remove smmIRReplacementPrices[key];
+  clear(smmMuseumTestPause); remove smmMuseumGoals[key]; remove smmMuseumTestDisplay[key]; remove smmMuseumTestHeld[key];
+  smmMuseumTestMode=false;
+ }
+
  if (failures==0) print("PASS smmIotmRouteGuardsTest: "+checks+" checks");
  else print("FAILED smmIotmRouteGuardsTest: "+failures+" of "+checks);
 }
