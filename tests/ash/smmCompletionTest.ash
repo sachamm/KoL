@@ -843,6 +843,96 @@ void main() {
 	boolean [monster] nothingMissing;
 	check(smmCFaxTarget(nothingMissing, "") == $monster[none], "nothing missing: no fax target");
 
+	// #648 (workshed plan follow-up 10): the Choir demons and the locket's refusal list
+	check(count(kSmmChoirDemons) == 7, "seven Choir demons");
+	int demonIds = 0;
+	foreach foe in kSmmChoirDemons {
+		if (foe.id >= 2547 && foe.id <= 2553) demonIds += 1;
+		check(foe.copyable && !foe.boss && (all contains foe), foe + " is copyable, not a boss, and missing from an empty locket");
+	}
+	check(demonIds == 7, "the demons are KoLmafia's monsters 2547 to 2553");
+	boolean demonInZone = false;
+	foreach place in $locations[]
+		foreach i, foe in get_monsters(place) if (kSmmChoirDemons contains foe) demonInZone = true;
+	check(!demonInZone, "no zone in KoLmafia's data holds a Choir demon, so the locket sweep never counts one as reachable");
+	check(smmLRMonster("2548") == $monster[vibrating demon] && smmLRMonster(" Vibrating Demon ") == $monster[vibrating demon], "a monster by id or by name, any case");
+	check(smmLRMonster("none") == $monster[none] && smmLRMonster("") == $monster[none] && smmLRMonster("vibrating") == $monster[none] && smmLRMonster("no such monster") == $monster[none], "none, nothing, part of a name and unknown names are no monster");
+	boolean [monster] demonList = smmLRMonsters(smmLRChoirDemonList());
+	boolean sameDemons = count(demonList) == 7;
+	foreach foe in kSmmChoirDemons if (!(demonList contains foe)) sameDemons = false;
+	check(sameDemons && smmLRChoirDemonList().starts_with("knife-faced demon|vibrating demon|"), "the exclusion default names the seven demons, lowest id first: " + smmLRChoirDemonList());
+	check(count(smmLRMonsters("none")) == 0 && count(smmLRMonsters("")) == 0 && count(smmLRMonsters("2548|fluffy bunny|nonsense")) == 2, "none clears a monster list; unknown names add nothing");
+	remove smmDTestProps["smm.daily.completionLocketExclude"];
+	remove smmDTestProps[kSmmLRKey];
+	boolean [monster] excludedNow = smmCExcludedNow();
+	check(count(excludedNow) == 7 && (excludedNow contains $monster[vibrating demon]), "unset, the exclusion leaves the seven demons alone while #615 is open");
+	smmDTestProps["smm.daily.completionLocketExclude"] = "none";
+	check(count(smmCExcludedNow()) == 0 && count(smmCLeftAloneNow()) == 0, "none clears the exclusion (answers (b) and (d))");
+	smmDTestProps["smm.daily.completionLocketExclude"] = "vibrating demon";
+	check(count(smmCExcludedNow()) == 1 && (smmCExcludedNow() contains $monster[vibrating demon]), "the exclusion can name fewer monsters");
+	remove smmDTestProps["smm.daily.completionLocketExclude"];
+
+	string [monster] refusals = smmLRParse("2548=refused|collector demon=presumed|2550=typo|no such monster=refused||2551|2552=Refused");
+	check(count(refusals) == 5 && refusals[$monster[vibrating demon]] == kSmmLRConfirmed && refusals[$monster[collector demon]] == kSmmLRPresumed
+		&& refusals[$monster[boozehound demon]] == kSmmLRPresumed && refusals[$monster[abdominous demon]] == kSmmLRPresumed && refusals[$monster[overdressed demon]] == kSmmLRConfirmed,
+		"the refusal list: refused is confirmed, any other state or none is presumed, unknown monsters are dropped");
+	check(smmLRParse("2548=refused|2548=presumed")[$monster[vibrating demon]] == kSmmLRConfirmed && smmLRParse("2548=presumed|2548=refused")[$monster[vibrating demon]] == kSmmLRConfirmed, "a confirmed entry wins over a presumed one for the same monster");
+	check(count(smmLRParse("")) == 0, "an empty list refuses nothing");
+	check(smmLRFormat(smmLRParse("2549=presumed|vibrating demon=refused")) == "2548=refused|2549=presumed", "the list is stored by id, lowest first");
+	string [monster] noRefusals;
+	string [monster] rec = smmLRRecord(noRefusals, $monster[collector demon], false);
+	check(smmLRFormat(rec) == "2549=presumed", "the writer marks a presumed refusal");
+	rec = smmLRRecord(rec, $monster[collector demon], true);
+	check(smmLRFormat(rec) == "2549=refused", "a tested refusal replaces the presumed mark");
+	rec = smmLRRecord(rec, $monster[collector demon], false);
+	check(smmLRFormat(rec) == "2549=refused" && smmLRFormat(smmLRRecord(rec, $monster[none], true)) == "2549=refused", "a presumed mark never replaces a tested refusal, and none adds nothing");
+	check(count(noRefusals) == 0, "recording leaves the list it was given unchanged");
+	check(count(smmLRConfirmed(refusals)) == 2 && count(smmLRPresumed(refusals)) == 3, "confirmed and presumed refusals apart");
+
+	boolean [monster] demonsMissing = smmCMissing(none, refusals);
+	check(!(demonsMissing contains $monster[vibrating demon]) && !(demonsMissing contains $monster[overdressed demon]) && count(demonsMissing) == count(all) - 2, "a confirmed refusal is left out of the missing monsters for good");
+	check((demonsMissing contains $monster[collector demon]) && (demonsMissing contains $monster[boozehound demon]), "a presumed refusal stays missing");
+	boolean [monster] onlyBunny; onlyBunny[$monster[fluffy bunny]] = true;
+	boolean [monster] skipDemons = smmCLeftAlone(onlyBunny, refusals);
+	check(count(skipDemons) == 6 && (skipDemons contains $monster[fluffy bunny]) && (skipDemons contains $monster[collector demon]) && (skipDemons contains $monster[vibrating demon]), "left alone: the excluded monsters and every refusal");
+	boolean [monster] workable = smmCWorkable(demonsMissing, skipDemons);
+	check(!(workable contains $monster[fluffy bunny]) && !(workable contains $monster[collector demon]) && (workable contains $monster[knife-faced demon]) && count(workable) == count(demonsMissing) - 4, "the sweep's monsters leave out the excluded and the refused");
+
+	boolean [monster] faxWant;
+	foreach foe in $monsters[sewer gator, buzzard, vibrating demon, collector demon] faxWant[foe] = true;
+	int [monster] faxHard = { $monster[sewer gator]: 1, $monster[buzzard]: 2, $monster[vibrating demon]: 3, $monster[collector demon]: 3 };
+	monster [int] faxOrder = smmCFaxCandidates(faxWant, noFoes, faxHard);
+	check(count(faxOrder) == 4 && faxOrder[0] == $monster[vibrating demon], "without the exclusion the fax would take the vibrating demon first, as the hardest");
+	boolean [monster] defaultSkip = smmCLeftAlone(smmLRMonsters(smmLRChoirDemonList()), noRefusals);
+	faxOrder = smmCFaxCandidates(faxWant, noFoes, faxHard, defaultSkip);
+	check(count(faxOrder) == 2 && faxOrder[0] == $monster[buzzard] && faxOrder[1] == $monster[sewer gator], "with the default exclusion the fax (and ask.fax) leaves every Choir demon alone");
+	boolean [monster] nobodyExcluded;
+	string [monster] collectorPresumed = smmLRParse("2549=presumed");
+	faxOrder = smmCFaxCandidates(faxWant, noFoes, faxHard, smmCLeftAlone(nobodyExcluded, collectorPresumed));
+	check(count(faxOrder) == 3 && faxOrder[0] == $monster[vibrating demon], "with the exclusion cleared the fax skips a presumed refusal but takes the rest");
+
+	smmDTestProps[kSmmLRKey] = "2548=refused|2549=presumed";
+	smmDTestProps["smm.daily.completionLocketExclude"] = "none";
+	check(!(smmCMissingNow(none) contains $monster[vibrating demon]) && (smmCMissingNow(none) contains $monster[collector demon]), "the live reader takes the list from smm.completion.locketRefused");
+	check(count(smmCLeftAloneNow()) == 2, "with the exclusion cleared only the refusals are left alone");
+	remove smmDTestProps[kSmmLRKey];
+	remove smmDTestProps["smm.daily.completionLocketExclude"];
+
+	boolean [monster] heldDemons; heldDemons[$monster[knife-faced demon]] = true;
+	string reportText = smmCLocketReport(heldDemons, smmCMissing(heldDemons, refusals), refusals).to_string();
+	check(reportText.contains_text("presumed.refused\t2549\tcollector demon\t" + kSmmLRPresumedText) && !reportText.contains_text("missing\t2549\t"), "the locket report lists a presumed refusal on a line of its own, with what a test needs");
+	check(reportText.contains_text("refused\t2548\tvibrating demon\t") && !reportText.contains_text("missing\t2548\t"), "and a confirmed refusal as refused, not missing");
+	check(reportText.contains_text("missing\t2553\tattentive demon\t") && !reportText.contains_text("\t2547\tknife-faced demon"), "an unrefused demon stays a missing line; one held is not listed");
+	check(reportText.contains_text("copyable.missing\t" + (count(all) - 3) + "\n"), "the missing count keeps presumed refusals and leaves out the confirmed ones and the held one");
+	check(smmCLocketReport(heldDemons, smmCMissing(heldDemons)).to_string().contains_text("missing\t2548\tvibrating demon\t"), "without a refusal list every demon not held is missing");
+
+	boolean [monster] lockedDemons; lockedDemons[$monster[vibrating demon]] = true;
+	boolean [monster] ruleZero = smmLRChoirWanted(lockedDemons, collectorPresumed);
+	check(count(ruleZero) == 5 && !(ruleZero contains $monster[vibrating demon]) && !(ruleZero contains $monster[collector demon]), "rule 0: demons not in the locket and not on the refusal list, presumed or confirmed");
+	boolean [monster] allDemons;
+	foreach foe in kSmmChoirDemons allDemons[foe] = true;
+	check(count(smmLRChoirWanted(allDemons, noRefusals)) == 0, "rule 0 is closed once every demon is in the locket");
+
 	// Tier-0 Cupid Bow exclusions & underwater Leprecondo readiness
 	foreach kind in $strings[fax, locket, spinner, sword, goodnight.adv.fax, goodnight.adv.locket, goodnight.adv.spinner, sword.seed] {
 		check(!smmCCupidBowAllowed(kind, false, false) && !smmCCupidBowAllowed(kind, true, true),
