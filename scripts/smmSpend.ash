@@ -1001,6 +1001,23 @@ int smmSpendCaseDepositFrom(int inventory, int stored, int keep, int display, in
  return max(fromInventory, closing);
 }
 
+// Moves quantity owned copies into the case and returns the copies it gained,
+// never more than asked. A short readback is judged on the game's recount,
+// not KoLmafia's booking (an item name with a comma is booked wrong).
+int smmSpendMoveToCase(item it, int quantity) {
+ if (quantity <= 0) return 0;
+ int before = dcReadStock(it).displayed;
+ int confirmed = max(0, dcTransferDelta(it, quantity, false));
+ if (confirmed < quantity && !dcTransferTestMode) {
+  smmMuseumRecount();
+  confirmed = min(quantity, max(0, dcReadStock(it).displayed - before));
+ }
+ if (confirmed != quantity)
+  print("Spending: Display Case transfer for " + it + " confirmed " + confirmed + " of " + quantity, "orange");
+ if (confirmed > 0 && !dcTransferTestMode) smmMuseumBookDeposit(it, confirmed);
+ return confirmed;
+}
+
 // Deposits what a purchase was for (smmSpendCaseDepositFrom) and returns the
 // copies the case gained. milestone is the place the purchase aimed at: the
 // top ten, or first place with its buffer.
@@ -1013,18 +1030,8 @@ int smmSpendDeposit(item it, int milestone) {
  if (!dcTransferTestMode) smmMuseumHeld(it); // trims a stale hold
  int target = smmMuseumPauseTargetFrom(smmMuseumPause(it), goal.first, goal.tenth, stock.displayed);
  int deposit = smmSpendCaseDepositFrom(stock.inventory, dcLooseOwned(stock) - max(0, stock.inventory), smmMuseumKeep(it), stock.displayed, target, milestone);
- if (deposit <= 0) return 0;
- int before = stock.displayed;
- int confirmed = max(0, dcTransferDelta(it, deposit, false));
- if (confirmed < deposit && !dcTransferTestMode) {
-  // Judge a short readback on the game's counts, not KoLmafia's booking.
-  smmMuseumRecount();
-  confirmed = max(0, dcReadStock(it).displayed - before);
- }
- if (confirmed != deposit)
-  print("Spending: Display Case transfer for " + it + " confirmed " + confirmed + " of " + deposit, "orange");
+ int confirmed = smmSpendMoveToCase(it, deposit);
  if (confirmed > 0 && !dcTransferTestMode) {
-  smmMuseumBookDeposit(it, confirmed);
   set_property("_smm.spend.deposited", get_property("_smm.spend.deposited").to_int() + confirmed);
   print("Museum deposit confirmed: " + confirmed + " " + it + ", case now " + display_amount(it), "blue");
  }
@@ -1049,17 +1056,16 @@ int smmSpendCloseCase(item it, boolean dryRun) {
  int target = smmMuseumPauseTargetFrom(smmMuseumPause(it), goal.first, goal.tenth, stock.displayed);
  int stored = dcLooseOwned(stock) - max(0, stock.inventory);
  int keep = smmMuseumKeep(it);
- int move = smmSpendCaseDepositFrom(stock.inventory, stored, keep, stock.displayed, min(target, milestone), milestone);
- if (milestone > target) print(it + ": Museum pause " + smmMuseumPause(it) + "; nothing moved", "blue");
- else if (move <= 0 || stock.displayed + move < milestone)
+ if (stock.displayed >= milestone) { print(it + ": case " + stock.displayed + " already holds " + milestone + "; nothing moved", "blue"); return 0; }
+ if (milestone > target) { print(it + ": Museum pause " + smmMuseumPause(it) + "; nothing moved", "blue"); return 0; }
+ int move = smmSpendCaseDepositFrom(stock.inventory, stored, keep, stock.displayed, milestone, milestone);
+ if (move <= 0 || stock.displayed + move < milestone) {
   print(it + ": case " + stock.displayed + ", loose " + dcLooseOwned(stock) + ", keep " + keep + ": cannot reach " + milestone + "; nothing moved", "blue");
- if (milestone > target || stock.displayed + move < milestone) return 0;
+  return 0;
+ }
  print(it + ": case " + stock.displayed + " -> " + milestone + ", moving " + move + " (" + max(0, move - max(0, stock.inventory)) + " from the closet or storage), keep " + keep
   + (dryRun ? " (dry run)" : ""), "blue");
- if (dryRun) return move;
- int moved = max(0, dcTransferDelta(it, move, false));
- if (moved > 0 && !dcTransferTestMode) smmMuseumBookDeposit(it, moved);
- return moved;
+ return dryRun ? move : smmSpendMoveToCase(it, move);
 }
 
 // The repair over a list of item IDs ("11105,11102,..."): the total moved.

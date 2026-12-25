@@ -82,6 +82,10 @@ void main() {
 		remove smmMuseumTestPause[it.to_int()];
 		stock(0, 0, 30, 12);
 		check(smmSpendCloseCase(it, false) == 8 && dcTestStock.displayed == 20 && dcTestStock.storage == 22, "past the top ten the place is first, with its buffer");
+		clear(operations);
+		check(smmSpendCloseCase(it, false) == 0 && count(operations) == 0 && dcTestStock.displayed == 20, "run again, a case that holds the place moves nothing");
+		stock(0, 0, 9, 25);
+		check(smmSpendCloseCase(it, true) == 0 && smmSpendCloseCase(it, false) == 0 && count(operations) == 0, "nor does one past first place");
 	} finally {
 		dcTransferTestMode = false; dcTestTransferAction = "";
 		smmMuseumTestMode = false; clear(smmMuseumTestPause);
