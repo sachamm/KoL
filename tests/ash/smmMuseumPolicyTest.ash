@@ -13,7 +13,74 @@ void goalIs(SmmMuseumGoal g, int first, int minimum, int tenth, string why) {
   + ", expected " + first + "/" + minimum + "/" + tenth);
 }
 
+// #609: the workshed plan's do-not-buy list is paused by default. Each row is
+// "<item ID>:<how the item's name begins>" (KoLmafia adds a trademark sign to
+// the three pills, and the jabanero gum has a tilde).
+int listedDefaults(string level, string rows) {
+ int n;
+ foreach i, row in split_string(rows, "\\|") {
+  int colon = row.index_of(":");
+  int id = row.substring(0, colon).to_int();
+  string want = row.substring(colon + 1);
+  item it = id.to_item();
+  check(it.name.index_of(want) == 0, "item " + id + " is " + want + ", got " + it);
+  check(it.tradeable && is_displayable(it), want + " can be bought and displayed, so the pause matters");
+  check(smmMuseumPauseDefault(id) == level && smmMuseumPause(it) == level, want + " is paused at " + level + " with no setting, got '" + smmMuseumPause(it) + "'");
+  smmMuseumTestPause[id] = "off";
+  check(smmMuseumPause(it) == "", want + ": off lifts the default");
+  smmMuseumTestPause[id] = level == "buy" ? "top10" : "buy";
+  check(smmMuseumPause(it) == smmMuseumTestPause[id], want + ": a stored level replaces the default");
+  remove smmMuseumTestPause[id];
+  n += 1;
+ }
+ return n;
+}
+
+void testWorkshedDefaults() {
+ smmMuseumTestMode = true;
+ int buy = listedDefaults("buy",
+   "10824:Doc's Fortifying Wine|10825:Doc's Smartifying Wine|10826:Doc's Limbering Wine|"
+   +  "11695:packaged luxury garment|12398:steak Tartarus|12399:Sheolive bread|12400:Discuit|"
+   +  "12401:Hades Bee's Knees|12402:Manhabbadon|12403:Vesperebus|12404:Hellish gimp mask|12405:Hellish harness|"
+   +  "12406:Hellish chaps|12407:Hellish face-knife|12408:Hellish pocketwatch|12409:Hellish poppet|"
+   +  "12410:Hellish swizzle stick|12411:Hellish bib|12412:Hellish belt|12413:Hellish lip coil|3698:velcro ore|"
+   +  "1675:cardboard ore|641:toast|787:bottle of rum|328:bottle of whiskey|238:bottle of vodka|"
+   +  "1004:bottle of tequila|300:jaba|4341:BitterSweetTarts|1161:pile of candy|"
+   +  "297:tamarind-flavored chewing gum|5455:green gummi ingot|5456:yellow gummi ingot|1344:Gummi-Gnauga|"
+   +  "5454:red gummi ingot|4340:Piddles|2307:lavender candy heart|912:pixellated candy heart|4192:sugar shard|"
+   +  "4342:Polka Pop|2305:pink candy heart|2309:green candy heart|2304:white candy heart|"
+   +  "2308:yellow candy heart|2306:orange candy heart|905:Yummy Tummy bean|1163:marzipan skull|911:Senior Mints|"
+   +  "2088:Daffy Taffy|908:Cold Hots candy|907:Mr. Mediocrebar|906:Rock Pops");
+ int top = listedDefaults("top10",
+   "10829:Extrovermectin|10828:Homebodyl|10831:Fleshazole|10827:Doc's Medical-Grade Wine|"
+   +  "10838:Doc's Special Reserve Wine|10820:bowl of prescription candy|10833:anti-freeze cream|"
+   +  "10832:anti-burn cream|10835:anti-odor cream|10837:anti-pain cream|237:bottle of gin|1005:boxed wine|"
+   +  "3451:cotton candy smidgen|3455:cotton candy bale|3450:cotton candy pinch|1346:Sugar Cog|"
+   +  "1767:pack of chewing gum|4152:Elvish delight|5476:gummi salamander|"
+   +  "298:lime-and-chile-flavored chewing gum");
+ check(buy == 52 && top == 20, "the list has 52 buy and 20 top10 items, got " + buy + " and " + top);
+ check(count(kSmmMuseumPauseDefaults) == buy + top + 1, "nothing but the list and the Apron meal kit is paused by default, got " + count(kSmmMuseumPauseDefaults));
+ check(smmMuseumPauseDefault(kSmmMuseumApronKit) == "buy", "the Apron meal kit keeps its own default");
+ // What section 6.2 leaves to the spending step.
+ foreach it in $items[Breathitin, groggles, tankard of spiced Goldschlepper, star pop, vinyl ore, chili powder cutlass, frozen tofu pop, anti-creep cream,
+  diabolic pizza cube, chrome ore, linoleum ore, asbestos ore, teflon ore, styrofoam ore, bubblewrap ore, anchor bomb, anti-goosebump cream,
+  cotton candy skoshe, cotton candy plug, cotton candy cone, cotton candy pillow, candy brain, Bit O' Ectoplasm]
+  check(smmMuseumPause(it) == "", it + " needs no block");
+ // A default works like a setting: the held gin fills the top ten and stops there.
+ item gin = $item[bottle of gin];
+ SmmMuseumGoal goal; goal.known = true; goal.first = 1336518; goal.first_minimum = 1336508; goal.tenth = 19670; goal.keep = 1336518;
+ smmMuseumGoals[gin] = goal; smmMuseumKeeps[gin] = 1;
+ smmMuseumTestDisplay[gin] = 0; smmMuseumTestHeld[gin] = 34361;
+ check(smmMuseumPauseTarget(gin, goal) == 19670 && !smmMuseumNeedsCopy(gin), "gin: the case may take the top ten, and the stock covers it");
+ smmMuseumTestDisplay[gin] = 19670; smmMuseumTestHeld[gin] = 14691;
+ check(smmMuseumPauseHolds(gin, goal) && smmMuseumDepositAmountFrom(14691, 1, 19670, smmMuseumPauseTarget(gin, goal)) == 0, "gin: at the top ten nothing more goes in");
+ remove smmMuseumGoals[gin]; remove smmMuseumKeeps[gin];
+ clear(smmMuseumTestDisplay); clear(smmMuseumTestHeld);
+ smmMuseumTestMode = false;
+}
+
 void main() {
+ testWorkshedDefaults();
  // ---- smmMuseumBounds: pure, from the ranking list alone
  int [int, string] full; // eleven others, player absent
  full[1, "Alpha"] = 500; full[2, "Bravo"] = 400; full[3, "Charlie"] = 300; full[4, "Delta"] = 250;
