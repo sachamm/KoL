@@ -70,7 +70,7 @@ The cited facts behind the [#628](https://github.com/sachamm/KoL/issues/628) ame
 | LI-11 Motor Pool voucher (9507, the Asdon box) | 2,111,111,111 | 2,111,111,111 (11-20), the only sale in a year |
 | The boxes opened on 11-28 (read 12-25): stocking full of bones (12049) / seal-clubbing club loot box (12133) / meat shield toddler (12321) | 103,489,590 / 85,029,503 / 60,023,405 | 90,000,000 (12-24) / 95,800,000 (12-24) / 60,000,000 (12-25) |
 
-- **Sums at the latest sales:** foods 46,966; drinks 33,000; equipment for one overdressed fight at +800% item drop: 0.9 × (512 + 1,999 + 394) = 2,615 for the base pieces, and 0.45 × (2,995 + 6,666 + 3,545 + 3,333 + 2,995 + 4,995 + 3,500) = 12,613 for the accessories, 15,228 in all. Cenobite set: 5,900 to 7,566.
+- **Sums at the latest sales:** foods 46,966; drinks 33,000; equipment for one overdressed fight at +800% item drop: 0.9 × (512 + 1,999 + 394) = 2,615 for the base pieces, and 0.45 × (2,995 + 6,666 + 3,545 + 3,333 + 2,995 + 4,995 + 3,500) = 12,613 for the accessories, 15,228 in all. Cenobite set: 5,900 to 7,565.
 - **Six wishes** at the average plus a turn each, if bought: 6 × (42,946 + 4,600) = 285,276. With Tquilla's own genie wishes (three a day) at their sale value less 10%: 6 × (38,651 + 4,600) = 259,506, plus the fax's turn, about 265,000.
 - **Sale pace** (original paper, council rounds 10 and 12): each equipment piece 8 to 12 a day; the six consumables together 23 copies in three days.
 
