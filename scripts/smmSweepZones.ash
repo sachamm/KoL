@@ -262,10 +262,13 @@ boolean smmCClanDungeon(string zone) { return $strings[Clan Basement, Hobopolis,
 // Hobopolis page. The markers are the ones canadv.ash has long relied on.
 string smmCClosedCause(string name, string zone, string basement, string hobopolis) {
 	if (basement.contains_text("not allowed")) return "the clan does not let this character into its dungeons";
-	if (zone == "Hobopolis" && hobopolis != "") {
+	string note;
+	if (zone == "Hobopolis") {
 		boolean crossed = hobopolis.contains_text("deeper.gif");
 		if (name == "A Maze of Sewer Tunnels" && crossed) return "this character has already crossed the sewers";
-		if (name != "A Maze of Sewer Tunnels" && !crossed) return "this character has not crossed the sewers";
+		// No way past the sewers: not crossed yet, or no Hobopolis at all. The
+		// page alone does not say which, so the pictures are still named.
+		if (name != "A Maze of Sewer Tunnels" && !crossed) note = "no way past the sewers is shown; ";
 	}
 	// Name the pictures, Hobopolis first, so the next log shows what to look for.
 	string seen;
@@ -277,7 +280,7 @@ string smmCClosedCause(string name, string zone, string basement, string hobopol
 		seen += (seen == "" ? "" : " ") + picture;
 		shown += 1;
 	}
-	return "no known reason on the clan's pages, which show " + (seen == "" ? "no pictures" : seen);
+	return note + "no known reason on the clan's pages, which show " + (seen == "" ? "no pictures" : seen);
 }
 
 // Whole days between two yyyyMMdd dates; rounded, as a clock change makes one

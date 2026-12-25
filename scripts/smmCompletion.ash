@@ -1597,6 +1597,11 @@ void smmCRefused(string mode, location place) {
 		string basement = visit_url("clan_basement.php?fromabove=1");
 		string hobopolis;
 		if (place.zone == "Hobopolis") hobopolis = visit_url("clan_hobopolis.php");
+		// Past the sewers, Town Square shows how far the clan's raid is.
+		if (hobopolis.contains_text("deeper.gif") && place.to_string() != "A Maze of Sewer Tunnels") {
+			string square = visit_url("clan_hobopolis.php?place=2");
+			hobopolis = square + hobopolis;
+		}
 		why = smmCClosedCause(place.to_string(), place.zone, basement, hobopolis);
 		smmDSet(kSmmCClosedZonesKey, smmCWithClosed(smmDGet(kSmmCClosedZonesKey), place.to_string(), today_to_string(), why));
 		why += "; it skips the zone for " + kSmmCClosedDays + " days (" + kSmmCClosedZonesKey + ")";
@@ -2537,6 +2542,7 @@ void smmCFaxChange(monster target, int held) {
 }
 
 void smmDCompletionFax() {
+	if (smmDGet("chatbotScript") == kSmmCChatHook) smmCChatWatchOff(); // left by a crash
 	boolean [monster] have = smmCLocket();
 	if (count(have) == 0) { print("smmDaily: completion.fax could not read the locket.", "orange"); return; }
 	boolean [monster] missing = smmCMissing(have);
