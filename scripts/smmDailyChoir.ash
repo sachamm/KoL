@@ -108,6 +108,7 @@ string smmChoirZoneProblem() {
 }
 
 int [item] smmChoirGoods;        // goods the block gained
+int smmChoirRepeatDrop;          // item drop worn in a locket repeat
 
 // "<copies still wanted>|<recent sale price>" for one piece; "" without a stored
 // rank. Stored ranks only, so nothing is looked up.
@@ -183,7 +184,7 @@ string smmChoirBlockIo(string op, string arg) {
 			if (current_round() > 0) run_combat();
 			return went.to_string();
 		}
-		case "record": smmChoirRecordRepeat(arg.to_monster(), smmChoirGoods, smmGameDate()); return "true";
+		case "record": smmChoirRecordRepeat(arg.to_monster(), smmChoirGoods, smmChoirRepeatDrop, smmGameDate()); return "true";
 		case "log": {
 			string [int] logs = session_logs(1);
 			return logs contains 0 ? logs[0] : "";
@@ -737,6 +738,7 @@ string smmChoirRepeat(monster demon) {
 	if (failed != "") return "not started: could not dress: " + failed;
 	problem = smmChoirOutfitProblem();
 	int drop = smmChoirBlockIo("itemdrop", "").to_int();
+	smmChoirRepeatDrop = drop;
 	if (problem == "" && drop < kSmmChoirCertainDrop) problem = "item drop is +" + drop + "%, under the +" + kSmmChoirCertainDrop + "% that makes the drops certain, so a missing one would show nothing";
 	if (problem == "") problem = smmChoirHeal(demon);
 	if (problem != "") return "not started: " + problem;
