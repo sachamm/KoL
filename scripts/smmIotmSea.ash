@@ -58,7 +58,7 @@ boolean smmIRSeaReady(string kind,SmmIRSeaValue row) {
         && (my_familiar()==$familiar[none] || familiarBreatheWaterTurns(my_familiar())>=row.horizon)
         && smmRPSpendable("monodent.wave",smmIROwner,smmIRPools(),smmRPReservations())>0;
     return kind=="sea.lightning" && smmIRSeaLightningTarget(row.foe)
-        && smmIRPeridotReady(row.zone) && equipped_amount($item[Peridot of Peril])>0 && appearance_rates(row.zone)[row.foe]>0
+        && smmIRPeridotReady(row.zone) && smmWornAmount($item[Peridot of Peril])>0 && appearance_rates(row.zone)[row.foe]>0
         && row.horizon+1<=smmIRPaidRemaining() && my_hp()>=my_maxhp()/3 && my_mp()>=30
         && smmRPSpendable("monodent.lightning",smmIROwner,smmIRPools(),smmRPReservations())>0
         && smmRPSpendable(smmRPBanishSlot($skill[Sea *dent: Throw a Lightning Bolt]),smmIROwner,smmIRPools(),smmRPReservations())>0;

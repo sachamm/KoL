@@ -7,9 +7,11 @@ import <smmDailyNew.ash>
 import <smmDailyIncome.ash>
 import <smmDailyMetrics.ash>
 import <smmMeasure.ash>
+import <smmGardenLedger.ash>
 import <smmCompletion.ash>
 import <smmDailyCyber.ash>
 import <smmDailyEudora.ash>
+import <smmDailyWorkshed.ash>
 import <smmTargets.ash>
 import <smmAuditCalibration.ash>
 import <smmRunReserve.ash>
@@ -21,6 +23,7 @@ import <smmDailyCrimboPickaxe.ash>
 import <smmDailyCrimboTower.ash>
 import <smmDailyCrimboTammy.ash>
 import <smmDailyCrimboClose.ash>
+import <smmAsdonLoad.ash>
 
 boolean smmDTPricegunSettings =
 	smmDDeclare("pricegunAuditReserve", "3", "minimum live Pricegun requests held for close.report's purchase audit (default 3)");
@@ -563,7 +566,7 @@ void smmDTDietPreGarbo() {
 boolean [item] kSmmDTPokeItems = $items[amulet coin, luck incense, muscle band, razor fang, shell bell, smoke ball];
 
 boolean smmDTDeedGardenDone() {
- // the shared IoTM route harvests the garden when it is on
+ // the garden schedule (smmGarden.ash) owns the slot when the IoTM route is on
  if (my_garden_type() != "grass" || smmIREnabled()) return true;
  foreach it in kSmmDTPokeItems if (available_amount(it) > 0) return true;
  return false;
@@ -1081,7 +1084,11 @@ boolean smmDTFinishGoesOn(string id, boolean exhausted) {
 // tries the next sink, so it sets no stop and no task problem. Unreconciled
 // fenced items stop the run either way. Returns whether the command finished.
 // rolloverMin > 0 raises garbo_rolloverBuffer to it for this call (1.12 a).
+// Every garbo start, the overdrunk sink included, plants tall grass first,
+// after the day's harvest (smmGardenEnsureGrass, garden.md 5.1).
 boolean smmDTGarboRunFor(string task, string command, boolean sink, int rolloverMin) {
+	smmDWVBeforeGarbo(task); // workshed plan 4.3: warn when the keeper is not installed (#611)
+	if (!smmDTestMode) smmGardenEnsureGrass();
 	int operatingBefore = smmDBookPurchases(true);
 	int garboBefore = smmDTGarboSpendSnapshot();
 	int turnsBefore = total_turns_played();
@@ -1411,7 +1418,7 @@ boolean smmDTGarboFinalSpendDownNow() { return smmDTLabSpendDownNow("garbo.final
 int smmDTCrimboSplitProtectNow(boolean f){return f?smmDTMuseumTurnsRemainingNow():smmDTProtectedTurnsNow();}
 int smmDTCrimboSplitTurnsNow(boolean f){return smmDCSTurnsFrom(my_adventures(),smmDTStopPoint(get_property("_smm.diet.stopAt")),smmDTCrimboSplitProtectNow(f),my_inebriety()<=inebriety_limit());}
 void smmDTCrimboLabyrinthSolveNow(int t){if (smmDCLSplitOn()) smmDCLSolveSplitNow("crimbo.labyrinth","labyrinth",t);}
-void smmDTCrimboLabyrinth(){smmDMarkLabyrinthDay();smmDTCrimboLabyrinthSolveNow(smmDTCrimboSplitTurnsNow(false));smmDCLabyrinth();}
+void smmDTCrimboLabyrinth(){if (!smmDTestMode) smmGardenEnsureGrass();smmDMarkLabyrinthDay();smmDTCrimboLabyrinthSolveNow(smmDTCrimboSplitTurnsNow(false));smmDCLabyrinth();}
 
 // Plan v5 1.12(d) (#524): crimbo.store, with 3.2's conversion, also runs right
 // after crimbo.labyrinth, so the night's gems are converted and listed hours
@@ -1729,6 +1736,26 @@ void smmDTRolloverOutfit() {
 	else smmDLog("close.outfit", "NOTE", "dressed for rollover" + (smmDTOverdrunk() ? "" : " without the nightcap"));
 }
 
+// The garden schedule (garden.md 5.1, #593). garden.open runs steps 1 to 5
+// just before the route; garden.close plants the night's crop only once the
+// day's fighting is over: goodnight is done, rollover or last call is here,
+// or the run has skipped to teardown after an exhausted critical task. Their
+// notes never fail the task or the day.
+void smmDTGardenNotes(string task, string why) {
+	foreach i, note in smmGardenNotes smmDLog(task, "NOTE", note);
+	if (why != "") smmDLog(task, "NOTE", why);
+}
+void smmDTGardenOpen() { smmDTGardenNotes("garden.open", smmGardenOpen()); }
+string smmDTGardenCloseReadyFrom(boolean goodnightDone, int secondsToCutoff, boolean teardownOnly) {
+	return smmGardenCloseReady(goodnightDone, secondsToCutoff, teardownOnly) ? ""
+		: "the day's fighting is not over (goodnight not done, rollover and last call not here)";
+}
+string smmDTGardenCloseReady() {
+	return smmDTGardenCloseReadyFrom(smmDTaskIndex contains "goodnight" && smmDTaskDone(smmDTasks[smmDTaskIndex["goodnight"]]),
+		smmDSecondsToCutoff(), smmDTeardownOnly);
+}
+void smmDTGardenClose() { smmDTGardenNotes("garden.close", smmGardenClose()); }
+
 // Daily resources that still have uses left. Each line is
 //   label | preference that counts uses | uses a day | what must be owned
 // where the last field is empty, item:<name>, skill:<name>, familiar:<name>,
@@ -1922,6 +1949,42 @@ string smmDTPoolBlocked(SmmDPool pool) {
  return "";
 }
 
+// The steals and throws garbo's Shadow Rift visits left unused today (#606).
+// Report only: free escapes, not steals, limit those visits. The two steals
+// have a counter; KoLmafia keeps no count of latte throws (_latteBanishUsed
+// goes back to false on a refill), so they are counted in the session log.
+// Four a day are possible, and a refill taken before the throw loses one.
+int kSmmDTRiftSteals = 11;
+int kSmmDTLatteThrows = 4;
+int smmDTLatteThrown(string sessionLog) {
+	if (sessionLog == "") return -1; // no log, so not known
+	string cast = " casts THROW LATTE ON OPPONENT!";
+	int thrown = 0;
+	int at = sessionLog.index_of(cast);
+	while (at >= 0) {
+		thrown += 1;
+		at = sessionLog.index_of(cast, at + length(cast));
+	}
+	return thrown;
+}
+
+// "" when none of the three is owned.
+string smmDTRiftStealLine(boolean xoSkeleton, int hugs, boolean batWings, int swoops, boolean latteMug, int thrown) {
+	string line = "";
+	if (xoSkeleton) line = "Hugs and Kisses " + max(0, kSmmDTRiftSteals - hugs) + " of " + kSmmDTRiftSteals;
+	if (batWings) line += (line == "" ? "" : ", ") + "Swoop like a Bat " + max(0, kSmmDTRiftSteals - swoops) + " of " + kSmmDTRiftSteals;
+	if (latteMug) line += (line == "" ? "" : ", ") + "latte throws "
+		+ (thrown < 0 ? "unknown (no session log)" : max(0, kSmmDTLatteThrows - thrown) + " of " + kSmmDTLatteThrows);
+	return line == "" ? "" : "unused today: " + line;
+}
+
+string smmDTRiftStealLineNow() {
+	boolean latteMug = available_amount($item[latte lovers member's mug]) > 0;
+	return smmDTRiftStealLine(have_familiar($familiar[XO Skeleton]), get_property("_xoHugsUsed").to_int(),
+		available_amount($item[bat wings]) > 0, get_property("_batWingsSwoopUsed").to_int(),
+		latteMug, latteMug ? smmDTLatteThrown(smmDTodaysLog()) : -1);
+}
+
 void smmDTAuditBody() {
 	int open = 0;
 	float openValue = 0;
@@ -1954,6 +2017,11 @@ void smmDTAuditBody() {
 	}
 	if (open == 0) print("&nbsp;&nbsp;none");
 	else print("&nbsp;&nbsp;valued uses left: about " + to_string(round(openValue), "%,d") + " Meat" + (unvalued > 0 ? "; " + unvalued + " more have no measured value yet" : ""));
+	string riftSteals = smmDTRiftStealLineNow();
+	if (riftSteals != "") {
+		print("&nbsp;&nbsp;" + riftSteals);
+		smmDLog("close.report", "NOTE", riftSteals);
+	}
  SmmRPResource [string] shared = smmRPLiveResources();
  SmmRPReservation [int] reservations = smmRPReservations();
  print("Shared planner pools: remaining capacity and reservations; availability is not proof of a profitable action.", "blue");
@@ -2268,6 +2336,9 @@ void smmDTReportSteps() {
 	if (!smmDailyMetricsUpsert(metricsRow))
 		print("smmDaily: could not update daily metrics ledger", "orange");
 	smmMeasureRecordLog(todaysLog, smmGameDate()); // what each measured use returned (#155)
+	// The garden ledger (#594): today's row, and yesterday's rebuilt when incomplete. Only a note on error.
+	string gardenLedger = smmGardenLedgerClose(todaysLog, smmGameDate());
+	if (gardenLedger != "") smmDLog("close.report", "NOTE", gardenLedger);
 	// Crimbo 2026's close-of-day P&L (#393): read-only, silent on a day with no
 	// labyrinth turns and no garbo segments.
 	smmDCPnlReport(todaysLog);
@@ -2317,6 +2388,14 @@ void smmDTDCVapor() {
 	smmDCVaporWithReserve(smmDTYachtzeeReservedCost());
 }
 
+// The run start: the prompt presets, then the safe workshed return before the
+// first task, so any run (also `smmdaily run garbo`) puts the keeper back
+// (workshed plan 4.1, #611). A failed return is a warning, never an abort.
+void smmDTRunStart() {
+	smmDLRunStart();
+	smmDWVRunStart();
+}
+
 // The legacy clean-up must run even when the correspondent's counts cannot be saved.
 void smmDTRunEnd() {
 	try { smmDESaveCounts(); }
@@ -2342,6 +2421,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(1, "diet", "diet.ash: buy and consume the first part of the day's diet", "smmDTDietReady", "", "smmDTDiet", "", "", "on", "on");
 	// 2 free
 	smmDTAdd(2, "cyber.free", "remaining OVERCLOCK fights in Cyberzone 1, including its free halfway choice", "smmDCyberReady", "smmDCyberDone", "smmDCyber", "", "", "on", "on");
+	smmDTAdd(2, "garden.open", "the garden schedule (garden.md 5.1): held crop, rose census, rock harvest, mushroom visit and spade digs, then tall grass", "", "smmGardenOpenDone", "smmDTGardenOpen", "", "nobuy", "on", "on");
 	smmDTAdd(2, "route", "the IoTM route (legacy: all of it; on: free actions only)", "", "smmDLRouteDone", "smmDLRouteFree", "smmDLRouteAll", "turns on-free", "legacy", "on");
 	smmDTAdd(2, "deeds", "daily deeds that cost no adventures", "", "smmDTDeedsDone", "smmDTDeeds", "smmDLDeeds", "", "legacy", "on");
 	smmDTAdd(2, "crimbo.vapor", "one chicken vapor a day (+5 adventures) from a spare copy, 10 spare Hell rubies at A Demonic Store or the mall, when it costs less than 5 effective turns", "smmDCVaporReady", "smmDCVaporDone", "smmDTDCVapor", "", "", "off", "on");
@@ -2368,7 +2448,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(3, "dailyDungeon", "Daily Dungeon", "smmDLDailyDungeonReady", "", "smmDNDailyDungeon", "smmDLDailyDungeon", "turns museum need=15", "on", "on");
 	smmDTAdd(3, "drip", "the Drip", "smmDLDripReady", "", "smmDNDrip", "smmDLDrip", "turns museum need=15", "on", "on");
 	smmDTAdd(3, "dolphin", "dolphin whistle for the waiting item", "smmDNDolphinReady", "", "smmDNDolphin", "smmDLDolphin", "turns", "on", "on");
-	smmDTAdd(3, "workshed", "compare owned worksheds; preserve Asdon driving before a confirmed installation", "smmDLWorkshedReady", "", "smmDLWorkshed", "smmDLWorkshed", "", "on", "on");
+	smmDTAdd(3, "workshed", "the backstop for the safe return: put the keeper (smm.workshed.target, the model train set) back in place of a visitor, without buying, driving or aborting; otherwise the owned-workshed comparison", "smmDLWorkshedReady", "", "smmDLWorkshed", "smmDLWorkshed", "", "on", "on");
 	smmDTAdd(3, "gingerbread", "Gingerbread City items", "smmDNGingerbreadReady", "", "smmDNGingerbread", "smmDLGingerbread", "turns museum need=20", "on", "on");
 	smmDTAdd(3, "route.paid", "the IoTM route's paid-turn actions, after the grinds (excluding sword.seed)", "", "smmDLRoutePaidDone", "smmDLRoutePaid", "smmDLRoutePaid", "turns museum", "off", "on");
 	// 4 completion: the completionism goal, on turns the Museum grinds left and garbo has not taken yet
@@ -2418,6 +2498,9 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "close.unfence", "take back anything still closeted from a garbo run", "", "smmDTUnfenceDone", "smmDTUnfence", "", "repeat nobuy", "on", "on");
 	// plan v5 1.12(c): before any closing buy, also on a day cut before the nightcap
 	smmDTAdd(7, "close.outfit", "the rollover outfit when the run ends without goodnight's (no nightcap, last call, a failed garbo.final)", "smmDTRolloverOutfitReady", "", "smmDTRolloverOutfit", "", "repeat nobuy", "on", "on");
+	smmDTAdd(7, "workshed.visit", "the evening workshed visit (smm.daily.workshedVisit: off, report or act; workshed plan 4.1): once goodnight is over, with today's change unused, the keeper installed and 15 minutes to rollover, install the visitor and take its first harvest; a stopped visit is finished by a later run the same day", "smmDWVReady", "", "smmDWV", "", "nobuy repeat", "on", "on");
+	smmDTAdd(7, "workshed.surplus", "cabinet and TakerSpace goods short of #1 that the Museum pause holds (smm.daily.workshedSurplus: off, report or act; workshed plan 6.2, #613): lists the surplus, keeps the case's copies", "smmDWVSurplusReady", "", "smmDWVSurplus", "", "repeat nobuy", "on", "on");
+	smmDTAdd(7, "garden.close", "the night's garden crop (garden.md 5.1), once the day's fighting is over: spores until the test night has passed, then the daily crop; an absence crop when one is declared", "smmDTGardenCloseReady", "", "smmDTGardenClose", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "crimbo.shop.close", "Crimbo 2026: A Demonic Store 1/10/100-gem Museum & arbitrage crafts after today's gems and garbo Meat", "smmDCShopReady", "smmDCShopDone", "smmDCShop", "", "", "off", "on");
 	smmDTAdd(7, "crimbo.store", "Crimbo 2026: Display Case deposits up to the Museum target, spare copies listed within the daily sales caps", "smmDCStoreReady", "", "smmDCStore", "", "repeat nobuy", "off", "on");
@@ -2427,7 +2510,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "smmDTSpendReady", "", "smmDNSpend", "smmDLSpend", "repeat", "legacy", "on");
 	smmDTAdd(7, "close.report", "ledgers, price check and the daily resources still unused", "", "", "smmDTReport", "", "repeat nobuy", "on", "on");
 
-	smmDHookRunStart = "smmDLRunStart";
+	smmDHookRunStart = "smmDTRunStart";
 	smmDHookRunEnd = "smmDTRunEnd";
 	smmDHookInterrupted = "smmCOnInterrupted";
 	smmDHookDeferredAfter = "smmDTDeferredAfter";

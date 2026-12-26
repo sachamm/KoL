@@ -111,13 +111,111 @@ int smmMuseumKeep(item it) {
 //   top10  the same as all, but only once the case holds the top ten. Until
 //          then copies are deposited, and the portfolio buys only the gap to
 //          the top ten, never toward first place.
+//   sell   every level at once: never bought, never deposited (#613: visit
+//          goods that fail the 700,000 rule at both milestones).
 // Owned copies still count as stock (smmMuseumStock) and can still be used or
 // sold by hand. "off" lifts a default; blank uses it. Any other value counts
 // as every level at once, so a typo neither buys nor deposits.
 // The Black and White Apron Meal Kit is paused by default ("buy"): its first
 // place is over 45,000 copies past second, with no place in between.
 int kSmmMuseumApronKit = 11472;
-string smmMuseumPauseDefault(int id) { return id == kSmmMuseumApronKit ? "buy" : ""; }
+// So is the workshed plan's do-not-buy list (#609; docs/slot-plans/workshed.md
+// 6.2 and workshed-council/display-case-snapshot.md): goods the plan sells or
+// burns, or whose missing copies it buys only by hand ("buy"), and goods it
+// stops at the top ten with nothing to buy ("top10"). #613 made four "sell":
+// the plan sells them, and "buy" would still let the route deposit them. By item ID, so that an
+// item an older KoLmafia does not know cannot stop the script compiling.
+// And the drops of the rose maze's monsters, whose first lookup would otherwise
+// let the route deposit them (#596; docs/slot-plans/garden.md section 7): the
+// black thorn key until the chest trial or campaign is over, the statuary chunk
+// until the Weeping Cherub Statue is hatched, the pentacle past the top ten.
+string [int] kSmmMuseumPauseDefaults = {
+    kSmmMuseumApronKit: "buy",
+    // Cold medicine cabinet
+    10829: "top10", // Extrovermectin
+    10828: "top10", // Homebodyl
+    10831: "top10", // Fleshazole
+    10827: "top10", // Doc's Medical-Grade Wine
+    10838: "top10", // Doc's Special Reserve Wine
+    10820: "top10", // bowl of prescription candy
+    10833: "top10", // anti-freeze cream
+    10832: "top10", // anti-burn cream
+    10835: "top10", // anti-odor cream
+    10837: "top10", // anti-pain cream
+    10824: "sell", // Doc's Fortifying Wine
+    10825: "sell", // Doc's Smartifying Wine
+    10826: "sell", // Doc's Limbering Wine
+    // TakerSpace
+    11695: "sell", // packaged luxury garment
+    // Hell's Bell Choir: all 16 products, until their prices settle
+    12398: "buy", // steak Tartarus
+    12399: "buy", // Sheolive bread
+    12400: "buy", // Discuit
+    12401: "buy", // Hades Bee's Knees
+    12402: "buy", // Manhabbadon
+    12403: "buy", // Vesperebus
+    12404: "buy", // Hellish gimp mask
+    12405: "buy", // Hellish harness
+    12406: "buy", // Hellish chaps
+    12407: "buy", // Hellish face-knife
+    12408: "buy", // Hellish pocketwatch
+    12409: "buy", // Hellish poppet
+    12410: "buy", // Hellish swizzle stick
+    12411: "buy", // Hellish bib
+    12412: "buy", // Hellish belt
+    12413: "buy", // Hellish lip coil
+    // Train ores, food and booze
+    3698: "buy", // velcro ore
+    1675: "buy", // cardboard ore
+    641: "buy", // toast
+    787: "buy", // bottle of rum
+    328: "buy", // bottle of whiskey
+    238: "buy", // bottle of vodka
+    1004: "buy", // bottle of tequila
+    237: "top10", // bottle of gin
+    1005: "top10", // boxed wine
+    // Train candies: the copies held reach the top ten
+    3451: "top10", // cotton candy smidgen
+    3455: "top10", // cotton candy bale
+    3450: "top10", // cotton candy pinch
+    1346: "top10", // Sugar Cog
+    1767: "top10", // pack of chewing gum
+    4152: "top10", // Elvish delight
+    5476: "top10", // gummi salamander
+    298: "top10", // lime-and-chile-flavored chewing gum
+    // Train candies: the copies missing for the top ten are bought by hand
+    300: "buy", // jabanero-flavored chewing gum
+    4341: "buy", // BitterSweetTarts
+    1161: "buy", // pile of candy
+    297: "buy", // tamarind-flavored chewing gum
+    5455: "buy", // green gummi ingot
+    5456: "buy", // yellow gummi ingot
+    1344: "buy", // Gummi-Gnauga
+    5454: "buy", // red gummi ingot
+    4340: "buy", // Piddles
+    2307: "buy", // lavender candy heart
+    912: "buy", // pixellated candy heart
+    4192: "buy", // sugar shard
+    // Train candies: sold, or kept for use (white candy heart)
+    4342: "buy", // Polka Pop
+    2305: "buy", // pink candy heart
+    2309: "buy", // green candy heart
+    2304: "buy", // white candy heart
+    2308: "buy", // yellow candy heart
+    2306: "buy", // orange candy heart
+    905: "buy", // Yummy Tummy bean
+    1163: "buy", // marzipan skull
+    911: "buy", // Senior Mints
+    2088: "buy", // Daffy Taffy
+    908: "buy", // Cold Hots candy
+    907: "buy", // Mr. Mediocrebar
+    906: "buy", // Rock Pops
+    // Black rose maze
+    12331: "all", // black thorn key
+    12333: "all", // statuary chunk
+    12332: "top10" // black rose pentacle
+};
+string smmMuseumPauseDefault(int id) { return kSmmMuseumPauseDefaults contains id ? kSmmMuseumPauseDefaults[id] : ""; }
 string smmMuseumPauseFrom(string explicit, string byDefault) {
     string level=explicit.to_lower_case();
     if (level=="") return byDefault;
@@ -229,6 +327,15 @@ int smmMuseumHeld(item it) {
     return held;
 }
 
+// Garden seed packets and the black garden rose plant the one garden slot, and
+// one copy ties for first in most cases. They are never deposited
+// automatically, whatever smm.IR.keepItem says (garden.md section 7, #593):
+// the Thanksgarden packet goes into the case by hand.
+boolean smmMuseumGardenSeed(item it) {
+    return $items[packet of pumpkin seeds, Peppermint Pip Packet, packet of dragon's teeth, packet of beer seeds, packet of winter seeds,
+        packet of thanksgarden seeds, packet of tall grass seeds, packet of mushroom spores, packet of rock seeds, black garden rose] contains it;
+}
+
 // Copies an automatic step may deposit: the inventory above the operating
 // keep, up to the pause's target (first place with no pause, #590).
 int smmMuseumDepositAmountFrom(int inventory, int keep, int display, int target) {
@@ -236,7 +343,7 @@ int smmMuseumDepositAmountFrom(int inventory, int keep, int display, int target)
 }
 
 int smmMuseumDepositAmount(item it) {
-    if (!smmMuseumEnabled() || !have_display() || get_property("smm.IR.museumDeposit")=="false") return 0;
+    if (!smmMuseumEnabled() || !have_display() || get_property("smm.IR.museumDeposit")=="false" || smmMuseumGardenSeed(it)) return 0;
     SmmMuseumGoal goal=smmMuseumGoal(it);
     if (!goal.known) return 0;
     smmMuseumHeld(it);
@@ -270,6 +377,15 @@ boolean smmMuseumDepositConfirmed(int quantity, int case_before, int case_after,
     return quantity>0 && case_after>=case_before+quantity && stock_after<=stock_before-quantity;
 }
 
+// Books a confirmed deposit: releases the copies held for it and appends it
+// to the day's deposit record.
+void smmMuseumBookDeposit(item it, int quantity) {
+    if (quantity<1) return;
+    set_property("smm.IR.museumHold."+it.to_int(),max(0,get_property("smm.IR.museumHold."+it.to_int()).to_int()-quantity));
+    set_property("smm.IR.lastMuseumDeposit",get_property("smm.IR.lastMuseumDeposit")+it.to_int()+":"+quantity+";");
+    print("Museum: added "+quantity+" "+it+"; case now "+smmMuseumDisplay(it),"blue");
+}
+
 boolean smmMuseumDeposit(item it, int quantity) {
     if (quantity<1 || quantity>smmMuseumDepositAmount(it)) return false;
     int previous=smmMuseumDisplay(it); int stock=item_amount(it);
@@ -279,9 +395,7 @@ boolean smmMuseumDeposit(item it, int quantity) {
         smmMuseumRecount();
         if (!smmMuseumDepositConfirmed(quantity,previous,smmMuseumDisplay(it),stock,item_amount(it))) return false;
     }
-    set_property("smm.IR.museumHold."+it.to_int(),max(0,get_property("smm.IR.museumHold."+it.to_int()).to_int()-quantity));
-    set_property("smm.IR.lastMuseumDeposit",get_property("smm.IR.lastMuseumDeposit")+it.to_int()+":"+quantity+";");
-    print("Museum: added "+quantity+" "+it+"; case now "+smmMuseumDisplay(it),"blue");
+    smmMuseumBookDeposit(it,quantity);
     return true;
 }
 

@@ -201,7 +201,7 @@ targets in the file are fine ([#607](https://github.com/sachamm/KoL/issues/607))
 Reopen the valuation question when a local banish grind is switched back on;
 a permanent multi-monster zone takes over ten paid turns a day; garbo's
 `farmingMethod` moves off Barf Mountain
-([#605](https://github.com/sachamm/KoL/issues/605)); a garbo update changes
+(not possible with the present class, [#605](https://github.com/sachamm/KoL/issues/605)); a garbo update changes
 how it escapes in the Rift; the shadow brick sale price falls below 2,000
 Meat; or a live test shows a banish holding in the Rift or in Dinsey.
 
