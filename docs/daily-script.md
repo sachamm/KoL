@@ -2030,7 +2030,12 @@ it) runs while `smm.daily.crimboPickaxeResale` is `report` or `act`:
    A post-holiday sale coupon is bought (between `smmDaily pickaxe BEGIN/END`
    markers) and used when Black Day is not active, it costs under 50,000 and under
    F / 10, and the price expected with it passes the buy test; if the 'Villa' price
-   then did not fall by 10,000,000, no more coupons that day. One pickaxe is bought
+   then did not fall by 10,000,000, no more coupons that day. The coupon's cost is
+   the price in the session log's one `buy 1 post-holiday sale coupon` line between
+   the markers, so a sale in our own shop during the purchase changes nothing
+   (#696). With no coupon, no fall in Meat and no such line, the ladder goes on
+   without coupons; a cost over the limit, a fall in Meat above the logged price, or
+   a coupon with no cost to confirm stops it for the day with an alert. One pickaxe is bought
    by `shop.php?whichshop=unclep&action=buyitem&quantity=1&whichrow=1761` (never
    KoLmafia's `buy`) while the price shown <= 0.87 x the lowest of the mall price,
    the day average and the last realised sale, with the rung looked up as many
