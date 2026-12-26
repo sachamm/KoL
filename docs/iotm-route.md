@@ -613,11 +613,12 @@ capped at three of each kind a day. A won route locket fight with either counts
 its drops into `_smm.choir.foodDrops` and `_smm.choir.drinkDrops`, and the third
 sets `_smm.choir.foodCapped` or `_smm.choir.drinkCapped` to `true`. It also
 writes a row for each item that dropped (30%, scaled by item drop, valid while
-the cap is open, dated that day) and takes out the row of one that did not
+none of the kind has dropped that day, dated that day) and takes out the row of one that did not
 though its drop was certain (+234% item drop) and the cap was open. The rows go to the file `smm.IR.conditionalDropsFile`
 names, or to `smm-conditional-drops.txt` with the command that makes the route
 read it. Until a repeat has dropped an item there is no row, so the route counts
-it as nothing and does not choose the fight for it.
+it as nothing and does not choose the fight for it. A fight with the Choir
+installed counts toward the caps but changes no row.
 
 The expected reward participates in every available locket target's familiar
 comparison, economic value, Museum progress and source-attempt receipts. It
