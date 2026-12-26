@@ -150,6 +150,12 @@ void main() {
 	other.epoch = "20261219:231:1";
 	journal[6] = other;
 	check(smmDCPnlMadeFrom(journal, epoch) == 4, "the shop's crafts from the journal, 100-gem ones and the shackle included: " + smmDCPnlMadeFrom(journal, epoch));
+	// #691: on Dec 24 most items were made by crimbo.store.lab, which the count left out.
+	journal[7] = note("crimbo.store.lab", "made 163 bottle of Lacryma Diaboli from 10 Hell emerald");
+	journal[8] = note("crimbo.store.lab", "made 1 Madness Ball for arbitrage from 100 spare Hell hematite");
+	journal[9] = note("crimbo.store.lab", "made no chicken vapor for sale: from the close's first day the D3 vapor stock keeps it out of the store");
+	journal[10] = note("crimbo.store.lab", "listed 163 bottle of Lacryma Diaboli at 17000");
+	check(smmDCPnlMadeFrom(journal, epoch) == 168, "crimbo.store.lab's crafts count too, its listings do not: " + smmDCPnlMadeFrom(journal, epoch));
 
 	float [string] itemValues = { "FunFunds&trade;": 3000.0 };
 	string [int] lines = smmDCPnlLines(epoch, lab, pe, 5175.0, garbo, itemValues, 4, 7);
