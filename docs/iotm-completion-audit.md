@@ -326,8 +326,11 @@ trophies are tracked separately in [#155](https://github.com/sachamm/KoL/issues/
 
 ## Owned outfit tattoos and trophy discovery (December 4)
 
-The route reads tattoo images directly from the installed KoLmafia
-`data/outfits.txt`, including the FantasyRealm, PirateRealm, Guzzlr, lathe,
+The route reads outfit names and tattoo images from KoLmafia's own functions
+(`all_normal_outfits()`, `outfit_tattoo()`), not from `data/outfits.txt`: a
+script reads KoLmafia's built-in files as empty when KoLmafia runs in a folder
+reached through a junction ([#689](https://github.com/sachamm/KoL/issues/689)).
+An empty list is reported as unreadable. It covers the FantasyRealm, PirateRealm, Guzzlr, lathe,
 Governor's Daughter and Black Thorn outfits. A missing tattoo becomes a free
 completion candidate only after the artist quest is finished and every required
 wearable piece is already in inventory or equipped. It does not acquire pieces.
@@ -342,7 +345,7 @@ and currently offered IDs are reported separately; eligibility is not guessed
 from character statistics. Installation costs 10,000 Meat according to native
 `TrophyHutRequest`; discovery buys nothing. Unreadable pages are reported as
 unknown. These parsers and logged-out worker refusals pass the 170-check
-completion fixture. Source references: KoLmafia's `outfits.txt`, `ArtistRequest`,
+completion fixture. Source references: KoLmafia's `EquipmentDatabase`, `ArtistRequest`,
 `TrophyRequest` and `TrophyHutRequest`. No live claims were attempted.
 
 The integrated reader retains the fourteen-kit discovery/cost report alongside

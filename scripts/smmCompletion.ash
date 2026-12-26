@@ -1164,7 +1164,9 @@ void smmCReadTattoos() {
 		smmCRow("tattoo "+image,tattoos[image] ? "unlocked" : "missing: "+kit,
 			tattoos[image] ? "" : available_amount(kit)+" kits held"+(cost=="" ? "; no priced currency recipe" : "; currency recipe: "+cost)+"; route acquisition uses the funded collection-loss budget");
 	}
-	foreach name, image in smmTattooOutfits() if (!tattoos[image])
+	string [string] outfits=smmTattooOutfits();
+	if (smmTattooOutfitsProblem(outfits)!="") smmCRow("outfit tattoos","could not be read",smmTattooOutfitsProblem(outfits));
+	foreach name, image in outfits if (!tattoos[image])
 		smmCRow("outfit tattoo "+image,name,smmTattooOutfitOwned(name) ? "owned wearable outfit: route can claim after artist quest is finished" : "pieces not all in inventory/equipped and wearable");
 	foreach kit in smmCMissingTattoos(tattoos) if (!(smmTattooKits() contains kit))
 		smmCRow("tattoo missing", kit.to_string(), smmCTattooCost(kit, available_amount(kit), kit.tradeable ? historical_price(kit) : 0, smmCTattooShops(kit)));

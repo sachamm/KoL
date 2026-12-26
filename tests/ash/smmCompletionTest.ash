@@ -25,12 +25,14 @@ void main() {
  foreach kit, image in smmTattooKits() nativeRecipes[kit]=smmCTattooCurrencyRecipe(kit);
  check(count(nativeRecipes)==10,"reporting completes for all ten native kits, including missing sellers, without a native null-pointer abort");
 	smmDTestMode = true;
- string [int] outfitLines;
- outfitLines[0]="3"; outfitLines[1]="# id\tname\timage\tequipment";
- outfitLines[2]="1\tExample outfit\texample.gif\tseal tooth";
- outfitLines[3]="2\tNo tattoo\t-\tseal tooth";
- outfitLines[4]="0\tInvalid\tinvalid.gif\tseal tooth";
- check(count(smmTattooOutfits(outfitLines))==1 && smmTattooOutfits(outfitLines)["Example outfit"]=="example","native outfit rows supply validated tattoo identifiers");
+ string [string] outfitImages={"Example outfit":"example.gif","No tattoo":"-","No image":"","None":"none.gif","":"unnamed.gif"};
+ check(count(smmTattooOutfits(outfitImages))==1 && smmTattooOutfits(outfitImages)["Example outfit"]=="example","only named outfits with a real image give a tattoo");
+ string [string] noImages;
+ check(smmTattooOutfitsProblem(smmTattooOutfits(noImages))!="","an empty outfit map is unreadable, not nothing missing (#689)");
+ check(smmTattooOutfitsProblem(smmTattooOutfits())=="" && count(smmTattooOutfits())>150,"KoLmafia's own outfit functions fill the map (#689)");
+ int unnamedOutfits;
+ foreach id, name in all_normal_outfits() if (!(smmTattooOutfits() contains name)) unnamedOutfits+=1;
+ check(unnamedOutfits==0,"every normal outfit has its tattoo in the map");
  check(smmTattooOutfits()["FantasyRealm Warrior's Outfit"]=="frtat1" && smmTattooOutfits()["Guzzlr Uniform"]=="guzzlrtat","installed native data includes IoTM outfit tattoos");
  SmmIRWork outfitWork; outfitWork.kind="tattoo.outfit"; outfitWork.parameters="Guzzlr Uniform"; outfitWork.counter="guzzlrtat";
  check(!smmIROutfitTattooDispatch(outfitWork),"logged-out outfit claim refuses before any request");
@@ -42,6 +44,17 @@ void main() {
   check(count(outfit_pieces(name))==claimPieces[name],name+" has "+claimPieces[name]+" pieces");
   check(!smmTattooOutfitOwned(name),name+" is not claimable without its pieces");
  }
+ // #689: the Cenobite Tattoo is claimed once its four pieces are held
+ string [string] allOutfits=smmTattooOutfits();
+ boolean [string] unlockedNone;
+ int [item] cenobite;
+ check(count(smmTattooClaims(allOutfits,unlockedNone,cenobite))==0,"no pieces held: no outfit tattoo to claim");
+ foreach i, it in outfit_pieces("Hellish Leathers") {
+  check(!(smmTattooClaims(allOutfits,unlockedNone,cenobite) contains "Hellish Leathers"),"the Cenobite Tattoo waits for all four pieces: "+count(cenobite)+" held");
+  cenobite[it]=1;
+ }
+ check(count(cenobite)==4 && smmTattooClaims(allOutfits,unlockedNone,cenobite)["Hellish Leathers"]=="cenotat" && count(smmTattooClaims(allOutfits,unlockedNone,cenobite))==1,"four pieces held: only the Cenobite Tattoo is claimed");
+ check(count(smmTattooClaims(allOutfits,$strings[cenotat],cenobite))==0,"an unlocked tattoo is not claimed again");
  string town="place.php?whichplace=town_wrong";
  check(smmIRArtistUrl("<a href='"+town+"&action=townwrong_artist_quest'>")==town+"&action=townwrong_artist_quest","the Artist's link is read from the map");
  check(smmIRArtistUrl("<a href='"+town+"&action=townwrong_artist_noquest'>")==town+"&action=townwrong_artist_noquest","whichever of the two the map shows");

@@ -67,8 +67,9 @@ void smmIRGenerateTattoos() {
     if (my_id()<1 || get_property("smm.IR.tattoos")=="false") return;
     if (!smmIRTattoosRead) { smmIRTattooPage=smmIRVisit("account_tattoos.php"); smmIRTattoosRead=true; }
     if (!smmCTattooPageValid(smmIRTattooPage)) { smmIRNote("Tattoo page unreadable: no missing unlock or purchase inferred."); return; }
-    if (get_property("questM02Artist")=="finished") foreach name, image in smmTattooOutfits() {
-        if (smmCTattoos(smmIRTattooPage)[image] || !smmTattooOutfitOwned(name)) continue;
+    string [string] outfits=smmTattooOutfits();
+    if (smmTattooOutfitsProblem(outfits)!="") smmIRNote(smmTattooOutfitsProblem(outfits));
+    if (get_property("questM02Artist")=="finished") foreach name, image in smmTattooClaims(outfits,smmCTattoos(smmIRTattooPage)) {
         SmmIRWork work; work.kind="tattoo.outfit"; work.parameters=name; work.counter=image;
         work.why="Missing outfit tattoo with every wearable piece already in inventory/equipped; no acquisition or item consumption.";
         work.expect="Artist confirms a new tattoo; fresh unlocked list contains "+image+". Turns, adventures and Meat unchanged; route restores equipment.";

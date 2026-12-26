@@ -935,7 +935,14 @@ boolean smmSpendNPCResale() {
 	SmmNRVendor [int] vendors;
 	boolean [int] seen;
 	int [int] ids;
-	foreach n, line in file_to_array("data/npcstores.txt") {
+	// No ASH function gives a shop's rows, so this reads KoLmafia's own file. It
+	// comes back empty when KoLmafia runs in a folder reached through a junction (#689).
+	string [int] storeLines = file_to_array("data/npcstores.txt");
+	if (count(storeLines) == 0) {
+		print("Spending: KoLmafia's NPC store list is unreadable; skipping NPC resale. Start KoLmafia from its real folder, not through a junction.", "orange");
+		return true;
+	}
+	foreach n, line in storeLines {
 		SmmNRVendor vendor = smmNRVendorLine(line);
 		if (vendor.it == $item[none] || npc_price(vendor.it) <= 0 || smmSpendBuyBlock(vendor.it) != "") continue;
 		vendors[count(vendors)] = vendor;

@@ -66,7 +66,9 @@ December 8 shop check: 6,943 of the 6,954 Bowls of Scorpions bought on
 December 1 were still listed, so 11 sold in a week (about 110 Meat profit on
 3.1M Meat held). The listed stock is left in the shop. Set
 `smm.spend.npcResale = true` to run the pass again; everything below describes
-it when on.
+it when on. The pass needs KoLmafia started from its real folder: through a
+junction, KoLmafia's NPC store list reads as empty and the pass says so and
+stops ([#689](https://github.com/sachamm/KoL/issues/689)).
 
 The December 2 turn-free snapshot still found the full 6,954-Bowl batch from
 December 1 in the shop. It therefore supplies no evidence that this batch's
