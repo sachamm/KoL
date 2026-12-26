@@ -915,7 +915,6 @@ string smmCMaskBlock(boolean [monster] missing, boolean today) {
 
 void smmCMaskSay(string line, string colour) {
 	print("smmDaily: completion.locket: " + line, colour);
-	if (!smmDTestMode) logprint("smmDaily: completion.locket: " + line);
 	smmDLog("completion.locket", "NOTE", line);
 }
 
@@ -1755,20 +1754,47 @@ string smmCSweepName(string mode) { return "completion." + mode; }
 void smmCRefused(string mode, location place) {
 	smmDSet(kSmmCBadZonesKey, smmCWithEntry(smmDGet(kSmmCBadZonesKey), place.to_string()));
 	string why = "KoLmafia's own window has the reason; it skips the zone today";
-	if (smmCClanDungeon(place.zone)) {
+	if (place == $location[A Maze of Sewer Tunnels] && my_adventures() < 10) {
+		why = "KoL asks for 10 adventures there and " + my_adventures() + " are left; it skips the zone today";
+	} else if (smmCClanDungeon(place.zone)) {
 		string basement = visit_url("clan_basement.php?fromabove=1");
 		string hobopolis;
-		if (place.zone == "Hobopolis") hobopolis = visit_url("clan_hobopolis.php");
+		string raidLog;
+		if (place.zone == "Hobopolis") {
+			hobopolis = visit_url("clan_hobopolis.php");
+			raidLog = visit_url("clan_raidlogs.php");
+			smmDSet(kSmmCRaidCheckedKey, "true");
+		}
 		// Past the sewers, Town Square shows how far the clan's raid is.
 		if (hobopolis.contains_text("deeper.gif") && place.to_string() != "A Maze of Sewer Tunnels") {
 			string square = visit_url("clan_hobopolis.php?place=2");
 			hobopolis = square + hobopolis;
 		}
-		why = smmCClosedCause(place.to_string(), place.zone, basement, hobopolis);
+		why = smmCClosedCause(place.to_string(), place.zone, basement, hobopolis, raidLog);
 		smmDSet(kSmmCClosedZonesKey, smmCWithClosed(smmDGet(kSmmCClosedZonesKey), place.to_string(), today_to_string(), why));
-		why += "; it skips the zone for " + kSmmCClosedDays + " days (" + kSmmCClosedZonesKey + ")";
+		string again = "; it is tried again " + smmCClosedUntil(why) + " (" + kSmmCClosedZonesKey + ")";
+		if (why.contains_text(kSmmCNoCause)) {
+			// Kept on this computer only: the pages hold other players' names.
+			string file = "smm-completion-refused-" + place.to_int() + ".txt";
+			buffer pages;
+			pages.append(place + "\t" + today_to_string() + "\n== clan_basement.php\n" + basement + "\n== clan_hobopolis.php\n" + hobopolis + "\n== clan_raidlogs.php\n" + raidLog + "\n");
+			again += buffer_to_file(pages, file) ? "; the pages are in data/" + file : "; the pages could not be saved";
+		}
+		why += again;
 	}
 	print("smmDaily: " + smmCSweepName(mode) + " was not let into " + place + ", no turn spent: " + why + ".", "orange");
+}
+
+// Once a day, before the closed zones matter: has the clan begun a new raid?
+void smmCRaidLook() {
+	string list = smmDGet(kSmmCClosedZonesKey);
+	if (!list.contains_text(kSmmCRaidOver) || smmDGet(kSmmCRaidCheckedKey) != "") return;
+	if (my_id().to_int() < 1 || current_round() > 0 || handling_choice()) return;
+	smmDSet(kSmmCRaidCheckedKey, "true");
+	string looked = smmCRaidLooked(list, today_to_string(), visit_url("clan_raidlogs.php"));
+	if (looked == list) return;
+	smmDSet(kSmmCClosedZonesKey, looked);
+	if (!looked.contains_text(kSmmCRaidOver)) print("smmDaily: the clan has a new Hobopolis raid; its zones may be tried again.", "gray");
 }
 
 string smmCModeTurnsKey(string mode) {
@@ -2009,6 +2035,7 @@ void smmCSweep(string mode) {
 	if (smmDGet(kSmmCActiveKey) != "") smmCReconcileInterrupted("", total_turns_played(), total_turns_played());
 	if (smmDGet("choiceAdventureScript") == kSmmCHookScript) smmCHookOff(); // left by a crash
 	if (mode == "locket") smmCSeeTower();
+	if (mode != "heartstone") smmCRaidLook();
 	string sweepEpoch = smmDEpoch();
 	item [slot] worn;
 	foreach acc in $slots[acc1, acc2, acc3] worn[acc] = equipped_item(acc);
@@ -2630,6 +2657,7 @@ monster smmCFaxTargetNow(boolean report) {
 	// is not replaced (smmDCompletionFax), so neither needs a question.
 	if (held != $monster[none] && ((missing contains held) || (smmCLeftAloneNow() contains held))) return $monster[none];
 	smmCSeeTower();
+	smmCRaidLook();
 	return smmCFaxTarget(missing, "");
 }
 
