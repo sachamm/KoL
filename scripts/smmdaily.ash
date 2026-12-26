@@ -112,7 +112,9 @@ void smmDailyCommand(string command) {
 			string choirAcquisition=smmAcquisitionBuyAdapter;
 			string choirCrafting=smmAcquisitionCraftAdapter;
 			string choirCasting=smmRPCastAdapter;
-			try { smmRPCastAdapter="smmSpendLibraryCast"; smmAcquisitionBuyAdapter="smmSpendLibraryBuy"; smmAcquisitionCraftAdapter="smmSpendLibraryCraft"; smmDChoirBlock(substring(rest, 5)); }
+			// The daily run's buying and crafting adapters refuse everything while no
+			// run is active, which is wanted here. Its casting one would too.
+			try { smmRPCastAdapter="smmChoirBlockCast"; smmAcquisitionBuyAdapter="smmSpendLibraryBuy"; smmAcquisitionCraftAdapter="smmSpendLibraryCraft"; smmDChoirBlock(substring(rest, 5)); }
 			finally { smmRPCastAdapter=choirCasting; smmAcquisitionBuyAdapter=choirAcquisition; smmAcquisitionCraftAdapter=choirCrafting; }
 			break;
 		}

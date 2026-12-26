@@ -318,6 +318,17 @@ void smmChoirFightSave(SmmChoirFight row) {
 	if (!map_to_file(rows, smmChoirFightsFile)) smmChoirNote("the fight could not be written to " + smmChoirFightsFile);
 }
 
+// The block's casting adapter. The daily run's own (smmSpendLibraryCast) allows
+// a cast only while a run is active, and the block requires that none is.
+// MP on hand only, never Meat, and above what others hold.
+boolean smmChoirCastAllowed(int cost, int meat, int mp, int held) {
+	return cost >= 0 && meat <= 0 && (cost == 0 || mp >= cost + held);
+}
+boolean smmChoirBlockCast(skill sk) {
+	if (my_id().to_int() < 1 || sk == $skill[none] || !have_skill(sk)) return false;
+	return smmChoirCastAllowed(mp_cost(sk), meat_cost(sk), my_mp(), burnMPHeldForOthers());
+}
+
 // Full HP without buying or resting; "" or why not.
 string smmChoirHeal(monster foe) {
 	if (smmChoirBlockIo("hp", "").to_int() < smmChoirBlockIo("maxhp", "").to_int() && !smmChoirSoaked) {

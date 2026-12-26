@@ -159,6 +159,7 @@ void testRules() {
 	check(smmChoirOutcome(vib, vib, 0, 1, true) == "done" && smmChoirOutcome(vib, vib, 1, 1, true) == "lost" && smmChoirOutcome(vib, $monster[attentive demon], 0, 1, true) == "other demon", "a demon counts only when the game counted it");
 	check(smmChoirOutcome(vib, $monster[crate], 0, 0, true) == "crate" && smmChoirOutcome(vib, $monster[sausage goblin], 0, 0, true) == "wanderer" && smmChoirOutcome(vib, vib, 1, 1, false) == "nothing", "crate, wanderer, nothing");
 	check(smmChoirCounterProblem("Digitize Monster") != "" && smmChoirCounterProblem("Vote Monster\tFortune Cookie") == "" && smmChoirCounterProblem("") == "", "wanderer counters, but not the vote");
+	check(smmChoirCastAllowed(11, 0, 11, 0) && smmChoirCastAllowed(0, 0, 0, 500) && !smmChoirCastAllowed(11, 0, 110, 100) && !smmChoirCastAllowed(11, 5, 500, 0), "the block casts from MP on hand above what is held, never for Meat");
 	string dress = smmChoirBlockDress("");
 	foreach part in $strings[equip combat lover's locket, -equip Everfull Dart Holster, -equip Peridot of Peril, -equip June cleaver, -equip Kramco, -equip cursed magnifying glass]
 		check(dress.contains_text(part), "dressed with " + part);

@@ -1208,6 +1208,10 @@ else pass "the Crimbo P&L never reads garboResultsItems"; fi
 if grep -nE "boxed Hell's Bell Choir|\b12396\b" "$REPO"/scripts/*.ash "$REPO"/scripts/*.js \
 	| grep -vE ":[0-9]+:[[:space:]]*//" | grep -E "(use|chew|eat|drink|buy|retrieve_item|take_[a-z]+|put_[a-z]+|autosell|cli_execute|visit_url|smmWorkshedIo|smmWorkshedInstallOwned)[[:space:]]*\(|inv_use"; then fail "a script acts on the boxed Hell's Bell Choir"
 else pass "no script opens or moves the boxed Hell's Bell Choir"; fi
+# The daily casting adapter refuses every cast while no run is active, and the
+# block requires that none is (#646), so it needs its own.
+if grep -F 'smmDChoirBlock(' "$REPO/scripts/smmdaily.ash" | grep -qF 'smmRPCastAdapter="smmChoirBlockCast"'; then pass "the Choir block casts through its own adapter"
+else fail "the Choir block must cast through smmChoirBlockCast"; fi
 
 # Abuela's chrysalis takes every shard of Helletite held, and decision D6
 # (digging) is deferred: no script line outside a comment names its action
