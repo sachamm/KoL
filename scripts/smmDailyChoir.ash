@@ -458,6 +458,7 @@ string smmChoirFightDemon(monster demon) {
 			if (smmChoirStrays >= 2) return "a demon other than the one set came twice";
 			smmWorkshedSet(kSmmChoirBellsProp, "unread");
 			string bells = smmWorkshedChoirRead();
+			if (!smmWorkshedLeaveChoice()) return "the Choir's choice could not be left";
 			if (bells != kSmmChoirLeft + kSmmChoirBits[demon]) return "another demon came and the bells read " + bells;
 			continue;
 		}
@@ -497,10 +498,11 @@ string smmChoirFinish(int mcdWas) {
 		smmWorkshedSet(kSmmChoirMorningProp, "");
 		return open + " is open, so the bells are still on and the Choir is still in. Finish it by hand, then start smmdaily: its start silences the bells and puts the train set back. Never start garbo by hand before that";
 	}
-	if (mcdWas > 0 && smmChoirBlockIo("mcd", "").to_int() != mcdWas) smmChoirBlockIo("setmcd", mcdWas.to_string());
 	string problem = smmWorkshedChoirSilence();
 	smmWorkshedSet(kSmmChoirMorningProp, ""); // or the return would leave an unfought block alone
 	string back = smmWorkshedReturn("choir block");
+	// last, so a failure here cannot keep the Choir in
+	if (mcdWas > 0 && smmChoirBlockIo("mcd", "").to_int() != mcdWas) smmChoirBlockIo("setmcd", mcdWas.to_string());
 	if (back != "returned") return "the train set is not back (" + back + ")" + (problem == "" ? "" : "; " + problem);
 	return problem;
 }

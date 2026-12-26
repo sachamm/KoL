@@ -20,7 +20,7 @@ boolean [monster] fxRefuses;       // demons the locket refuses
 string [int] fxScript;             // what each adventure meets: "", crate, a monster, "open", "silent", "nothing", "beaten"
 int fxAdventures; int fxLeft;
 string fxFamiliar; boolean fxLocketOn; string fxUnwanted;
-boolean fxHealFails; boolean fxBellsStuck; boolean fxDressFails; boolean fxMlStuck; boolean fxBeaten; boolean fxNoEnvy;
+boolean fxHealFails; boolean fxBellsStuck; boolean fxDressFails; boolean fxMlStuck; boolean fxBeaten; boolean fxNoEnvy; boolean fxStatusBlind;
 string fxCounters; string fxZone; string [int] fxPause;
 string [int] fxCalls; string [int] fxMet;
 
@@ -41,7 +41,7 @@ string shedIo(string op, string arg) {
 		case "install":
 			if (fxUsed || fxChoice != 0 || fxFight) return "false";
 			fxWorkshed = arg.to_int(); fxUsed = true; return "true";
-		case "status": fxProps[kSmmChoirBellsProp] = fxBells; return "true";
+		case "status": if (!fxStatusBlind) fxProps[kSmmChoirBellsProp] = fxBells; return "true";
 		case "choirPage": fxProps[kSmmChoirBellsProp] = fxBells; fxChoice = 1643; return "true";
 		case "choirSilence": fxChoice = 1643; fxBells = substring(fxBells, 0, 4) + "000"; return "true";
 		case "say": return "true";
@@ -126,7 +126,7 @@ void morning() {
 	fxWorkshed = choir.to_int(); fxUsed = false; fxFight = false; fxChoice = 0; fxCanWalk = true;
 	fxTurns = 1000; fxBells = "1001000"; fxLog = "earlier: a warm light, too painful\n"; fxHp = 2300; fxLast = $monster[crate]; fxMl = 0; fxMcd = 0; fxDrop = 800;
 	fxAdventures = 0; fxLeft = 200; fxFamiliar = "Cat Burglar"; fxLocketOn = true; fxUnwanted = "";
-	fxHealFails = false; fxBellsStuck = false; fxDressFails = false; fxMlStuck = false; fxBeaten = false; fxNoEnvy = false;
+	fxHealFails = false; fxBellsStuck = false; fxDressFails = false; fxMlStuck = false; fxBeaten = false; fxNoEnvy = false; fxStatusBlind = false;
 	fxCounters = ""; fxZone = "";
 	fxLocket[$monster[fluffy bunny]] = true;
 	fxPause[12453] = "all";
@@ -227,6 +227,9 @@ void testStops() {
 	morning();
 	fxScript[0] = "attentive demon";
 	check(smmChoirBlock(false) == "" && met() == "attentive," + kAll.replace_string("attentive,", ""), "one stray demon is recorded and the set one tried again: " + met());
+	morning();
+	fxStatusBlind = true; fxScript[0] = "attentive demon";
+	check(smmChoirBlock(false) == "" && called("choirPage") && fxChoice == 0 && met() == "attentive," + kAll.replace_string("attentive,", ""), "bells read from the workshed page leave no choice open for the next try: " + met());
 	morning();
 	fxScript[0] = "attentive demon"; fxScript[1] = "attentive demon";
 	check(smmChoirBlock(false).contains_text("came twice"), "a second stray stops it");
