@@ -347,12 +347,13 @@ boolean smmIRDispatch(SmmIRWork work) {
         // With the Sword out the drops are its target's, which show nothing.
         boolean [item] capped=my_familiar()==$familiar[Sword of S Words] ? smmChoirCappedGoods($monster[none]) : smmChoirCappedGoods(work.foe);
         int [item] held; foreach it in capped held[it]=item_amount(it);
+        int item_bonus=floor(item_drop_modifier());
         if (!cli_execute("reminisce "+work.foe.to_int())) return false;
         if (current_round()>0) run_combat();
         if (count(capped)>0 && current_round()==0 && last_monster()==work.foe && count(cllMonstersFought(false))>before
-            && have_effect($effect[Beaten Up])==0) {
+            && get_property("smm.IR.lastWin")==smmRPEpoch()+":"+work.foe.to_int()) {
             int [item] gained; foreach it in capped if (item_amount(it)>held[it]) gained[it]=item_amount(it)-held[it];
-            smmChoirRecordRepeat(work.foe,gained,smmGameDate());
+            smmChoirRecordRepeat(work.foe,gained,item_bonus,smmGameDate());
         }
         if (envy && get_property("_feelEnvyUsed").to_int()!=envy_used+1)
             print("Feel Envy was not counted in the fight with "+work.foe+": its drops were left to chance.","red");
