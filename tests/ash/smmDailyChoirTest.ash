@@ -21,7 +21,7 @@ string [int] fxScript;             // what each adventure meets: "", crate, a mo
 int fxAdventures; int fxLeft;
 string fxFamiliar; boolean fxLocketOn; string fxUnwanted;
 boolean fxHealFails; boolean fxBellsStuck; boolean fxDressFails; boolean fxMlStuck; boolean fxBeaten; boolean fxNoEnvy; boolean fxStatusBlind;
-int [item] fxGap; int fxPrice; string fxReminisced; string fxRecorded; int fxRepeatDrops; boolean fxRanAway; int fxDropAfter; string fxDue;
+int [item] fxGap; int fxPrice; string fxReminisced; string fxRecorded; int fxRepeatDrops; boolean fxRanAway; boolean fxNostalgic; int fxDropAfter; string fxDue;
 string fxCounters; string fxZone; string [int] fxPause;
 string [int] fxCalls; string [int] fxMet;
 
@@ -94,9 +94,10 @@ string blockIo(string op, string arg) {
 			return fxGap[it] < 0 ? "" : max(0, fxGap[it] - fxHeld[it]) + "|" + fxPrice;
 		}
 		case "reminisced": return fxReminisced;
-		case "record": fxRecorded = arg + ":" + smmChoirCountOf(smmChoirGoods, kSmmChoirFoods); return "true";
+		case "record": fxRecorded = arg + ":" + smmChoirCountOf(smmChoirGoods, kSmmChoirFoods) + (smmChoirRepeatDrop == 0 ? ":uncertain" : ""); return "true";
 		case "reminisce": {
 			if (!fxRanAway) fxLog += "Round 2: Tquilla wins the fight!\n";
+			if (fxNostalgic) fxProps["_feelNostalgicUsed"] = "1";
 			fxReminisced += arg + "|"; fxLast = arg.to_int().to_monster(); fxTurns += 1;
 			int n = 0; foreach it in kSmmChoirFoods { n += 1; if (n <= fxRepeatDrops) fxHeld[it] += 1; }
 			return "true";
@@ -141,7 +142,7 @@ void morning() {
 	fxTurns = 1000; fxBells = "1001000"; fxLog = "earlier: a warm light, too painful\n"; fxHp = 2300; fxLast = $monster[crate]; fxMl = 0; fxMcd = 0; fxDrop = 800;
 	fxAdventures = 0; fxLeft = 200; fxFamiliar = "Cat Burglar"; fxLocketOn = true; fxUnwanted = "";
 	fxHealFails = false; fxBellsStuck = false; fxDressFails = false; fxMlStuck = false; fxBeaten = false; fxNoEnvy = false; fxStatusBlind = false;
-	clear(fxGap); fxPrice = 3000; fxReminisced = ""; fxRecorded = ""; fxRepeatDrops = 3; fxRanAway = false; fxDropAfter = 99; fxDue = "";
+	clear(fxGap); fxPrice = 3000; fxReminisced = ""; fxRecorded = ""; fxRepeatDrops = 3; fxRanAway = false; fxNostalgic = false; fxDropAfter = 99; fxDue = "";
 	foreach it in kSmmChoirCenobite fxGap[it] = 1;
 	foreach it in kSmmChoirAccessories fxGap[it] = 1;
 	fxCounters = ""; fxZone = "";
@@ -356,6 +357,12 @@ void testExtra() {
 	check(smmChoirBlock(false, true) == "" && met() == kAll + ",overdressed,overdressed,overdressed" && lastRow().steps.contains_text("under +330%") && lastRow().value > 0, "item drop that runs out leaves gaps, so the morning keeps its value: " + lastRow().value);
 	openGaps(50); fxDue = "Enamorang Monster";
 	check(smmChoirBlock(false, true) == "" && met() == kAll + ",overdressed" && lastRow().steps.contains_text("wandering monster may be due"), "a wanderer that comes due ends them: " + met());
+	openGaps(50); fxPrice = 1000;
+	check(smmChoirBlock(false, true) == "" && met() == kAll + ",overdressed,overdressed" && lastRow().steps.contains_text("without Feel Envy") && lastRow().value > 0, "Feel Envy running out cuts them short, which keeps the morning's value: " + met() + " " + lastRow().value);
+	openGaps(50); fxPrice = 1000; fxNoEnvy = true;
+	check(smmChoirBlock(false, true) == "" && met() == kAll, "a cast that failed is not assumed for the next fight: " + met());
+	openGaps(50); fxScript[7] = "sausage goblin"; fxDropAfter = 8;
+	check(smmChoirBlock(false, true) == "" && met() == kAll + ",sausage goblin" && lastRow().steps.contains_text("under +330%"), "after a wanderer the checks run again before the next try: " + met());
 	openGaps(50); fxLeft = 9; fxProps[kSmmChoirDemonsProp] = "64";
 	check(smmChoirBlock(false, true) == "" && met() == kAll && lastRow().steps.contains_text("66 demons"), "the day's cap ends them");
 	openGaps(50); fxScript[2] = "crate";
@@ -388,6 +395,8 @@ void testRepeat() {
 	check(smmChoirRepeat(abd).contains_text("already today"), "once a day");
 	repeatDay(); fxRepeatDrops = 0;
 	check(smmChoirRepeat(abd) == "" && fxRecorded == "abdominous demon:0", "no drop is recorded too");
+	repeatDay(); fxNostalgic = true; fxRepeatDrops = 2;
+	check(smmChoirRepeat(abd) == "" && fxRecorded == "abdominous demon:2:uncertain", "with Feel Nostalgic cast, a missing item is not counted against it: " + fxRecorded);
 	repeatDay(); fxRanAway = true; fxRepeatDrops = 0;
 	check(smmChoirRepeat(abd).contains_text("no won fight") && fxRecorded == "", "a fight run away from shows nothing");
 	repeatDay(); fxProps["battleAction"] = "try to run away";
