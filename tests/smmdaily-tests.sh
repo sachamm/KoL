@@ -676,6 +676,11 @@ for scenario in "${FORCES_SCENARIOS[@]}"; do
 	batch_add aborts "forces_$scenario" "try; smmDailyForcesFailureTest $scenario"
 done
 record_test smmDailyForcesFailureTest
+BANISH_SCENARIOS=(plan reserve mixed ordinary timeline timeline-ordinary)
+for scenario in "${BANISH_SCENARIOS[@]}"; do
+	batch_add aborts "banish_$scenario" "try; smmBanishRefusalTest $scenario"
+done
+record_test smmBanishRefusalTest
 FENCE_SCENARIOS=(write garbo pending ambiguous corrupt conflict recover-pending recover-combat recover-choice recover-missing effective-unknown)
 for scenario in "${FENCE_SCENARIOS[@]}"; do
 	batch_add aborts "fence_$scenario" "try; smmDailyFenceFailureTest $scenario"
@@ -943,6 +948,27 @@ for scenario in "${FORCES_SCENARIOS[@]}"; do
 	if case_done "$cid" && grep -q "$expected" "$cf" && grep -q 'FORCED_LAUNCH_CLEANUP flag=false launches=1' "$cf" && ! grep -q 'UNSAFE_FORCE_TARGET_EXECUTED' "$cf"; then
 		pass "forced launch $scenario clears its flag without dispatching a target"
 	else fail "forced launch $scenario cleanup failed"; show_case_tail "$cid" aborts 12; fi
+done
+
+# The banish commands name every target no banish can hold on and stop before
+# solving, so the owner's holds survive (#607). Logged out there is no castable
+# banisher and no turn: an ordinary target then gives an empty plan, which
+# releases its owner's hold, or stops at the timeline's turn check.
+for scenario in "${BANISH_SCENARIOS[@]}"; do
+	cid="banish_$scenario"
+	cf="$WORK_ROOT/cases/$cid.txt"
+	holds='BANISH_HOLDS [doctor.xray,banish.refusal,2;doctor.xray,another.task,1]'
+	case "$scenario" in
+		plan|reserve) expected='Banish plan refused: Refused banish targets: angry tourist (NOBANISH), shadow slab (Shadow Rift).' ;;
+		mixed) expected='Banish plan refused: Refused banish targets: shadow slab (Shadow Rift).' ;;
+		timeline) expected='Banish timeline refused: Refused banish targets: angry tourist (NOBANISH), shadow slab (Shadow Rift)' ;;
+		ordinary) expected='BANISH_COMMAND_RETURNED'; holds='BANISH_HOLDS [doctor.xray,another.task,1]' ;;
+		timeline-ordinary) expected='Banish timeline refused: Unreserved paid turns cannot cover the common farming horizon' ;;
+	esac
+	if case_done "$cid" && grep -qF "$expected" "$cf" && grep -qF "$holds" "$cf" \
+		&& { [ "$scenario" = ordinary ] || ! grep -qE 'BANISH_COMMAND_RETURNED|Resource planner for|timeline forecast' "$cf"; }; then
+		pass "banish command, $scenario: $expected"
+	else fail "banish command mishandled the $scenario targets"; show_case_tail "$cid" aborts 12; fi
 done
 
 # Persistent fencing fails closed before another game move. The garbo case
