@@ -1783,12 +1783,13 @@ void smmSpendByHandReport() {
 		if (!goal.known) continue;
 		int spare = max(0, smmMuseumDisplay(it) + smmMuseumStock(it) - smmMuseumWanted(it, goal)) + shop_amount(it);
 		if (spare < 1) continue;
-		float rate = smmSpendDailyRate(it);
-		if (rate <= 0 && !smmPricegunAnswered(it)) continue; // no answer says nothing about the market
-		string why = smmSpendByHandFrom(spare, rate, smmSpendSoldElsewhere(it));
+		boolean byHand = smmSpendSoldElsewhere(it); // named whatever its market
+		float rate = byHand ? 0.0 : smmSpendDailyRate(it);
+		if (!byHand && rate <= 0 && !smmPricegunAnswered(it)) continue; // no answer says nothing about the market
+		string why = smmSpendByHandFrom(spare, rate, byHand);
 		if (why != "") out += (out == "" ? "" : "; ") + spare + " " + it + " (" + why + ")";
 	}
-	set_property(kSmmSpendByHandKey, out);
+	if (!smmSpendDryRun()) set_property(kSmmSpendByHandKey, out);
 	if (out != "") print("Keep-or-sell: list or place by hand: " + out, "orange");
 }
 

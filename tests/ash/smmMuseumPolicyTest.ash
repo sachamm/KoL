@@ -128,6 +128,9 @@ void testKeepOrSell() {
  s = smmKeepSellNext("sell", s, 20270107, "sell");
  check(smmKeepSellAnswerFrom("sell", s) == "keep" && smmKeepSellNext("sell", s, 20270101, "keep") == s, "one dear day does not undo it, and an older day is ignored");
  check(smmKeepSellAnswerFrom("sell", smmKeepSellNext("sell", smmKeepSellNext("sell", smmKeepSellNext("sell", smmKeepSellNext("sell", "", 1, "keep"), 2, "keep"), 3, ""), 4, "keep")) == "sell", "a day without a result breaks the row");
+ string unpriced = smmKeepSellNext("sell", s, 20270108, "");
+ check(smmKeepSellAnswerFrom("sell", unpriced) == "keep" && smmKeepSellNext("sell", unpriced, 20270107, "sell") == unpriced, "a day without a price keeps a changed answer and its date");
+ check(smmKeepSellAnswerFrom("sell", smmKeepSellNext("sell", smmKeepSellNext("sell", unpriced, 20270109, "sell"), 20270110, "sell")) == "keep", "and the row toward sell starts again after it");
  check(smmKeepSellAnswerFrom("keep", "nonsense") == "keep" && smmKeepSellAnswerFrom("sell", "keep:x:1:keep") == "sell", "a damaged record falls back to the starting answer");
 
  foreach i, it in item [int] { 0: gravel, 1: stooper, 2: masher, 3: immense, 4: seed, 5: can, 6: tooth, 7: $item[cashew], 8: $item[black rose pentacle] } {

@@ -325,7 +325,8 @@ string smmKeepSellNext(string start, string stored, int day, string result) {
     SmmKeepSellState state=smmKeepSellParse(start,stored);
     if (state.day>day) return stored;
     if (state.day<day) state=smmKeepSellFold(state);
-    return state.answer+":"+state.run+":"+day+":"+result;
+    // split_string drops an empty last field, so no result is stored as "-".
+    return state.answer+":"+state.run+":"+day+":"+(result=="" ? "-" : result);
 }
 // The test itself: "" when the price or the steady c* is unknown.
 string smmKeepSellResult(int missing, float price, int steady) {
