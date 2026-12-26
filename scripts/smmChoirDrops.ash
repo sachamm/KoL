@@ -7,7 +7,7 @@
 // without the Choir, so the route values them only through rows of its
 // conditional-drop file (docs/iotm-route.md). A row is written here, and only
 // after a locket repeat has really dropped the item. It lasts 30 days, and a
-// repeat that does not drop the item takes it out again.
+// repeat that should have dropped the item for certain and did not takes it out.
 
 import <smmConditionalDrops.ash>
 
@@ -53,21 +53,21 @@ boolean [item] smmChoirCappedGoods(monster demon) {
 }
 
 // The rows after a locket repeat of demon, with `before` drops of the kind
-// already counted that day. A missing item takes its row out, unless the cap
-// was reached and explains it.
-SmmCDModel [string] smmChoirModelRows(SmmCDModel [string] rows, monster demon, int before, int [item] gained, int now, string day, string context) {
+// already counted that day and itemDrop worn. A missing item takes its row out,
+// unless the cap was reached or its chance was under 100%, which explain it.
+SmmCDModel [string] smmChoirModelRows(SmmCDModel [string] rows, monster demon, int before, int [item] gained, int itemDrop, int now, string day, string context) {
 	SmmCDModel [string] out;
 	foreach id, row in rows out[id] = row;
 	boolean [item] goods = smmChoirCappedGoods(demon);
 	boolean capped = before + smmChoirCountOf(gained, goods) >= kSmmChoirDropCap;
 	foreach it in goods {
 		string id = "choir." + demon.id + "." + it.to_int();
-		if (gained[it] < 1) {
-			if (!capped) remove out[id];
-			continue;
-		}
 		SmmCDModel row;
 		foreach i, drop in item_drops_array(demon) if (drop.drop == it) row.rate = drop.rate;
+		if (gained[it] < 1) {
+			if (!capped && row.rate * (1 + itemDrop / 100.0) >= 100) remove out[id];
+			continue;
+		}
 		row.foe = demon; row.product = it; row.source = "locket"; row.item_bonus = true;
 		row.conditions = (goods contains $item[Discuit] ? kSmmChoirFoodCappedProp : kSmmChoirDrinkCappedProp) + "=";
 		row.measured = now; row.evidence = "dropped in the locket repeat of " + day; row.context = context; row.complete = true;
@@ -78,7 +78,7 @@ SmmCDModel [string] smmChoirModelRows(SmmCDModel [string] rows, monster demon, i
 
 // After a won locket fight in which the demon kept its own drops: counts the
 // day's foods and drinks and records what the repeat showed.
-void smmChoirRecordRepeat(monster demon, int [item] gained, string day) {
+void smmChoirRecordRepeat(monster demon, int [item] gained, int itemDrop, string day) {
 	if (count(smmChoirCappedGoods(demon)) == 0) return;
 	int foods = get_property(kSmmChoirFoodDropsProp).to_int();
 	int drinks = get_property(kSmmChoirDrinkDropsProp).to_int();
@@ -90,7 +90,12 @@ void smmChoirRecordRepeat(monster demon, int [item] gained, string day) {
 		print("The " + demon + "'s drops were not recorded: data/" + file + " could not be read.", "red");
 		return;
 	}
-	rows = smmChoirModelRows(rows, demon, demon == $monster[abdominous demon] ? foods : drinks, gained, now_to_int() / 1000, day, smmCDContext());
+	int had = count(rows);
+	rows = smmChoirModelRows(rows, demon, demon == $monster[abdominous demon] ? foods : drinks, gained, itemDrop, now_to_int() / 1000, day, smmCDContext());
+	if (smmChoirCountOf(gained, smmChoirCappedGoods(demon)) == 0 && count(rows) == had) {
+		print("The " + demon + " dropped none of its foods or drinks at +" + itemDrop + "% item drop; no row changed in data/" + file + ".", "blue");
+		return;
+	}
 	if (!map_to_file(rows, file)) { print("The " + demon + "'s drops could not be written to data/" + file + ".", "red"); return; }
 	print("Recorded the " + demon + "'s locket drops in data/" + file + "." + (get_property(kSmmChoirDropsProp) == "" ? " The route reads them once you run: set " + kSmmChoirDropsProp + " = " + file : ""), "blue");
 }

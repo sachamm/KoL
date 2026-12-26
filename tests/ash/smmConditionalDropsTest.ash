@@ -35,17 +35,18 @@ void main() {
  check(caps[kSmmChoirFoodDropsProp]=="2" && !(caps contains kSmmChoirFoodCappedProp) && caps[kSmmChoirDrinkCappedProp]=="true","counts add to the day's, and only the third drop caps");
  int [item] nothing; check(count(smmChoirCapChanges(2,2,nothing))==0,"no drop changes nothing");
  int seconds=now_to_int()/1000;
- SmmCDModel [string] none; SmmCDModel [string] rows=smmChoirModelRows(none,abd,0,all,seconds,"20261227","ctx");
+ SmmCDModel [string] none; SmmCDModel [string] rows=smmChoirModelRows(none,abd,0,all,234,seconds,"20261227","ctx");
  string [string] open; open[kSmmChoirFoodCappedProp]=""; string [string] closed; closed[kSmmChoirFoodCappedProp]="true";
  boolean valid=count(rows)==3; boolean shut=true;
  foreach id, r in rows { valid=valid && r.rate==30 && r.item_bonus && smmCDValid(r,"ctx",seconds+60,30,open); shut=shut && !smmCDValid(r,"ctx",seconds+60,30,closed); }
  check(valid,"a repeat that drops all three gives three rows the route accepts, at KoLmafia's 30%");
  check(shut,"the rows stop counting once the cap is reached");
  int [item] two; two[$item[Discuit]]=1; two[$item[Sheolive bread]]=1;
- check(count(smmChoirModelRows(rows,abd,0,two,seconds,"20261228","ctx"))==2,"a repeat without an item takes its row out");
- check(count(smmChoirModelRows(rows,abd,1,two,seconds,"20261228","ctx"))==3,"unless the cap explains the missing one");
+ check(count(smmChoirModelRows(rows,abd,0,two,234,seconds,"20261228","ctx"))==2,"a repeat without an item takes its row out");
+ check(count(smmChoirModelRows(rows,abd,1,two,234,seconds,"20261228","ctx"))==3,"unless the cap explains the missing one");
+ check(count(smmChoirModelRows(rows,abd,0,two,233,seconds,"20261228","ctx"))==3,"or the drop was not certain at the item drop worn");
  int [item] drinks; foreach it in kSmmChoirDrinks drinks[it]=1;
- SmmCDModel [string] both=smmChoirModelRows(rows,hound,0,drinks,seconds,"20261227","ctx");
+ SmmCDModel [string] both=smmChoirModelRows(rows,hound,0,drinks,234,seconds,"20261227","ctx");
  check(count(both)==6 && count(rows)==3,"the boozehound's drinks join the foods, and the rows given are not changed");
  string [string] thirst; thirst[kSmmChoirDrinkCappedProp]=""; boolean drinkable=true;
  foreach id, r in both if (r.foe==hound) drinkable=drinkable && smmCDValid(r,"ctx",seconds+60,30,thirst);
