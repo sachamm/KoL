@@ -17,6 +17,14 @@ void main() {
 	check(smmGbcSuppliesDue(""),"the first start of the day buys the supplies");
 	check(!smmGbcSuppliesDue("true"),"a retried or rerun start buys nothing more");
 	check(smmGbcSuppliesDue("false"),"an explicit false is not a claim");
+	// #683: no cigarette, or another monster, means the ordinary combat script.
+	check(count(kGbcCigaretteMonsters)==6 && !(kGbcCigaretteMonsters contains $monster[none]),"all six cigarette monsters resolve");
+	foreach foe in kGbcCigaretteMonsters {
+		check(gbcFightMacro(kGbcCigaretteMacro,foe,1)==kGbcCigaretteMacro,"a held cigarette is used on "+foe);
+		check(gbcFightMacro(kGbcCigaretteMacro,foe,0)=="","without a cigarette "+foe+" gets the ordinary combat script");
+	}
+	check(gbcFightMacro(kGbcCigaretteMacro,$monster[fluffy bunny],5)=="","a monster outside the list gets the ordinary combat script");
+	check(gbcFightMacro("",$monster[gingerbread gentrifier],5)=="","a redirected fight keeps its default script");
 	if (failures==0) print("PASS smmGbcTest: "+checks+" checks");
 	else print("FAILED smmGbcTest: "+failures+" of "+checks);
 }
