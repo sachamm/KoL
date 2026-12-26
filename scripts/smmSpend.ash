@@ -663,12 +663,18 @@ boolean smmSpendTested(item it) { return smmMuseumPauseTested(smmMuseumPause(it)
 // Whether the by-hand report covers a pause-table item: the test decides about
 // it, or its first place is kept (no pause left) and only copies past that sell.
 boolean smmSpendReportedFrom(string pause) { return pause == "" || smmMuseumPauseTested(pause); }
+// Whether the keep-or-sell test governs the item, whatever it answers: a kept
+// first place leaves no pause, but the item is still the test's (#688). Not an
+// item under an explicit pause, a shop place, a held item or fertilizer in use.
+boolean smmSpendKeepSellControlled(item it) {
+	return (kSmmKeepSellItems contains it.to_int()) && smmKeepSellOn() && smmSpendReportedFrom(smmMuseumPause(it));
+}
 
 // Copies of an item Pass 1 keeps on hand; 0 for an item it does not buy. An
-// item whose copies the keep-or-sell test puts up for sale is not stocked: the
-// map's 100 cornucopias would keep every listing below that number back.
+// item the keep-or-sell test governs is not stocked: the map's 100 cornucopias
+// would keep every listing below that number back.
 int smmSpendBuyMapKeep(item it) {
-	if (smmSpendTested(it)) return 0;
+	if (smmSpendKeepSellControlled(it)) return 0;
 	smmSpendBuyMapLoad();
 	return (smmSpendBuyMapKeeps contains it) ? smmSpendBuyMapKeeps[it] : 0;
 }
@@ -716,7 +722,7 @@ void smmSpendPositiveReturn() {
 	foreach it, worth, keep in smmSpendBuyMapRows {
 		if (!smmSpendBuyMapRowBuys(it != $item[none], it.tradeable, worth, keep)) continue;
 		int wanted = smmSpendBuyMapWanted(keep, available_amount(it), shop_amount(it));
-		if (wanted < 1 || smmSpendBuyBlock(it) != "" || smmSpendTested(it)) continue;
+		if (wanted < 1 || smmSpendBuyBlock(it) != "" || smmSpendKeepSellControlled(it)) continue;
 		// a fresh stored price well above the item's worth needs no request
 		if (historical_price(it) > worth && historical_age(it) < 2.0) continue;
 		if (lookups >= smmSpendMaxLookups()) break;

@@ -372,9 +372,36 @@ void testKeepOrSell() {
 		check(smmSpendBuyMapKeep($item[cornucopia]) == 0, "the buy map's 100 cornucopias no longer hold listings back");
 		smmMuseumTestSettings["smm.IR.museumSpend.9761"] = "true";
 		check(smmSpendListBlocked(to_item(9761), goal) && smmSpendBuyBlock(to_item(9761)) != "" && smmSpendWanted(to_item(9761), goal).gap == 0, "fertilizer in use is neither listed nor bought");
+
+		// #688: a kept first place leaves no pause, and still no buy-map stock.
+		item corn = to_item(9183);
+		item fertilizer = to_item(9761);
+		item gibson = $item[hacked gibson];
+		smmMuseumKeeps[corn] = 0;
+		check(!smmSpendKeepSellControlled(fertilizer), "fertilizer in use is not the test's");
+		remove smmMuseumTestSettings["smm.IR.museumSpend.9761"];
+		check(smmSpendTested(corn) && smmSpendKeepSellControlled(corn) && smmSpendKeepSellControlled(stooper), "both tested levels are the test's");
+		smmMuseumTestSettings["smm.IR.keepSell.9183.first"] = "keep:0:20270101:keep";
+		check(smmMuseumPause(corn) == "" && !smmSpendTested(corn) && smmSpendKeepSellControlled(corn), "a kept first place leaves no pause but stays the test's");
+		check(smmSpendBuyMapKeep(corn) == 0 && smmSpendSaleKeep(corn) == 0, "and the buy map stocks no cornucopia: " + smmSpendBuyMapKeep(corn) + ", " + smmSpendSaleKeep(corn));
+		check(smmPortfolioSurplus(20, smmSpendSaleKeep(corn), 0, 50, smmSpendSaleStockFrom(20, 0, smmSpendSaleKeep(corn)), 50, true) == 20, "every copy past first place may be listed");
+		smmMuseumTestSettings["smm.IR.keepSell.9761.ten"] = "keep:0:20270101:keep";
+		smmMuseumTestSettings["smm.IR.keepSell.9761.first"] = "keep:0:20270101:keep";
+		check(smmMuseumPause(fertilizer) == "" && smmSpendKeepSellControlled(fertilizer) && smmSpendBuyMapKeep(fertilizer) == 0, "fertilizer not in use: the same");
+		smmMuseumTestSettings["smm.IR.museumSpend.9761"] = "true";
+		check(!smmSpendKeepSellControlled(fertilizer) && smmSpendBuyBlock(fertilizer) != "" && smmSpendListBlocked(fertilizer, goal), "in use it is still blocked, whatever the answers");
+		foreach level in $strings[all, top10, buy, bye] {
+			smmMuseumTestPause[9183] = level;
+			check(!smmSpendKeepSellControlled(corn) && smmSpendBuyMapKeep(corn) == 100, "an explicit pause keeps the buy map's number: " + level);
+		}
+		remove smmMuseumTestPause[9183];
+		check(!smmSpendKeepSellControlled(to_item(9162)) && !smmSpendKeepSellControlled(to_item(10487)), "a shop place and a held item are not the test's");
+		check(!smmSpendKeepSellControlled(gibson) && smmSpendBuyMapKeep(gibson) == 100, "an item outside the table is stocked as before");
+		smmMuseumTestSettings["smm.IR.keepOrSell"] = "false";
+		check(!smmSpendKeepSellControlled(corn) && smmSpendBuyMapKeep(corn) == 100, "switched off, cornucopias are stocked as before");
 	} finally {
-		clear(smmMuseumTestSettings); clear(smmMuseumTestDisplay); clear(smmMuseumTestHeld);
-		remove smmMuseumGoals[stooper]; remove smmMuseumKeeps[stooper];
+		clear(smmMuseumTestSettings); clear(smmMuseumTestDisplay); clear(smmMuseumTestHeld); clear(smmMuseumTestPause);
+		remove smmMuseumGoals[stooper]; remove smmMuseumKeeps[stooper]; remove smmMuseumKeeps[to_item(9183)];
 		smmMuseumTestMode = false;
 	}
 }

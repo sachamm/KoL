@@ -228,7 +228,9 @@ of [the spending step](#the-spending-step) describes.
 Only inventory beyond the buffered first-place target, operating stock and
 earmarked holds may be listed. For an item in the buy map the listing also
 leaves the buy map's keep quantity in inventory: a listed copy would be bought
-back by the next positive-return pass. Unknown rankings cannot authorize a listing.
+back by the next positive-return pass. An item the [keep-or-sell test](collection-objective.md#keep-or-sell-garden-goods)
+governs is the exception, a kept first place included: the buy map neither stocks
+it nor holds its listings back (#688). Unknown rankings cannot authorize a listing.
 Listings never increase the allowance: proceeds enter the cash ledger only
 when a sale actually occurs. Existing lower shop prices and per-buyer limits
 are retained. This is a deterministic bounded allocation, not a claim of a
