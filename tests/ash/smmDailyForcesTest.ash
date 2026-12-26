@@ -1,4 +1,5 @@
 import <smmDailyTasks.ash>
+import <smmRufusFake.ash>
 int checks;
 int failures;
 int launches;
@@ -91,6 +92,68 @@ void workerFixture() {
  AdventureRecord ar;
  if (!forcedNcTryLaunch(fixtureKey, "fixture spike", fixturePref, "free", ar)) { smmDTaskProblem = forcedNcFailure; return; }
  targets += 1;
+}
+// Garbo must not be handed a Rufus boss (#604).
+void rufusQuestTests() {
+ // Is another force coming that will beat a boss taken now?
+ // (adventures, spikes, avalanches, free fights, free kills, paid spikes, paid Avalanches, Fiesta Exits, exits for targets)
+ check(forcedNcRiftForceComing(50, 1, 0, 1, 0, false, false, 0, 0), "a spike with a free fight to carry it is a force to come");
+ check(forcedNcRiftForceComing(50, 0, 1, 0, 1, false, false, 0, 0), "an Avalanche with a free kill to carry it is a force to come");
+ check(forcedNcRiftForceComing(50, 2, 0, 0, 0, true, false, 0, 0) && forcedNcRiftForceComing(50, 0, 2, 0, 0, false, true, 0, 0), "an allowed paid fight carries a force too");
+ check(forcedNcRiftForceComing(50, 0, 0, 0, 0, false, false, 1, 0), "a Fiesta Exit needs no carrier");
+ check(!forcedNcRiftForceComing(50, 0, 0, 5, 5, false, false, 0, 0), "free fights without a force left are no force");
+ check(!forcedNcRiftForceComing(50, 5, 3, 0, 0, false, false, 0, 0), "spikes and Avalanches left with nothing to carry them do not count");
+ check(!forcedNcRiftForceComing(50, 5, 0, 0, 0, false, true, 0, 0), "a paid fight allowed for the other source does not carry a spike");
+ check(!forcedNcRiftForceComing(50, 0, 0, 0, 0, false, false, 2, 2) && forcedNcRiftForceComing(50, 0, 0, 0, 0, false, false, 3, 2), "Fiesta Exits that go to better targets do not count");
+ check(!forcedNcRiftForceComing(0, 5, 3, 5, 5, true, true, 7, 0), "no force is used without an adventure");
+ check(!forcedNcRiftForceComing(), "logged out, no force is coming");
+
+ check(forcedNcFiestaExits(100, 0, 0, 0) == 1 && forcedNcFiestaExits(59, 0, 0, 0) == 0, "one exit takes 60 cinch");
+ check(forcedNcFiestaExits(40, 0, 1, 0) == 1 && forcedNcFiestaExits(40, 0, 1, 7) == 0, "a free rest restores 30 cinch at first and less later");
+ check(forcedNcFiestaExits(100, 40, 0, 0) == 1 && forcedNcFiestaExits(100, 41, 9, 0) == 0, "cinch the planner holds for others is not spent");
+ check(forcedNcFiestaExits(10, 30, 2, 0) == 0 && forcedNcFiestaExits(10, 30, 3, 0) == 1, "rests refill the held cinch before they pay for an exit");
+ check(forcedNcFiestaExits(85, 30, 3, 4) == 1, "a rest stops at 100 cinch");
+ foreach rests in $ints[0, 1, 5, 17, 31] foreach used in $ints[0, 40, 100]
+  check(forcedNcFiestaExits(100 - used, 0, rests, 0) == smmDLFiestaExitsLeft(used, 0, rests), "with nothing held the count is the journal's: " + rests + " rests, " + used + " cinch used");
+
+ // The quest the Rift helper takes next
+ fresh();
+ try {
+  forcedNcTestRiftForce = "true";
+  rufusFakeStart("unstarted", "");
+  grindRufusAndTheShadowRiftsForFreeHelper();
+  check(rufusFakeCalls == 1 && rufusFakeChoice == 1 && rufusBossActive(), "with a force to come the helper takes a boss quest");
+  grindRufusAndTheShadowRiftsForFreeHelper();
+  check(rufusFakeCalls == 1, "and leaves an active quest alone");
+  rufusFakeStart("started", "artifact");
+  grindRufusAndTheShadowRiftsForFreeHelper();
+  check(rufusFakeCalls == 0 && rufusQuestStage() == 0, "an artifact quest left from yesterday stays for the first force");
+
+  forcedNcTestRiftForce = "false";
+  rufusFakeStart("unstarted", "");
+  grindRufusAndTheShadowRiftsForFreeHelper();
+  check(rufusFakeCalls == 1 && rufusFakeChoice == 2 && !rufusBossActive(), "after the last force the helper takes an artifact quest");
+  check(rufusQuestStage() == 0, "which is started, as the routine's asserts need");
+  rufusTestState["questRufus"] = "unstarted"; rufusTestState["rufusQuestType"] = "";
+  rufusFakeChoice = 0;
+  takeRufusQuestIfNone();
+  check(rufusFakeChoice == 2 && rufusQuestStage() == 0 && !rufusBossActive(), "and postAdventure takes no boss quest later that day");
+  rufusFakeStart("started", "entity");
+  grindRufusAndTheShadowRiftsForFreeHelper();
+  check(rufusFakeCalls == 0 && rufusQuestChoice() == 2, "a boss that no force will beat stays, but the quest after it is an artifact quest");
+  // a new force appears later the same day: the boss is worth taking again
+  forcedNcTestRiftForce = "true";
+  rufusTestState["questRufus"] = "unstarted"; rufusTestState["rufusQuestType"] = "";
+  grindRufusAndTheShadowRiftsForFreeHelper();
+  check(rufusFakeChoice == 1, "with a force to come again the helper takes a boss quest again");
+ } finally { forcedNcTestRiftForce = ""; rufusFakeEnd(); }
+
+ // rufus.quest: only on a day garbo starts before forced.nc has beaten the boss
+ check(smmDTRufusQuestReadyFrom(true, 8, false) != "", "on an ordinary day forced.nc beats the morning's boss");
+ check(smmDTRufusQuestReadyFrom(true, 8, true) == "", "forces kept for garbo's Yachtzee beat no boss before garbo");
+ check(smmDTRufusQuestReadyFrom(false, 8, false) == "" && smmDTRufusQuestReadyFrom(true, 0, false) == "", "nor does a forced.nc that is off, done or out of forces");
+ SmmDTask quest = smmDTasks[smmDTaskIndex["rufus.quest"]];
+ check(quest.mode_plan == "on" && quest.mode_legacy == "off" && smmDTaskIndex["rufus.quest"] < smmDTaskIndex["breakfast.second"], "rufus.quest runs before the day's first adventure");
 }
 void main() {
  smmIRMarketTestMode=true;
@@ -472,6 +535,8 @@ void main() {
  string workshedSrc = file_to_buffer("scripts/smmWorksheds.ash").to_string();
  check(contains_text(workshedSrc, "return !handling_choice() && get_property(\"_takerSpaceSuppliesDelivered\").to_boolean();"),
   "smmWorkshedCollectTakerSpace verifies !handling_choice() before returning true");
+
+ rufusQuestTests();
 
  if (failures == 0) print("PASS smmDailyForcesTest: " + checks + " checks");
  else print("FAILED smmDailyForcesTest: " + failures + " of " + checks);
