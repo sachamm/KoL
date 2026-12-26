@@ -104,6 +104,10 @@ int fxOverchargeAt;
 int fxBuys;
 int fxSaleDuringBuy;   // Meat a sale in our own shop brings in during purchase number fxSaleDuringBuyAt (1-based)
 int fxSaleDuringBuyAt;
+int fxSaleDuringCoupon; // Meat a sale in our own shop brings in during every coupon purchase tried
+int fxCouponOvercharge; // added to the price of every coupon bought
+int fxCouponPriceAtBuy; // the cheapest coupon once the purchase is sent, when not fxCouponPrice (0 = the same)
+boolean fxSkipCouponLog; // the session log gets no line for a coupon bought
 string fxBuyHtml;      // the answer to a purchase instead of the usual one, when set
 string fxBuyLog;       // what KoLmafia would write in the session log for the purchases made
 boolean fxBrokenPage;
@@ -162,17 +166,23 @@ string fxIo(string op, string arg) {
 		case "blackday": return fxBlackDay.to_string();
 		case "couponprice": return fxCouponPrice.to_string();
 		case "couponhave": return fxCouponHave.to_string();
-		case "couponbuy":
-			if (fxCouponPrice > arg.to_int()) return "0";
-			fxMeat -= fxCouponPrice;
+		case "couponbuy": {
+			fxMeat += fxSaleDuringCoupon;
+			fxSessionLog += "mallsearch \"post-holiday sale coupon\"\n";
+			int listed = fxCouponPriceAtBuy > 0 ? fxCouponPriceAtBuy : fxCouponPrice;
+			if (listed > arg.to_int()) return "0";
+			int price = listed + fxCouponOvercharge;
+			fxMeat -= price;
 			fxCouponHave += 1;
+			if (!fxSkipCouponLog) fxSessionLog += "\nbuy 1 post-holiday sale coupon for " + price + " each from shop #1546607 on " + fxToday + "\nPreference _concoctionDatabaseRefreshes changed from 1270 to 1271\n";
 			return "1";
+		}
 		case "couponuse":
 			if (fxCouponHave <= 0) return "false";
 			fxCouponHave -= 1;
 			fxBlackDay = !fxInertCoupon;
 			return "true";
-		case "logmark": return "true";
+		case "logmark": fxSessionLog += " > smmDaily pickaxe " + arg + "\n"; return "true";
 		case "list": {
 			string [int] parts = split_string(arg, ":");
 			int n = parts[0].to_int();
@@ -219,6 +229,10 @@ void fxNewDay(string mode) {
 	fxBuys = 0;
 	fxSaleDuringBuy = 0;
 	fxSaleDuringBuyAt = 0;
+	fxSaleDuringCoupon = 0;
+	fxCouponOvercharge = 0;
+	fxCouponPriceAtBuy = 0;
+	fxSkipCouponLog = false;
 	fxBuyHtml = "";
 	fxBuyLog = "";
 	fxBrokenPage = false;
@@ -458,6 +472,75 @@ void main() {
 	SmmDPurchaseBooking rc = smmDBookPurchaseLog(realCoupons, 0, 0, 0, 0, true, "");
 	check(rc.count == 0 && rc.operating == 0, "a coupon inside a real logprint ladder segment is the ladder's: " + rc.operating);
 
+	// --- a coupon's cost from the session log (#696) ---
+	// Tquilla's session log of 26 Dec 2026, lines 31487 to 31492
+	string couponLine = "buy 1 post-holiday sale coupon for 39969 each from shop #1546607 on 20261226\n";
+	string couponBegin = " > smmDaily pickaxe BEGIN 20261226-1-1\n";
+	string couponEnd = " > smmDaily pickaxe END 20261226-1-1\n";
+	string couponLog = couponBegin + "mallsearch \"post-holiday sale coupon\"\n\n" + couponLine
+		+ "Preference _concoctionDatabaseRefreshes changed from 1270 to 1271\n" + couponEnd;
+	check(smmDCPCouponLogCost(couponLog, "20261226-1-1") == 39969, "the real log gives the coupon's price: " + smmDCPCouponLogCost(couponLog, "20261226-1-1"));
+	check(smmDCPCouponLogCost(couponLog.replace_string("\n", "\r\n"), "20261226-1-1") == 39969, "also with Windows line ends");
+	check(smmDCPCouponLogCost(couponLog.replace_string(" > smm", "smm"), "20261226-1-1") == 39969, "also with bare markers");
+	check(smmDCPCouponLogCost(couponLog.replace_string("39969", "39,969"), "20261226-1-1") == 39969, "also with a thousands comma");
+	check(smmDCPCouponLogCost(couponLine + couponLog + couponLine + couponLog.replace_string("20261226-1-1", "20261226-2-2").replace_string("39969", "40000"), "20261226-1-1") == 39969,
+		"lines outside the segment and in another one do not count");
+	string [string] badCouponLogs = {
+		"an empty log": "",
+		"no BEGIN": couponLine + couponEnd,
+		"no END": couponBegin + couponLine,
+		"END before BEGIN": couponEnd + couponLine + couponBegin,
+		"two BEGINs": couponBegin + couponBegin + couponLine + couponEnd,
+		"two ENDs": couponBegin + couponLine + couponEnd + couponEnd,
+		"the segment twice": couponLog + couponLog,
+		"another segment's marker inside": couponBegin + " > smmDaily pickaxe BEGIN 20261226-1-2\n" + couponLine + couponEnd,
+		"a longer segment name": couponLog.replace_string("20261226-1-1", "20261226-1-11"),
+		"no buy line": couponBegin + couponEnd,
+		"two buy lines": couponBegin + couponLine + couponLine + couponEnd,
+		"two coupons": couponBegin + couponLine.replace_string("buy 1 post-holiday sale coupon", "buy 2 post-holiday sale coupons") + couponEnd,
+		"another item": couponBegin + couponLine.replace_string("post-holiday sale coupon", "drum machine") + couponEnd,
+		"not a mall shop": couponBegin + couponLine.replace_string("shop #1546607", "Uncle P's Antiques") + couponEnd,
+		"a price of 0": couponBegin + couponLine.replace_string("39969", "0") + couponEnd,
+		"a badly grouped price": couponBegin + couponLine.replace_string("39969", "3,99,69") + couponEnd,
+		"a price too long": couponBegin + couponLine.replace_string("39969", "1234567890123456") + couponEnd
+	};
+	foreach why, log in badCouponLogs check(smmDCPCouponLogCost(log, "20261226-1-1") == 0, "no cost from " + why + ": " + smmDCPCouponLogCost(log, "20261226-1-1"));
+
+	// limit 49,999; a coupon at 39,969 unless said otherwise; (Meat before, after, logged, coupons before, after)
+	SmmDCPCouponCheck cc = smmDCPCouponCheckFrom(49999, 1000000, 960031, 39969, 0, 1);
+	check(cc.ok && cc.paid == 39969 && !cc.disableCoupons && !cc.stop && cc.reason == "", "a plain coupon purchase is ok");
+	cc = smmDCPCouponCheckFrom(49999, 1000000, 960031, 0, 2, 3);
+	check(cc.ok && cc.paid == 39969, "with no log line, a fall in Meat within the limit is the cost, as before");
+	int [int] couponSales = {0: 100, 1: 39969, 2: 1743455};
+	foreach i, sale in couponSales {
+		cc = smmDCPCouponCheckFrom(49999, 1000000, 960031 + sale, 39969, 0, 1);
+		check(cc.ok && cc.paid == 39969 && !cc.disableCoupons && !cc.stop, "a store sale of " + sale + " leaves the logged price as the cost: " + cc.paid + " " + cc.reason);
+	}
+	cc = smmDCPCouponCheckFrom(49999, 1000000, 950001, 49999, 0, 1);
+	check(cc.ok && cc.paid == 49999, "a coupon at the limit is ok");
+	cc = smmDCPCouponCheckFrom(49999, 1000000, 950000, 0, 0, 1);
+	check(!cc.ok && cc.disableCoupons && cc.stop, "Meat fell by more than the limit: stop");
+	cc = smmDCPCouponCheckFrom(49999, 1000000, 990000, 60000, 0, 1);
+	check(!cc.ok && cc.disableCoupons && cc.stop, "a logged price over the limit, hidden by a sale: stop");
+	cc = smmDCPCouponCheckFrom(49999, 1000000, 955000, 39969, 0, 1);
+	check(!cc.ok && cc.disableCoupons && cc.stop, "Meat fell by more than the logged price: stop");
+	foreach i, sale in couponSales if (sale >= 39969) {
+		cc = smmDCPCouponCheckFrom(49999, 1000000, 960031 + sale, 0, 0, 1);
+		check(!cc.ok && cc.disableCoupons && cc.stop, "a sale of " + sale + " and no log line to confirm the cost: stop");
+	}
+	cc = smmDCPCouponCheckFrom(49999, 1000000, 1000000, 0, 0, 0);
+	check(!cc.ok && cc.disableCoupons && !cc.stop, "no coupon and nothing spent: no more coupons, no stop");
+	cc = smmDCPCouponCheckFrom(49999, 1000000, 1500000, 0, 0, 0);
+	check(!cc.ok && cc.disableCoupons && !cc.stop && cc.reason.contains_text("rose by 500000"), "nor when a store sale raised Meat: " + cc.reason);
+	cc = smmDCPCouponCheckFrom(49999, 1000000, 1000000, 39969, 0, 0);
+	check(!cc.ok && cc.disableCoupons && cc.stop, "no coupon but a purchase was logged: stop");
+	cc = smmDCPCouponCheckFrom(49999, 1000000, 960031, 0, 0, 0);
+	check(!cc.ok && cc.disableCoupons && cc.stop, "no coupon but Meat fell: stop");
+	cc = smmDCPCouponCheckFrom(49999, 1000000, 960031, 39969, 0, 2);
+	check(!cc.ok && cc.disableCoupons && cc.stop, "two coupons: stop");
+	cc = smmDCPCouponCheckFrom(49999, 1000000, 1000000, 0, 1, 0);
+	check(!cc.ok && cc.disableCoupons && cc.stop, "a coupon fewer: stop");
+
 	// --- whole ladder runs against the stand-in ----------------------------------------
 	boolean oldTest = smmDTestMode;
 	try {
@@ -521,6 +604,50 @@ void main() {
 		check(r.bought == 11 && r.coupons == 11 && r.couponMeat == 220000 && r.outlay == 13200000, "with coupons: 11 for 13,200,000 plus 220,000 of coupons: " + r.bought + "/" + r.coupons + "/" + r.outlay + " " + r.ended);
 		check(smmDGet(kSmmDCPCouponsKey) == "11:220000", "the coupons are on the ladder's ledger");
 		check(smmDCPPnlLines()[0].contains_text("coupons 11 for 220000") && smmDCPPnlLines()[2].contains_text("float used 13420000"), "the P&L books the coupons");
+
+		// a sale in our own shop during every coupon purchase: smaller than, equal to and larger than its price (#696)
+		int [int] couponRunSales = {0: 100, 1: 20000, 2: 1743455};
+		foreach i, sale in couponRunSales {
+			fxNewDay("act");
+			fxCouponPrice = 20000;
+			fxSaleDuringCoupon = sale;
+			r = smmDCPLadder("act");
+			check(r.bought == 11 && r.coupons == 11 && r.couponMeat == 220000 && r.outlay == 13200000 && smmDGet(kSmmDCPCouponsKey) == "11:220000",
+				"a sale of " + sale + " during each coupon purchase: all 11 pickaxes and coupons, at their exact cost: " + r.bought + "/" + r.coupons + "/" + smmDGet(kSmmDCPCouponsKey) + " " + r.ended);
+			check(smmDGet(kSmmDCPCouponsOffKey) == "" && smmDGet(kSmmDCPStopKey) == "" && !fxNoted("ALERT"), "coupons stay on and nothing stops: " + smmDGet(kSmmDCPCouponsOffKey) + "/" + smmDGet(kSmmDCPStopKey));
+			check(fxMeat == 50000000 - 13420000 + 11 * sale, "the stand-in's Meat holds the sales of " + sale + ": " + fxMeat);
+			check(fxNoted("confirmed 20000 Meat paid for the coupon, but Meat on hand " + (sale > 20000 ? "rose by " + (sale - 20000) : "fell by only " + (20000 - sale))), "the net change in Meat is logged");
+			check(smmDBookPurchaseLog(fxSessionLog, 0, 0, 0, 0, true, "").operating == 0, "none of the coupons is operating spend");
+		}
+		// a coupon over the limit, seen in Meat or hidden by a sale: no more coupons, and the ladder stops
+		int [int] hidingSales = {0: 0, 1: 60000};
+		foreach i, sale in hidingSales {
+			fxNewDay("act");
+			fxCouponPrice = 20000;
+			fxCouponOvercharge = 40000;
+			fxSaleDuringCoupon = sale;
+			r = smmDCPLadder("act");
+			check(r.bought == 0 && !fxCalled("buy") && !fxCalled("couponuse") && smmDGet(kSmmDCPCouponsOffKey).contains_text("more than the limit") && smmDGet(kSmmDCPStopKey).contains_text("more than the limit")
+				&& r.ended == "coupon purchase not as expected" && fxNoted("ALERT"), "a coupon at 60,000 with a sale of " + sale + " stops the ladder with an alert: " + smmDGet(kSmmDCPStopKey));
+		}
+		// a sale as large as the price and no line in the log: the cost cannot be confirmed
+		fxNewDay("act");
+		fxCouponPrice = 20000;
+		fxSaleDuringCoupon = 20000;
+		fxSkipCouponLog = true;
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && smmDGet(kSmmDCPCouponsOffKey) != "" && smmDGet(kSmmDCPStopKey).contains_text("no cost to confirm") && fxNoted("ALERT"), "a coupon with no confirmed cost stops the ladder: " + smmDGet(kSmmDCPStopKey));
+		// the cheap coupons sell out before the purchase, and something sells in our shop meanwhile
+		fxNewDay("act");
+		fxCouponPrice = 20000;
+		fxCouponPriceAtBuy = 60000;
+		fxSaleDuringCoupon = 1743455;
+		r = smmDCPLadder("act");
+		int couponTries = 0;
+		foreach i, c in fxCalls if (c.starts_with("couponbuy")) couponTries += 1;
+		check(couponTries == 1 && r.coupons == 0 && smmDGet(kSmmDCPCouponsKey) == "" && smmDGet(kSmmDCPCouponsOffKey).contains_text("no coupon arrived") && smmDGet(kSmmDCPStopKey) == "" && !fxNoted("ALERT"),
+			"no coupon bought while Meat rose: coupons off, no stop: " + couponTries + " " + smmDGet(kSmmDCPCouponsOffKey) + "/" + smmDGet(kSmmDCPStopKey));
+		check(r.bought == 8 && r.outlay == 9720000, "and the ladder carries on without coupons: " + r.bought + " " + r.ended);
 
 		// the float counts coupons in report as in act (Codex review, #473): 11 pickaxes (13,200,000)
 		// and 11 coupons (220,000) do not fit in 13,300,000, so both stop at 10

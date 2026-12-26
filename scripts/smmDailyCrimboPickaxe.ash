@@ -238,6 +238,81 @@ string smmDCPAfterBuyProblem(int price, int meatBefore, int meatAfter, int haveB
 	return smmDCPAfterBuyProblem(price, meatBefore, meatAfter, 0, haveBefore, haveAfter, fullBefore, after);
 }
 
+// What the session log says the ladder's coupon purchase `segment` cost: the
+// price in the one mall line between its own BEGIN and END markers. KoLmafia
+// writes no "You spent" for a mall purchase, only
+//   buy 1 post-holiday sale coupon for 39969 each from shop #1546607 on 20261226
+// (26 Dec 2026, #696). 0 when a marker is missing, repeated or out of order,
+// another marker comes between them, or there is not exactly one line for one
+// coupon at a plain price.
+int smmDCPCouponLogCost(string log, string segment) {
+	int begins = 0;
+	int ends = 0;
+	int segmentStart = -1;
+	int segmentEnd = -1;
+	boolean inside = false;
+	matcher marker = create_matcher(smmDLogMarkerPattern("pickaxe"), log);
+	while (find(marker)) {
+		if (group(marker, 2) != segment) {
+			if (inside) return 0;
+			continue;
+		}
+		if (group(marker, 1) == "BEGIN") {
+			begins += 1;
+			segmentStart = end(marker);
+			inside = true;
+		} else {
+			if (!inside) return 0;
+			ends += 1;
+			segmentEnd = start(marker);
+			inside = false;
+		}
+	}
+	if (begins != 1 || ends != 1) return 0;
+	matcher line = create_matcher("(?m-s)^buy ([0-9,]+) post-holiday sale coupons? for ([0-9,]+) each from shop #[0-9]+", log.substring(segmentStart, segmentEnd));
+	if (!find(line)) return 0;
+	string quantity = group(line, 1);
+	string price = group(line, 2);
+	if (find(line)) return 0;
+	if (quantity != "1" || length(price) > 15) return 0;
+	if (!create_matcher("^[0-9]{1,3}(,[0-9]{3})*$", price).find() && !create_matcher("^[0-9]+$", price).find()) return 0;
+	return max(0, price.to_int());
+}
+
+record SmmDCPCouponCheck {
+	boolean ok;             // one coupon arrived at a cost within the limit
+	int paid;               // the cost to record
+	boolean disableCoupons; // no more coupons today
+	boolean stop;           // the ladder stops for the day
+	string reason;          // why it is not ok
+};
+
+// After a coupon purchase (#696). A sale in our own shop can land between the
+// two Meat readings, so the cost is the session log's price when Meat fell by
+// no more than that. With no coupon the ladder goes on without coupons, unless
+// Meat fell or a purchase was logged. Anything else unexpected stops the day.
+SmmDCPCouponCheck smmDCPCouponCheckFrom(int couponLimit, int meatBefore, int meatAfter, int loggedCost, int hadBefore, int hadAfter) {
+	SmmDCPCouponCheck check;
+	int delta = meatBefore - meatAfter;
+	int gained = hadAfter - hadBefore;
+	check.paid = smmDCPPaidFrom(meatBefore, meatAfter, loggedCost);
+	string moved = "Meat " + (delta < 0 ? "rose by " + (-delta) : "fell by " + delta) + ", the session log says " + (loggedCost > 0 ? loggedCost.to_string() : "nothing");
+	if (gained == 1) {
+		if (delta > couponLimit || loggedCost > couponLimit) check.reason = "a coupon cost more than the limit of " + couponLimit;
+		else if (loggedCost > 0 && delta > loggedCost) check.reason = "Meat fell by more than the coupon's logged price";
+		else if (check.paid <= 0 || check.paid > couponLimit) check.reason = "a coupon arrived with no cost to confirm";
+		check.ok = check.reason == "";
+		check.disableCoupons = !check.ok;
+		check.stop = !check.ok;
+	} else {
+		check.disableCoupons = true;
+		check.stop = gained != 0 || delta > 0 || loggedCost > 0;
+		check.reason = gained == 0 ? "no coupon arrived within the limit of " + couponLimit : gained + " coupons arrived, not 1";
+	}
+	if (!check.ok) check.reason += " (" + moved + ")";
+	return check;
+}
+
 // The ask: max(mall - 1, yesterday's day average) while the day average is
 // steady, otherwise mall - 1. 0 (nothing is listed or repriced) with no mall
 // price.
@@ -620,16 +695,23 @@ SmmDCPRun smmDCPLadder(string mode) {
 					smmDCPIo("logmark", "BEGIN " + segment);
 					smmDCPIo("couponbuy", couponLimit.to_string());
 					smmDCPIo("logmark", "END " + segment);
-					int paid = meatBefore - smmDCPIoInt("meat");
-					if (smmDCPIoInt("couponhave") - hadCoupons != 1 || paid <= 0 || paid > couponLimit) {
-						smmDSet(kSmmDCPCouponsOffKey, "the coupon purchase did not give one coupon within the limit (Meat fell by " + paid + ")");
-						smmDCPNote("no coupon bought within " + couponLimit + " Meat (Meat fell by " + paid + "): no more coupons today");
-						if (paid != 0) {
-							smmDCPStop("a coupon purchase moved Meat by " + paid + " and did not give one coupon within " + couponLimit);
+					int loggedCost = smmDCPCouponLogCost(smmDCPIo("sessionlog"), segment);
+					int couponMeatAfter = smmDCPIoInt("meat");
+					SmmDCPCouponCheck check = smmDCPCouponCheckFrom(couponLimit, meatBefore, couponMeatAfter, loggedCost, hadCoupons, smmDCPIoInt("couponhave"));
+					if (!check.ok) {
+						if (check.disableCoupons) smmDSet(kSmmDCPCouponsOffKey, check.reason);
+						smmDCPNote("coupon purchase: " + check.reason + ": no more coupons today");
+						if (check.stop) {
+							smmDCPStop("after a coupon purchase: " + check.reason);
 							run.ended = "coupon purchase not as expected";
 						}
 						continue;
 					}
+					int paid = check.paid;
+					int couponDelta = meatBefore - couponMeatAfter;
+					if (couponDelta < paid) smmDCPNote("the session log confirmed " + paid + " Meat paid for the coupon, but Meat on hand "
+						+ (couponDelta < 0 ? "rose by " + (-couponDelta) : "fell by only " + couponDelta)
+						+ ": likely a sale in our own shop during the purchase; the ladder carries on");
 					string coupons = smmDGet(kSmmDCPCouponsKey);
 					smmDSet(kSmmDCPCouponsKey, (smmDCPField(coupons, 0) + 1) + ":" + (smmDCPField(coupons, 1) + paid));
 					run.coupons += 1;
