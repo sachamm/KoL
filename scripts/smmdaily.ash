@@ -14,7 +14,8 @@ script "smmdaily";
 //   smmdaily unfence             take fenced items back out of the closet
 //   smmdaily settings            every smm.daily.* setting and its value
 //   smmdaily choir [arm today|tomorrow | disarm]   the Hell's Bell Choir block morning (#647)
-//   smmdaily choir block [check]                   the locket block itself, before any run (#646)
+//   smmdaily choir block [extra] [check]           the locket block itself, before any run (#646)
+//   smmdaily choir repeat abdominous|boozehound    a locket fight that tests whether its goods drop without the Choir
 //   smmdaily reset               clear the run lock, no-buy fence and grind marker a crashed run left
 
 import <smmDailyTasks.ash>
@@ -108,13 +109,13 @@ void smmDailyCommand(string command) {
 		smmIncomeReport(smmSpendLiquidMeat(), smmDTodaysLog());
 		break;
 	case "choir":
-		if (rest == "block" || rest.starts_with("block ")) {
+		if (rest == "block" || rest.starts_with("block ") || rest == "repeat" || rest.starts_with("repeat ")) {
 			string choirAcquisition=smmAcquisitionBuyAdapter;
 			string choirCrafting=smmAcquisitionCraftAdapter;
 			string choirCasting=smmRPCastAdapter;
 			// The daily run's buying and crafting adapters refuse everything while no
 			// run is active, which is wanted here. Its casting one would too.
-			try { smmRPCastAdapter="smmChoirBlockCast"; smmAcquisitionBuyAdapter="smmSpendLibraryBuy"; smmAcquisitionCraftAdapter="smmSpendLibraryCraft"; smmDChoirBlock(substring(rest, 5)); }
+			try { smmRPCastAdapter="smmChoirBlockCast"; smmAcquisitionBuyAdapter="smmSpendLibraryBuy"; smmAcquisitionCraftAdapter="smmSpendLibraryCraft"; if (rest.starts_with("block")) smmDChoirBlock(substring(rest, 5)); else smmDChoirRepeat(substring(rest, 6)); }
 			finally { smmRPCastAdapter=choirCasting; smmAcquisitionBuyAdapter=choirAcquisition; smmAcquisitionCraftAdapter=choirCrafting; }
 			break;
 		}
@@ -133,7 +134,7 @@ void smmDailyCommand(string command) {
 		print("smmDaily: cleared the run lock, lifted any no-buy fence a stopped run left and cleared its collection-grind marker. Finished tasks, daily counters and spending were kept.");
 		break;
 	default:
-		abort("Use smmdaily plan | dry | run [phase|task] | status | decisions | journal [n] | retry <task> | book | audit | income | fence-status | unfence [accept-missing] | choir [arm today|tomorrow | disarm | block [check]] | settings | reset");
+		abort("Use smmdaily plan | dry | run [phase|task] | status | decisions | journal [n] | retry <task> | book | audit | income | fence-status | unfence [accept-missing] | choir [arm today|tomorrow | disarm | block [extra] [check] | repeat <demon>] | settings | reset");
 	}
 }
 

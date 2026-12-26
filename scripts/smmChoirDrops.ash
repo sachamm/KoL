@@ -8,12 +8,17 @@
 // conditional-drop file (docs/iotm-route.md). A row is written here, and only
 // after a locket repeat has really dropped the item. It lasts 30 days, and a
 // repeat that should have dropped the item for certain and did not takes it out.
+//
+// The rows hold only while none of the kind has dropped that day: with one or
+// two of the three gone, their full rates would count goods the cap withholds.
+// A repeat with the Choir installed, silent or not, counts toward the caps but
+// shows nothing about a day without it, so it changes no row.
 
 import <smmConditionalDrops.ash>
 
 string kSmmChoirFoodDropsProp = "_smm.choir.foodDrops";
 string kSmmChoirDrinkDropsProp = "_smm.choir.drinkDrops";
-string kSmmChoirFoodCappedProp = "_smm.choir.foodCapped";   // "true" at the day's third drop, for the rows below
+string kSmmChoirFoodCappedProp = "_smm.choir.foodCapped";   // "true" at the day's third drop
 string kSmmChoirDrinkCappedProp = "_smm.choir.drinkCapped";
 string kSmmChoirDropsProp = "smm.IR.conditionalDropsFile";
 string kSmmChoirDropsFile = "smm-conditional-drops.txt";    // used while the setting is empty
@@ -69,7 +74,7 @@ SmmCDModel [string] smmChoirModelRows(SmmCDModel [string] rows, monster demon, i
 			continue;
 		}
 		row.foe = demon; row.product = it; row.source = "locket"; row.item_bonus = true;
-		row.conditions = (goods contains $item[Discuit] ? kSmmChoirFoodCappedProp : kSmmChoirDrinkCappedProp) + "=";
+		row.conditions = (demon == $monster[abdominous demon] ? kSmmChoirFoodDropsProp : kSmmChoirDrinkDropsProp) + "=";
 		row.measured = now; row.evidence = "dropped in the locket repeat of " + day; row.context = context; row.complete = true;
 		out[id] = row;
 	}
@@ -83,6 +88,10 @@ void smmChoirRecordRepeat(monster demon, int [item] gained, int itemDrop, string
 	int foods = get_property(kSmmChoirFoodDropsProp).to_int();
 	int drinks = get_property(kSmmChoirDrinkDropsProp).to_int();
 	foreach name, value in smmChoirCapChanges(foods, drinks, gained) set_property(name, value);
+	if (get_workshed() == $item[Hell's Bell Choir]) {
+		print("The " + demon + "'s drops were counted, but with the Choir installed they do not show what drops without it.", "blue");
+		return;
+	}
 	string file = get_property(kSmmChoirDropsProp);
 	if (file == "") file = kSmmChoirDropsFile;
 	SmmCDModel [string] rows;

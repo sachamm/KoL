@@ -1,7 +1,10 @@
 // The Hell's Bell Choir's locket block (workshed plan 3.4 and 4.1, follow-up 8,
 // #646): `smmdaily choir block`, run by hand on the morning after a Choir
 // install and before any smmdaily run. `smmdaily choir block check` only prints
-// what would stop it.
+// what would stop it. `smmdaily choir block extra` goes on with more overdressed
+// fights after it, for the Display Case (3.4), and `smmdaily choir repeat
+// abdominous|boozehound` fights one of those demons in the locket, without the
+// Choir, to see whether its foods or drinks still drop.
 //
 // The block fights each demon the combat lover's locket lacks once, in Noob
 // Cave, whose only monster the set demon replaces: the vibrating demon first
@@ -25,6 +28,13 @@ string smmChoirFightsFile = "smm-choir-fights.txt";
 string kSmmChoirEnvyProp = "smm.envy.minGain";
 int kSmmChoirItemDropFloor = 250;  // +234% makes the foods and drinks certain; a margin over it
 int kSmmChoirWandererLimit = 5;    // wanderers met before the block stops
+int kSmmChoirCertainDrop = 234;    // a 30% drop is certain: a repeat that misses one then shows something
+// The extra overdressed fights (3.4)
+int kSmmChoirExtraDropFloor = 330; // the item drop at which a fight with every gap open pays
+int kSmmChoirExtraCost = 4900;     // a fight's paid turn and its lost train set income
+float kSmmChoirExtraShare = 0.675; // sales less 10%, less 25% for prices easing before the copies pay
+int kSmmChoirDemonCap = 66;        // demons a day
+string kSmmChoirBufferProp = "smm.workshed.choirExtraBuffer"; // "true": count gaps to first place plus the buffer, not to sole first place
 
 boolean [item] kSmmChoirCenobite = $items[Hellish gimp mask, Hellish harness, Hellish chaps, Hellish face-knife];
 boolean [item] kSmmChoirAccessories = $items[Hellish pocketwatch, Hellish poppet, Hellish swizzle stick, Hellish bib, Hellish belt, Hellish lip coil];
@@ -80,8 +90,8 @@ boolean [item] kSmmChoirUnwanted = $items[Everfull Dart Holster, Peridot of Peri
 	Kramco Sausage-o-Matic&trade;, cursed magnifying glass, &quot;I Voted!&quot; sticker];
 
 string smmChoirBlockDress(string extra) {
-	string dress = "equip combat lover's locket, -equip Everfull Dart Holster, -equip Peridot of Peril, -equip June cleaver, -equip M&ouml;bius ring"
-		+ ", -equip Kramco Sausage-o-Matic&trade;, -equip cursed magnifying glass, -equip \"I Voted!\" sticker";
+	string dress = "equip combat lover's locket";
+	foreach it in kSmmChoirUnwanted dress += ", -equip " + it;
 	// its quest offer (choice 1340) is a noncombat
 	if (get_property("questDoctorBag") == "unstarted") dress += ", -equip Lil' Doctor&trade; bag";
 	return extra == "" ? dress : dress + ", " + extra;
@@ -95,6 +105,22 @@ string smmChoirZoneProblem() {
 	if (kinds != 1) return kSmmChoirBlockZone + " has " + kinds + " kinds of monster, not one";
 	if (is_banished($monster[crate])) return "the crate is banished";
 	return "";
+}
+
+int [item] smmChoirGoods;        // goods the block gained
+int smmChoirRepeatDrop;          // item drop worn in a locket repeat
+
+// "<copies still wanted>|<recent sale price>" for one piece; "" without a stored
+// rank. Stored ranks only, so nothing is looked up.
+string smmChoirMarketNow(item it) {
+	boolean before = smmMuseumSetCacheOnly(true);
+	string out;
+	try {
+		SmmMuseumGoal goal = smmMuseumGoal(it);
+		int target = get_property(kSmmChoirBufferProp) == "true" ? goal.first : goal.first_minimum;
+		if (goal.known) out = max(0, target - smmMuseumDisplay(it) - smmMuseumStock(it)) + "|" + floor(smmSpendAveragePrice(it));
+	} finally { boolean unused = smmMuseumSetCacheOnly(before); }
+	return out;
 }
 
 string smmChoirBlockIo(string op, string arg) {
@@ -147,6 +173,18 @@ string smmChoirBlockIo(string op, string arg) {
 		}
 		case "bells": { boolean sent = cli_execute("hellsbells familiar " + arg); return sent.to_string(); }
 		case "adventure": { boolean went = adv1(kSmmChoirBlockZone, -1, ""); return went.to_string(); }
+		case "market": return smmChoirMarketNow(arg.to_int().to_item());
+		case "reminisced": {
+			string out;
+			foreach foe in cllMonstersFought(false) out += foe.id + "|";
+			return out;
+		}
+		case "reminisce": {
+			boolean went = cli_execute("reminisce " + arg);
+			if (current_round() > 0) run_combat();
+			return went.to_string();
+		}
+		case "record": smmChoirRecordRepeat(arg.to_monster(), smmChoirGoods, smmChoirRepeatDrop, smmGameDate()); return "true";
 		case "log": {
 			string [int] logs = session_logs(1);
 			return logs contains 0 ? logs[0] : "";
@@ -213,12 +251,45 @@ string smmChoirCounterProblem(string counters) {
 	return "";
 }
 
+// The pieces of the overdressed demon that one more copy of is wanted, from the
+// "market" answers: what one more fight's goods are worth, after the discounts.
+// With Feel Envy every piece drops.
+float smmChoirExtraValue(int [item] gaps, int [item] prices, int itemDrop, boolean envy) {
+	float value;
+	foreach i, drop in item_drops_array($monster[overdressed demon]) if (gaps[drop.drop] > 0) {
+		float chance = envy ? 1.0 : min(1.0, max(0.0, drop.rate * (1 + itemDrop / 100.0) / 100.0));
+		value += chance * prices[drop.drop] * kSmmChoirExtraShare;
+	}
+	return value;
+}
+
+// A demon met as section 2 expects: the vibrating one free, the others a paid
+// turn each, and the locket's answer read. A free kill would break the count.
+boolean smmChoirFightExpected(monster met, int turns, string locketLine) {
+	if (locketLine != "added" && locketLine != "refused" && locketLine != "held") return false;
+	return met == $monster[vibrating demon] ? turns == 0 : turns == 1;
+}
+
 // ---------------------------------------------------------------------------
 // The checks before the block
 
-// Everything that stops the block, each with what puts it right. Reads only.
-string [int] smmChoirBlockProblems() {
+// What the extra fights need besides. Reads only.
+string [int] smmChoirExtraProblems() {
 	string [int] out;
+	int id = $monster[overdressed demon].id;
+	if (!smmIRSeedExcluded(smmWorkshedIo("get", "smm.IR.swordSeedExclude"))[id])
+		out[count(out)] = "the Sword of S Words may be seeded with the overdressed demon, which fills the same gaps for less: to do the extra fights instead, set smm.IR.swordSeedExclude = " + id;
+	if (smmWorkshedIo("get", "swordOfSWordsMonster").to_monster() == $monster[overdressed demon])
+		out[count(out)] = "the Sword of S Words is on the overdressed demon: seed it with another monster first";
+	foreach goods in $strings[cenobite, accessories] foreach it in (goods == "cenobite" ? kSmmChoirCenobite : kSmmChoirAccessories)
+		if (smmChoirBlockIo("market", it.to_int().to_string()) == "") out[count(out)] = it + " has no stored Museum rank: dc refresh " + it;
+	return out;
+}
+
+// Everything that stops the block, each with what puts it right. Reads only.
+string [int] smmChoirBlockProblems(boolean extra) {
+	string [int] out;
+	if (extra) out = smmChoirExtraProblems();
 	string today = smmWorkshedIo("today", "");
 	if (smmWorkshedInstalled() != $item[Hell's Bell Choir]) out[count(out)] = "Hell's Bell Choir is not the installed workshed";
 	if (smmWorkshedIo("used", "") == "true") out[count(out)] = "today's workshed change is used, so the train set could not be put back";
@@ -230,12 +301,12 @@ string [int] smmChoirBlockProblems() {
 	if (smmChoirBlockIo("haslocket", "") != "true") out[count(out)] = "no combat lover's locket";
 	if (smmChoirBlockIo("beaten", "") == "true") out[count(out)] = "Beaten Up: cure it first";
 	int fights = count(smmChoirBlockPlan(smmChoirLocketNow(), smmChoirRefusedNow()));
-	if (fights == 0) out[count(out)] = "no demon is missing from the locket and off the refusal list";
+	if (fights == 0 && !extra) out[count(out)] = "no demon is missing from the locket and off the refusal list";
 	if (count(smmChoirLocketNow()) == 0) out[count(out)] = "the locket could not be read: open its reminisce page once";
 	if (smmChoirBlockIo("adventures", "").to_int() < fights + 2) out[count(out)] = "fewer than " + (fights + 2) + " adventures left";
 	string zone = smmChoirBlockIo("zone", "");
 	if (zone != "") out[count(out)] = zone;
-	string due = smmChoirCounterProblem(smmChoirBlockIo("counters", fights.to_string()));
+	string due = smmChoirCounterProblem(smmChoirBlockIo("counters", max(1, fights).to_string()));
 	if (due != "") out[count(out)] = due;
 	if (smmChoirPropInt("_monsterHabitatsFightsLeft") > 0) out[count(out)] = "Monster Habitats fights are left";
 	if (smmChoirPropInt("beGregariousFightsLeft") > 0) out[count(out)] = "Be Gregarious fights are left";
@@ -253,7 +324,7 @@ string [int] smmChoirBlockProblems() {
 		foreach it in list {
 			string level = smmChoirBlockIo("pause", it.to_int().to_string());
 			string set_ = smmWorkshedIo("get", "smm.IR.museumPause." + it.to_int()).to_lower_case();
-			if (level != "buy" && set_ != "off") out[count(out)] = it + " is paused at " + level + ", which stops its deposits: set smm.IR.museumPause." + it.to_int() + " =";
+			if (level != "buy" && set_ != "off") out[count(out)] = it + " is paused at " + (level == "" ? "(nothing)" : level) + ", which stops its deposits: set smm.IR.museumPause." + it.to_int() + " =";
 		}
 	}
 	foreach it in kSmmChoirAccessories
@@ -269,11 +340,16 @@ string [int] smmChoirBlockProblems() {
 // The block
 
 string [int] smmChoirNotes;      // what happened, for the ledger and the closing print
-int [item] smmChoirGoods;        // goods the block gained
 int smmChoirCrates;              // crates met in a row
 int smmChoirStrays;              // other demons met
 int smmChoirWanderers;
 boolean smmChoirSoaked;
+boolean smmChoirAsExpected;      // every fight so far went as section 2 of the plan expects
+int smmChoirExtraFights;         // extra overdressed fights won
+float smmChoirExtraWorth;        // and what their goods sell for, less the fights' cost
+boolean smmChoirExtraFilled;     // they ran until the next one would not pay even with Feel Envy
+boolean smmChoirOneTry;          // extra fights: a crate or wanderer goes back to the caller's checks
+boolean smmChoirEnvyFailed;      // a cast that should have happened did not, so no later one is assumed
 string smmChoirEnvyWas;          // Sacha's own smm.envy.minGain, put back after the block
 
 void smmChoirNote(string text) { smmChoirNotes[count(smmChoirNotes)] = text; smmWorkshedSay("Choir block: " + text); }
@@ -355,29 +431,9 @@ boolean smmChoirNoMonsterLevel() {
 	return failed == "" && smmChoirBlockIo("ml", "").to_int() <= 0;
 }
 
-// One adventure with the bells set to demon. Returns smmChoirOutcome's word, or
-// "stop: <why>".
-string smmChoirFightOnce(monster demon) {
-	string problem = smmChoirSetBells(demon);
-	if (problem == "") problem = smmChoirHeal(demon);
-	if (problem == "") problem = smmChoirOutfitProblem();
-	if (problem == "" && smmWorkshedIo("choice", "") != "0") problem = "choice " + smmWorkshedIo("choice", "") + " is open";
-	if (problem != "") return "stop: " + problem;
-
-	SmmChoirFight row;
-	boolean [monster] locket = smmChoirLocketNow();
-	int [item] held = smmChoirHeld();
-	int envyBefore = smmChoirPropInt("_feelEnvyUsed");
-	string logBefore = smmChoirBlockIo("log", "");
-	row.day = smmWorkshedIo("today", ""); row.wanted = demon.to_string();
-	row.turnsBefore = smmWorkshedIo("turns", "").to_int();
-	row.demonsBefore = smmChoirPropInt(kSmmChoirDemonsProp);
-	row.itemDrop = smmChoirBlockIo("itemdrop", "").to_int();
-	row.locketBefore = count(locket);
-
-	boolean went;
-	string failed = catch { went = smmChoirBlockIo("adventure", "") == "true"; };
-
+// Records the adventure just taken: the fight row, the locket's answer, the
+// goods and the day's caps. Returns what smmChoirFightOnce does.
+string smmChoirFightRecord(monster demon, SmmChoirFight row, boolean [monster] locket, int [item] held, int envyBefore, string logBefore, boolean went, string failed) {
 	row.met = smmChoirBlockIo("monster", "");
 	row.turnsAfter = smmWorkshedIo("turns", "").to_int();
 	row.demonsAfter = smmChoirPropInt(kSmmChoirDemonsProp);
@@ -408,6 +464,7 @@ string smmChoirFightOnce(monster demon) {
 		smmWorkshedSet(kSmmLRKey, smmLRFormat(smmLRRecord(smmChoirRefusedNow(), met, true)));
 		smmChoirNote("the locket refuses the " + met + "; recorded in " + kSmmLRKey);
 	}
+	if (outcome != "done" || !smmChoirFightExpected(met, row.turnsAfter - row.turnsBefore, row.locketLine)) smmChoirAsExpected = smmChoirAsExpected && outcome == "wanderer";
 	if (outcome == "done" || outcome == "other demon")
 		smmChoirNote("fought the " + met + (row.turnsAfter == row.turnsBefore ? " (free)" : "") + ": locket " + row.locketLine + (drops == "" ? "" : "; " + drops));
 	if (row.locketLine == "unknown") return "stop: nothing shows whether the locket took the " + met;
@@ -418,16 +475,47 @@ string smmChoirFightOnce(monster demon) {
 	return outcome;
 }
 
+// One adventure with the bells set to demon. Returns smmChoirOutcome's word, or
+// "stop: <why>".
+string smmChoirFightOnce(monster demon) {
+	string problem = smmChoirSetBells(demon);
+	if (problem == "") problem = smmChoirHeal(demon);
+	if (problem == "") problem = smmChoirOutfitProblem();
+	if (problem == "" && smmWorkshedIo("choice", "") != "0") problem = "choice " + smmWorkshedIo("choice", "") + " is open";
+	if (problem != "") return "stop: " + problem;
+
+	SmmChoirFight row;
+	boolean [monster] locket = smmChoirLocketNow();
+	int [item] held = smmChoirHeld();
+	int envyBefore = smmChoirPropInt("_feelEnvyUsed");
+	string logBefore = smmChoirBlockIo("log", "");
+	row.day = smmWorkshedIo("today", ""); row.wanted = demon.to_string();
+	row.turnsBefore = smmWorkshedIo("turns", "").to_int();
+	row.demonsBefore = smmChoirPropInt(kSmmChoirDemonsProp);
+	row.itemDrop = smmChoirBlockIo("itemdrop", "").to_int();
+	row.locketBefore = count(locket);
+
+	// An abort is not caught, but the fight before it may have been won: record
+	// it all the same on the way out.
+	boolean went; string failed; string result; boolean ended = false;
+	try { failed = catch { went = smmChoirBlockIo("adventure", "") == "true"; }; ended = true; }
+	finally { result = smmChoirFightRecord(demon, row, locket, held, envyBefore, logBefore, went, ended ? failed : "aborted"); }
+	return result;
+}
+
 // Fights demon until it is met. "" when the block goes on, else why it stops.
 string smmChoirFightDemon(monster demon) {
 	if (demon == $monster[knife-faced demon] && !smmChoirNoMonsterLevel()) {
 		smmChoirNote("the knife-faced demon is left for a fight by hand: monster level could not be brought to 0");
+		smmChoirAsExpected = false;
 		return "";
 	}
 	boolean envious = demon == $monster[overdressed demon];
+	boolean told = smmChoirExtraFights > 0;
 	while (true) {
 		int envyBefore = smmChoirPropInt("_feelEnvyUsed");
-		if (envious && envyBefore >= 3) smmChoirNote("no Feel Envy is left for the overdressed demon: its goods come at their drop rates");
+		if (envious && envyBefore >= 3 && !told) smmChoirNote("no Feel Envy is left for the overdressed demon: its goods come at their drop rates");
+		told = true;
 		// 1, not 0, which would cast it on every monster
 		if (envious) smmWorkshedSet(kSmmChoirEnvyProp, "1");
 		string outcome;
@@ -436,7 +524,7 @@ string smmChoirFightDemon(monster demon) {
 		if (outcome.starts_with("stop: ")) return substring(outcome, 6);
 		if (outcome == "done") {
 			smmChoirCrates = 0;
-			if (envious && envyBefore < 3 && smmChoirPropInt("_feelEnvyUsed") == envyBefore) smmChoirNote("Feel Envy was not cast on the overdressed demon");
+			if (envious && envyBefore < 3 && smmChoirPropInt("_feelEnvyUsed") == envyBefore) { smmChoirEnvyFailed = true; smmChoirNote("Feel Envy was not cast on the overdressed demon"); }
 			return "";
 		}
 		if (outcome == "lost") return "the " + demon + " was met but not counted as defeated";
@@ -445,6 +533,7 @@ string smmChoirFightDemon(monster demon) {
 			smmChoirCrates += 1;
 			smmChoirNote("a crate came instead of the " + demon);
 			if (smmChoirCrates >= 2) return "two crates in a row";
+			if (smmChoirOneTry) return "retry";
 			continue;
 		}
 		smmChoirCrates = 0;
@@ -459,6 +548,56 @@ string smmChoirFightDemon(monster demon) {
 		}
 		smmChoirWanderers += 1;
 		if (smmChoirWanderers >= kSmmChoirWandererLimit) return smmChoirWanderers + " wandering monsters came";
+		if (smmChoirOneTry) return "retry";
+	}
+	return "";
+}
+
+// The extra overdressed fights: while the next one's goods for open Display Case
+// gaps are worth more than its cost. "" when they end by themselves.
+string smmChoirExtraLoop() {
+	int [item] gaps; int [item] prices;
+	// the knife-faced demon's fight may have changed the outfit
+	string failed = catch { smmChoirBlockIo("dress", ""); };
+	if (failed != "") return "could not dress for the extra fights: " + failed;
+	while (true) {
+		foreach i, drop in item_drops_array($monster[overdressed demon]) {
+			string [int] market = split_string(smmChoirBlockIo("market", drop.drop.to_int().to_string()), "\\|");
+			gaps[drop.drop] = count(market) == 2 ? market[0].to_int() : 0;
+			prices[drop.drop] = count(market) == 2 ? market[1].to_int() : 0;
+		}
+		failed = catch { smmChoirBlockIo("buff", "1"); };
+		int drop = smmChoirBlockIo("itemdrop", "").to_int();
+		string why;
+		boolean envy = smmChoirPropInt("_feelEnvyUsed") < 3 && !smmChoirEnvyFailed;
+		// at the floor or more: low item drop alone does not mean the gaps are filled
+		float value = smmChoirExtraValue(gaps, prices, max(drop, kSmmChoirExtraDropFloor), envy);
+		string due = smmChoirCounterProblem(smmChoirBlockIo("counters", "1"));
+		if (value <= kSmmChoirExtraCost) {
+			// Filled only if a later morning's fresh casts would not make it pay
+			// either: otherwise the fights were cut short, and rule 2 should know.
+			smmChoirExtraFilled = smmChoirExtraValue(gaps, prices, max(drop, kSmmChoirExtraDropFloor), true) <= kSmmChoirExtraCost;
+			why = "the next one's goods are worth " + round(value) + (envy ? "" : " without Feel Envy") + ", not over " + kSmmChoirExtraCost;
+		}
+		else if (drop < kSmmChoirExtraDropFloor) why = "item drop is +" + drop + "%, under +" + kSmmChoirExtraDropFloor + "%" + (failed == "" ? "" : " (the buffs could not be cast: " + failed + ")");
+		else if (due != "") why = due;
+		else if (smmChoirPropInt(kSmmChoirDemonsProp) >= kSmmChoirDemonCap) why = "the day's " + kSmmChoirDemonCap + " demons are fought";
+		else if (smmChoirBlockIo("adventures", "").to_int() < 2) why = "no adventures are left";
+		if (why != "") { smmChoirNote(smmChoirExtraFights + " extra overdressed fight" + (smmChoirExtraFights == 1 ? "" : "s") + ": " + why); return ""; }
+		int [item] before; foreach it, n in smmChoirGoods before[it] = n;
+		int demons = smmChoirPropInt(kSmmChoirDemonsProp);
+		// one adventure at a time, so a wanderer or crate comes back to the checks above
+		string stop;
+		try { smmChoirOneTry = true; stop = smmChoirFightDemon($monster[overdressed demon]); }
+		finally { smmChoirOneTry = false; }
+		if (stop == "retry") continue;
+		foreach it, n in smmChoirGoods if (n > before[it] && gaps[it] > 0) smmChoirExtraWorth += min(gaps[it], n - before[it]) * prices[it] * 0.9;
+		// a fight can be won and still stop the block, so count what was fought
+		int won = smmChoirPropInt(kSmmChoirDemonsProp) - demons;
+		smmChoirExtraFights += won;
+		// the ledger's readers charge the missed train set income themselves (smmWorkshedNetFrom)
+		smmChoirExtraWorth -= won * (kSmmChoirExtraCost - kSmmWorkshedTrainMeatPerFight);
+		if (stop != "") return stop;
 	}
 	return "";
 }
@@ -485,7 +624,11 @@ string smmChoirFinish(int mcdWas) {
 	foreach it, n in smmChoirGoods h.products += (h.products == "" ? "" : ", ") + n + " " + it;
 	string steps = "block: ";
 	foreach i, note in smmChoirNotes steps += (i == 0 ? "" : ", ") + note;
-	// value stays 0: these are first copies for the case, not what a later morning would earn
+	if (count(smmChoirNotes) == 0) steps += "ended before any fight was recorded";
+	// The block's own goods stay out of the value: they are first copies for the
+	// case, not what a later morning would earn. Extra fights count when gaps are
+	// left that a later morning could fill.
+	if (smmChoirExtraFights > 0 && !smmChoirExtraFilled) h.value = max(0, round(smmChoirExtraWorth));
 	smmWorkshedLedgerNote(o, "", steps, h);
 	if (!smmWorkshedLeaveChoice()) {
 		string open = smmWorkshedIo("fight", "") == "true" ? "a fight" : "choice " + smmWorkshedIo("choice", "");
@@ -505,10 +648,14 @@ string smmChoirFinish(int mcdWas) {
 // What is left for Sacha: placing the goods (6.2).
 void smmChoirPrintAfter() {
 	string put;
-	foreach it, n in smmChoirGoods
-		if (!(kSmmChoirCenobite contains it) && it != kSmmChoirCase) put += "; display put 1 " + it;
+	// Two copies make the top ten. One of each Cenobite piece stays out to wear.
+	foreach it, n in smmChoirGoods if (it != kSmmChoirCase) {
+		int copies = min(2, kSmmChoirCenobite contains it ? n - 1 : n);
+		if (copies > 0) put += "; display put " + copies + " " + it;
+	}
 	if (put != "") print("Place the block's copies before the next smmdaily run: " + substring(put, 2));
 	if (smmChoirGoods contains kSmmChoirCase) print("A black sunglasses case dropped. Keep it: nothing sells or places it.", "blue");
+	if (count(smmChoirGoods) == 0) return;
 	string refresh;
 	foreach it in kSmmChoirFoods refresh += "; dc refresh " + it;
 	foreach it in kSmmChoirDrinks refresh += "; dc refresh " + it;
@@ -520,8 +667,8 @@ void smmChoirPrintAfter() {
 
 // `smmdaily choir block`. Returns "" when every wanted demon was fought and the
 // train set is back, else what stopped it.
-string smmChoirBlock(boolean checkOnly) {
-	string [int] problems = smmChoirBlockProblems();
+string smmChoirBlock(boolean checkOnly, boolean extra) {
+	string [int] problems = smmChoirBlockProblems(extra);
 	monster [int] plan = smmChoirBlockPlan(smmChoirLocketNow(), smmChoirRefusedNow());
 	string list;
 	foreach i, demon in plan list += (i == 0 ? "" : ", ") + demon;
@@ -532,15 +679,20 @@ string smmChoirBlock(boolean checkOnly) {
 
 	clear(smmChoirNotes); clear(smmChoirGoods);
 	smmChoirCrates = 0; smmChoirStrays = 0; smmChoirWanderers = 0; smmChoirSoaked = false;
+	smmChoirAsExpected = true; smmChoirExtraFights = 0; smmChoirExtraWorth = 0; smmChoirExtraFilled = false; smmChoirEnvyFailed = false;
 	int mcdWas = smmChoirBlockIo("mcd", "").to_int();
 	// a leftover of an interrupted block: Feel Envy would be cast on every uncertain drop
 	if (smmWorkshedIo("get", kSmmChoirEnvyProp) == "1") smmWorkshedSet(kSmmChoirEnvyProp, "");
 	smmChoirEnvyWas = smmWorkshedIo("get", kSmmChoirEnvyProp);
 
 	// What can fail before the bells go on fails here, and leaves the morning armed.
-	string failed = catch { smmChoirBlockIo("dress", ""); smmChoirBlockIo("buff", (count(plan) + 2).to_string()); };
+	string failed = catch { smmChoirBlockIo("dress", ""); };
 	string ready = failed != "" ? "could not dress: " + failed : smmChoirOutfitProblem();
-	if (ready == "") ready = smmChoirHeal(plan[0]);
+	if (ready == "") {
+		failed = catch { smmChoirBlockIo("buff", (count(plan) + 2).to_string()); };
+		if (failed != "") ready = "could not cast the buffs: " + failed;
+	}
+	if (ready == "") ready = smmChoirHeal(count(plan) > 0 ? plan[0] : $monster[overdressed demon]);
 	if (ready != "") return "not started: " + ready + "; the morning is still armed";
 	int drop = smmChoirBlockIo("itemdrop", "").to_int();
 	if (drop < kSmmChoirItemDropFloor) smmChoirNote("item drop is +" + drop + "%, under +" + kSmmChoirItemDropFloor + "%: the foods and drinks are not certain");
@@ -561,6 +713,12 @@ string smmChoirBlock(boolean checkOnly) {
 			stop = smmChoirFightDemon(demon);
 			if (stop != "") { smmChoirNote("stopped: " + stop); break; }
 		}
+		if (stop == "" && extra) {
+			if (smmChoirAsExpected) {
+				stop = smmChoirExtraLoop();
+				if (stop != "") smmChoirNote("stopped: " + stop);
+			} else smmChoirNote("no extra fights: a fight did not go as the plan expects");
+		}
 	} finally {
 		smmWorkshedSet(kSmmChoirEnvyProp, smmChoirEnvyWas);
 		left = smmChoirFinish(mcdWas);
@@ -570,11 +728,85 @@ string smmChoirBlock(boolean checkOnly) {
 	return stop != "" ? "stopped: " + stop + (left == "" ? "" : "; " + left) : left;
 }
 
-// The command: smmdaily choir block [check].
+string smmChoirBlock(boolean checkOnly) { return smmChoirBlock(checkOnly, false); }
+
+// `smmdaily choir repeat <demon>`: the first locket fights with the abdominous
+// and boozehound demons after the block. Nobody knows whether their foods and
+// drinks drop without the Choir, so the route counts them as nothing until one
+// has (smmChoirDrops.ash). Costs one of the locket's three fights and a turn.
+string smmChoirRepeat(monster demon) {
+	if (count(smmChoirCappedGoods(demon)) == 0) return "not started: only the abdominous and boozehound demons have goods to test";
+	string id = demon.id.to_string();
+	string problem;
+	if (smmWorkshedIo("get", "smm.daily.active") != "") problem = "a smmdaily run is marked active: let it end, or smmdaily reset";
+	else if (smmWorkshedIo("fight", "") == "true" || smmWorkshedIo("choice", "") != "0") problem = "a fight or a choice is open";
+	else if (smmWorkshedInstalled() == $item[Hell's Bell Choir]) problem = "the Choir is still installed, so a drop would not show that it comes without it";
+	else if (smmChoirBlockIo("overdrunk", "") == "true") problem = "Tquilla is overdrunk";
+	else if (smmChoirBlockIo("beaten", "") == "true") problem = "Beaten Up: cure it first";
+	else if (smmChoirBlockIo("adventures", "").to_int() < 1) problem = "no adventures left";
+	else if (!(smmChoirLocketNow() contains demon)) problem = "the " + demon + " is not in the locket";
+	else if (smmWorkshedIo("get", "customCombatScript") != "unrestricted") problem = "customCombatScript is not unrestricted: set customCombatScript = unrestricted";
+	else if (smmWorkshedIo("get", "battleAction") != "custom combat script") problem = "battleAction is not custom combat script: set battleAction = custom combat script";
+	else if (smmChoirPropInt(demon == $monster[abdominous demon] ? kSmmChoirFoodDropsProp : kSmmChoirDrinkDropsProp) > 0) problem = "some of today's three already dropped, so a missing one would show nothing: try another day";
+	int used = 0;
+	foreach i, fought in split_string(smmChoirBlockIo("reminisced", ""), "\\|") if (fought != "") {
+		used += 1;
+		if (fought == id && problem == "") problem = "the locket fought the " + demon + " already today";
+	}
+	if (used >= 3 && problem == "") problem = "the locket's three fights are used today";
+	if (problem != "") return "not started: " + problem;
+	clear(smmChoirGoods); smmChoirSoaked = false;
+	string failed = catch { smmChoirBlockIo("dress", ""); };
+	problem = failed != "" ? "could not dress: " + failed : smmChoirOutfitProblem();
+	if (problem == "") {
+		failed = catch { smmChoirBlockIo("buff", "2"); };
+		if (failed != "") problem = "could not cast the buffs: " + failed;
+	}
+	int drop = smmChoirBlockIo("itemdrop", "").to_int();
+	smmChoirRepeatDrop = drop;
+	if (problem == "" && drop < kSmmChoirCertainDrop) problem = "item drop is +" + drop + "%, under the +" + kSmmChoirCertainDrop + "% that makes the drops certain, so a missing one would show nothing";
+	if (problem == "") problem = smmChoirHeal(demon);
+	if (problem != "") return "not started: " + problem;
+	int [item] held = smmChoirHeld();
+	string logBefore = smmChoirBlockIo("log", "");
+	int nostalgic = smmChoirPropInt("_feelNostalgicUsed");
+	failed = catch { smmChoirBlockIo("reminisce", id); };
+	string logAfter = smmChoirBlockIo("log", "");
+	// running away also counts as a locket fight, and would look like no drops
+	boolean won = length(logAfter) > length(logBefore) && substring(logAfter, length(logBefore)).contains_text("wins the fight!");
+	boolean counted = false;
+	foreach i, fought in split_string(smmChoirBlockIo("reminisced", ""), "\\|") if (fought == id) counted = true;
+	if (smmWorkshedIo("fight", "") == "true") return "the fight is still open: finish it by hand; nothing was recorded";
+	if (!counted || !won || smmChoirBlockIo("monster", "").to_monster() != demon || smmChoirBlockIo("beaten", "") == "true")
+		return "no won fight with the " + demon + " was seen, so nothing was recorded" + (failed == "" ? "" : " (" + failed + ")");
+	string drops;
+	foreach it, n in smmChoirHeld() if (n > held[it]) { smmChoirGoods[it] = n - held[it]; drops += (drops == "" ? "" : ", ") + (n - held[it]) + " " + it; }
+	// The combat script may cast Feel Nostalgic by itself. What dropped still
+	// dropped, but a missing item then shows nothing: at 0 no row is taken out.
+	if (smmChoirPropInt("_feelNostalgicUsed") > nostalgic) {
+		smmChoirRepeatDrop = 0;
+		smmWorkshedSay("Feel Nostalgic was cast in the fight, so an item that did not drop is not counted against it");
+	}
+	smmChoirBlockIo("record", demon.to_string());
+	smmWorkshedSay("the " + demon + " dropped " + (drops == "" ? "nothing of the Choir's" : drops) + " in the locket fight, without the Choir");
+	return "";
+}
+
+// The commands: smmdaily choir block [extra] [check], and smmdaily choir
+// repeat abdominous|boozehound.
 void smmDChoirBlock(string arg) {
 	string clean = smmWorkshedTrim(arg).to_lower_case();
-	if (clean != "" && clean != "check") abort("Use smmdaily choir block [check]");
-	string result = smmChoirBlock(clean == "check");
-	if (result == "") print("smmDaily: Choir block: " + (clean == "check" ? "nothing stops it" : "done; the bells are silent and the train set is back"), "green");
+	boolean extra = clean == "extra" || clean == "extra check";
+	boolean check = clean == "check" || clean == "extra check";
+	if (clean != "" && !extra && !check) abort("Use smmdaily choir block [extra] [check]");
+	string result = smmChoirBlock(check, extra);
+	if (result == "") print("smmDaily: Choir block: " + (check ? "nothing stops it" : "done; the bells are silent and the train set is back"), "green");
 	else print("smmDaily: Choir block: " + result, "red");
+}
+void smmDChoirRepeat(string arg) {
+	string clean = smmWorkshedTrim(arg).to_lower_case();
+	if (clean != "abdominous" && clean != "boozehound") abort("Use smmdaily choir repeat abdominous|boozehound");
+	string result = smmChoirRepeat((clean + " demon").to_monster());
+	if (result == "") print("smmDaily: Choir repeat: done", "green");
+	else print("smmDaily: Choir repeat: " + result, "red");
 }

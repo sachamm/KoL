@@ -348,6 +348,7 @@ boolean smmIRDispatch(SmmIRWork work) {
         boolean [item] capped=my_familiar()==$familiar[Sword of S Words] ? smmChoirCappedGoods($monster[none]) : smmChoirCappedGoods(work.foe);
         int [item] held; foreach it in capped held[it]=item_amount(it);
         int item_bonus=floor(item_drop_modifier());
+        if (count(capped)>0) set_property("smm.IR.lastWin","");
         if (!cli_execute("reminisce "+work.foe.to_int())) return false;
         if (current_round()>0) run_combat();
         if (count(capped)>0 && current_round()==0 && last_monster()==work.foe && count(cllMonstersFought(false))>before

@@ -212,7 +212,7 @@ string smmDWVChoir(string raw) {
 		return "Choir: armed for the morning of game day " + day + ". Do the block (smmdaily choir block) before any smmdaily run; " + (day == today && smmWorkshedIo("get", kSmmChoirDemonsProp).to_int() > 0
 			? "a demon was already fought today, so the next smmdaily run silences the bells and puts the train set back" : "smmdaily stops until then or until smmdaily choir disarm");
 	}
-	if (clean != "") return "Use smmdaily choir [arm today|arm tomorrow|disarm|block [check]]";
+	if (clean != "") return "Use smmdaily choir [arm today|arm tomorrow|disarm|block [extra] [check]|repeat abdominous|boozehound]";
 	return "Choir: " + (installed ? "installed, bells " + (smmWorkshedIo("get", kSmmChoirBellsProp) == "" ? "not read" : smmWorkshedIo("get", kSmmChoirBellsProp)) + (smmDWVChoirProblem() == "" ? " (silent)" : " (NOT confirmed silent)") : held ? "held, not installed" : "no opened Choir is held")
 		+ "; armed morning: " + (morning == "" ? "none" : morning) + "; game day " + today;
 }
