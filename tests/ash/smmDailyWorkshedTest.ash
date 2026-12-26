@@ -725,6 +725,8 @@ void testChoirPick() {
 int choirTaskRuns;
 void choirTask() { choirTaskRuns += 1; }
 
+int choirRunEnds;
+void choirRunEnd() { choirRunEnds += 1; }
 void testChoirDaily() {
 	smmDTestProps["smm.daily.runner"] = "true";
 	choirIn("1001011");
@@ -763,11 +765,11 @@ void testChoirDaily() {
 	t.do_fn = "choirTask"; t.mode_plan = "on"; t.mode_legacy = "on";
 	smmDRegister(t);
 	string savedStart = smmDHookRunStart; string savedEnd = smmDHookRunEnd;
-	smmDHookRunStart = "smmDWVRunStart"; smmDHookRunEnd = "";
+	smmDHookRunStart = "smmDWVRunStart"; smmDHookRunEnd = "choirRunEnd";
 	smmDTestInEncounter = false;
 	choirIn("1001011"); fxUsed = true; fxSilenceStuck = true;
 	aborted = catch { smmDRun("t.choir"); };
-	check(aborted == "" && choirTaskRuns == 0 && smmDGet("_smm.daily.haltKind") == "INVARIANT" && smmDGet("smm.daily.active") == "", "a run with the bells on stops before its first task, and ends cleanly: " + aborted);
+	check(aborted == "" && choirTaskRuns == 0 && smmDGet("_smm.daily.haltKind") == "INVARIANT" && smmDGet("smm.daily.active") == "" && choirRunEnds == 1, "a run with the bells on stops before its first task, and ends cleanly with the run-end hook: " + aborted);
 	fresh("20261225");
 	aborted = catch { smmDRun("t.choir"); };
 	check(aborted == "" && choirTaskRuns == 1, "the same run without the Choir does its task: " + aborted);
@@ -784,6 +786,11 @@ void testChoirDaily() {
 	check(smmDWVChoir("disarm").contains_text("disarmed") && fxProps[kSmmChoirMorningProp] == "", "disarm clears it");
 	fxWorkshed = choir.to_int();
 	check(smmDWVChoir("arm today").contains_text("20261225") && fxProps[kSmmChoirMorningProp] == "20261225", "arm today writes today's game day");
+	check(smmDWVChoir("arm today").contains_text("smmdaily stops until then"), "and says what a run does before the block");
+	fxProps[kSmmChoirDemonsProp] = "3";
+	check(!smmDWVChoir("arm today").contains_text("smmdaily stops until then"), "but not once a demon was fought");
+	fxProps[kSmmChoirBellsProp] = "";
+	check(smmDWVChoir("").contains_text("bells not read"), "an empty bells setting is said plainly");
 
 	// the checks outside smmdaily's hook
 	smmChoirTestState = "true|1001001||20261225|20261225";

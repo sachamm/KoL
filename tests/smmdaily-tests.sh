@@ -646,7 +646,7 @@ ASH_TESTS=(
 	smmSausageGrinderTest smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
 	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyCrimboTailTest smmDailyCrimboWatchTest smmDailyCrimboYieldTest smmDailyOrderTest
 	smmDailyCrimboPickaxeTest smmDailyCrimboTammyTest smmDailyCrimboTowerTest smmDailySafeFinishTest smmDailyStoreAfterLabTest
-	smmDailyCrimboCloseTest smmLearnSkillsTest smmDailyEudoraTest smmOwnershipTest smmGardenPlannerTest smmGardenLedgerTest smmDailyWorkshedTest smmWorkshedGoodsTest smmAsdonLoadTest
+	smmDailyCrimboCloseTest smmLearnSkillsTest smmDailyEudoraTest smmOwnershipTest smmGardenPlannerTest smmGardenLedgerTest smmDailyWorkshedTest smmDailyChoirTest smmWorkshedGoodsTest smmAsdonLoadTest
 )
 
 TEST_SHARDS="$MAX_JOBS"
@@ -689,7 +689,7 @@ done
 batch_add aborts fence_d1a 'try; smmDailyFenceFailureTest d1a'
 record_test smmDailyFenceFailureTest
 batch_add aborts halt_abort 'try; smmDailyHaltAbortTest'; record_test smmDailyHaltAbortTest
-for scenario in garbo route; do batch_add aborts "choir_abort_$scenario" "try; smmDailyChoirAbortTest $scenario"; done
+for scenario in garbo route block; do batch_add aborts "choir_abort_$scenario" "try; smmDailyChoirAbortTest $scenario"; done
 record_test smmDailyChoirAbortTest
 batch_add aborts choice_cleanup 'try; smmDailyChoiceCleanupAbortTest'; record_test smmDailyChoiceCleanupAbortTest
 batch_add aborts abort_resume 'try; smmDailyAbortResumeTest 1' 'try; smmDailyAbortResumeTest 2' 'try; smmDailyAbortResumeTest 3'; record_test smmDailyAbortResumeTest
@@ -1027,6 +1027,14 @@ for scenario in garbo route; do
 	else fail "Choir stop: $scenario"; show_case_tail "choir_abort_$scenario" aborts 12; fi
 done
 
+# An abort inside the locket block still silences the bells and puts the train
+# set (11045) back (#646).
+if case_done choir_abort_block && grep -q 'combat aborted by the script' "$WORK_ROOT/cases/choir_abort_block.txt" \
+	&& grep -qF 'CHOIR_BLOCK_ABORT shed=11045 bells=1001000 morning=[] unconfirmed=[]' "$WORK_ROOT/cases/choir_abort_block.txt" \
+	&& ! grep -q 'UNSAFE_CHOIR' "$WORK_ROOT/cases/choir_abort_block.txt"; then
+	pass "an abort inside the Choir's block silences the bells and returns the train set"
+else fail "Choir block abort"; show_case_tail choir_abort_block aborts 12; fi
+
 # A task that aborts inside a known choice, where leaving the choice aborts too,
 # still runs the run-end hook and clears the active marker (plan 1.5, #391).
 cf="$WORK_ROOT/cases/choice_cleanup.txt"
@@ -1182,7 +1190,7 @@ else echo "skip: no node here, so tools/crimbo-replay.cjs was not tested (CI run
 
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyEudora.ash $REPO/scripts/smmDailyWorkshed.ash $REPO/scripts/smmChoir.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyCrimboPiles.ash $REPO/scripts/smmDailyCrimboPickaxe.ash $REPO/scripts/smmDailyCrimboTammy.ash $REPO/scripts/smmDailyCrimboTower.ash $REPO/scripts/smmPickaxeLedger.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmSweepZones.ash $REPO/scripts/smmSweepChoice.ash $REPO/scripts/smmFaxWatch.ash $REPO/scripts/smmFaxChat.ash $REPO/scripts/smmHeartstone.ash $REPO/scripts/smmDailyCrimboClose.ash $REPO/scripts/smmDailyCrimboCloseRules.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyEudora.ash $REPO/scripts/smmDailyWorkshed.ash $REPO/scripts/smmChoir.ash $REPO/scripts/smmDailyChoir.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyCrimboPiles.ash $REPO/scripts/smmDailyCrimboPickaxe.ash $REPO/scripts/smmDailyCrimboTammy.ash $REPO/scripts/smmDailyCrimboTower.ash $REPO/scripts/smmPickaxeLedger.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmSweepZones.ash $REPO/scripts/smmSweepChoice.ash $REPO/scripts/smmFaxWatch.ash $REPO/scripts/smmFaxChat.ash $REPO/scripts/smmHeartstone.ash $REPO/scripts/smmDailyCrimboClose.ash $REPO/scripts/smmDailyCrimboCloseRules.ash"
 # One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
 # whether to ask the clan about a fax change, with a one-minute timeout whose
 # default is "no", so an unattended run is never held and never says yes.
@@ -1200,6 +1208,10 @@ else pass "the Crimbo P&L never reads garboResultsItems"; fi
 if grep -nE "boxed Hell's Bell Choir|\b12396\b" "$REPO"/scripts/*.ash "$REPO"/scripts/*.js \
 	| grep -vE ":[0-9]+:[[:space:]]*//" | grep -E "(use|chew|eat|drink|buy|retrieve_item|take_[a-z]+|put_[a-z]+|autosell|cli_execute|visit_url|smmWorkshedIo|smmWorkshedInstallOwned)[[:space:]]*\(|inv_use"; then fail "a script acts on the boxed Hell's Bell Choir"
 else pass "no script opens or moves the boxed Hell's Bell Choir"; fi
+# The daily casting adapter refuses every cast while no run is active, and the
+# block requires that none is (#646), so it needs its own.
+if grep -F 'smmDChoirBlock(' "$REPO/scripts/smmdaily.ash" | grep -qF 'smmRPCastAdapter="smmChoirBlockCast"'; then pass "the Choir block casts through its own adapter"
+else fail "the Choir block must cast through smmChoirBlockCast"; fi
 
 # Abuela's chrysalis takes every shard of Helletite held, and decision D6
 # (digging) is deferred: no script line outside a comment names its action
