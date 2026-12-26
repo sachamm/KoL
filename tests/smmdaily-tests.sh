@@ -1266,6 +1266,14 @@ else
 	pass "customScriptWithDefaultKillHelperBottom is the sole caller of doItemsAndBuffs"
 fi
 
+# KoLmafia reads its built-in data files as empty when it runs in a folder
+# reached through a junction, as the live install does. These workers run in a
+# real folder, so no test here would see it (#689). smmSpend.ash has no other
+# source for shop rows and reports an empty list.
+builtin_reads="$(grep -nE '(file_to_(array|buffer|map)|fileTo(Array|Buffer|Map))\(["'"'"']data/' "$REPO"/scripts/*.ash "$REPO"/scripts/*.js | grep -vE '^[^:]*/smmSpend\.ash:[0-9]+:[[:space:]]*string \[int\] storeLines = file_to_array\("data/npcstores\.txt"\);' | grep -vE ':[0-9]+:[[:space:]]*//' || true)"
+if [ -z "$builtin_reads" ]; then pass "no script reads KoLmafia's built-in data files directly"
+else fail "KoLmafia's built-in data files read as empty through a junction: $builtin_reads"; fi
+
 # --- 5. every function a task names exists -----------------------------------
 
 defined_fns="$(grep -hEo '^(void|string|boolean|int) smmD[A-Za-z]*\(\)' $NEW | awk '{sub(/\(\)$/, "", $2); print $2}' | sort -u)"
