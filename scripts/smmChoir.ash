@@ -27,7 +27,7 @@ string kSmmChoirArmedText = "Choir block armed for this morning: run the block, 
 
 string smmChoirTestState; // tests only: "<installed>|<bells>|<unconfirmed>|<morning>|<today>"
 
-boolean smmChoirBellsValid(string bells) { return create_matcher("^[01]{7}$", bells).find(); }
+boolean smmChoirBellsValid(string bells) { return create_matcher("\\A[01]{7}\\z", bells).find(); }
 
 // The demon bells are confirmed silent. A set unconfirmed mark, or anything
 // but seven binary digits, counts as not silent.

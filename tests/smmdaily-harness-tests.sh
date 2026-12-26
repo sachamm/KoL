@@ -231,6 +231,9 @@ emit_cmd() {
 		'smmDailyChoirAbortTest garbo')
 			printf 'CHOIR_ABORT_KIND garbo [INVARIANT]\nthe demon bells are not confirmed silent\n'
 			;;
+		'smmDailyChoirAbortTest block')
+			printf 'CHOIR_BLOCK_ABORT shed=11045 bells=1001000 morning=[] unconfirmed=[]\ncombat aborted by the script\n'
+			;;
 		'smmDailyChoirAbortTest route')
 			printf 'CHOIR_ABORT_KIND route []\nthe demon bells are not confirmed silent\n'
 			;;
