@@ -1084,6 +1084,7 @@ boolean smmDTFinishGoesOn(string id, boolean exhausted) {
 // only journaled. A problem here never keeps garbo from starting.
 void smmDTRufusQuestForGarbo(string task) {
 	if (smmDTestMode && rufusCallTestAction == "") return; // no Rufus state while logged out
+	if (!rufusHave($item[closed-circuit pay phone])) return;
 	string problem = rufusTurnInProblem();
 	boolean ready = readyRufusQuestForGarbo(); // also after a failed hand-in: the next quest must be no boss
 	if (problem != "") {
@@ -1120,9 +1121,9 @@ void smmDTRufusQuest() { smmDTRufusQuestForGarbo("rufus.quest"); }
 // Every garbo start, the overdrunk sink included, plants tall grass first,
 // after the day's harvest (smmGardenEnsureGrass, garden.md 5.1).
 boolean smmDTGarboRunFor(string task, string command, boolean sink, int rolloverMin) {
+	smmDTRufusQuestForGarbo(task);
 	smmDWVBeforeGarbo(task); // workshed plan 4.3: warn when the keeper is not installed (#611)
 	if (!smmDTestMode) smmGardenEnsureGrass();
-	smmDTRufusQuestForGarbo(task);
 	int operatingBefore = smmDBookPurchases(true);
 	int garboBefore = smmDTGarboSpendSnapshot();
 	int turnsBefore = total_turns_played();

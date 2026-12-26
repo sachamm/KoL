@@ -228,6 +228,11 @@ void testRufusBeforeGarbo() {
 		check(smmDTGarboRunFor("garbo", "garbo 40 nodiet", false) && hookRuns == 1, "a hand-in that fails does not keep garbo from starting");
 		check(journalCount("garbo", "NOTE", "was not handed in, garbo can do it") == 1 && smmDStopRun == "" && smmDTaskProblem == "", "it is journaled and is no problem of the task");
 		check(journalCount("garbo", "NOTE", "nothing happens") == 0 && rufusQuestChoice() == 2, "without Rufus's page, and the next quest is no boss");
+
+		runnerFixture();
+		rufusFakeStart("unstarted", "");
+		remove rufusTestState["closed-circuit pay phone"];
+		check(smmDTGarboRunFor("garbo", "garbo 40 nodiet", false) && rufusFakeCalls == 0 && journalCount("garbo", "NOTE", "Rufus") == 0, "without the pay phone garbo just starts");
 	} finally { rufusFakeEnd(); }
 }
 
