@@ -4,6 +4,7 @@
 // the ticket guard. Fixture clock and adventures; nothing reaches the game.
 
 import <smmDailyTasks.ash>
+import <smmRufusFake.ash>
 
 int checks;
 int failures;
@@ -163,8 +164,10 @@ int hookRuns;
 boolean hookFinishes;
 int hookSecondsAfter; // the fixture clock when garbo returns, -1 to leave it
 string hookBufferSeen;
+string hookRufus; // the Rufus quest garbo meets
 boolean garboHook(string command) {
 	hookRuns += 1;
+	hookRufus = rufusCallTestAction == "" ? "" : rufusProperty("questRufus") + ":" + rufusProperty("rufusQuestType");
 	hookCommand = command;
 	hookBufferSeen = smmDGet("garbo_rolloverBuffer");
 	if (hookSecondsAfter >= 0) smmDTestSecondsToRollover = hookSecondsAfter;
@@ -189,6 +192,48 @@ void runnerFixture() {
 	hookSecondsAfter = -1;
 	hookBufferSeen = "";
 	smmDTestSecondsToRollover = 3600;
+}
+
+// No garbo start meets a boss quest that could have been avoided (#604).
+void testRufusBeforeGarbo() {
+	try {
+		foreach task in $strings[garbo, garbo.final, diet.finish] {
+			runnerFixture();
+			rufusFakeStart("unstarted", "");
+			check(smmDTGarboRunFor(task, "garbo 40 nodiet", false), task + ": garbo ran");
+			same(hookRufus, "started:artifact", task + ": garbo starts with an artifact quest");
+			check(journalCount(task, "NOTE", "Rufus quest for garbo: artifact (shadow bucket), started") == 1, task + ": the journal says which quest");
+		}
+		runnerFixture();
+		smmDLExcessTask = "goodnight.adv.excess";
+		smmDSet("_stenchAirportToday", "true");
+		rufusFakeStart("unstarted", "");
+		check(smmDTOverdrunkSinkRun("Drunkula's wineglass (garbo)", "garbo nodiet turns=10") && hookRufus == "started:artifact", "the overdrunk garbo sink too");
+		smmDLExcessTask = "";
+
+		runnerFixture();
+		rufusFakeStart("step1", "entity");
+		check(smmDTGarboRunFor("garbo", "garbo 40 nodiet", false) && rufusFakeCalls == 1, "a beaten boss is handed in once before garbo");
+		same(hookRufus, "unstarted:", "no new quest is taken while the lodestone is held");
+		check(rufusHave($item[Rufus's shadow lodestone]) && rufusQuestChoice() == 2, "garbo gets the lodestone, and later quests are artifact quests");
+
+		runnerFixture();
+		rufusFakeStart("started", "entity");
+		check(smmDTGarboRunFor("garbo", "garbo 40 nodiet", false) && rufusFakeCalls == 0, "an unbeaten boss does not keep garbo from starting");
+		check(journalCount("garbo", "NOTE", "boss quest is still active and cannot be dropped, garbo may meet the boss: entity (shadow spire), started") == 1, "but it is journaled");
+
+		runnerFixture();
+		rufusFakeStart("step1", "entity");
+		rufusFakeNoLodestone = true;
+		check(smmDTGarboRunFor("garbo", "garbo 40 nodiet", false) && hookRuns == 1, "a hand-in that fails does not keep garbo from starting");
+		check(journalCount("garbo", "NOTE", "was not handed in, garbo can do it") == 1 && smmDStopRun == "" && smmDTaskProblem == "", "it is journaled and is no problem of the task");
+		check(journalCount("garbo", "NOTE", "nothing happens") == 0 && rufusQuestChoice() == 2, "without Rufus's page, and the next quest is no boss");
+
+		runnerFixture();
+		rufusFakeStart("unstarted", "");
+		remove rufusTestState["closed-circuit pay phone"];
+		check(smmDTGarboRunFor("garbo", "garbo 40 nodiet", false) && rufusFakeCalls == 0 && journalCount("garbo", "NOTE", "Rufus") == 0, "without the pay phone garbo just starts");
+	} finally { rufusFakeEnd(); }
 }
 
 void testRunner() {
@@ -619,6 +664,7 @@ void main() {
 	string hookBefore = smmDTestCommandHook;
 	try {
 		testRunner();
+		testRufusBeforeGarbo();
 		testBurn();
 		testExcessBurn();
 	} finally {
