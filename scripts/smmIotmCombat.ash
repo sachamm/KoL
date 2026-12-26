@@ -15,6 +15,6 @@ void main(int round, monster foe, string page) {
     }
     // Reuse the existing damage/survival strategy, without its optional items,
     // olfaction, replacements, banishes, or instakills. Preserve the valued loot.
-    string result=doMainLoop(foe,real_monster_hp(page),setupAborts(foe)+smmIRBatPrefix(foe)+smmIRHeadPrefix(foe)+smmIRCombatPrefix(foe));
+    string result=doMainLoop(foe,real_monster_hp(page),setupAborts(foe)+smmIRBatPrefix(foe)+smmIRHeadPrefix(foe)+smmIREnvyPrefix(foe)+smmIRCombatPrefix(foe));
     if (isWinPage(result) && current_round()==0 && last_monster()==foe) set_property("smm.IR.lastWin",smmRPEpoch()+":"+foe.to_int());
 }

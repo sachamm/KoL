@@ -699,11 +699,23 @@ SmmIRFamiliarQuote smmIRFamiliarQuote(familiar fam,item eq) {
  return quote;
 }
 
+// Feel Envy (Emotion Chip, three a day) makes a monster drop every item it has.
+// The route's combat script skips the consult's own cast, so the route casts it
+// itself, and only in the locket fight with the overdressed demon, whose ten
+// pieces are all left to chance (workshed plan 3.4, #646). With the Sword of S
+// Words out the drops are its target's, so it gets no cast.
+boolean smmIREnvyWanted(monster foe, string source, familiar fam, boolean known, int used) {
+    return source=="locket" && foe==$monster[overdressed demon] && fam!=$familiar[Sword of S Words] && known && used>=0 && used<3;
+}
+boolean smmIREnvyWanted(monster foe, string source, familiar fam) {
+    return smmIREnvyWanted(foe,source,fam,have_skill($skill[Feel Envy]),get_property("_feelEnvyUsed").to_int());
+}
+
 float smmIRFamiliarBonus(monster foe, familiar fam, item eq,string source) {
     SmmIRFamiliarQuote quote=smmIRFamiliarQuote(fam,eq);
     if (!quote.known) return 0;
     int weight=quote.weight;
-    float result=smmIRLoot(foe,quote.items,false)+meat_drop(foe)*(1+quote.meat/100.0);
+    float result=smmIRLoot(foe,quote.items,smmIREnvyWanted(foe,source,fam))+meat_drop(foe)*(1+quote.meat/100.0);
     float prospective=quote.items;
     foreach product, chance in smmCDChances(foe,source,prospective) result+=chance*smmIRRewardValue(product);
     monster target=to_monster(get_property("swordOfSWordsMonster"));
@@ -792,15 +804,16 @@ boolean [item] smmIRExpectedOutputs(SmmIRWork work) {
     return result;
 }
 
-float smmIRMonsterProgress(monster foe) {
+float smmIRMonsterProgress(monster foe, boolean forced) {
     float bonus;
     foreach i, drop in item_drops_array(foe) {
         if (drop.rate<=0 || (drop.type!="" && drop.type!="n" && drop.type!="f")) continue;
-        float chance=min(1.0,drop.rate*(drop.type=="f" ? 1 : 1+item_drop_modifier()/100.0)/100.0);
+        float chance=forced ? 1.0 : min(1.0,drop.rate*(drop.type=="f" ? 1 : 1+item_drop_modifier()/100.0)/100.0);
         bonus+=chance*smmMuseumProgress(smmIRDropItem(foe,drop.drop),1);
     }
     return bonus;
 }
+float smmIRMonsterProgress(monster foe) { return smmIRMonsterProgress(foe,false); }
 
 float smmIRWorkProgress(SmmIRWork work) {
     if (!smmMuseumEnabled()) return 0;
@@ -819,7 +832,7 @@ float smmIRWorkProgress(SmmIRWork work) {
         }
         float bonus;
         if (loot==work.foe) foreach product, chance in smmCDChances(loot,work.kind,item_drop_modifier()) bonus+=chance*smmMuseumProgress(product,1);
-        return bonus+smmIRMonsterProgress(loot);
+        return bonus+smmIRMonsterProgress(loot,smmIREnvyWanted(loot,work.kind,work.companion));
     }
     return 0;
 }
@@ -1435,16 +1448,31 @@ boolean smmIRSeedMPReady(boolean dedicated, int mp, int capacity, int needed) {
     return dedicated ? max(mp,capacity)>=needed : mp>=30;
 }
 
+// smm.IR.swordSeedExclude: monster numbers, separated by commas, that the Sword
+// must not be seeded with (workshed plan 3.4, #646). An excluded current target
+// counts as worth nothing, so any other target beats it and the Sword moves off
+// it. A word that is not a number excludes nothing.
+boolean [int] smmIRSeedExcluded(string setting) {
+    boolean [int] result;
+    foreach i, entry in setting.split_string("[,\\s]+")
+        if (create_matcher("^[0-9]+$",entry).find() && entry.to_int()>0) result[entry.to_int()]=true;
+    return result;
+}
+float smmIRSeedOldValue(monster old, boolean [int] excluded) {
+    return old==$monster[none] || excluded[old.to_int()] ? 0 : smmIRLoot(old,item_drop_modifier(),false);
+}
+
 void smmIRGenerateSwordSeed(boolean dedicated) {
     if (!smmIRSwordSeedEligible() || my_adventures()<1
         || !smmIRSeedMPReady(dedicated,my_mp(),my_maxmp(),smmIRSwordSeedMPNeeded())) return;
     if (smmIRSwordSeedOnly && smmIRSeedOnlySpent(smmIRSeedOnlyStartChanged, smmIRSeedOnlyStartLocket,
         get_property("_swordOfSWordsMonsterChanged").to_int(), count(cllMonstersFought(false)))) return;
     monster old=to_monster(get_property("swordOfSWordsMonster"));
-    float old_value=old==$monster[none] ? 0 : smmIRLoot(old,item_drop_modifier(),false);
+    boolean [int] excluded=smmIRSeedExcluded(get_property("smm.IR.swordSeedExclude"));
+    float old_value=smmIRSeedOldValue(old,excluded);
     // Filter the shared ranking; its order is preserved.
     monster [int] shortlist;
-    foreach i, foe in smmIRLocketRanked() if (foe!=old && smmIRSimpleLoot(foe)) shortlist[count(shortlist)]=foe;
+    foreach i, foe in smmIRLocketRanked() if (foe!=old && !excluded[foe.to_int()] && smmIRSimpleLoot(foe)) shortlist[count(shortlist)]=foe;
     // Let the solver choose among all feasible improvements. The seed-only
     // pool permits one fight, including when a blocked foe needs a fallback.
     foreach i, foe in shortlist {

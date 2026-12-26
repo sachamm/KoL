@@ -130,6 +130,7 @@ The six Maiden blessings are now registered centrally as `maiden.physical`, `mai
 
 | Month/item | Executed policy | Remaining specialized abilities |
 |---|---|---|
+| 2026-12 Hell's Bell Choir | The route never installs it or sets its bells. Locket repeats of the overdressed demon get Feel Envy (below); its equipment is valued at the native drop rates otherwise. `smm.IR.swordSeedExclude` keeps the Sword of S Words off chosen monsters. | The foods and drinks need conditional-drop model rows with the caps of three a day. The Choir itself is a workshed: see `slot-plans/workshed.md` and `daily-script.md`. |
 | 2026-11 legendary acorndion | Existing item/bridge plantings plus profitable underground sniff/MP restoration; actual flooded terrain; explicit valued policies for all 24 skill/terrain combinations. Sniff waits for the modeled native target, and permanent banishing requires an explicit target. All plantings share remaining zone slots and daily charges. | Autonomous flooding, unverified fruit/sea-cow encounter rates, and replacing existing full planting sets. Unpriced effects need an explicit utility value and a funded collection budget. |
 | 2026-10 black garden rose | Joint garden selection; parse blocked/live forms; collect recurring loot (including native `spleen` incense nodes), free fights, budgeted keyed outfit chests, fountain buffs/Lucky with actual input costs, and the puzzle's demon-name unlock through Grandpa. | Chest probabilities remain unknown; no promised missing-piece drop. Demon summoning, outfit tattoo, and spending loam for speculative maze growth are not automatic. |
 | 2026-09 Meat Shield Maiden | Commanded blessings on known free garden or paid locket carriers; individual shared blessing pools, hit survival margin, actual buff confirmation, minimum-tier Tax Shield economics. Optional explicitly valued +ML song while Maiden is already active. | Deliberately taking dangerous hits for higher tiers. Mixed/ambiguous elemental attacks are excluded. Tiers describe the current 50-turn buff, not a permanent trained upgrade. |
@@ -570,6 +571,23 @@ ember use and mouthwash leveling remain separate from the implemented shop
 allocator and Hulk worker. Sources: native `items.txt`, `monsters.txt`,
 `concoctions.txt` (21 hunks per egg), `UseItemRequest`, and
 [the original Censer analysis](https://www.loathers.net/analysis/2024-09-sept-ember-censer/).
+
+## The overdressed demon and the Sword of S Words (#646)
+
+The route's combat script leaves out the consult's own Feel Envy, so
+`smm.envy.minGain` has no effect there. In a locket fight with the overdressed
+demon (Hell's Bell Choir) the route casts Feel Envy itself while
+`_feelEnvyUsed` is under 3 and values the fight at all ten pieces. It prints a
+red line if the cast was not counted. With the Sword of S Words out, the drops
+are its target's, so no cast is spent.
+
+`smm.IR.swordSeedExclude` (monster numbers separated by commas, empty by
+default) names monsters the daily Sword seed must not use. An excluded monster
+is left off the shortlist, and an excluded current target counts as worth
+nothing, so the next seed moves the Sword to the best other target. Set it to
+`2552`, the overdressed demon, once the equipment gaps are full and the seed has
+not moved the Sword by itself, or before extra overdressed fights
+([workshed.md](slot-plans/workshed.md), section 3.4).
 
 ## Conditional locket-drop models (December 4)
 
