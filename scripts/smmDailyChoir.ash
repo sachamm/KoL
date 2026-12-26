@@ -279,7 +279,7 @@ string [int] smmChoirExtraProblems() {
 	int id = $monster[overdressed demon].id;
 	if (!smmIRSeedExcluded(smmWorkshedIo("get", "smm.IR.swordSeedExclude"))[id])
 		out[count(out)] = "the Sword of S Words may be seeded with the overdressed demon, which fills the same gaps for less: to do the extra fights instead, set smm.IR.swordSeedExclude = " + id;
-	else if (smmWorkshedIo("get", "swordOfSWordsMonster").to_monster() == $monster[overdressed demon])
+	if (smmWorkshedIo("get", "swordOfSWordsMonster").to_monster() == $monster[overdressed demon])
 		out[count(out)] = "the Sword of S Words is on the overdressed demon: seed it with another monster first";
 	foreach goods in $strings[cenobite, accessories] foreach it in (goods == "cenobite" ? kSmmChoirCenobite : kSmmChoirAccessories)
 		if (smmChoirBlockIo("market", it.to_int().to_string()) == "") out[count(out)] = it + " has no stored Museum rank: dc refresh " + it;
@@ -565,18 +565,25 @@ string smmChoirExtraLoop() {
 		failed = catch { smmChoirBlockIo("buff", "1"); };
 		int drop = smmChoirBlockIo("itemdrop", "").to_int();
 		string why;
-		float value = smmChoirExtraValue(gaps, prices, drop, smmChoirPropInt("_feelEnvyUsed") < 3);
+		boolean envy = smmChoirPropInt("_feelEnvyUsed") < 3;
+		// at the floor or more: low item drop alone does not mean the gaps are filled
+		float value = smmChoirExtraValue(gaps, prices, max(drop, kSmmChoirExtraDropFloor), envy);
+		string due = smmChoirCounterProblem(smmChoirBlockIo("counters", "1"));
 		if (value <= kSmmChoirExtraCost) { smmChoirExtraFilled = true; why = "the next one's goods are worth " + round(value) + ", not over " + kSmmChoirExtraCost; }
 		else if (drop < kSmmChoirExtraDropFloor) why = "item drop is +" + drop + "%, under +" + kSmmChoirExtraDropFloor + "%";
+		else if (due != "") why = due;
 		else if (smmChoirPropInt(kSmmChoirDemonsProp) >= kSmmChoirDemonCap) why = "the day's " + kSmmChoirDemonCap + " demons are fought";
 		else if (smmChoirBlockIo("adventures", "").to_int() < 2) why = "no adventures are left";
 		if (why != "") { smmChoirNote(smmChoirExtraFights + " extra overdressed fight" + (smmChoirExtraFights == 1 ? "" : "s") + ": " + why); return ""; }
 		int [item] before; foreach it, n in smmChoirGoods before[it] = n;
+		int demons = smmChoirPropInt(kSmmChoirDemonsProp);
 		string stop = smmChoirFightDemon($monster[overdressed demon]);
 		foreach it, n in smmChoirGoods if (n > before[it] && gaps[it] > 0) smmChoirExtraWorth += min(gaps[it], n - before[it]) * prices[it] * 0.9;
+		// a fight can be won and still stop the block, so count what was fought
+		int won = smmChoirPropInt(kSmmChoirDemonsProp) - demons;
+		smmChoirExtraFights += won;
+		smmChoirExtraWorth -= won * kSmmChoirExtraCost;
 		if (stop != "") return stop;
-		smmChoirExtraFights += 1;
-		smmChoirExtraWorth -= kSmmChoirExtraCost;
 	}
 	return "";
 }
@@ -725,6 +732,7 @@ string smmChoirRepeat(monster demon) {
 	else if (smmChoirBlockIo("adventures", "").to_int() < 1) problem = "no adventures left";
 	else if (!(smmChoirLocketNow() contains demon)) problem = "the " + demon + " is not in the locket";
 	else if (smmWorkshedIo("get", "customCombatScript") != "unrestricted") problem = "customCombatScript is not unrestricted: set customCombatScript = unrestricted";
+	else if (smmWorkshedIo("get", "battleAction") != "custom combat script") problem = "battleAction is not custom combat script: set battleAction = custom combat script";
 	else if (smmChoirPropInt(demon == $monster[abdominous demon] ? kSmmChoirFoodDropsProp : kSmmChoirDrinkDropsProp) > 0) problem = "some of today's three already dropped, so a missing one would show nothing: try another day";
 	int used = 0;
 	foreach i, fought in split_string(smmChoirBlockIo("reminisced", ""), "\\|") if (fought != "") {
@@ -734,20 +742,27 @@ string smmChoirRepeat(monster demon) {
 	if (used >= 3 && problem == "") problem = "the locket's three fights are used today";
 	if (problem != "") return "not started: " + problem;
 	clear(smmChoirGoods); smmChoirSoaked = false;
-	string failed = catch { smmChoirBlockIo("dress", ""); smmChoirBlockIo("buff", "2"); };
-	if (failed != "") return "not started: could not dress: " + failed;
-	problem = smmChoirOutfitProblem();
+	string failed = catch { smmChoirBlockIo("dress", ""); };
+	problem = failed != "" ? "could not dress: " + failed : smmChoirOutfitProblem();
+	if (problem == "") {
+		failed = catch { smmChoirBlockIo("buff", "2"); };
+		if (failed != "") problem = "could not cast the buffs: " + failed;
+	}
 	int drop = smmChoirBlockIo("itemdrop", "").to_int();
 	smmChoirRepeatDrop = drop;
 	if (problem == "" && drop < kSmmChoirCertainDrop) problem = "item drop is +" + drop + "%, under the +" + kSmmChoirCertainDrop + "% that makes the drops certain, so a missing one would show nothing";
 	if (problem == "") problem = smmChoirHeal(demon);
 	if (problem != "") return "not started: " + problem;
 	int [item] held = smmChoirHeld();
+	string logBefore = smmChoirBlockIo("log", "");
 	failed = catch { smmChoirBlockIo("reminisce", id); };
+	string logAfter = smmChoirBlockIo("log", "");
+	// running away also counts as a locket fight, and would look like no drops
+	boolean won = length(logAfter) > length(logBefore) && substring(logAfter, length(logBefore)).contains_text("wins the fight!");
 	boolean counted = false;
 	foreach i, fought in split_string(smmChoirBlockIo("reminisced", ""), "\\|") if (fought == id) counted = true;
 	if (smmWorkshedIo("fight", "") == "true") return "the fight is still open: finish it by hand; nothing was recorded";
-	if (!counted || smmChoirBlockIo("monster", "").to_monster() != demon || smmChoirBlockIo("beaten", "") == "true")
+	if (!counted || !won || smmChoirBlockIo("monster", "").to_monster() != demon || smmChoirBlockIo("beaten", "") == "true")
 		return "no won fight with the " + demon + " was seen, so nothing was recorded" + (failed == "" ? "" : " (" + failed + ")");
 	string drops;
 	foreach it, n in smmChoirHeld() if (n > held[it]) { smmChoirGoods[it] = n - held[it]; drops += (drops == "" ? "" : ", ") + (n - held[it]) + " " + it; }
