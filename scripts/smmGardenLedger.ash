@@ -428,6 +428,7 @@ string [int] smmGardenLedgerReport(string [string] ledger, string first, string 
     int days; int harvestDays; int rockSets; int notGrass; int fertileDays; int dryFertileDays;
     int visits; int skipped; string skips; int resets; int roseFights; int roseDays; int photographed;
     int deposited; int sold; int meat; int value; int swaps; int refused;
+    int fertilized; int fertilizerSold; int mu; int muSold; int muMeat;
     int lastSize=-1;
     foreach date, text in ledger {
         if (date<first || date>last) continue;
@@ -447,6 +448,8 @@ string [int] smmGardenLedgerReport(string [string] ledger, string first, string 
         roseFights+=smmGLInt(row,"rose.fought"); photographed+=smmGLInt(row,"rose.photographed");
         if (smmGLInt(row,"rose.fought")>0) roseDays+=1;
         swaps+=smmGLInt(row,"swaps"); refused+=smmGLInt(row,"refused");
+        fertilized+=smmGLInt(row,"fertilizer.used"); fertilizerSold+=smmGLInt(row,"out."+kSmmGardenFertilizer+".sold");
+        mu+=smmGLInt(row,"mu"); muSold+=smmGLInt(row,"out.9812.sold"); muMeat+=smmGLInt(row,"out.9812.meat");
         meat+=smmGLInt(row,"meat.received"); value+=smmGLInt(row,"value.pricegun");
         foreach key, n in row {
             if (key.ends_with(".deposited")) deposited+=n.to_int();
@@ -460,6 +463,8 @@ string [int] smmGardenLedgerReport(string [string] ledger, string first, string 
     out[count(out)]="Mushroom visits: "+visits+" of "+days+" days; missed "+skipped+(skips!="" ? " ("+skips+")" : "")+"; unexplained level drops "+resets+".";
     out[count(out)]="Rose fights: "+roseFights+" on "+roseDays+" days ("+(days>0 ? to_string(roseFights/to_float(days),"%.1f") : "0")+" a day; baseline 2); photographed "+photographed+".";
     out[count(out)]="Own swaps "+swaps+", refused "+refused+".";
+    out[count(out)]="Fertilizer: "+fertilized+" used on the grass, "+fertilizerSold+" sold. Mu harvested: "+mu+(muSold>0 ? "; sold "+muSold+" at "+(muMeat/muSold)+" each" : "")+"."
+        +(muSold>0 && muMeat/muSold<4000000 ? " Under 4,000,000: stop using fertilizer (smm.IR.gardenGrassStop=true, garden.md section 6)." : "");
     out[count(out)]="Outputs: "+deposited+" copies deposited, "+sold+" sold for "+meat+" Meat received; harvest value at pricegun's averages "+value+" (not Meat).";
     return out;
 }

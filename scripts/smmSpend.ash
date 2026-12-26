@@ -14,6 +14,7 @@ import <smmPricegun.ash>
 import <smmMuseumPolicy.ash>
 import <smmMuseumTransfer.ash>
 import <smmDailyReceipts.ash>
+import <smmDailyIncome.ash>
 import <smmNpcResale.ash>
 import <smmPortfolio.ash>
 import <smmPurchaseLog.ash>
@@ -427,7 +428,7 @@ int smmSpendBuyableGap(int missing, string block) { return block == "" ? missing
 // "top10" no more than the gap to the top ten, never a step toward first place.
 int smmSpendPausedGapFrom(string pause, int gap, int tenGap) {
 	if (!smmMuseumPauseStopsDeposits(pause)) return gap;
-	return pause == "top10" ? min(gap, max(0, tenGap)) : 0;
+	return smmMuseumPauseToTen(pause) ? min(gap, max(0, tenGap)) : 0;
 }
 int smmSpendPausedGap(item it, int gap, int tenGap) { return smmSpendPausedGapFrom(smmMuseumPause(it), gap, tenGap); }
 
@@ -657,8 +658,14 @@ boolean smmSpendBuyMapLoad() {
 	return smmSpendBuyMapRead;
 }
 
-// Copies of an item Pass 1 keeps on hand; 0 for an item it does not buy.
+// Whether the keep-or-sell test decides about the item now (#599).
+boolean smmSpendTested(item it) { return smmMuseumPauseTested(smmMuseumPause(it)); }
+
+// Copies of an item Pass 1 keeps on hand; 0 for an item it does not buy. An
+// item whose copies the keep-or-sell test puts up for sale is not stocked: the
+// map's 100 cornucopias would keep every listing below that number back.
 int smmSpendBuyMapKeep(item it) {
+	if (smmSpendTested(it)) return 0;
 	smmSpendBuyMapLoad();
 	return (smmSpendBuyMapKeeps contains it) ? smmSpendBuyMapKeeps[it] : 0;
 }
@@ -686,6 +693,11 @@ int smmSpendSaleStockFrom(int museumStock, int museumKeep, int saleKeep) {
 int smmSpendSurplus(item it, int first, boolean known) {
 	int museumKeep = smmMuseumKeep(it);
 	int saleKeep = smmSpendSaleKeepFrom(museumKeep, smmSpendBuyMapKeep(it));
+	// #599: past the kept step every copy is for sale. Both counts are one
+	// higher, because a target of 0 (nothing kept, empty case) means unknown.
+	if (known && smmSpendTested(it))
+		return smmPortfolioSurplus(item_amount(it), saleKeep, smmMuseumHeld(it), display_amount(it) + 1,
+			smmMuseumStock(it), smmMuseumWanted(it, smmMuseumGoal(it)) + 1, true);
 	return smmPortfolioSurplus(item_amount(it), saleKeep, smmMuseumHeld(it), display_amount(it),
 		smmSpendSaleStockFrom(smmMuseumStock(it), museumKeep, saleKeep), first, known);
 }
@@ -701,7 +713,7 @@ void smmSpendPositiveReturn() {
 	foreach it, worth, keep in smmSpendBuyMapRows {
 		if (!smmSpendBuyMapRowBuys(it != $item[none], it.tradeable, worth, keep)) continue;
 		int wanted = smmSpendBuyMapWanted(keep, available_amount(it), shop_amount(it));
-		if (wanted < 1 || smmSpendBuyBlock(it) != "") continue;
+		if (wanted < 1 || smmSpendBuyBlock(it) != "" || smmSpendTested(it)) continue;
 		// a fresh stored price well above the item's worth needs no request
 		if (historical_price(it) > worth && historical_age(it) < 2.0) continue;
 		if (lookups >= smmSpendMaxLookups()) break;
@@ -987,6 +999,78 @@ int smmSpendTenGap(item it, SmmMuseumGoal goal) {
 }
 int smmSpendTenGap(item it) { return smmSpendTenGap(it, smmMuseumGoal(it)); }
 
+// ---------------------------------------------------------------------------
+// Keep-or-sell (#599): what the portfolio may buy of an item, and its listings.
+
+// Items our shop sold copies of in the last 14 days, from the store log.
+// Unknown when the log is empty: this shop always sells something, so an empty
+// log is a failed read.
+boolean smmSpendSalesRead;
+boolean smmSpendSalesKnown;
+boolean [item] smmSpendSold;
+boolean [item] smmSpendSoldFrom(string [int] log, int since) {
+	boolean [item] sold;
+	foreach i, entry in log {
+		SmmIncomeSale sale = smmIncomeSaleFrom(entry);
+		if (!sale.valid || sale.stamp / 1000000 < since) continue; // yyMMdd
+		item it = to_item(url_decode(sale.key.split_string("\\|")[2]));
+		if (it != $item[none]) sold[it] = true;
+	}
+	return sold;
+}
+boolean smmSpendSoldLately(item it) {
+	if (!smmSpendSalesRead) {
+		string [int] log = get_shop_log();
+		smmSpendSalesRead = true;
+		smmSpendSalesKnown = count(log) > 0;
+		smmSpendSold = smmSpendSoldFrom(log, timestamp_to_date(now_to_int() - 14 * 86400000, "yyMMdd").to_int());
+	}
+	return !smmSpendSalesKnown || (smmSpendSold contains it);
+}
+
+// Of a step marked "sell" the portfolio buys only while we hold no loose copy,
+// list none and sold none in the last 14 days: otherwise it would buy back what
+// we sell.
+boolean smmSpendSellStepClear(item it) {
+	if (get_property("smm.IR.museumDeposit") == "false") return false; // a copy it may not deposit would only be listed again
+	int loose = item_amount(it) + closet_amount(it) + storage_amount(it) + equipped_amount(it);
+	return loose < 1 && shop_amount(it) < 1 && !smmSpendSoldLately(it);
+}
+
+record SmmSpendWant {
+	int gap;          // copies to buy, 0 for none
+	boolean toTen;    // toward the top ten, not first place
+	boolean sellStep; // a step marked "sell": bought whole or not at all, and exactly the bought copies are deposited
+};
+// The gap to buy for an item. The keep-or-sell test never limits it by cost
+// (the purchases set c*): only a step marked "sell" waits for an empty stock.
+SmmSpendWant smmSpendWantFrom(string pause, int display, int first, int tenth, int tenGap, int missing, boolean clear) {
+	SmmSpendWant want;
+	if (smmMuseumPauseTested(pause) && (pause == kSmmPauseSell || display >= tenth)) {
+		want.sellStep = true;
+		want.toTen = display < tenth;
+		want.gap = clear ? max(0, (want.toTen ? min(first, tenth) : first) - display) : 0;
+		return want;
+	}
+	want.toTen = tenGap > 0;
+	want.gap = smmSpendPausedGapFrom(pause, want.toTen ? tenGap : missing, tenGap);
+	return want;
+}
+SmmSpendWant smmSpendWanted(item it, SmmMuseumGoal goal) {
+	string pause = smmMuseumPause(it);
+	SmmSpendWant want = smmSpendWantFrom(pause, smmMuseumDisplay(it), goal.first, goal.tenth, smmSpendTenGap(it, goal),
+		smmMuseumMissing(it, goal), smmMuseumPauseTested(pause) && smmSpendSellStepClear(it));
+	want.gap = smmSpendBuyableGap(want.gap, smmSpendBuyBlock(it));
+	return want;
+}
+
+// Sold by other hands than the portfolio's: a Mu by Sacha, at a price they
+// choose, and the colossal by the garden's own listing rule while that is on.
+boolean smmSpendSoldElsewhereFrom(int id, boolean colossalRule) { return id == 9812 || (id == 10488 && colossalRule); }
+boolean smmSpendSoldElsewhere(item it) {
+	return smmSpendSoldElsewhereFrom(it.to_int(), get_property("smm.IR.museumSell.10488") == "true");
+}
+
 // #591: copies to move into the case after a purchase. The Museum stock count
 // takes in the closet and storage, so a gap bought after counting them is
 // closed only if they go in too. The operating keep is met from stored copies
@@ -1035,6 +1119,17 @@ int smmSpendDeposit(item it, int milestone) {
   set_property("_smm.spend.deposited", get_property("_smm.spend.deposited").to_int() + confirmed);
   print("Museum deposit confirmed: " + confirmed + " " + it + ", case now " + display_amount(it), "blue");
  }
+ return confirmed;
+}
+
+// Deposits exactly the copies just bought of a step marked "sell" (#599), which
+// smmSpendDeposit would leave out of the case. Returns the copies it gained.
+int smmSpendBoughtDepositFrom(int bought, int milestone, int display) { return min(max(0, bought), max(0, milestone - display)); }
+int smmSpendDepositBought(item it, int bought, int milestone) {
+ if (!smmMuseumEnabled() || get_property("smm.IR.museumDeposit") == "false") return 0;
+ int confirmed = smmSpendMoveToCase(it, smmSpendBoughtDepositFrom(bought, milestone, dcReadStock(it).displayed));
+ if (confirmed > 0 && !dcTransferTestMode)
+  set_property("_smm.spend.deposited", get_property("_smm.spend.deposited").to_int() + confirmed);
  return confirmed;
 }
 
@@ -1169,6 +1264,44 @@ int smmSpendPlacePrice(boolean whole, int stillMissing, int spent) {
 string kSmmSpendPlacePriceDayKey = "_smm.museum.placePriceDay";
 int smmSpendPlacePriceRecord(int dayMax, int passMax) {
  return passMax > max(0, dayMax) ? passMax : 0;
+}
+
+// The steady c* (#599, F7 question 4; garden.md 5.2.1): the median of the last
+// seven buying days, once there are five. A buying day is one on which a whole
+// gap was bought; its value is the dearest of them. An average would follow
+// one or two dear days. The spending step keeps the days in
+// smm.museum.placePriceDays ("<yyyyMMdd>:<price>,...", oldest first) and writes
+// the median to smm.museum.placePrice, so every reader of c* gets it.
+string kSmmSpendPriceDaysKey = "smm.museum.placePriceDays";
+int kSmmSpendSteadyDays = 7;
+int kSmmSpendSteadyLeast = 5;
+int [int] smmSpendPriceDays(string stored) {
+ int [int] days;
+ foreach i, pair in stored.split_string(",") {
+  string [int] parts = pair.split_string(":");
+  if (count(parts) == 2 && parts[0].is_integer() && parts[1].is_integer() && parts[0].to_int() > 0 && parts[1].to_int() > 0)
+   days[parts[0].to_int()] = parts[1].to_int();
+ }
+ return days;
+}
+string smmSpendPriceDaysAdd(string stored, int day, int price) {
+ int [int] days = smmSpendPriceDays(stored);
+ if (day > 0 && price > 0) days[day] = max(days[day], price);
+ string out;
+ int skip = count(days) - kSmmSpendSteadyDays;
+ foreach date, value in days { // by date
+  if (skip > 0) { skip -= 1; continue; }
+  out += (out == "" ? "" : ",") + date + ":" + value;
+ }
+ return out;
+}
+int smmSpendSteadyPrice(string stored) {
+ int [int] values;
+ foreach date, value in smmSpendPriceDays(stored) values[count(values)] = value;
+ if (count(values) < kSmmSpendSteadyLeast) return 0;
+ sort values by value;
+ int middle = count(values) / 2;
+ return count(values) % 2 == 1 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
 }
 
 // Fallback c* for a pass that bought no whole gap: twice the quoted cost of the
@@ -1378,6 +1511,7 @@ record SmmSpendQuote {
 	int gap;       // copies missing
 	float average;
 	int price;     // mall_price: the fifth-cheapest copy
+	boolean wholeOnly; // a step marked "sell" (#599): the whole gap or nothing
 };
 
 // Which quotes get a mall search for copies on sale, at most maxChecks. First
@@ -1424,7 +1558,8 @@ SmmPortfolioOffer smmSpendGapOffer(SmmSpendQuote q, SmmSpendSale sale, float min
 	SmmPortfolioOffer offer;
 	if (q.average <= 0 || q.price <= 0 || q.gap <= 0) return offer;
 	offer.it = q.it; offer.toTen = q.toTen;
-	if (sale.quantity > 0 && sale.limit > 0 && sale.limit <= smmSpendSaleCap(q.average, minDiscount)) {
+	if (sale.quantity > 0 && sale.limit > 0 && sale.limit <= smmSpendSaleCap(q.average, minDiscount) && (!q.wholeOnly || sale.quantity >= q.gap)) {
+		offer.whole = q.wholeOnly;
 		offer.quantity = min(q.gap, sale.quantity);
 		offer.limit = sale.limit;
 		// at the cap itself 1 - 800/1000.0 comes out just under 0.2
@@ -1564,9 +1699,97 @@ boolean smmSpendCrimboSellBlocked(item it) {
 	return smmSpendCrimboSellBlockedFrom(it.name) || smmSpendCrimboTinyPlasticFrom(it.name, it.to_int());
 }
 // Surplus the portfolio must not list: the held Crimbo items above, and an
-// item whose Museum pause holds (#590). A copy can still be listed by hand.
+// item whose Museum pause holds (#590), or that is sold elsewhere (#599). A
+// copy can still be listed by hand.
 boolean smmSpendListBlocked(item it, SmmMuseumGoal goal) {
-	return smmSpendCrimboSellBlocked(it) || smmMuseumPauseHolds(it, goal);
+	return smmSpendCrimboSellBlocked(it) || smmSpendSoldElsewhere(it) || smmMuseumPauseHolds(it, goal);
+}
+
+// ---------------------------------------------------------------------------
+// The keep-or-sell test's own steps (#599). Each does nothing while
+// smm.IR.keepOrSell is not true.
+
+// Kept steps: closes the ones the owned copies reach, closet and storage
+// included, with the exact count. The route deposits only inventory copies.
+void smmSpendKeepDeposits() {
+	if (!smmKeepSellOn() || !smmMuseumEnabled() || !have_display() || get_property("smm.IR.museumDeposit") == "false") return;
+	foreach id in kSmmKeepSellItems {
+		item it = id.to_item();
+		if (!smmMuseumStored(it)) continue; // a lookup is the user's step: a ranked item is deposited
+		SmmMuseumGoal goal = smmMuseumGoal(it);
+		if (!goal.known) continue;
+		int target = smmMuseumPauseTarget(it, goal);
+		int display = smmMuseumDisplay(it);
+		int step = display < goal.tenth ? goal.tenth : goal.first;
+		if (step <= display || step > target || display + smmMuseumStock(it) < step) continue;
+		int moved = smmSpendCloseCase(it, smmSpendDryRun());
+		if (moved > 0 && !smmSpendDryRun())
+			set_property("_smm.spend.deposited", get_property("_smm.spend.deposited").to_int() + moved);
+	}
+}
+
+// One buying day's test of every item's next step, against the steady c*. An
+// answer changes only after three buying days in a row (smmKeepSellNext).
+void smmSpendKeepSellTest(int day, int steady) {
+	if (!smmKeepSellOn() || steady <= 0) return;
+	foreach id, row in kSmmKeepSellItems {
+		item it = id.to_item();
+		if (smmMuseumInUse(id) || !smmMuseumStored(it)) continue;
+		SmmMuseumGoal goal = smmMuseumGoal(it);
+		int display = smmMuseumDisplay(it);
+		if (!goal.known || display >= goal.first) continue;
+		boolean toTen = display < goal.tenth;
+		if (!smmKeepSellTested(row, toTen)) continue;
+		int missing = (toTen ? min(goal.first, goal.tenth) : goal.first) - display;
+		string key = smmKeepSellKey(id, toTen);
+		string start = smmKeepSellStart(row, toTen);
+		string before = get_property(key);
+		string after = smmKeepSellNext(start, before, day, smmKeepSellResult(missing, smmSpendAveragePrice(it), steady));
+		if (after == before) continue;
+		set_property(key, after);
+		string answer = smmKeepSellAnswerFrom(start, after);
+		if (answer != smmKeepSellAnswerFrom(start, before))
+			print("Keep-or-sell: " + it + " is now \"" + answer + "\" for " + (toTen ? "the top ten" : "first place") + " (" + missing + " copies, steady c* " + steady + ")", "blue");
+	}
+}
+
+// KoLUtils' sale and spending guards read what the case still keeps from
+// smm.IR.museumKeepTo.<item ID>: "ten", "none", or blank for its own rule.
+string smmSpendKeepToFrom(string pause) { return pause == kSmmPauseKeepTen ? "ten" : pause == kSmmPauseSell ? "none" : ""; }
+void smmSpendKeepToWrite() {
+	foreach id in kSmmKeepSellItems {
+		string key = "smm.IR.museumKeepTo." + id;
+		string value = smmSpendKeepToFrom(smmMuseumPause(id.to_item()));
+		if (get_property(key) != value) set_property(key, value);
+	}
+}
+
+// The copies for sale that will not sell by themselves: more than 180 days of
+// our expected sales, or too rarely sold to list. "" when they will.
+string smmSpendByHandFrom(int spare, float rate, boolean byHand) {
+	if (spare < 1) return "";
+	if (byHand) return "sold by hand";
+	if (rate <= 0) return "too rarely sold to list";
+	return spare > 180 * rate ? "more than 180 days of sales" : "";
+}
+string kSmmSpendByHandKey = "_smm.spend.sellByHand"; // close.report names them (cleared at rollover)
+void smmSpendByHandReport() {
+	if (!smmKeepSellOn()) return;
+	string out;
+	foreach id in kSmmKeepSellItems {
+		item it = id.to_item();
+		if (!smmSpendTested(it) || !smmMuseumStored(it) || (id == 10488 && smmSpendSoldElsewhere(it))) continue;
+		SmmMuseumGoal goal = smmMuseumGoal(it);
+		if (!goal.known) continue;
+		int spare = max(0, smmMuseumDisplay(it) + smmMuseumStock(it) - smmMuseumWanted(it, goal)) + shop_amount(it);
+		if (spare < 1) continue;
+		float rate = smmSpendDailyRate(it);
+		if (rate <= 0 && !smmPricegunAnswered(it)) continue; // no answer says nothing about the market
+		string why = smmSpendByHandFrom(spare, rate, smmSpendSoldElsewhere(it));
+		if (why != "") out += (out == "" ? "" : "; ") + spare + " " + it + " (" + why + ")";
+	}
+	set_property(kSmmSpendByHandKey, out);
+	if (out != "") print("Keep-or-sell: list or place by hand: " + out, "orange");
 }
 
 // One quote pool and one cash allocation for both collection purchases and
@@ -1584,19 +1807,19 @@ void smmSpendPortfolio() {
  // With nothing left to spend, only surplus to list is worth a quote.
  boolean canBuy=smmSpendCollectionBudget()>0;
  SmmSpendGap [int] gaps; SmmSpendGap [int] surpluses;
+ smmSpendSalesRead=false; // read the store log afresh, once, if a sell step asks
  foreach it in $items[] {
   if (!it.tradeable || !is_displayable(it) || !smmMuseumStored(it)) continue;
   if (!smmSpendRankDue(misses[it.to_int()],today,retryDays)) continue;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (!goal.known) continue;
   int surplus=smmSpendListBlocked(it,goal) ? 0 : smmSpendSurplus(it,goal.first,true);
-  int tenGap=smmSpendTenGap(it,goal);
-  int missing=smmSpendBuyableGap(smmSpendPausedGap(it,smmMuseumMissing(it,goal),tenGap),smmSpendBuyBlock(it));
-  if (!smmSpendPortfolioCandidate(surplus,missing,canBuy)) continue;
+  SmmSpendWant want=smmSpendWanted(it,goal);
+  if (!smmSpendPortfolioCandidate(surplus,want.gap,canBuy)) continue;
   SmmSpendGap candidate;
   candidate.it=it;
-  candidate.toTen=surplus<=0 && tenGap>0;
-  candidate.quantity=surplus>0 ? surplus : (tenGap>0 ? tenGap : missing);
+  candidate.toTen=surplus<=0 && want.toTen;
+  candidate.quantity=surplus>0 ? surplus : want.gap;
   candidate.estimate=max(0,historical_price(it))*candidate.quantity;
   if (surplus>0) surpluses[count(surpluses)]=candidate; else gaps[count(gaps)]=candidate;
  }
@@ -1634,9 +1857,10 @@ void smmSpendPortfolio() {
   if (smmSpendSalesVolume(it)<smmSpendMinSales()) continue;
   SmmSpendQuote quote;
   quote.it=it; quote.average=average;
-  int tenGap=smmSpendTenGap(it,goal);
-  quote.toTen=tenGap>0;
-  quote.gap=smmSpendBuyableGap(smmSpendPausedGap(it,quote.toTen ? tenGap : smmMuseumMissing(it,goal),tenGap),smmSpendBuyBlock(it));
+  SmmSpendWant want=smmSpendWanted(it,goal);
+  quote.toTen=want.toTen;
+  quote.wholeOnly=want.sellStep;
+  quote.gap=want.gap;
   if (quote.gap<=0) continue;
   quote.price=mall_price(it);
   if (quote.price>0) quotes[count(quotes)]=quote;
@@ -1690,7 +1914,8 @@ void smmSpendPortfolio() {
    smmSpendSettleMiss(misses,it,listed);
    continue;
   }
-  int missing=smmSpendPausedGap(it,choice.toTen ? smmSpendTenGap(it) : smmMuseumMissing(it,goal),smmSpendTenGap(it));
+  SmmSpendWant want=smmSpendWanted(it,goal);
+  int missing=want.toTen==choice.toTen ? want.gap : 0;
   if (missing<=0 || (choice.whole && missing>choice.quantity)) continue;
   SmmSpendOffer buyOffer;
   buyOffer.it=it; buyOffer.limit=choice.limit; buyOffer.quantity=min(choice.quantity,missing);
@@ -1708,11 +1933,12 @@ void smmSpendPortfolio() {
     continue;
    }
   }
+  int had=item_amount(it);
   int spent=smmSpendBuy(buyOffer,"portfolio "+(choice.toTen ? "top-ten" : "first-place")+" allocation");
   smmSpendSettleMiss(misses,it,spent>0);
   if (spent<=0) continue;
   int milestone=choice.toTen ? goal.tenth : goal.first;
-  smmSpendDeposit(it,milestone);
+  int deposited=want.sellStep ? smmSpendDepositBought(it,item_amount(it)-had,milestone) : smmSpendDeposit(it,milestone);
   int placePrice=smmSpendPlacePrice(choice.whole,smmSpendCaseShortFrom(milestone,dcReadStock(it).displayed),spent);
   if (placePrice>passPlacePrice) { passPlacePrice=placePrice; passPlaceItem=it; }
  } }
@@ -1722,9 +1948,14 @@ void smmSpendPortfolio() {
   set_property(kSmmSpendPortfolioMissKey,smmSpendRankMissString(misses,today,retryDays));
   int dearest=smmSpendPlacePriceRecord(get_property(kSmmSpendPlacePriceDayKey).to_int(),passPlacePrice);
   if (dearest>0) {
-   set_property("smm.museum.placePrice",dearest.to_string());
+   int day=smmGameDate().to_int();
+   string days=smmSpendPriceDaysAdd(get_property(kSmmSpendPriceDaysKey),day,dearest);
+   int steady=smmSpendSteadyPrice(days);
+   set_property(kSmmSpendPriceDaysKey,days);
+   set_property("smm.museum.placePrice",(steady>0 ? steady : dearest).to_string());
    set_property("smm.museum.placePriceItem",passPlaceItem.to_int().to_string());
    set_property(kSmmSpendPlacePriceDayKey,dearest.to_string());
+   smmSpendKeepSellTest(day,steady);
   } else if (passPlacePrice<=0 && placeEstimate>0)
    set_property("smm.museum.placePriceEstimate",placeEstimate.to_string());
  } }
@@ -1754,7 +1985,11 @@ void smmSpendRunSteps() {
 		}
 		smmSpendReport();
 	}
+	if (!smmSpendDryRun()) smmSpendKeepToWrite();
+	smmSpendKeepDeposits();
 	smmSpendPortfolio();
+	smmSpendByHandReport();
+	if (!smmSpendDryRun()) smmSpendKeepToWrite(); // the case, or an answer, may have changed
 	smmSpendDayClose(); // the next day opens from here, so later sales count as its net
 }
 

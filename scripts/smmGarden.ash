@@ -32,7 +32,9 @@
 //   smm.IR.museumSell.10488=true               F7: colossals are for sale; one is kept in our shop
 //   smm.IR.colossalFloor                       the least to ask for one (181,000, its breakdown)
 //   smm.IR.museumSpend.9761=true               F7 question 5: use the fertilizer on the grass
-//   smm.IR.gardenGrassStop=true                question 5's use stopped (section 6's trigger)
+//   smm.IR.gardenGrassStop=true                question 5's use stopped (section 6's trigger); set here once the
+//                                              stake is spent without a Mu
+//   smm.IR.gardenPatchStake=400                fertilizer patches approved without a Mu (question 5)
 //   smm.IR.gardenPatchValue                    one tall grass patch without question 5 (3,900)
 //   smm.IR.gardenMasquerade=claimed|declined   the Mushroom Masquerade tattoo is settled
 //   smm.IR.gardenSlabTopTen=true|false         F7 question 1 keeps or gives up the slab's top ten (unset: slabs are
@@ -102,6 +104,7 @@ string smmGardenFakeVisit = "ok";  // ok | gate (the visit cannot be made)
 int smmGardenFakeSpade;            // spade digs left
 string [int] smmGardenFakeLog;     // what the executor did
 int smmGardenFakeFertilizer;       // Poké-Gro fertilizer held
+int smmGardenFakeMu;               // Mu each harvested patch gives
 boolean smmGardenTestStock;        // the plan is worked out from the fake stock below
 int [item] smmGardenFakeLoose;     // inventory, closet and storage
 int [item] smmGardenFakeCase;
@@ -1153,6 +1156,40 @@ boolean smmGardenHarvest(string crop) {
     return crop=="grass" ? left==0 : left<before; // every patch, or the whole crop
 }
 
+// Question 5's stake (approved 2026-12-25: 400 patches). Every fertilizer used
+// counts, with the Mu its patches gave, in smm.IR.gardenFertilizerPatches
+// ("<patches>:<Mu>"), kept for good. A stake spent without a Mu stops the use
+// (section 6): the fertilizer is then for sale again.
+record SmmGardenStake { int patches; int mu; int limit; };
+SmmGardenStake smmGardenStake() {
+    SmmGardenStake stake;
+    string [int] parts=split_string(smmGardenGet("smm.IR.gardenFertilizerPatches"),":");
+    stake.patches=max(0,parts[0].to_int());
+    stake.mu=count(parts)>1 ? max(0,parts[1].to_int()) : 0;
+    string limit=smmGardenGet("smm.IR.gardenPatchStake");
+    stake.limit=limit.is_integer() ? max(0,limit.to_int()) : 400;
+    return stake;
+}
+string smmGardenStakeText() {
+    SmmGardenStake stake=smmGardenStake();
+    return "fertilizer patches "+stake.patches+" of the "+stake.limit+" staked, "+stake.mu+" Mu"
+        +(smmGardenFlag("smm.IR.gardenGrassStop") ? "; the use is stopped" : "");
+}
+void smmGardenStakeCount(int patches, int mu) {
+    SmmGardenStake stake=smmGardenStake();
+    smmGardenSet("smm.IR.gardenFertilizerPatches",(stake.patches+patches)+":"+(stake.mu+mu));
+    if (mu>0) smmGardenNote("a Mu grew on a fertilized patch: it is sold by hand, at your price. Under about 4,000,000 Meat, set smm.IR.gardenGrassStop=true (garden.md section 6)");
+}
+// Stops the use once the stake is spent without a Mu: after each patch, and
+// before the day's first. To go on, raise the stake and clear gardenGrassStop.
+void smmGardenStakeCheck() {
+    SmmGardenStake stake=smmGardenStake();
+    if (!smmGardenGrassUseApproved() || stake.mu>0 || stake.patches<stake.limit) return;
+    smmGardenSet("smm.IR.gardenGrassStop","true");
+    smmGardenNote("the stake of "+stake.limit+" fertilizer patches brought no Mu: fertilizer is no longer used on the grass");
+    smmGardenJournal("grass stop patches="+stake.patches+" mu=0");
+}
+
 // One fresh tall grass patch, or one fertilizer and the patch it grows.
 boolean smmGardenPatch(boolean fertilize) {
     if (fertilize) {
@@ -1167,13 +1204,18 @@ boolean smmGardenPatch(boolean fertilize) {
         }
         smmGardenSet("_smm.garden.fertilizerUsed",(max(0,smmGardenGet("_smm.garden.fertilizerUsed").to_int())+1).to_string());
         smmGardenJournal("fertilizer used=1");
+        smmGardenStakeCount(1,0);
     }
+    int mu=smmGardenTestMode ? 0 : item_amount($item[Mu]);
     int before=smmGardenAge("grass");
     if (before<1 || before>=8) return false;
     smmGardenSet("_smm.garden.harvested","true");
     smmGardenJournal("harvest crop=grass age="+before+" patches=1");
     smmGardenHarvestRequest("grass",0);
     if (!smmGardenTestMode) smmIRVisit("campground.php");
+    int gained=smmGardenTestMode ? smmGardenFakeMu : max(0,item_amount($item[Mu])-mu);
+    if (fertilize && gained>0) smmGardenStakeCount(0,gained);
+    if (fertilize) smmGardenStakeCheck();
     return smmGardenAge("grass")<before;
 }
 
@@ -1600,6 +1642,7 @@ string smmGardenRun(string mode) {
     string why;
     // With a day pass active the game refuses the rose, also when garden.open was missed or stopped.
     if (smmGardenDayPass()) smmGardenGarboFlags(false,false);
+    if (mode=="open") smmGardenStakeCheck();
     for guard from 1 to 40 {
         SmmGardenState s=smmGardenObserve(mode);
         SmmGardenStep step=smmGardenNextStep(s);

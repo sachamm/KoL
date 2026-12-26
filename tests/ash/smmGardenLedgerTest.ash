@@ -136,6 +136,15 @@ void main() {
     check(made14.contains_text("unexplained level drops 1"),"an unexplained level drop ("+made14+")");
     check(made14.contains_text("missed 1 (20270105: the gate failed)"),"a missed visit with its reason");
     check(made14.contains_text("60 or more paid fights in tall grass: 2, of which 1 without fertilizer"),"fertile days without a drop");
+    // Question 5's use and section 6's Mu trigger (#599).
+    string [string] grass={"20270101":"fertilizer.used=3|mu=1","20270102":"fertilizer.used=2|out.9812.sold=1|out.9812.meat=3900000|out.9761.sold=4"};
+    string used5;
+    foreach i, line in smmGardenLedgerReport(grass,"20270101","20270114") used5+=line+"\n";
+    check(used5.contains_text("Fertilizer: 5 used on the grass, 4 sold. Mu harvested: 1; sold 1 at 3900000 each. Under 4,000,000"),"fertilizer used, Mu and a cheap Mu sale ("+used5+")");
+    grass["20270102"]="fertilizer.used=2|out.9812.sold=1|out.9812.meat=4000000";
+    used5="";
+    foreach i, line in smmGardenLedgerReport(grass,"20270101","20270114") used5+=line+"\n";
+    check(!used5.contains_text("Under 4,000,000") && !made14.contains_text("Under 4,000,000"),"no stop at 4,000,000, or with no sale");
     map_to_file(none,smmGardenLedgerFile());
     smmGardenLedgerFileOverride=""; smmGardenLedgerPlayerOverride="";
 
