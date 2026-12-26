@@ -39,12 +39,17 @@ void blockAbort() {
 	smmWorkshedTestIo = "blockShedIo"; smmChoirBlockTestIo = "blockIo";
 	smmWorkshedLedgerFile = "smm-workshed-visits-aborttest.txt"; smmChoirFightsFile = "smm-choir-fights-aborttest.txt";
 	SmmWorkshedVisit [int] none; map_to_file(none, smmWorkshedLedgerFile);
+	SmmChoirFight [int] noFights; map_to_file(noFights, smmChoirFightsFile);
 	props = {"game": "1001000", "smm.workshed.target": "model train set", "customCombatScript": "unrestricted", "battleAction": "custom combat script", "betweenBattleScript": "smmPreAdventure.ash",
 		"smm.IR.keepItem.12453": "99", "smm.IR.keepItem.12397": "1"};
 	props[kSmmChoirMorningProp] = "20261226";
 	foreach it in kSmmChoirAccessories props["smm.IR.keepItem." + it.to_int()] = "0";
 	try { print("UNSAFE_CHOIR_RETURNED " + smmChoirBlock(false)); }
 	finally {
+		SmmChoirFight [int] rows; file_to_map(smmChoirFightsFile, rows);
+		// a morning without a counted demon closes as partial
+		string ledger; foreach i, visit in smmWorkshedLedger() ledger += visit.status;
+		if (count(rows) != 1 || ledger != "partial") print("UNSAFE_CHOIR_UNRECORDED fights=" + count(rows) + " ledger=" + ledger);
 		print("CHOIR_BLOCK_ABORT shed=" + shed + " bells=" + props["game"] + " morning=[" + props[kSmmChoirMorningProp] + "] unconfirmed=[" + props[kSmmChoirUnconfirmedProp] + "]");
 	}
 }

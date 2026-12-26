@@ -21,6 +21,7 @@ string [int] fxScript;             // what each adventure meets: "", crate, a mo
 int fxAdventures; int fxLeft;
 string fxFamiliar; boolean fxLocketOn; string fxUnwanted;
 boolean fxHealFails; boolean fxBellsStuck; boolean fxDressFails; boolean fxMlStuck; boolean fxBeaten; boolean fxNoEnvy; boolean fxStatusBlind;
+int [item] fxGap; int fxPrice; string fxReminisced; string fxRecorded; int fxRepeatDrops;
 string fxCounters; string fxZone; string [int] fxPause;
 string [int] fxCalls; string [int] fxMet;
 
@@ -88,6 +89,17 @@ string blockIo(string op, string arg) {
 			return "true";
 		}
 		case "log": return fxLog;
+		case "market": {
+			item it = arg.to_int().to_item();
+			return fxGap[it] < 0 ? "" : max(0, fxGap[it] - fxHeld[it]) + "|" + fxPrice;
+		}
+		case "reminisced": return fxReminisced;
+		case "record": fxRecorded = arg + ":" + smmChoirCountOf(smmChoirGoods, kSmmChoirFoods); return "true";
+		case "reminisce": {
+			fxReminisced += arg + "|"; fxLast = arg.to_int().to_monster(); fxTurns += 1;
+			int n = 0; foreach it in kSmmChoirFoods { n += 1; if (n <= fxRepeatDrops) fxHeld[it] += 1; }
+			return "true";
+		}
 		case "adventure": {
 			string what = (fxScript contains fxAdventures) ? fxScript[fxAdventures] : "";
 			fxAdventures += 1;
@@ -101,7 +113,8 @@ string blockIo(string op, string arg) {
 			if (what == "beaten") { fxBeaten = true; return "true"; }
 			if (!(kSmmChoirDemons contains fxLast)) return "true";
 			fxProps[kSmmChoirDemonsProp] = (fxProps[kSmmChoirDemonsProp].to_int() + 1).to_string();
-			if (fxLast == $monster[overdressed demon] && fxProps[kSmmChoirEnvyProp] == "1" && !fxNoEnvy) fxProps["_feelEnvyUsed"] = (fxProps["_feelEnvyUsed"].to_int() + 1).to_string();
+			if (fxLast == $monster[overdressed demon] && fxProps[kSmmChoirEnvyProp] == "1" && !fxNoEnvy && fxProps["_feelEnvyUsed"].to_int() < 3) fxProps["_feelEnvyUsed"] = (fxProps["_feelEnvyUsed"].to_int() + 1).to_string();
+			if (fxLast == $monster[overdressed demon]) { foreach it in kSmmChoirCenobite fxHeld[it] += 1; foreach it in kSmmChoirAccessories fxHeld[it] += 1; }
 			if (fxLast == $monster[abdominous demon]) foreach it in kSmmChoirFoods fxHeld[it] += 1;
 			if (fxLast == $monster[boozehound demon]) foreach it in kSmmChoirDrinks fxHeld[it] += 1;
 			if (what == "silent") return "true";
@@ -127,6 +140,9 @@ void morning() {
 	fxTurns = 1000; fxBells = "1001000"; fxLog = "earlier: a warm light, too painful\n"; fxHp = 2300; fxLast = $monster[crate]; fxMl = 0; fxMcd = 0; fxDrop = 800;
 	fxAdventures = 0; fxLeft = 200; fxFamiliar = "Cat Burglar"; fxLocketOn = true; fxUnwanted = "";
 	fxHealFails = false; fxBellsStuck = false; fxDressFails = false; fxMlStuck = false; fxBeaten = false; fxNoEnvy = false; fxStatusBlind = false;
+	clear(fxGap); fxPrice = 3000; fxReminisced = ""; fxRecorded = ""; fxRepeatDrops = 3;
+	foreach it in kSmmChoirCenobite fxGap[it] = 1;
+	foreach it in kSmmChoirAccessories fxGap[it] = 1;
 	fxCounters = ""; fxZone = "";
 	fxLocket[$monster[fluffy bunny]] = true;
 	fxPause[12453] = "all";
@@ -308,6 +324,79 @@ void testChecks() {
 	}
 }
 
+// Extra overdressed fights, for open Display Case gaps only (3.4).
+void openGaps(int n) {
+	morning();
+	fxProps["smm.IR.swordSeedExclude"] = "2552";
+	foreach it in kSmmChoirCenobite fxGap[it] = n;
+	foreach it in kSmmChoirAccessories fxGap[it] = n;
+}
+void testExtra() {
+	int [item] gaps; int [item] prices;
+	foreach i, drop in item_drops_array($monster[overdressed demon]) { gaps[drop.drop] = 1; prices[drop.drop] = 1000; }
+	check(count(gaps) == 10 && round(smmChoirExtraValue(gaps, prices, 0, true)) == 6750, "with Feel Envy all ten pieces count, less the discounts");
+	check(round(smmChoirExtraValue(gaps, prices, 100, false)) == round(675 * (3 * 0.2 + 7 * 0.1)), "without it each counts at its drop rate");
+	gaps[$item[Hellish bib]] = 0;
+	check(round(smmChoirExtraValue(gaps, prices, 0, true)) == 6075, "a filled gap counts nothing");
+	check(smmChoirFightExpected($monster[vibrating demon], 0, "added") && !smmChoirFightExpected($monster[vibrating demon], 1, "added") && !smmChoirFightExpected($monster[overdressed demon], 0, "held") && !smmChoirFightExpected($monster[overdressed demon], 1, "unknown"), "free and paid fights as the plan expects");
+
+	openGaps(4);
+	check(smmChoirBlock(true, true) == "" && !called("dress") && !called("set:"), "extra check reads only");
+	check(smmChoirBlock(false, true) == "" && met() == kAll + ",overdressed,overdressed,overdressed", "extra fights run until the gaps are filled: " + met());
+	checkFinished("extra fights");
+	check(fxProps["_feelEnvyUsed"] == "3" && lastRow().value == 0 && lastRow().steps.contains_text("3 extra overdressed fights"), "Feel Envy goes on the first ones, and filled gaps leave no value for a later morning");
+	openGaps(4);
+	check(smmChoirBlock(false) == "" && met() == kAll, "none without the word");
+	openGaps(1);
+	check(smmChoirBlock(false, true) == "" && met() == kAll, "none when the block's own copies fill the gaps");
+	openGaps(50); fxDrop = 300;
+	check(smmChoirBlock(false, true) == "" && met() == kAll && lastRow().steps.contains_text("under +330%"), "none under the item drop floor");
+	openGaps(50); fxLeft = 9; fxProps[kSmmChoirDemonsProp] = "64";
+	check(smmChoirBlock(false, true) == "" && met() == kAll && lastRow().steps.contains_text("66 demons"), "the day's cap ends them");
+	openGaps(50); fxScript[2] = "crate";
+	check(smmChoirBlock(false, true) == "" && !met().contains_text("knife-faced,") && lastRow().steps.contains_text("no extra fights"), "a surprise in the block skips them");
+	openGaps(50); fxScript[2] = "sausage goblin"; fxScript[10] = "beaten";
+	check(smmChoirBlock(false, true).contains_text("Beaten Up") && lastRow().value > 0, "a wanderer does not; and extra fights cut short leave a value: " + lastRow().value);
+	checkFinished("extra fights cut short");
+	openGaps(3); foreach demon in kSmmChoirDemons fxLocket[demon] = true;
+	check(smmChoirBlock(false, true) == "" && met() == "overdressed,overdressed,overdressed", "a later morning fights only the overdressed demon: " + met());
+	openGaps(4); fxMl = 25;
+	check(smmChoirBlock(false, true) == "" && calls("dress") >= 3, "the outfit is put back after the knife-faced demon");
+	openGaps(4); fxProps["smm.IR.swordSeedExclude"] = "";
+	check(smmChoirBlock(false, true).starts_with("not started"), "refused while the Sword may be seeded with the demon");
+	openGaps(4); fxProps["swordOfSWordsMonster"] = "overdressed demon";
+	check(smmChoirBlock(false, true).starts_with("not started"), "or is on it");
+	openGaps(4); fxGap[$item[Hellish bib]] = -1;
+	check(smmChoirBlock(false, true).starts_with("not started"), "or a piece has no stored rank");
+}
+
+// The first locket repeats, after the train set is back.
+void repeatDay() {
+	morning();
+	fxWorkshed = train.to_int(); fxProps[kSmmChoirMorningProp] = "";
+	fxLocket[$monster[abdominous demon]] = true;
+}
+void testRepeat() {
+	monster abd = $monster[abdominous demon];
+	repeatDay();
+	check(smmChoirRepeat(abd) == "" && fxRecorded == "abdominous demon:3" && !called("bells") && !called("install"), "a repeat records what dropped: " + fxRecorded);
+	check(smmChoirRepeat(abd).contains_text("already today"), "once a day");
+	repeatDay(); fxRepeatDrops = 0;
+	check(smmChoirRepeat(abd) == "" && fxRecorded == "abdominous demon:0", "no drop is recorded too");
+	repeatDay(); fxReminisced = "1|2|3|";
+	check(smmChoirRepeat(abd).contains_text("three fights are used") && !called("dress"), "not with the locket's fights used");
+	repeatDay(); fxDrop = 200;
+	check(smmChoirRepeat(abd).contains_text("under the +234%") && !called("reminisce:"), "not when a miss would show nothing");
+	repeatDay(); fxProps[kSmmChoirFoodDropsProp] = "1";
+	check(smmChoirRepeat(abd).starts_with("not started"), "nor after some of the day's three dropped");
+	repeatDay(); fxFamiliar = "Sword of S Words";
+	check(smmChoirRepeat(abd).starts_with("not started"), "nor with the Sword of S Words out");
+	morning(); fxLocket[abd] = true;
+	check(smmChoirRepeat(abd).contains_text("still installed"), "nor with the Choir in");
+	repeatDay();
+	check(smmChoirRepeat($monster[boozehound demon]).contains_text("not in the locket") && smmChoirRepeat($monster[overdressed demon]).starts_with("not started"), "nor a demon the locket lacks, or one without capped goods");
+}
+
 void main() {
 	smmDTestMode = true;
 	smmDTestEpoch = "20261226:1:1";
@@ -321,6 +410,8 @@ void main() {
 	testLocket();
 	testStops();
 	testChecks();
+	testExtra();
+	testRepeat();
 	if (failures == 0) print("PASS smmDailyChoirTest: " + checks + " checks");
 	else print("FAILED smmDailyChoirTest: " + failures + " of " + checks);
 }
