@@ -23,6 +23,7 @@ void main(string args) {
         int days=count(words)>1 && words[1].to_int()>0 ? words[1].to_int() : 14;
         string last=smmGardenLedgerShift(today,-1);
         foreach i, line in smmGardenLedgerReport(smmGardenLedgerLoad(),smmGardenLedgerShift(last,1-days),last) print(line);
+        print("In all: "+smmGardenStakeText()+".");
         return;
     case "baseline":
         string first=count(words)>1 ? words[1] : "20261123";

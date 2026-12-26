@@ -36,6 +36,110 @@ int listedDefaults(string level, string rows) {
  return n;
 }
 
+// #599: F7's keep-or-sell test, for section 7's pause table only.
+void testKeepOrSell() {
+ smmMuseumTestMode = true;
+ clear(smmMuseumTestPause); clear(smmMuseumTestSettings);
+ // The table names the items it means.
+ string [int] names = { 11101: "groveling gravel", 11107: "whet stone", 11104: "milestone", 11102: "fruity pebble", 11105: "bolder boulder", 11108: "hard rock",
+  11103: "lodestone", 11106: "molehill mountain", 11109: "strange stalagmite", 9183: "cornucopia", 9187: "cashew", 9175: "thanksgiving turkey", 10490: "mushroom slab",
+  9807: "Unspeakachu", 9808: "Stooper", 9812: "Mu", 9809: "Disgeist", 9810: "Bowlet", 9811: "Cornbeefadon", 9761: "Pok", 10488: "colossal free-range mushroom",
+  9814: "Egnaro berry", 12333: "statuary chunk", 12332: "black rose pentacle", 10498: "pristine piranha seed", 12331: "black thorn key", 12327: "pressed black garden rose",
+  9162: "mini-marshmallow dispenser", 9163: "glass casserole dish", 9164: "stuffing fluffer", 9165: "can opener", 9166: "turkey blaster", 9167: "glass pie plate",
+  9168: "potato masher", 9169: "gravy boat", 10487: "immense free-range mushroom" };
+ foreach id, name in names check(id.to_item().name.index_of(name) == 0 && (kSmmKeepSellItems contains id), "item " + id + " is " + name + " and in the table");
+ check(count(names) == count(kSmmKeepSellItems), "and the table holds nothing else");
+ foreach id, row in kSmmKeepSellItems check((row == "hold") == !id.to_item().tradeable, "only the untradeable item is held: " + id);
+
+ item gravel = $item[groveling gravel]; item stooper = $item[Stooper]; item masher = $item[potato masher]; item immense = $item[immense free-range mushroom];
+ item seed = $item[pristine piranha seed]; item can = to_item(kSmmKeepSellFertilizer); item tooth = $item[seal tooth];
+ SmmMuseumGoal goal; goal.known = true; goal.first = 200; goal.first_minimum = 190; goal.tenth = 20; goal.keep = 200;
+ foreach i, it in item [int] { 0: gravel, 1: stooper, 2: masher, 3: immense, 4: seed, 5: can, 6: tooth, 7: $item[cashew], 8: $item[black rose pentacle] } {
+  smmMuseumGoals[it] = goal; smmMuseumKeeps[it] = 0; smmMuseumTestDisplay[it] = 5; smmMuseumTestHeld[it] = 50;
+ }
+
+ // Off: every item behaves as today.
+ check(smmMuseumPause(gravel) == "" && smmMuseumPauseTarget(gravel, goal) == 200 && smmMuseumPause(stooper) == "", "the test is off until smm.IR.keepOrSell is set");
+ smmMuseumTestSettings["smm.IR.keepOrSell"] = "true";
+ // An item outside the table behaves as today.
+ check(smmMuseumPause(tooth) == "" && smmMuseumPauseTarget(tooth, goal) == 200 && smmMuseumMissing(tooth, goal) == 145, "an item outside the table keeps today's rule");
+
+ // Gravel: the top ten is kept at any price, first place is for sale.
+ check(smmMuseumPauseTarget(gravel, goal) == 20 && smmMuseumMissing(gravel, goal) == 0 && !smmMuseumPauseHolds(gravel, goal), "keep stops at the top ten; the rest may be listed");
+ check(!smmMuseumPauseBlocksBuy(smmMuseumPause(gravel)), "and the portfolio may buy the top-ten gap");
+ smmMuseumTestHeld[gravel] = 4;
+ check(smmMuseumNeedsCopy(gravel) && smmMuseumMissing(gravel, goal) == 11, "a copy the kept step still needs is wanted");
+ smmMuseumTestHeld[gravel] = 50;
+ same(smmMuseumInput(gravel, 35, 10, 100), 350, "copies past the kept step cost their sale value");
+ same(smmMuseumInput(gravel, 36, 10, 100), 450, "the kept ones cost their replacement");
+ smmMuseumTestSettings["smm.IR.keepSell.11101.ten"] = "sell:0:20261225:sell";
+ check(smmMuseumPauseTarget(gravel, goal) == 20, "no stored result changes a top ten kept at any price");
+ smmMuseumTestDisplay[gravel] = 20;
+ check(smmMuseumPause(gravel) == kSmmPauseSell && smmMuseumPauseTarget(gravel, goal) == 20 && !smmMuseumNeedsCopy(gravel) && smmMuseumProgress(gravel, 1) == 0, "past the top ten nothing more is deposited or wanted");
+ smmMuseumTestSettings["smm.IR.keepSell.11101.first"] = "keep:0:20261225:keep";
+ check(smmMuseumPause(gravel) == "" && smmMuseumPauseTarget(gravel, goal) == 200, "first place kept: deposits go on to first place and no further");
+
+ // Stooper: sell. Never deposited, whatever was held for it.
+ check(smmMuseumPause(stooper) == kSmmPauseSell && smmMuseumPauseTarget(stooper, goal) == 5, "a sell item is not deposited");
+ check(smmMuseumDepositAmountFrom(50, 0, 5, smmMuseumPauseTarget(stooper, goal)) == 0 && smmMuseumHeldFrom(50, 50, true, smmMuseumPauseTarget(stooper, goal), 5, false) == 0, "and a hold set before is dropped, so it can be listed");
+ check(!smmMuseumPauseHolds(stooper, goal) && smmMuseumMissing(stooper, goal) == 0, "it may be listed and lacks no copy");
+ smmMuseumTestSettings["smm.IR.keepSell.9808.ten"] = "keep:0:20261225:keep";
+ check(smmMuseumPauseTarget(stooper, goal) == 20, "once the test answers keep, it is deposited to the top ten");
+ // An item no question names starts as sell.
+ check(smmMuseumPause(seed) == kSmmPauseSell && smmMuseumPause($item[black rose pentacle]) == kSmmPauseSell, "unnamed items start as sell, a default top10 pause included");
+ smmMuseumTestPause[seed.to_int()] = "top10";
+ check(smmMuseumPause(seed) == "top10", "a pause set by hand wins");
+ smmMuseumTestPause[seed.to_int()] = kSmmPauseKeepTen;
+ check(smmMuseumPauseBlocksBuy(smmMuseumPause(seed)) && smmMuseumPauseTarget(seed, goal) == 5, "a test level typed as a pause is an unknown value");
+ // Cashew: paused until the owned ones are spent, then the test.
+ check(smmMuseumPause($item[cashew]) == "all" && smmMuseumPause($item[mushroom slab]) == "all", "cashews and slabs wait for their other use");
+ smmMuseumTestPause[9187] = "off";
+ check(smmMuseumPauseTarget($item[cashew], goal) == 20, "off hands the cashew to the test");
+ // A shop place: filled from owned copies, once they reach it; never listed or bought.
+ check(smmMuseumPause(masher) == kSmmPauseShop && smmMuseumPauseTarget(masher, goal) == 20 && smmMuseumPauseHolds(masher, goal) && smmMuseumPauseBlocksBuy(smmMuseumPause(masher)),
+  "an approved shop item is deposited, not listed, and not bought");
+ smmMuseumTestHeld[masher] = 14;
+ check(smmMuseumPauseTarget(masher, goal) == 5, "owned copies one short of the place stay loose");
+ // Immense mushrooms: untradeable, kept for breakdowns past the top ten.
+ check(smmMuseumPauseTarget(immense, goal) == 20 && smmMuseumPause(immense) == "top10", "no immense mushroom goes past the top ten");
+ // Fertilizer in use on the grass: neither listed nor deposited nor bought, whatever the settings say.
+ check(smmMuseumPause(can) == kSmmPauseSell, "fertilizer is for sale while it is not used");
+ smmMuseumTestSettings["smm.IR.museumSpend.9761"] = "true";
+ foreach i, pause in string [int] { 0: "", 1: "off", 2: "top10", 3: "buy" } foreach on in $booleans[true, false] {
+  smmMuseumTestPause[9761] = pause; smmMuseumTestSettings["smm.IR.keepOrSell"] = on.to_string();
+  check(smmMuseumPauseTarget(can, goal) == 5 && smmMuseumPauseHolds(can, goal) && smmMuseumPauseBlocksBuy(smmMuseumPause(can)), "fertilizer in use, pause '" + pause + "', test " + on + ": left alone");
+ }
+ remove smmMuseumTestPause[9761]; smmMuseumTestSettings["smm.IR.keepOrSell"] = "true";
+ smmMuseumTestSettings["smm.IR.gardenGrassStop"] = "true";
+ check(smmMuseumPause(can) == kSmmPauseSell, "stopped: for sale again");
+
+ // The test: half the steady c*, three buying days in a row.
+ check(smmKeepSellResult(10, 4350, 87000) == "keep" && smmKeepSellResult(10, 4351, 87000) == "sell", "a step is kept while it costs at most half the steady c*");
+ check(smmKeepSellResult(3000000, 2000, 87000) == "sell" && smmKeepSellResult(10, 0, 87000) == "" && smmKeepSellResult(10, 5, 0) == "", "a huge step sells; no price or no steady c* gives no result");
+ string s = smmKeepSellNext("sell", "", 20270101, "keep");
+ check(smmKeepSellAnswerFrom("sell", s) == "sell", "one buying day changes no answer");
+ foreach i in $ints[1, 2, 3] s = smmKeepSellNext("sell", s, 20270101, "keep");
+ check(smmKeepSellAnswerFrom("sell", s) == "sell", "nor do more passes the same day: " + s);
+ s = smmKeepSellNext("sell", s, 20270105, "keep");
+ string broken = smmKeepSellNext("sell", s, 20270106, "sell");
+ s = smmKeepSellNext("sell", s, 20270106, "keep");
+ check(smmKeepSellAnswerFrom("sell", s) == "keep", "the third buying day in a row does: " + s);
+ check(smmKeepSellAnswerFrom("sell", smmKeepSellNext("sell", smmKeepSellNext("sell", broken, 20270107, "keep"), 20270108, "keep")) == "sell", "a day with the old result starts the count again");
+ s = smmKeepSellNext("sell", s, 20270107, "sell");
+ check(smmKeepSellAnswerFrom("sell", s) == "keep" && smmKeepSellNext("sell", s, 20270101, "keep") == s, "one dear day does not undo it, and an older day is ignored");
+ check(smmKeepSellAnswerFrom("sell", smmKeepSellNext("sell", smmKeepSellNext("sell", smmKeepSellNext("sell", smmKeepSellNext("sell", "", 1, "keep"), 2, "keep"), 3, ""), 4, "keep")) == "sell", "a day without a result breaks the row");
+ string unpriced = smmKeepSellNext("sell", s, 20270108, "");
+ check(smmKeepSellAnswerFrom("sell", unpriced) == "keep" && smmKeepSellNext("sell", unpriced, 20270107, "sell") == unpriced, "a day without a price keeps a changed answer and its date");
+ check(smmKeepSellAnswerFrom("sell", smmKeepSellNext("sell", smmKeepSellNext("sell", unpriced, 20270109, "sell"), 20270110, "sell")) == "keep", "and the row toward sell starts again after it");
+ check(smmKeepSellAnswerFrom("keep", "nonsense") == "keep" && smmKeepSellAnswerFrom("sell", "keep:x:1:keep") == "sell", "a damaged record falls back to the starting answer");
+
+ foreach i, it in item [int] { 0: gravel, 1: stooper, 2: masher, 3: immense, 4: seed, 5: can, 6: tooth, 7: $item[cashew], 8: $item[black rose pentacle] } {
+  remove smmMuseumGoals[it]; remove smmMuseumKeeps[it];
+ }
+ clear(smmMuseumTestPause); clear(smmMuseumTestSettings); clear(smmMuseumTestDisplay); clear(smmMuseumTestHeld);
+ smmMuseumTestMode = false;
+}
+
 void testWorkshedDefaults() {
  smmMuseumTestMode = true;
  int buy = listedDefaults("buy",
@@ -64,7 +168,9 @@ void testWorkshedDefaults() {
  check(buy == 48 && sell == 4 && top == 20, "the list has 48 buy, 4 sell and 20 top10 items, got " + buy + ", " + sell + " and " + top);
  // #596: the drops of the rose maze's monsters (garden plan, section 7).
  int rose = listedDefaults("all", "12331:black thorn key|12333:statuary chunk") + listedDefaults("top10", "12332:black rose pentacle");
- check(count(kSmmMuseumPauseDefaults) == buy + sell + top + rose + 1, "nothing but the lists and the Apron meal kit is paused by default, got " + count(kSmmMuseumPauseDefaults));
+ // #599: garden goods with another use before the case.
+ int garden = listedDefaults("all", "9187:cashew|10490:mushroom slab");
+ check(count(kSmmMuseumPauseDefaults) == buy + sell + top + rose + garden + 1, "nothing but the lists and the Apron meal kit is paused by default, got " + count(kSmmMuseumPauseDefaults));
  check(smmMuseumPauseDefault(kSmmMuseumApronKit) == "buy", "the Apron meal kit keeps its own default");
  // What section 6.2 leaves to the spending step.
  foreach it in $items[Breathitin, groggles, tankard of spiced Goldschlepper, star pop, vinyl ore, chili powder cutlass, frozen tofu pop, anti-creep cream,
@@ -86,6 +192,7 @@ void testWorkshedDefaults() {
 
 void main() {
  testWorkshedDefaults();
+ testKeepOrSell();
  // ---- smmMuseumBounds: pure, from the ranking list alone
  int [int, string] full; // eleven others, player absent
  full[1, "Alpha"] = 500; full[2, "Bravo"] = 400; full[3, "Charlie"] = 300; full[4, "Delta"] = 250;

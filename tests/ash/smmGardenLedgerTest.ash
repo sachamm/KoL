@@ -84,6 +84,10 @@ void main() {
         "01/10/27 13:00:00 a buyer bought 3 (seal tooth) for 300 Meat."};
     smmGardenLedgerSales(two,shop,"20270110");
     check(two[out($item[milestone],"sold")]=="2" && two[out($item[milestone],"meat")]=="1000" && two["meat.received"]=="1000","sales and Meat received, by day and garden output");
+    string [string] muSales;
+    smmGardenLedgerSales(muSales,string [int] {"01/10/27 12:00:00 a buyer bought 1 (Mu) for 6,000,000 Meat.","01/10/27 13:00:00 a buyer bought 1 (Mu) for 3,000,000 Meat.",
+        "01/10/27 14:00:00 a buyer bought 1 (Mu) for 4,000,000 Meat."},"20270110");
+    check(muSales["out.9812.sold"]=="3" && muSales["mu.cheap"]=="1","one Mu under 4,000,000 is counted, whatever the average ("+smmGardenLedgerEncode(muSales)+")");
 
     // Encoding.
     string [string] odd={"stopped":"a|b","x":"1"};
@@ -136,6 +140,15 @@ void main() {
     check(made14.contains_text("unexplained level drops 1"),"an unexplained level drop ("+made14+")");
     check(made14.contains_text("missed 1 (20270105: the gate failed)"),"a missed visit with its reason");
     check(made14.contains_text("60 or more paid fights in tall grass: 2, of which 1 without fertilizer"),"fertile days without a drop");
+    // Question 5's use and section 6's Mu trigger (#599).
+    string [string] grass={"20270101":"fertilizer.used=3|mu=1","20270102":"fertilizer.used=2|out.9812.sold=2|out.9812.meat=9000000|mu.cheap=1|out.9761.sold=4"};
+    string used5;
+    foreach i, line in smmGardenLedgerReport(grass,"20270101","20270114") used5+=line+"\n";
+    check(used5.contains_text("Fertilizer: 5 used on the grass, 4 sold. Mu harvested: 1; sold 2 at 4500000 each on average. 1 sold under 4,000,000"),"fertilizer used, Mu and a cheap Mu sale ("+used5+")");
+    grass["20270102"]="fertilizer.used=2|out.9812.sold=1|out.9812.meat=4000000";
+    used5="";
+    foreach i, line in smmGardenLedgerReport(grass,"20270101","20270114") used5+=line+"\n";
+    check(!used5.contains_text("under 4,000,000") && !made14.contains_text("under 4,000,000"),"no stop at 4,000,000, or with no sale");
     map_to_file(none,smmGardenLedgerFile());
     smmGardenLedgerFileOverride=""; smmGardenLedgerPlayerOverride="";
 

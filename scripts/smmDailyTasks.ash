@@ -2374,6 +2374,8 @@ void smmDTReportSteps() {
 	// The garden ledger (#594): today's row, and yesterday's rebuilt when incomplete. Only a note on error.
 	string gardenLedger = smmGardenLedgerClose(todaysLog, smmGameDate());
 	if (gardenLedger != "") smmDLog("close.report", "NOTE", gardenLedger);
+	string sellByHand = get_property(kSmmSpendByHandKey); // the spending step's keep-or-sell list (#599)
+	if (sellByHand != "") smmDLog("close.report", "NOTE", "Keep-or-sell: list or place by hand: " + sellByHand);
 	// Crimbo 2026's close-of-day P&L (#393): read-only, silent on a day with no
 	// labyrinth turns and no garbo segments.
 	smmDCPnlReport(todaysLog);

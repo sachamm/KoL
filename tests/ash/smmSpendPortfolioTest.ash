@@ -268,17 +268,19 @@ void testBuyBlock() {
 
 	// Every function that can send a purchase asks first.
 	string src = file_to_buffer("scripts/smmSpend.ash").to_string();
-	foreach i, sig in split_string("int smmSpendBuy(|int smmSpendGuardedBuy(|void smmSpendPositiveReturn(|boolean smmSpendNPCResale(|void smmSpendPortfolio(", "\\|") {
+	foreach i, sig in split_string("int smmSpendBuy(|int smmSpendGuardedBuy(|void smmSpendPositiveReturn(|boolean smmSpendNPCResale(|SmmSpendWant smmSpendWanted(", "\\|") {
 		int at = src.index_of("\n" + sig);
 		check(at >= 0 && src.substring(at, src.index_of("\n}", at)).contains_text("smmSpendBuyBlock("), sig + ") asks smmSpendBuyBlock");
 	}
 	// #590: every portfolio gap and surplus passes the Museum pause.
 	int pAt = src.index_of("\nvoid smmSpendPortfolio(");
 	string portfolio = src.substring(pAt, src.index_of("\n}", pAt));
-	check(portfolio.contains_text("smmSpendPausedGap(") && !portfolio.contains_text("smmSpendCrimboSellBlocked("), "the portfolio asks the pause for its gaps and listings");
-	int gaps;
-	foreach i, line in split_string(portfolio, "\\r?\\n") if (line.contains_text("smmMuseumMissing(") && !line.contains_text("smmSpendPausedGap(") && !line.contains_text("smmSpendPlacePrice(")) gaps += 1; // the price of a place already bought is no gap
-	check(gaps == 0, "every portfolio gap passes smmSpendPausedGap, found " + gaps + " that do not");
+	check(portfolio.contains_text("smmSpendWanted(") && !portfolio.contains_text("smmSpendCrimboSellBlocked("), "the portfolio asks the pause for its gaps and listings");
+	check(!portfolio.contains_text("smmMuseumMissing(") && !portfolio.contains_text("smmSpendTenGap("), "every portfolio gap comes from smmSpendWanted");
+	foreach i, sig in split_string("SmmSpendWant smmSpendWantFrom(|SmmSpendWant smmSpendWanted(", "\\|") {
+		int at = src.index_of("\n" + sig);
+		check(at >= 0 && src.substring(at, src.index_of("\n}", at)).contains_text(i == 0 ? "smmSpendPausedGapFrom(" : "smmSpendBuyBlock("), sig + ") asks the pause and the block");
+	}
 	int buys;
 	foreach i, line in split_string(src, "\\r?\\n") {
 		int comment = line.index_of("//");
@@ -288,7 +290,97 @@ void testBuyBlock() {
 	check(buys == 2, "a new native buy() in smmSpend.ash needs the block too, found " + buys);
 }
 
+boolean depositFixture(string operation, int quantity, item it) {
+	if (operation != "deposit" || quantity > dcTestStock.inventory) return false;
+	dcTestStock.inventory -= quantity; dcTestStock.displayed += quantity;
+	return true;
+}
+
+// #599: the steady c*, and what the portfolio does with keep-or-sell items.
+void testKeepOrSell() {
+	// The median of the last seven buying days, once there are five.
+	string days;
+	int [int] prices = { 1: 87000, 2: 4000, 3: 5700000, 4: 30000 };
+	foreach day, price in prices days = smmSpendPriceDaysAdd(days, 20270100 + day, price);
+	check(smmSpendSteadyPrice(days) == 0, "four buying days give no steady c*");
+	days = smmSpendPriceDaysAdd(days, 20270105, 90000);
+	check(smmSpendSteadyPrice(days) == 87000, "five give the median, not the average: " + smmSpendSteadyPrice(days));
+	check(smmSpendSteadyPrice(smmSpendPriceDaysAdd(days, 20270105, 50)) == 87000 && smmSpendPriceDaysAdd(days, 20270105, 50) == days, "a cheaper gap later the same day changes nothing");
+	check(smmSpendSteadyPrice(smmSpendPriceDaysAdd(days, 20270106, 9000000)) == 88500, "one dear day moves it to the next value only");
+	string more = days;
+	foreach n in $ints[6, 7, 8, 9] more = smmSpendPriceDaysAdd(more, 20270100 + n, 2800000);
+	check(count(smmSpendPriceDays(more)) == 7 && !more.contains_text("20270102") && smmSpendSteadyPrice(more) == 2800000, "only the last seven days count, and it can rise: " + more);
+	check(smmSpendSteadyPrice("20270101:x,junk,20270102:5") == 0 && smmSpendPriceDaysAdd("junk", 20270101, 0) == "", "damaged records are dropped");
+
+	// Gaps. An unpaused item buys as today, however dear (cost is no input).
+	SmmSpendWant w = smmSpendWantFrom("", 5, 200, 20, 15, 195, false);
+	check(w.gap == 15 && w.toTen && !w.sellStep, "outside the test: the gap to the top ten, as today");
+	w = smmSpendWantFrom("", 25, 200, 20, 0, 175, false);
+	check(w.gap == 175 && !w.toTen, "then the gap to first place");
+	w = smmSpendWantFrom(kSmmPauseKeepTen, 5, 200, 20, 9, 9, false);
+	check(w.gap == 9 && w.toTen && !w.sellStep, "a kept top ten is bought like any other gap");
+	w = smmSpendWantFrom(kSmmPauseKeepTen, 5, 200, 20, 0, 0, true);
+	check(w.gap == 0, "and not when owned copies cover it");
+	w = smmSpendWantFrom(kSmmPauseSell, 5, 200, 20, 15, 0, false);
+	check(w.gap == 0 && w.sellStep, "a sell item with loose, listed or lately sold copies is not bought");
+	w = smmSpendWantFrom(kSmmPauseSell, 5, 200, 20, 15, 0, true);
+	check(w.gap == 15 && w.toTen && w.sellStep, "without any, the whole gap may be bought");
+	w = smmSpendWantFrom(kSmmPauseSell, 25, 200, 20, 0, 0, true);
+	check(w.gap == 175 && !w.toTen, "to first place too");
+	w = smmSpendWantFrom("top10", 25, 200, 20, 0, 175, true);
+	check(w.gap == 0, "a top10 pause still buys nothing past the top ten");
+	check(smmSpendBoughtDepositFrom(15, 20, 5) == 15 && smmSpendBoughtDepositFrom(6, 20, 5) == 6 && smmSpendBoughtDepositFrom(40, 20, 5) == 15, "exactly the bought copies go in, up to the milestone");
+	// The purchase is deposited in the same pass, copy for copy.
+	item stooper = $item[Stooper];
+	dcTransferTestMode = true; dcTestTransferAction = "depositFixture";
+	dcTestStock = new DCOwnedStock(17, 0, 0, 5, true, true);
+	check(smmSpendDepositBought(stooper, 15, 20) == 15 && dcTestStock.displayed == 20 && dcTestStock.inventory == 2, "the bought gap is in the case, copy for copy: " + dcTestStock.displayed);
+	dcTransferTestMode = false; dcTestTransferAction = "";
+
+	// Offers: the whole gap or nothing.
+	SmmSpendQuote q = quoteOf(stooper, 5, 1000, 900);
+	q.wholeOnly = true;
+	SmmPortfolioOffer offer = smmSpendGapOffer(q, saleOf(3, 700), 0.2, true, 0);
+	check(offer.whole && offer.quantity == 5 && offer.limit == 1000, "three of five on sale: the whole gap at the average");
+	offer = smmSpendGapOffer(q, saleOf(5, 700), 0.2, true, 0);
+	check(offer.whole && offer.quantity == 5 && offer.limit == 700 && offer.discount > 0.2, "all five on sale: the whole gap at the sale price");
+	check(count(smmPortfolioPlan(SmmPortfolioOffer [int] { 0: offer }, 3499)) == 0 && count(smmPortfolioPlan(SmmPortfolioOffer [int] { 0: offer }, 3500)) == 1, "and no part of it when the budget is short");
+	q.wholeOnly = false;
+	offer = smmSpendGapOffer(q, saleOf(3, 700), 0.2, true, 0);
+	check(!offer.whole && offer.quantity == 3, "other items still take the copies on sale");
+
+	// Listings: a sell item is listed whatever its market keeps back.
+	check(smmSpendByHandFrom(5, 0.0, false) != "" && smmSpendByHandFrom(181, 1.0, false) != "" && smmSpendByHandFrom(180, 1.0, false) == "" && smmSpendByHandFrom(0, 0.0, true) == "" && smmSpendByHandFrom(1, 5.0, true) != "",
+		"the report names items that will not sell by themselves");
+	check(smmSpendReportedFrom("") && smmSpendReportedFrom(kSmmPauseSell) && smmSpendReportedFrom(kSmmPauseKeepTen) && !smmSpendReportedFrom("all") && !smmSpendReportedFrom("top10")
+		&& !smmSpendReportedFrom(kSmmPauseShop) && !smmSpendReportedFrom(kSmmPauseInUse), "a kept first place is reported too; an explicit pause, a shop place and fertilizer in use are not");
+	check(smmSpendSoldElsewhereFrom(9812, false) && smmSpendSoldElsewhereFrom(10488, true) && !smmSpendSoldElsewhereFrom(10488, false) && !smmSpendSoldElsewhereFrom(9808, true), "a Mu is sold by hand, a colossal by the garden");
+	check(smmSpendKeepToFrom(kSmmPauseKeepTen) == "ten" && smmSpendKeepToFrom(kSmmPauseSell) == "none" && smmSpendKeepToFrom("") == "" && smmSpendKeepToFrom("all") == "", "what KoLUtils' guards are told");
+	// Our own sales, from the store log.
+	string [int] log = { 0: "1: 01/09/27 10:00:00 someone bought 2 (Stooper) for 1,200,000 Meat.", 1: "2: 12/20/26 10:00:00 someone bought 1 (cornucopia) for 9,000 Meat.", 2: "junk" };
+	boolean [item] sold = smmSpendSoldFrom(log, 270101);
+	check((sold contains stooper) && count(sold) == 1, "a sale in the window counts, an older one does not");
+
+	// End to end on fixed counts: surplus and blocks.
+	smmMuseumTestMode = true;
+	try {
+		SmmMuseumGoal goal; goal.known = true; goal.first = 200; goal.first_minimum = 190; goal.tenth = 20; goal.keep = 200;
+		smmMuseumGoals[stooper] = goal; smmMuseumKeeps[stooper] = 0;
+		smmMuseumTestDisplay[stooper] = 0; smmMuseumTestHeld[stooper] = 8;
+		smmMuseumTestSettings["smm.IR.keepOrSell"] = "true";
+		check(smmSpendTested(stooper) && !smmSpendListBlocked(stooper, goal), "a sell item may be listed");
+		check(smmSpendBuyMapKeep($item[cornucopia]) == 0, "the buy map's 100 cornucopias no longer hold listings back");
+		smmMuseumTestSettings["smm.IR.museumSpend.9761"] = "true";
+		check(smmSpendListBlocked(to_item(9761), goal) && smmSpendBuyBlock(to_item(9761)) != "" && smmSpendWanted(to_item(9761), goal).gap == 0, "fertilizer in use is neither listed nor bought");
+	} finally {
+		clear(smmMuseumTestSettings); clear(smmMuseumTestDisplay); clear(smmMuseumTestHeld);
+		remove smmMuseumGoals[stooper]; remove smmMuseumKeeps[stooper];
+		smmMuseumTestMode = false;
+	}
+}
+
 void main() {
+	testKeepOrSell();
 	testBuyBlock();
 	testQueues();
 	testCeilings();

@@ -28,6 +28,7 @@ boolean smmMuseumTestMode = false;
 int [item] smmMuseumTestDisplay;
 int [item] smmMuseumTestHeld; // inventory + closet + storage
 string [int] smmMuseumTestPause; // smm.IR.museumPause.<item ID>: settings do not exist logged out
+string [string] smmMuseumTestSettings; // the keep-or-sell settings (#599), by name
 
 int smmMuseumDisplay(item it) { return smmMuseumTestMode ? smmMuseumTestDisplay[it] : display_amount(it); }
 
@@ -213,7 +214,10 @@ string [int] kSmmMuseumPauseDefaults = {
     // Black rose maze
     12331: "all", // black thorn key
     12333: "all", // statuary chunk
-    12332: "top10" // black rose pentacle
+    12332: "top10", // black rose pentacle
+    // Garden goods with another use first (#599; garden.md section 7)
+    9187: "all", // cashew: until the owned ones are spent at the Thanksgiving shop
+    10490: "all" // mushroom slab: until Mushroom Masquerade is claimed or declined
 };
 string smmMuseumPauseDefault(int id) { return kSmmMuseumPauseDefaults contains id ? kSmmMuseumPauseDefaults[id] : ""; }
 string smmMuseumPauseFrom(string explicit, string byDefault) {
@@ -221,12 +225,164 @@ string smmMuseumPauseFrom(string explicit, string byDefault) {
     if (level=="") return byDefault;
     return level=="off" ? "" : level;
 }
+
+// ---------------------------------------------------------------------------
+// F7's keep-or-sell test (#599; docs/slot-plans/garden.md sections 7 and 10),
+// for the items of section 7's pause table only and only while
+// smm.IR.keepOrSell is true. Every other item behaves as without it.
+//
+// A step (the top ten, or first place) is kept while every copy still missing
+// from the case, at its sale price, costs at most half the steady c*. Kept
+// copies are deposited up to that step and no further; of a step marked
+// "sell" nothing is deposited automatically and the portfolio lists the
+// copies. The starting answers are Sacha's (2026-12-25); an answer changes
+// only after the test gave the other one on three buying days in a row.
+//   keep!  the top ten is kept at any price; first place starts as "sell"
+//   sell   both steps start as "sell" (Mu, Stooper, and every paused item the
+//          questions do not name)
+//   shop   an approved Thanksgiving shop place: always kept, filled from owned
+//          copies only, once they reach the top ten; never bought or listed
+//   hold   immense mushrooms: untradeable, used for breakdowns past the top ten
+string [int] kSmmKeepSellItems = {
+    11101: "keep!", // groveling gravel
+    11107: "keep!", // whet stone
+    11104: "keep!", // milestone
+    11102: "keep!", // fruity pebble
+    11105: "keep!", // bolder boulder
+    11108: "keep!", // hard rock
+    11103: "keep!", // lodestone
+    11106: "keep!", // molehill mountain
+    11109: "keep!", // strange stalagmite
+    9183: "keep!", // cornucopia
+    9187: "keep!", // cashew
+    9175: "keep!", // thanksgiving turkey
+    10490: "keep!", // mushroom slab
+    9807: "keep!", // Unspeakachu
+    9808: "sell", // Stooper
+    9812: "sell", // Mu
+    9809: "sell", // Disgeist
+    9810: "sell", // Bowlet
+    9811: "sell", // Cornbeefadon
+    9761: "sell", // Poke-Gro fertilizer
+    10488: "sell", // colossal free-range mushroom
+    9814: "sell", // Egnaro berry
+    12333: "sell", // statuary chunk
+    12332: "sell", // black rose pentacle
+    10498: "sell", // pristine piranha seed
+    12331: "sell", // black thorn key
+    12327: "sell", // pressed black garden rose
+    9162: "shop", // mini-marshmallow dispenser
+    9163: "shop", // glass casserole dish
+    9164: "shop", // stuffing fluffer
+    9165: "shop", // can opener
+    9166: "shop", // turkey blaster
+    9167: "shop", // glass pie plate
+    9168: "shop", // potato masher
+    9169: "shop", // gravy boat
+    10487: "hold" // immense free-range mushroom
+};
+int kSmmKeepSellDays = 3; // buying days in a row before an answer changes
+int kSmmKeepSellFertilizer = 9761;
+
+// Pause levels the test gives. They are not settings: typed into
+// smm.IR.museumPause they count as an unknown value.
+string kSmmPauseKeepTen = "test: keep the top ten"; // deposits to the top ten; the rest is for sale
+string kSmmPauseSell = "test: sell";                // no deposit; every copy is for sale
+string kSmmPauseShop = "test: owned stock only";    // deposits that close the top ten; never bought or listed
+string kSmmPauseInUse = "in use";                   // never bought, deposited or listed
+boolean smmMuseumPauseTested(string pause) { return pause==kSmmPauseKeepTen || pause==kSmmPauseSell; }
+// Levels that deposit up to the top ten and no further.
+boolean smmMuseumPauseToTen(string pause) { return pause=="top10" || pause==kSmmPauseKeepTen || pause==kSmmPauseShop; }
+
+string smmMuseumTestedSetting(string name) { return smmMuseumTestMode ? smmMuseumTestSettings[name] : get_property(name); }
+boolean smmKeepSellOn() { return smmMuseumTestedSetting("smm.IR.keepOrSell")=="true"; }
+
+// The stored state of one step's answer: "<answer>:<run>:<yyyyMMdd>:<result>".
+// run counts the buying days in a row before that day whose result was the
+// other answer; the day's own result is folded in when the state is read, so
+// a second pass on the same day replaces it instead of counting twice.
+record SmmKeepSellState { string answer; int run; int day; string result; };
+SmmKeepSellState smmKeepSellParse(string start, string stored) {
+    SmmKeepSellState state;
+    state.answer=start;
+    string [int] parts=split_string(stored,":");
+    if (count(parts)!=4 || (parts[0]!="keep" && parts[0]!="sell") || !parts[1].is_integer() || !parts[2].is_integer()) return state;
+    state.answer=parts[0]; state.run=max(0,parts[1].to_int()); state.day=parts[2].to_int(); state.result=parts[3];
+    return state;
+}
+// The state after its last day. No result (no known price) breaks the run.
+SmmKeepSellState smmKeepSellFold(SmmKeepSellState state) {
+    SmmKeepSellState next;
+    next.answer=state.answer; next.day=state.day;
+    if ((state.result=="keep" || state.result=="sell") && state.result!=state.answer) {
+        next.run=state.run+1;
+        if (next.run>=kSmmKeepSellDays) { next.answer=state.result; next.run=0; }
+    }
+    return next;
+}
+string smmKeepSellAnswerFrom(string start, string stored) { return smmKeepSellFold(smmKeepSellParse(start,stored)).answer; }
+string smmKeepSellNext(string start, string stored, int day, string result) {
+    SmmKeepSellState state=smmKeepSellParse(start,stored);
+    if (state.day>day) return stored;
+    if (state.day<day) state=smmKeepSellFold(state);
+    // split_string drops an empty last field, so no result is stored as "-".
+    return state.answer+":"+state.run+":"+day+":"+(result=="" ? "-" : result);
+}
+// The test itself: "" when the price or the steady c* is unknown.
+string smmKeepSellResult(int missing, float price, int steady) {
+    if (price<=0 || steady<=0) return "";
+    return max(0,missing)*price<=steady/2.0 ? "keep" : "sell";
+}
+string smmKeepSellStart(string row, boolean toTen) { return toTen && row=="keep!" ? "keep" : "sell"; }
+// Whether the test may change this step: not a top ten kept at any price, nor
+// a shop place or a held item.
+boolean smmKeepSellTested(string row, boolean toTen) { return row=="sell" || (row=="keep!" && !toTen); }
+string smmKeepSellKey(int id, boolean toTen) { return "smm.IR.keepSell."+id+(toTen ? ".ten" : ".first"); }
+string smmKeepSellAnswer(int id, boolean toTen) {
+    string row=kSmmKeepSellItems[id];
+    string start=smmKeepSellStart(row,toTen);
+    return smmKeepSellTested(row,toTen) ? smmKeepSellAnswerFrom(start,smmMuseumTestedSetting(smmKeepSellKey(id,toTen))) : start;
+}
+// The pause level an item's answers give. "" (first place kept) is no pause.
+string smmKeepSellLevelFrom(string row, boolean belowTen, string ten, string first) {
+    if (row=="shop") return kSmmPauseShop;
+    if (row=="hold") return "top10";
+    if (belowTen && ten=="sell") return kSmmPauseSell;
+    if (first=="keep") return "";
+    return belowTen ? kSmmPauseKeepTen : kSmmPauseSell;
+}
+string smmKeepSellLevel(item it) {
+    int id=it.to_int();
+    // An item never looked up is below the top ten as far as anybody knows;
+    // asking the Museum here would be a hidden request.
+    boolean belowTen=true;
+    if ((smmMuseumGoals contains it) || (!smmMuseumTestMode && smmMuseumStored(it))) {
+        SmmMuseumGoal goal=smmMuseumGoal(it);
+        belowTen=!goal.known || smmMuseumDisplay(it)<min(goal.first,goal.tenth);
+    }
+    return smmKeepSellLevelFrom(kSmmKeepSellItems[id],belowTen,smmKeepSellAnswer(id,true),smmKeepSellAnswer(id,false));
+}
+
+// Fertilizer used on the tall grass (F7 question 5, approved 2026-12-25) is
+// neither bought, listed nor deposited, whatever its pause says.
+boolean smmMuseumInUse(int id) {
+    return id==kSmmKeepSellFertilizer && smmMuseumTestedSetting("smm.IR.museumSpend."+id)=="true"
+        && smmMuseumTestedSetting("smm.IR.gardenGrassStop")!="true";
+}
+
+// The item's pause: its setting, or a default. With neither (or "off", or the
+// default "top10" that only waited for the answer) the test decides.
 string smmMuseumPause(item it) {
     int id=it.to_int();
-    return smmMuseumPauseFrom(smmMuseumTestMode ? smmMuseumTestPause[id] : get_property("smm.IR.museumPause."+id),smmMuseumPauseDefault(id));
+    if (smmMuseumInUse(id)) return kSmmPauseInUse;
+    string stored=smmMuseumTestMode ? smmMuseumTestPause[id] : get_property("smm.IR.museumPause."+id);
+    string level=smmMuseumPauseFrom(stored,smmMuseumPauseDefault(id));
+    if (stored!="" && (smmMuseumPauseTested(level) || level==kSmmPauseShop)) return "unknown"; // a level only the test gives
+    boolean waits=level=="" || (stored=="" && level=="top10");
+    return waits && (kSmmKeepSellItems contains id) && smmKeepSellOn() ? smmKeepSellLevel(it) : level;
 }
 // Whether the level stops every smmSpend purchase: "buy", and any unknown value.
-boolean smmMuseumPauseBlocksBuy(string pause) { return pause!="" && pause!="all" && pause!="top10"; }
+boolean smmMuseumPauseBlocksBuy(string pause) { return pause!="" && pause!="all" && pause!="top10" && !smmMuseumPauseTested(pause); }
 // Whether the level can stop deposits: "all", "top10" and any unknown value.
 boolean smmMuseumPauseStopsDeposits(string pause) { return pause!="" && pause!="buy"; }
 // The Display Case count automatic deposits may reach under the pause, never
@@ -234,17 +390,24 @@ boolean smmMuseumPauseStopsDeposits(string pause) { return pause!="" && pause!="
 // "top10", and the current case (nothing more) for "all" or an unknown value.
 int smmMuseumPauseTargetFrom(string pause, int first, int tenth, int display) {
     if (!smmMuseumPauseStopsDeposits(pause)) return first;
-    if (pause=="top10") return min(first,tenth);
+    if (smmMuseumPauseToTen(pause)) return min(first,tenth);
     return min(first,display);
 }
+int smmMuseumStock(item it);
 int smmMuseumPauseTarget(item it, SmmMuseumGoal goal) {
-    return smmMuseumPauseTargetFrom(smmMuseumPause(it),goal.first,goal.tenth,smmMuseumDisplay(it));
+    string pause=smmMuseumPause(it);
+    int display=smmMuseumDisplay(it);
+    int target=smmMuseumPauseTargetFrom(pause,goal.first,goal.tenth,display);
+    // A shop place takes copies only once the owned ones reach it: a deposit
+    // cannot be undone, and none is bought to finish the place.
+    if (pause==kSmmPauseShop && display+smmMuseumStock(it)<target) return min(target,display);
+    return target;
 }
 // Whether the pause holds now, stopping deposits, portfolio purchases and
 // listings: "all" (or an unknown value) always, "top10" once the case holds
 // the top ten (or first place, if that takes fewer copies).
 boolean smmMuseumPauseHoldsFrom(string pause, int display, int tenth) {
-    if (!smmMuseumPauseStopsDeposits(pause)) return false;
+    if (!smmMuseumPauseStopsDeposits(pause) || smmMuseumPauseTested(pause)) return false; // the test lists what it does not keep
     if (pause=="top10") return display>=tenth;
     return true;
 }
@@ -258,8 +421,14 @@ int smmMuseumStock(item it) {
     return max(0,held-smmMuseumKeep(it));
 }
 
+// The case count we collect toward: first place, or the kept step of an item
+// the keep-or-sell test governs (#599). Its copies past that are for sale.
+int smmMuseumWanted(item it, SmmMuseumGoal goal) {
+    return smmMuseumPauseTested(smmMuseumPause(it)) ? smmMuseumPauseTarget(it,goal) : goal.first;
+}
+
 int smmMuseumMissing(item it, SmmMuseumGoal goal) {
-    return goal.known ? max(0,goal.first-smmMuseumDisplay(it)-smmMuseumStock(it)) : 0;
+    return goal.known ? max(0,smmMuseumWanted(it,goal)-smmMuseumDisplay(it)-smmMuseumStock(it)) : 0;
 }
 
 boolean smmMuseumNeedsCopy(item it) {
@@ -267,7 +436,7 @@ boolean smmMuseumNeedsCopy(item it) {
     SmmMuseumGoal goal=smmMuseumGoal(it);
     // A paused item needs no copy past what its pause lets the case take (#590).
     string pause=smmMuseumPause(it);
-    if (!goal.known) return pause=="top10" || !smmMuseumPauseStopsDeposits(pause);
+    if (!goal.known) return smmMuseumPauseToTen(pause) || !smmMuseumPauseStopsDeposits(pause);
     return smmMuseumPauseTarget(it,goal)-smmMuseumDisplay(it)-smmMuseumStock(it)>0;
 }
 
@@ -284,7 +453,8 @@ float smmMuseumMoney(item it, int quantity, float sale, float replacement) {
 float smmMuseumInput(item it, int quantity, float sale, float replacement) {
     if (!smmMuseumEnabled() || !is_displayable(it)) return quantity*sale;
     SmmMuseumGoal goal=smmMuseumGoal(it);
-    int surplus=goal.known ? max(0,smmMuseumDisplay(it)+smmMuseumStock(it)-max(goal.first,goal.keep)) : 0;
+    int wanted=smmMuseumPauseTested(smmMuseumPause(it)) ? smmMuseumPauseTarget(it,goal) : max(goal.first,goal.keep);
+    int surplus=goal.known ? max(0,smmMuseumDisplay(it)+smmMuseumStock(it)-wanted) : 0;
     int needed=max(0,quantity-surplus);
     if (needed>0 && replacement<=0) return 1000000000.0;
     return (quantity-needed)*sale+needed*max(sale,replacement);
@@ -320,7 +490,7 @@ int smmMuseumHeld(item it) {
     if (min(item_amount(it),recorded)<1) return 0;
     SmmMuseumGoal goal=smmMuseumGoal(it);
     string pause=smmMuseumPause(it);
-    boolean pausedUnranked=!goal.known && smmMuseumPauseStopsDeposits(pause) && pause!="top10";
+    boolean pausedUnranked=!goal.known && smmMuseumPauseStopsDeposits(pause) && !smmMuseumPauseToTen(pause);
     int held=smmMuseumHeldFrom(item_amount(it),recorded,goal.known,goal.known ? smmMuseumPauseTarget(it,goal) : 0,smmMuseumDisplay(it),pausedUnranked);
     // Write only a change: this runs inside the portfolio's candidate loop.
     if ((goal.known || pausedUnranked) && !smmMuseumCacheOnly && recorded!=held) set_property("smm.IR.museumHold."+it.to_int(),held);
@@ -424,6 +594,7 @@ void smmMuseumReport(item it) {
     if (!goal.known) { print("Museum rankings unavailable; rank progress is unpriced and new route copies remain reserved.","orange"); return; }
     print("In Display Case: "+smmMuseumDisplay(it)+"; eligible owned stock: "+smmMuseumStock(it)+"; operating reserve: "+smmMuseumKeep(it));
     print("Strict first-place target with buffer: "+goal.first+"; top-ten threshold: "+goal.tenth+"; additional acquisitions needed: "+smmMuseumMissing(it,goal));
+    if ((kSmmKeepSellItems contains it.to_int()) && smmKeepSellOn()) print("Keep-or-sell (#599): "+(smmMuseumPause(it)=="" ? "keep to first place" : smmMuseumPause(it)));
 }
 
 

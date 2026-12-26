@@ -356,6 +356,21 @@ void grassTests() {
     smmGardenOpen();
     check(did()=="plant black_rose|census|plant grass|harvest grass|use fertilizer|harvest grass|use fertilizer|harvest grass","grass: a fresh patch, then one per fertilizer ("+did()+")");
     check(prop("_smm.garden.fertilizerUsed")=="2" && smmGardenFakeFertilizer==3,"only yesterday's drops are used");
+    check(prop("smm.IR.gardenFertilizerPatches")=="2:0" && prop("smm.IR.gardenGrassStop")=="","and both patches count toward the stake");
+    // Question 5's stake (#599): 400 patches without a Mu stop the use.
+    void grassDay(string spent) {
+        fresh(); everything(); planted("grass",1); visited(); setp("smm.IR.museumSpend.9761","true");
+        setp("smm.IR.gardenFertilizer","20270109:3"); smmGardenFakeFertilizer=5; setp("smm.IR.gardenFertilizerPatches",spent);
+    }
+    grassDay("398:0"); smmGardenOpen();
+    check(prop("smm.IR.gardenFertilizerPatches")=="400:0" && prop("smm.IR.gardenGrassStop")=="true" && smmGardenFakeFertilizer==3,"the 400th patch without a Mu stops the use, the third drop unused");
+    check(smmGardenStakeText().contains_text("400 of the 400 staked, 0 Mu; the use is stopped"),"and the status says so: "+smmGardenStakeText());
+    grassDay("400:0"); smmGardenOpen();
+    check(smmGardenFakeFertilizer==5 && prop("smm.IR.gardenGrassStop")=="true","a spent stake uses none");
+    grassDay("400:0"); setp("smm.IR.gardenPatchStake","500"); smmGardenOpen();
+    check(smmGardenFakeFertilizer==2 && prop("smm.IR.gardenGrassStop")=="","a higher stake goes on");
+    grassDay("399:0"); smmGardenFakeMu=1; smmGardenOpen(); smmGardenFakeMu=0;
+    check(prop("smm.IR.gardenFertilizerPatches")=="402:3" && prop("smm.IR.gardenGrassStop")=="","a Mu within the stake keeps the use going");
     // Standing grass: one patch is left for step 5, after the rose; two and three are harvested first.
     foreach age in $ints[1, 2, 3] {
         fresh(); everything(); planted("grass",age); visited(); setp("smm.IR.museumSpend.9761","true");
