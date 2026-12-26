@@ -352,6 +352,8 @@ void testKeepOrSell() {
 	// Listings: a sell item is listed whatever its market keeps back.
 	check(smmSpendByHandFrom(5, 0.0, false) != "" && smmSpendByHandFrom(181, 1.0, false) != "" && smmSpendByHandFrom(180, 1.0, false) == "" && smmSpendByHandFrom(0, 0.0, true) == "" && smmSpendByHandFrom(1, 5.0, true) != "",
 		"the report names items that will not sell by themselves");
+	check(smmSpendReportedFrom("") && smmSpendReportedFrom(kSmmPauseSell) && smmSpendReportedFrom(kSmmPauseKeepTen) && !smmSpendReportedFrom("all") && !smmSpendReportedFrom("top10")
+		&& !smmSpendReportedFrom(kSmmPauseShop) && !smmSpendReportedFrom(kSmmPauseInUse), "a kept first place is reported too; an explicit pause, a shop place and fertilizer in use are not");
 	check(smmSpendSoldElsewhereFrom(9812, false) && smmSpendSoldElsewhereFrom(10488, true) && !smmSpendSoldElsewhereFrom(10488, false) && !smmSpendSoldElsewhereFrom(9808, true), "a Mu is sold by hand, a colossal by the garden");
 	check(smmSpendKeepToFrom(kSmmPauseKeepTen) == "ten" && smmSpendKeepToFrom(kSmmPauseSell) == "none" && smmSpendKeepToFrom("") == "" && smmSpendKeepToFrom("all") == "", "what KoLUtils' guards are told");
 	// Our own sales, from the store log.

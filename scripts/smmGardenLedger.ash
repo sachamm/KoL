@@ -300,6 +300,8 @@ string [string] smmGardenLedgerParse(string log) {
     return row;
 }
 
+int kSmmGLMuStop=4000000; // a Mu sold for less ends the fertilizer's use (garden.md section 6)
+
 // Store-log sales of garden outputs on `date` (yyyyMMdd): copies and Meat
 // received, by item. The store log's date is the server's, not the game day's.
 void smmGardenLedgerSales(string [string] row, string [int] shopLog, string date) {
@@ -312,6 +314,8 @@ void smmGardenLedgerSales(string [string] row, string [int] shopLog, string date
         smmGLAdd(row,"out."+it.to_int()+".sold",sale.quantity);
         smmGLAdd(row,"out."+it.to_int()+".meat",sale.meat);
         smmGLAdd(row,"meat.received",sale.meat);
+        // Each sale counts: the average of several could hide a cheap one.
+        if (it==$item[Mu] && sale.meat<kSmmGLMuStop.to_float()*sale.quantity) smmGLAdd(row,"mu.cheap",sale.quantity);
     }
 }
 
@@ -428,7 +432,7 @@ string [int] smmGardenLedgerReport(string [string] ledger, string first, string 
     int days; int harvestDays; int rockSets; int notGrass; int fertileDays; int dryFertileDays;
     int visits; int skipped; string skips; int resets; int roseFights; int roseDays; int photographed;
     int deposited; int sold; int meat; int value; int swaps; int refused;
-    int fertilized; int fertilizerSold; int mu; int muSold; int muMeat;
+    int fertilized; int fertilizerSold; int mu; int muSold; int muMeat; int muCheap;
     int lastSize=-1;
     foreach date, text in ledger {
         if (date<first || date>last) continue;
@@ -449,7 +453,7 @@ string [int] smmGardenLedgerReport(string [string] ledger, string first, string 
         if (smmGLInt(row,"rose.fought")>0) roseDays+=1;
         swaps+=smmGLInt(row,"swaps"); refused+=smmGLInt(row,"refused");
         fertilized+=smmGLInt(row,"fertilizer.used"); fertilizerSold+=smmGLInt(row,"out."+kSmmGardenFertilizer+".sold");
-        mu+=smmGLInt(row,"mu"); muSold+=smmGLInt(row,"out.9812.sold"); muMeat+=smmGLInt(row,"out.9812.meat");
+        mu+=smmGLInt(row,"mu"); muSold+=smmGLInt(row,"out.9812.sold"); muMeat+=smmGLInt(row,"out.9812.meat"); muCheap+=smmGLInt(row,"mu.cheap");
         meat+=smmGLInt(row,"meat.received"); value+=smmGLInt(row,"value.pricegun");
         foreach key, n in row {
             if (key.ends_with(".deposited")) deposited+=n.to_int();
@@ -463,8 +467,8 @@ string [int] smmGardenLedgerReport(string [string] ledger, string first, string 
     out[count(out)]="Mushroom visits: "+visits+" of "+days+" days; missed "+skipped+(skips!="" ? " ("+skips+")" : "")+"; unexplained level drops "+resets+".";
     out[count(out)]="Rose fights: "+roseFights+" on "+roseDays+" days ("+(days>0 ? to_string(roseFights/to_float(days),"%.1f") : "0")+" a day; baseline 2); photographed "+photographed+".";
     out[count(out)]="Own swaps "+swaps+", refused "+refused+".";
-    out[count(out)]="Fertilizer: "+fertilized+" used on the grass, "+fertilizerSold+" sold. Mu harvested: "+mu+(muSold>0 ? "; sold "+muSold+" at "+(muMeat/muSold)+" each" : "")+"."
-        +(muSold>0 && muMeat/muSold<4000000 ? " Under 4,000,000: stop using fertilizer (smm.IR.gardenGrassStop=true, garden.md section 6)." : "");
+    out[count(out)]="Fertilizer: "+fertilized+" used on the grass, "+fertilizerSold+" sold. Mu harvested: "+mu+(muSold>0 ? "; sold "+muSold+" at "+(muMeat/muSold)+" each on average" : "")+"."
+        +(muCheap>0 ? " "+muCheap+" sold under 4,000,000: stop using fertilizer (smm.IR.gardenGrassStop=true, garden.md section 6)." : "");
     out[count(out)]="Outputs: "+deposited+" copies deposited, "+sold+" sold for "+meat+" Meat received; harvest value at pricegun's averages "+value+" (not Meat).";
     return out;
 }

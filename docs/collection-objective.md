@@ -63,7 +63,7 @@ Museum policy is enabled by default. Relevant settings:
 
 ### Keep or sell: garden goods
 
-F7 of the [garden plan](slot-plans/garden.md) ([#599](https://github.com/sachamm/KoL/issues/599), answered by Sacha on 2026-12-25). It covers **only the items of section 7's pause table** (`kSmmKeepSellItems` in `scripts/smmMuseumPolicy.ash`); extending it needs its own approval. `smm.IR.keepOrSell=true` turns it on. Without it these items behave like any other.
+F7 of the [garden plan](slot-plans/garden.md) ([#599](https://github.com/sachamm/KoL/issues/599), answered by Sacha on 2026-12-25). It covers **only the items of section 7's pause table** (`kSmmKeepSellItems` in `scripts/smmMuseumPolicy.ash`); extending it needs its own approval. `smm.IR.keepOrSell=true` turns it on. Without it these items behave like any other, except that three rules always hold: a Mu is never listed automatically, cashews and slabs are paused by default (below), and approved fertilizer use protects the fertilizer.
 
 - **Answers.** Each item has one answer for the top ten and one for first place: *keep* deposits up to that step and no further; *sell* deposits nothing automatically and lets the portfolio list the copies.
   - Top ten kept at any price: the nine rocks, cornucopia, cashew, thanksgiving turkey, mushroom slab, Unspeakachu.

@@ -660,6 +660,9 @@ boolean smmSpendBuyMapLoad() {
 
 // Whether the keep-or-sell test decides about the item now (#599).
 boolean smmSpendTested(item it) { return smmMuseumPauseTested(smmMuseumPause(it)); }
+// Whether the by-hand report covers a pause-table item: the test decides about
+// it, or its first place is kept (no pause left) and only copies past that sell.
+boolean smmSpendReportedFrom(string pause) { return pause == "" || smmMuseumPauseTested(pause); }
 
 // Copies of an item Pass 1 keeps on hand; 0 for an item it does not buy. An
 // item whose copies the keep-or-sell test puts up for sale is not stocked: the
@@ -1778,7 +1781,7 @@ void smmSpendByHandReport() {
 	string out;
 	foreach id in kSmmKeepSellItems {
 		item it = id.to_item();
-		if (!smmSpendTested(it) || !smmMuseumStored(it) || (id == 10488 && smmSpendSoldElsewhere(it))) continue;
+		if (!smmSpendReportedFrom(smmMuseumPause(it)) || !smmMuseumStored(it) || (id == 10488 && smmSpendSoldElsewhere(it))) continue;
 		SmmMuseumGoal goal = smmMuseumGoal(it);
 		if (!goal.known) continue;
 		int spare = max(0, smmMuseumDisplay(it) + smmMuseumStock(it) - smmMuseumWanted(it, goal)) + shop_amount(it);
