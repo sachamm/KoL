@@ -19,18 +19,13 @@
 import <smmDailyWorkshed.ash>
 import <smmAutomation.ash>
 import <smmSpend.ash>
+import <smmChoirDrops.ash>
 
 string smmChoirFightsFile = "smm-choir-fights.txt";
 string kSmmChoirEnvyProp = "smm.envy.minGain";
-string kSmmChoirFoodDropsProp = "_smm.choir.foodDrops";
-string kSmmChoirDrinkDropsProp = "_smm.choir.drinkDrops";
-string kSmmChoirFoodCappedProp = "_smm.choir.foodCapped";   // "true" at the day's third drop, for the route's model rows
-string kSmmChoirDrinkCappedProp = "_smm.choir.drinkCapped";
 int kSmmChoirItemDropFloor = 250;  // +234% makes the foods and drinks certain; a margin over it
 int kSmmChoirWandererLimit = 5;    // wanderers met before the block stops
 
-boolean [item] kSmmChoirFoods = $items[steak Tartarus, Sheolive bread, Discuit];
-boolean [item] kSmmChoirDrinks = $items[Hades Bee's Knees, Manhabbadon, Vesperebus];
 boolean [item] kSmmChoirCenobite = $items[Hellish gimp mask, Hellish harness, Hellish chaps, Hellish face-knife];
 boolean [item] kSmmChoirAccessories = $items[Hellish pocketwatch, Hellish poppet, Hellish swizzle stick, Hellish bib, Hellish belt, Hellish lip coil];
 item kSmmChoirCase = $item[black sunglasses case];
@@ -295,18 +290,7 @@ int [item] smmChoirHeld() {
 
 // Three foods and three drinks a day in all, which KoLmafia does not count.
 void smmChoirCountCaps(int [item] gained) {
-	int foods = 0; int drinks = 0;
-	foreach it, n in gained { if (kSmmChoirFoods contains it) foods += n; if (kSmmChoirDrinks contains it) drinks += n; }
-	if (foods > 0) {
-		foods += smmChoirPropInt(kSmmChoirFoodDropsProp);
-		smmWorkshedSet(kSmmChoirFoodDropsProp, foods.to_string());
-		if (foods >= 3) smmWorkshedSet(kSmmChoirFoodCappedProp, "true");
-	}
-	if (drinks > 0) {
-		drinks += smmChoirPropInt(kSmmChoirDrinkDropsProp);
-		smmWorkshedSet(kSmmChoirDrinkDropsProp, drinks.to_string());
-		if (drinks >= 3) smmWorkshedSet(kSmmChoirDrinkCappedProp, "true");
-	}
+	foreach name, value in smmChoirCapChanges(smmChoirPropInt(kSmmChoirFoodDropsProp), smmChoirPropInt(kSmmChoirDrinkDropsProp), gained) smmWorkshedSet(name, value);
 }
 
 void smmChoirFightSave(SmmChoirFight row) {

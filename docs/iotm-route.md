@@ -130,7 +130,7 @@ The six Maiden blessings are now registered centrally as `maiden.physical`, `mai
 
 | Month/item | Executed policy | Remaining specialized abilities |
 |---|---|---|
-| 2026-12 Hell's Bell Choir | The route never installs it or sets its bells. Locket repeats of the overdressed demon get Feel Envy (below); its equipment is valued at the native drop rates otherwise. `smm.IR.swordSeedExclude` keeps the Sword of S Words off chosen monsters. | The foods and drinks need conditional-drop model rows with the caps of three a day. The Choir itself is a workshed: see `slot-plans/workshed.md` and `daily-script.md`. |
+| 2026-12 Hell's Bell Choir | The route never installs it or sets its bells. Locket repeats of the overdressed demon get Feel Envy (below); its equipment is valued at the native drop rates otherwise. `smm.IR.swordSeedExclude` keeps the Sword of S Words off chosen monsters. | The first abdominous and boozehound repeats, which show whether their foods and drinks drop without the Choir, are fought by hand. The Choir itself is a workshed: see `slot-plans/workshed.md` and `daily-script.md`. |
 | 2026-11 legendary acorndion | Existing item/bridge plantings plus profitable underground sniff/MP restoration; actual flooded terrain; explicit valued policies for all 24 skill/terrain combinations. Sniff waits for the modeled native target, and permanent banishing requires an explicit target. All plantings share remaining zone slots and daily charges. | Autonomous flooding, unverified fruit/sea-cow encounter rates, and replacing existing full planting sets. Unpriced effects need an explicit utility value and a funded collection budget. |
 | 2026-10 black garden rose | Joint garden selection; parse blocked/live forms; collect recurring loot (including native `spleen` incense nodes), free fights, budgeted keyed outfit chests, fountain buffs/Lucky with actual input costs, and the puzzle's demon-name unlock through Grandpa. | Chest probabilities remain unknown; no promised missing-piece drop. Demon summoning, outfit tattoo, and spending loam for speculative maze growth are not automatic. |
 | 2026-09 Meat Shield Maiden | Commanded blessings on known free garden or paid locket carriers; individual shared blessing pools, hit survival margin, actual buff confirmation, minimum-tier Tax Shield economics. Optional explicitly valued +ML song while Maiden is already active. | Deliberately taking dangerous hits for higher tiers. Mixed/ambiguous elemental attacks are excluded. Tiers describe the current 50-turn buff, not a permanent trained upgrade. |
@@ -606,6 +606,18 @@ reported chance. The context from `smmCDContext()` fixes character, ascension
 and path. Complete mechanics coverage, a dated evidence label and freshness
 (default 30 days, `conditionalDropMaxAgeDays`, maximum 365) are required.
 Duplicate eligible models for an item refuse rather than double counting it.
+
+**The Choir demons' foods and drinks** (#646, `scripts/smmChoirDrops.ash`). The
+abdominous demon's three foods and the boozehound demon's three drinks are
+capped at three of each kind a day. A won route locket fight with either counts
+its drops into `_smm.choir.foodDrops` and `_smm.choir.drinkDrops`, and the third
+sets `_smm.choir.foodCapped` or `_smm.choir.drinkCapped` to `true`. It also
+writes a row for each item that dropped (30%, scaled by item drop, valid while
+the cap is open, dated that day) and takes out the row of one that did not,
+unless the cap explains it. The rows go to the file `smm.IR.conditionalDropsFile`
+names, or to `smm-conditional-drops.txt` with the command that makes the route
+read it. Until a repeat has dropped an item there is no row, so the route counts
+it as nothing and does not choose the fight for it.
 
 The expected reward participates in every available locket target's familiar
 comparison, economic value, Museum progress and source-attempt receipts. It
