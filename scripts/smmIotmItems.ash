@@ -1009,6 +1009,11 @@ item [item, int] iotmItems() {
 				$item[black thorn necklace], $item[black thorn whip], $item[black thorn sarong], $item[tiny stone harp],
 				$item[black rose pastille], $item[black rose hips extract]},
 			$item[unopened legendary acorndion] : {$item[legendary acorndion]},
+			// Not the black sunglasses: this tradeable box would make them count as buyable (#646).
+			$item[boxed Hell's Bell Choir] : {$item[Hell's Bell Choir], $item[steak Tartarus], $item[Sheolive bread], $item[Discuit],
+				$item[Hades Bee's Knees], $item[Manhabbadon], $item[Vesperebus], $item[Hellish gimp mask], $item[Hellish harness],
+				$item[Hellish chaps], $item[Hellish face-knife], $item[Hellish pocketwatch], $item[Hellish poppet],
+				$item[Hellish swizzle stick], $item[Hellish bib], $item[Hellish belt], $item[Hellish lip coil], $item[black sunglasses case]},
 
 		};
 	return gkIotMItems;

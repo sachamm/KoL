@@ -27,3 +27,4 @@ black thorn necklace	repeatable		Locked chest in a grown black rose maze (garden
 worthless trinket	buyable		chewing gum on a string	
 worthless gewgaw	buyable		chewing gum on a string	
 worthless knick-knack	buyable		chewing gum on a string	
+black sunglasses	repeatable		black sunglasses case from the attentive demon (Hell's Bell Choir)	a case costs about 33 to 36.9 million Meat (12-25), over the 700,000 rule; no drop rate is known

@@ -11,6 +11,7 @@ import <smmIotmEmber.ash>
 import <smmIotmClub.ash>
 import <smmGardenPlanner.ash>
 import <smmChoir.ash>
+import <smmChoirDrops.ash>
 
 SmmRPResource [string] smmIRResources(boolean seedOnly) {
     SmmRPResource [string] pools=smmRPLiveResources();
@@ -207,6 +208,15 @@ string smmIRCombatPrefix(monster foe) {
     return "if hasskill "+id+";skill "+id+";endif;";
 }
 
+// Queued by the locket worker for the overdressed demon only (smmIREnvyWanted).
+string smmIREnvyPrefix(monster foe) {
+    int target=get_property("smm.IR.envyTarget").to_int();
+    if (target<1 || get_property("smm.IR.activeEpoch")!=smmRPEpoch()) return "";
+    set_property("smm.IR.envyTarget",""); // one attempt, even if the consult is called again
+    if (foe.to_int()!=target || !smmIREnvyWanted(foe,"locket",my_familiar())) return "";
+    return "if hasskill Feel Envy;skill Feel Envy;endif;";
+}
+
 int smmIRPitch(string [int] options) {
     if (options contains 6) return 6;
     // No banishing, tracking, +ML, or unpriced farming commitments.
@@ -331,8 +341,22 @@ boolean smmIRDispatch(SmmIRWork work) {
             if (smmIRSwordSeedOnly && my_mp()<smmIRSwordSeedMPNeeded()) return false;
             set_property("smm.IR.seedMonster",work.foe.to_int()); set_property("smm.IR.combatSkill",7593);
         }
+        boolean envy=smmIREnvyWanted(work.foe,work.kind,my_familiar());
+        int envy_used=get_property("_feelEnvyUsed").to_int();
+        if (envy) set_property("smm.IR.envyTarget",work.foe.to_int());
+        // With the Sword out the drops are its target's, which show nothing.
+        boolean [item] capped=my_familiar()==$familiar[Sword of S Words] ? smmChoirCappedGoods($monster[none]) : smmChoirCappedGoods(work.foe);
+        int [item] held; foreach it in capped held[it]=item_amount(it);
+        int item_bonus=floor(item_drop_modifier());
         if (!cli_execute("reminisce "+work.foe.to_int())) return false;
         if (current_round()>0) run_combat();
+        if (count(capped)>0 && current_round()==0 && last_monster()==work.foe && count(cllMonstersFought(false))>before
+            && get_property("smm.IR.lastWin")==smmRPEpoch()+":"+work.foe.to_int()) {
+            int [item] gained; foreach it in capped if (item_amount(it)>held[it]) gained[it]=item_amount(it)-held[it];
+            smmChoirRecordRepeat(work.foe,gained,item_bonus,smmGameDate());
+        }
+        if (envy && get_property("_feelEnvyUsed").to_int()!=envy_used+1)
+            print("Feel Envy was not counted in the fight with "+work.foe+": its drops were left to chance.","red");
         return count(cllMonstersFought(false))>before && current_round()==0
             && (work.kind!="sword.seed" || to_monster(get_property("swordOfSWordsMonster"))==work.foe);
     }
@@ -401,6 +425,7 @@ SmmIRResult smmIRExecute(SmmIRWork work) {
         smmIRAccountTurns(result.turns);
         set_property("smm.IR.combatSkill","");
         set_property("smm.IR.headIntent",0);
+        set_property("smm.IR.envyTarget","");
         set_property("smm.IR.swoopTarget",0);
         smmIRHeadReceipt(work,heads);
         smmRPFinish(lease);

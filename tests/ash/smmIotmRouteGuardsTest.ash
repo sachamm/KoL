@@ -48,6 +48,23 @@ void main() {
  check(!smmMuseumDepositConfirmed(0,1057,1057,37,37),"an empty transfer is never confirmed");
  check(!smmMuseumDeposit($item[seal tooth],1),"logged out, no deposit is requested or reported");
 
+ // #646: the Sword's excluded targets, and Feel Envy on the overdressed demon.
+ monster demon=$monster[overdressed demon];
+ boolean [int] excluded=smmIRSeedExcluded("2552, 1430");
+ check(count(excluded)==2 && excluded[demon.to_int()] && excluded[1430],"two monster numbers are excluded, with or without a space");
+ check(count(smmIRSeedExcluded(""))==0 && count(smmIRSeedExcluded("overdressed demon"))==0 && count(smmIRSeedExcluded("0,-5"))==0,"an empty or malformed setting excludes nothing");
+ check(smmIRSeedOldValue(demon,excluded)==0,"an excluded current target is worth nothing, so another target beats it");
+ check(smmIRSeedOldValue($monster[none],excluded)==0,"no current target is worth nothing either");
+ check(smmIREnvyWanted(demon,"locket",$familiar[none],true,0) && smmIREnvyWanted(demon,"locket",$familiar[none],true,2),"a locket fight with the overdressed demon gets Feel Envy while a cast is left");
+ check(!smmIREnvyWanted(demon,"locket",$familiar[none],true,3) && !smmIREnvyWanted(demon,"locket",$familiar[none],false,0),"not after the third cast, and not without the skill");
+ check(!smmIREnvyWanted(demon,"sword.seed",$familiar[none],true,0) && !smmIREnvyWanted(demon,"locket",$familiar[Sword of S Words],true,0),"not in a seed fight or with the Sword out, whose target's items would drop");
+ check(!smmIREnvyWanted($monster[crate],"locket",$familiar[none],true,0) && !smmIREnvyWanted($monster[abdominous demon],"locket",$familiar[none],true,0),"no other monster gets a cast");
+ check(smmIREnvyPrefix(demon)=="","nothing is queued outside a running route");
+ item box=$item[boxed Hell's Bell Choir]; boolean [item] made;
+ foreach i, it in iotmItems()[box] made[it]=true;
+ check(count(made)==18 && made[$item[Hell's Bell Choir]] && made[$item[Discuit]] && made[$item[Hellish lip coil]] && made[$item[black sunglasses case]],"the box holds the Choir, its 16 products and the case");
+ check(!made[$item[black sunglasses]],"the untradeable sunglasses do not count as bought with the box");
+
  // #590: a chest worker can use a paused key when exactly one is held.
  item key=$item[black thorn key];
  // Section 7: keepItem 0 for the consumed ones, or the default keep refuses the

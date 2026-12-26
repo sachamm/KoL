@@ -318,11 +318,11 @@ Issue #611, from the [workshed slot plan](slot-plans/workshed.md) (sections 4.1 
 - *Stops.* Also two crates in a row, a second demon other than the one set, five wandering monsters, Beaten Up, HP that cannot be restored, or bells that did not take.
 - *The end.* Whatever happened, an abort included, it silences the bells, puts the train set back, clears the armed morning and restores Feel Envy's setting and the mind control device. Only an open fight or another choice prevents that: then the bells are marked unconfirmed, everything that adventures stops, and a red line says what to finish by hand.
 - *Records.* `data/smm-choir-fights.txt` has a row for each fight with what section 9 asks for: the demon set and the monster met, turns and `_hellsBellChoirDemonsDefeated` before and after, the actions (the last one ended the fight), drops, item drop, the locket's count and answer, and whether Feel Envy was cast. The visit ledger gets the goods without a value, so rule 2 does not take one-time case copies for a measured morning. `_smm.choir.foodDrops` and `_smm.choir.drinkDrops` count the day's drops, and `_smm.choir.foodCapped` and `_smm.choir.drinkCapped` read `true` at three. At the end it prints the `display put` and `dc refresh` commands for the goods.
-- *Not built yet* (#646): the extra overdressed fights of section 3.4, which need the Sword of S Words kept off that demon, and the route's side (the capped drop rows, Feel Envy in route fights).
+- *Not built yet* (#646): the extra overdressed fights of section 3.4, which need the Sword of S Words kept off that demon.
 
 **The visit ledger** is `data/smm-workshed-visits.txt` in KoLmafia's directory, one line a visit or lost day: game day, visitor, status (`open`, `returned`, `partial`, `failed` or `lost`), the steps in order, the products, their value (recent completed sales less 10%, for the copies worth that; see **Cabinet and TakerSpace goods**; an Asdon load counts as 103 Meat a turn added less 35 a bottle), the turns played at the install and at the return, and the day of the return. The daily metrics file is unchanged.
 
-**Not built here:** the Choir's extra overdressed fights and the route's part of #646.
+**Not built here:** the Choir's extra overdressed fights (#646).
 
 ### Cabinet and TakerSpace goods
 

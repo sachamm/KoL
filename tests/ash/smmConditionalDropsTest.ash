@@ -25,5 +25,35 @@ void main() {
  smmCDRows["duplicate"]=row;
  check(count(smmCDChances(row.foe,"locket",0))==0,"ambiguous duplicate reward models refuse rather than summing the same drop");
  clear(smmCDRows);
+ // #646: the Choir demons' foods and drinks, three of each a day.
+ monster abd=$monster[abdominous demon]; monster hound=$monster[boozehound demon];
+ int [item] all; foreach it in kSmmChoirFoods all[it]=1;
+ string [string] caps=smmChoirCapChanges(0,0,all);
+ check(count(caps)==2 && caps[kSmmChoirFoodDropsProp]=="3" && caps[kSmmChoirFoodCappedProp]=="true","three foods close the food cap and leave the drinks alone");
+ int [item] one; one[$item[Discuit]]=1; one[$item[Vesperebus]]=1;
+ caps=smmChoirCapChanges(1,2,one);
+ check(caps[kSmmChoirFoodDropsProp]=="2" && !(caps contains kSmmChoirFoodCappedProp) && caps[kSmmChoirDrinkCappedProp]=="true","counts add to the day's, and only the third drop caps");
+ int [item] nothing; check(count(smmChoirCapChanges(2,2,nothing))==0,"no drop changes nothing");
+ int seconds=now_to_int()/1000;
+ SmmCDModel [string] none; SmmCDModel [string] rows=smmChoirModelRows(none,abd,0,all,234,seconds,"20261227","ctx");
+ string [string] open; open[kSmmChoirFoodCappedProp]=""; string [string] closed; closed[kSmmChoirFoodCappedProp]="true";
+ boolean valid=count(rows)==3; boolean shut=true;
+ foreach id, r in rows { valid=valid && r.rate==30 && r.item_bonus && smmCDValid(r,"ctx",seconds+60,30,open); shut=shut && !smmCDValid(r,"ctx",seconds+60,30,closed); }
+ check(valid,"a repeat that drops all three gives three rows the route accepts, at KoLmafia's 30%");
+ check(shut,"the rows stop counting once the cap is reached");
+ int [item] two; two[$item[Discuit]]=1; two[$item[Sheolive bread]]=1;
+ check(count(smmChoirModelRows(rows,abd,0,two,234,seconds,"20261228","ctx"))==2,"a repeat without an item takes its row out");
+ check(count(smmChoirModelRows(rows,abd,1,two,234,seconds,"20261228","ctx"))==3,"unless the cap explains the missing one");
+ check(count(smmChoirModelRows(rows,abd,0,two,233,seconds,"20261228","ctx"))==3,"or the drop was not certain at the item drop worn");
+ int [item] drinks; foreach it in kSmmChoirDrinks drinks[it]=1;
+ SmmCDModel [string] both=smmChoirModelRows(rows,hound,0,drinks,234,seconds,"20261227","ctx");
+ check(count(both)==6 && count(rows)==3,"the boozehound's drinks join the foods, and the rows given are not changed");
+ string [string] thirst; thirst[kSmmChoirDrinkCappedProp]=""; boolean drinkable=true;
+ foreach id, r in both if (r.foe==hound) drinkable=drinkable && smmCDValid(r,"ctx",seconds+60,30,thirst);
+ check(drinkable,"the drinks' rows test the drinks' own cap");
+ check(count(smmChoirCappedGoods($monster[overdressed demon]))==0 && count(smmChoirCappedGoods($monster[none]))==0,"no other monster has capped goods");
+ string file="smm-conditional-drops-test.txt"; map_to_file(both,file); clear(smmCDRows);
+ check(file_to_map(file,smmCDRows) && count(smmCDRows)==6 && smmCDValid(smmCDRows["choir."+abd.id+"."+$item[Discuit].to_int()],"ctx",seconds+60,30,open),"the rows survive the file the route reads");
+ clear(smmCDRows); map_to_file(smmCDRows,file);
  if (failures==0) print("PASS smmConditionalDropsTest: "+checks+" checks"); else print("FAILED smmConditionalDropsTest: "+failures+" of "+checks);
 }
