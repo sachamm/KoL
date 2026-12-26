@@ -9,7 +9,7 @@
 //   markers: raw Meat from encounters (smmDailyMetricsParseRawMeat), the items
 //   acquired (session item deltas; purchases apart) and the Meat it spent.
 //   garboResultsItems is never read: garbo counts its own way.
-// - what crimbo.shop made and crimbo.store listed today.
+// - what crimbo.shop and crimbo.store.lab made and crimbo.store listed today.
 // The pure parts take their inputs as arguments and are tested offline
 // (tests/ash/smmDailyCrimboPnlTest.ash). The report reads only cached prices,
 // apart from the approved sinks' values (see smmDCPnlReport).
@@ -674,13 +674,15 @@ float smmDCPnlCachedValue(int market, int autosell, float saleBasis) {
 // The report (close.report), read-only: cached prices, the turns file, the
 // session log and today's counters.
 
-// What the shop tasks made today, from their journal NOTEs: "made N X ..."
+// What the shop tasks and the post-labyrinth pass (crimbo.store.lab, #691)
+// made today, from their journal NOTEs: "made N X ..."
 // and "crafted X ..." (the 100-gem crafts and the familiar shackle do not
 // update the made counter).
 int smmDCPnlMadeFrom(SmmDLine [int] journal, string epoch) {
 	int n = 0;
 	foreach seq, line in journal {
-		if (line.epoch != epoch || line.event != "NOTE" || !line.task.starts_with("crimbo.shop")) continue;
+		if (line.epoch != epoch || line.event != "NOTE") continue;
+		if (!line.task.starts_with("crimbo.shop") && line.task != "crimbo.store.lab") continue;
 		matcher made = create_matcher("^made ([0-9,]+) ", line.note);
 		if (made.find()) n += smmDCPnlInt(made.group(1));
 		else if (line.note.starts_with("crafted ")) n += 1;
