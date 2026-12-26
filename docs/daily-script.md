@@ -2038,8 +2038,11 @@ it) runs while `smm.daily.crimboPickaxeResale` is `report` or `act`:
    plus unsold stock at cost plus the price stays within `crimboPickaxeFloat`, and
    while Meat stays above the larger of `smm.daily.meatReserve` and
    `smm.spend.meatReserve`. After each purchase the ladder
-   stops for the day, with an alert, unless Meat fell by exactly the price shown,
-   one pickaxe arrived and the next F is the last + 100,000.
+   stops for the day, with an alert, unless one pickaxe arrived, the price shown is
+   what was paid and the next F is the last + 100,000. Meat may fall by less than
+   the price (a sale in our own shop during the purchase) only when the game's
+   answer says `You spent` exactly the price shown; that amount is then the cost on
+   record (#695). Meat falling by more always stops it.
 5. Lists what it bought at the ask.
 
 While the ladder is on (report or act) or holds stock, `crimbo.store` lists no

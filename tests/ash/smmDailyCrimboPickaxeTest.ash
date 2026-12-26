@@ -102,6 +102,10 @@ int fxReserve;
 int fxOvercharge;   // added to the price of purchase number fxOverchargeAt (1-based)
 int fxOverchargeAt;
 int fxBuys;
+int fxSaleDuringBuy;   // Meat a sale in our own shop brings in during purchase number fxSaleDuringBuyAt (1-based)
+int fxSaleDuringBuyAt;
+string fxBuyHtml;      // the answer to a purchase instead of the usual one, when set
+string fxBuyLog;       // what KoLmafia would write in the session log for the purchases made
 boolean fxBrokenPage;
 boolean fxInertCoupon; // a coupon that is used but takes nothing off
 boolean fxForceDisabled; // the Buy button disabled whatever the Meat on hand
@@ -109,6 +113,13 @@ boolean fxRefreshFails;  // refresh_shop() fails
 string fxSessionLog;
 string fxShopLog;
 string [int] fxCalls;
+
+// The game's answer to a purchase, as KoLmafia's own test page
+// test_firework_shop_hat_purchase.html has it ("You spent 475 Meat.").
+string boughtHtml(string spent) {
+	return "<center><table><tr><td>You acquire an item: <b>Crimbonium pickaxe</b></td></tr></table></center>"
+		+ "<table><tr><td><img src=\"https://d2uyhvukfffg5a.cloudfront.net/itemimages/meat.gif\" height=30 width=30 alt=\"Meat\"></td><td valign=center>You spent " + spent + " Meat.</td></tr></table>";
+}
 
 int fxVillaNow() { return fxBlackDay ? fxVilla - 10000000 : fxVilla; }
 int fxPriceNow() { return smmDCPPriceAt(1000000 + 100000 * fxRung, fxVillaNow()); }
@@ -133,7 +144,10 @@ string fxIo(string op, string arg) {
 			fxHave += 1;
 			fxRung += 1;
 			fxBlackDay = false;
-			return "You acquire an item: <b>Crimbonium pickaxe</b>";
+			if (fxBuys == fxSaleDuringBuyAt) fxMeat += fxSaleDuringBuy;
+			fxBuyLog += "\nbuy 1 Crimbonium pickaxe for 900000 each from Uncle P's Antiques\nYou spent " + to_string(price, "%,d") + " Meat\nYou acquire an item: Crimbonium pickaxe\n";
+			if (fxBuyHtml != "") return fxBuyHtml;
+			return boughtHtml(to_string(price, "%,d"));
 		}
 		case "meat": return fxMeat.to_string();
 		case "have": return fxHave.to_string();
@@ -203,12 +217,27 @@ void fxNewDay(string mode) {
 	fxOvercharge = 0;
 	fxOverchargeAt = 0;
 	fxBuys = 0;
+	fxSaleDuringBuy = 0;
+	fxSaleDuringBuyAt = 0;
+	fxBuyHtml = "";
+	fxBuyLog = "";
 	fxBrokenPage = false;
 	fxInertCoupon = false;
 	fxForceDisabled = false;
 	fxRefreshFails = false;
 	fxSessionLog = "";
 	fxShopLog = "";
+}
+
+// close.spend's write-back, on what the ladder left and the session log given.
+void fxClose(string log) {
+	SmmPXClose close = smmPXCloseFrom("act", smmDGet(kSmmPXLotsKey), smmDGet(kSmmPXBoughtKey), smmPXLogCosts(log), fxInShop, fxHave,
+		smmDGet(kSmmPXHeldKey).to_int(), fxToday, smmDGet(kSmmPXCarriedSoldKey).to_int());
+	if (!close.write) return;
+	smmDSet(kSmmPXLotsKey, close.lots);
+	smmDSet(kSmmPXHeldKey, close.held.to_string());
+	smmDSet(kSmmPXBoughtKey, close.bought);
+	if (close.carriedSold > 0) smmDSet(kSmmPXCarriedSoldKey, close.carriedSold.to_string());
 }
 
 boolean fxCalled(string op) {
@@ -294,6 +323,27 @@ void main() {
 	check(smmDCPAfterBuyProblem(900000, 5000000, 4100000, 0, 2, 1000000, next).contains_text("2 pickaxes"), "two arrived: stop");
 	check(smmDCPAfterBuyProblem(900000, 5000000, 4100000, 0, 1, 1000000, smmDCPParsePage(unclepPage(1080000, 90000000))).contains_text("next full price is 1200000"), "the next F is not the previous + 100,000: stop");
 	check(smmDCPAfterBuyProblem(900000, 5000000, 4100000, 0, 1, 1000000, smmDCPParsePage("")).contains_text("not recognised"), "the page after the purchase not recognised: stop");
+
+	// --- what the game says was spent, and a sale in our own shop meanwhile (#695) ----
+	check(smmDCPSpentFrom(boughtHtml("850,000")) == 850000 && smmDCPSpentFrom("You spent 850000 Meat") == 850000 && smmDCPSpentFrom(boughtHtml("1,530,000")) == 1530000 && smmDCPSpentFrom(boughtHtml("475")) == 475,
+		"'You spent N Meat' is read with or without commas");
+	check(smmDCPSpentFrom("") == 0 && smmDCPSpentFrom("You acquire an item: <b>Crimbonium pickaxe</b>") == 0 && smmDCPSpentFrom("You spent some Meat.") == 0, "no 'You spent N Meat': 0");
+	check(smmDCPSpentFrom(boughtHtml("850,000") + boughtHtml("850,000")) == 0 && smmDCPSpentFrom(boughtHtml("850,000") + boughtHtml("8,50")) == 0, "two of them: 0");
+	check(smmDCPSpentFrom(boughtHtml("85,00")) == 0 && smmDCPSpentFrom(boughtHtml("850000,")) == 0 && smmDCPSpentFrom(boughtHtml("8500,000")) == 0 && smmDCPSpentFrom(boughtHtml("850.000")) == 0
+		&& smmDCPSpentFrom(boughtHtml("-850,000")) == 0 && smmDCPSpentFrom(boughtHtml("0")) == 0 && smmDCPSpentFrom(boughtHtml("1234567890123456")) == 0, "a malformed, zero or unbelievably long number: 0");
+	check(smmDCPPaidFrom(5000000, 4150000, 850000) == 850000 && smmDCPPaidFrom(5000000, 4150100, 850000) == 850000 && smmDCPPaidFrom(5000000, 5893455, 850000) == 850000,
+		"the cost is what was spent, whether Meat fell by that, by less, or rose");
+	check(smmDCPPaidFrom(5000000, 4140000, 850000) == 860000 && smmDCPPaidFrom(5000000, 4150100, 0) == 849900 && smmDCPPaidFrom(5000000, 5000100, 0) == 0,
+		"Meat fell by more, or the game did not say: the fall in Meat, never under 0");
+	check(smmDCPAfterBuyProblem(900000, 5000000, 4100000, 900000, 0, 1, 1000000, next) == "" && smmDCPAfterBuyProblem(900000, 5000000, 4100100, 900000, 0, 1, 1000000, next) == ""
+		&& smmDCPAfterBuyProblem(900000, 5000000, 5843455, 900000, 0, 1, 1000000, next) == "", "the price was charged and a small or a large sale came in: carry on");
+	check(smmDCPAfterBuyProblem(900000, 5000000, 4100100, 0, 0, 1, 1000000, next).contains_text("no 'You spent'") && smmDCPAfterBuyProblem(900000, 5000000, 4100100, 0, 1, 1000000, next).contains_text("Meat fell by 899900"),
+		"Meat fell by less and the game did not say what it charged: stop");
+	check(smmDCPAfterBuyProblem(900000, 5000000, 4100100, 899900, 0, 1, 1000000, next).contains_text("the shop charged 899900"), "charged less than the price shown: stop");
+	check(smmDCPAfterBuyProblem(900000, 5000000, 4099900, 900000, 0, 1, 1000000, next).contains_text("Meat fell by 900100"), "Meat fell by more than the price shown, whatever the game says it charged: stop");
+	check(smmDCPAfterBuyProblem(900000, 5000000, 4100000, 910000, 0, 1, 1000000, next).contains_text("the shop charged 910000"), "an overcharge a sale made up for: stop");
+	check(smmDCPAfterBuyProblem(900000, 5000000, 4100100, 900000, 0, 0, 1000000, next).contains_text("0 pickaxes")
+		&& smmDCPAfterBuyProblem(900000, 5000000, 4100100, 900000, 0, 1, 1000000, smmDCPParsePage("")).contains_text("not recognised"), "with a sale the other checks still hold");
 
 	// --- the ask ---------------------------------------------------------------------
 	check(smmDCPAsk(1900000, 1950000, true) == 1950000 && smmDCPAsk(1900000, 1800000, true) == 1899999, "steady: max(mall - 1, yesterday's day average)");
@@ -516,6 +566,51 @@ void main() {
 		check(count(smmPXParseLots(smmDGet(kSmmPXLotsKey))) == 3 && smmDGet(kSmmPXBoughtKey) == "900000,990000,1090000", "what happened is recorded at what it cost");
 		r = smmDCPLadder("act");
 		check(r.bought == 0 && r.ended.contains_text("stopped for the day") && fxRung == 3, "and buys nothing more that day");
+
+		// 26 Dec 2026 (#695): a 100-Meat sale in our own shop during the 850,000 purchase
+		string cheapRungs = "850000,935000,1020000,1105000,1190000,1275000,1360000,1445000,1530000";
+		int [int] saleSizes = {0: 100, 1: 1743455}; // the second: Meat on hand rose during the purchase
+		foreach i, sale in saleSizes {
+			fxNewDay("act");
+			fxVilla = 85000000;
+			fxSaleDuringBuy = sale;
+			fxSaleDuringBuyAt = 1;
+			r = smmDCPLadder("act");
+			check(r.bought == 9 && r.outlay == 10710000 && r.ended.contains_text("0.87 x") && smmDGet(kSmmDCPStopKey) == "" && !fxNoted("ALERT"),
+				"a sale of " + sale + " during a purchase does not stop the ladder: " + r.bought + "/" + r.outlay + " " + r.ended);
+			check(fxMeat == 50000000 - 10710000 + sale, "the stand-in's Meat holds the sale of " + sale + ": " + fxMeat);
+			check(smmDGet(kSmmPXBoughtKey) == cheapRungs && smmDGet(kSmmPXLotsKey) == "20261228:" + cheapRungs.replace_string(",", "|20261228:"),
+				"each pickaxe is on record at the price paid: " + smmDGet(kSmmPXBoughtKey) + " / " + smmDGet(kSmmPXLotsKey));
+			check(fxNoted("confirmed 850000 Meat paid, but Meat on hand fell by only " + (850000 - sale)), "the smaller fall in Meat is logged");
+			// the session log has the same purchases: the close, a later run and a sale count none twice
+			fxClose(fxBuyLog);
+			check(smmDGet(kSmmPXBoughtKey) == cheapRungs && count(smmPXParseLots(smmDGet(kSmmPXLotsKey))) == 9, "the close takes no purchase from the session log again: " + smmDGet(kSmmPXBoughtKey));
+			fxSessionLog = fxBuyLog;
+			fxInShop -= 1;
+			r = smmDCPLadder("act");
+			fxInShop -= 1;
+			fxClose(fxBuyLog);
+			check(r.bought == 0 && smmDGet(kSmmPXBoughtKey) == cheapRungs && count(smmPXParseLots(smmDGet(kSmmPXLotsKey))) == 7, "nor do a later run and a close after two have sold: " + smmDGet(kSmmPXBoughtKey));
+			check(smmDCPPnlLines()[0].contains_text("bought 9 for 10710000 Meat") && smmDCPPnlLines()[2].contains_text("7 unsold at cost 8925000"), "the P&L counts each purchase once: " + smmDCPPnlLines()[0] + " | " + smmDCPPnlLines()[2]);
+		}
+		// the same sale when the answer does not say what was spent: stop, with an alert
+		fxNewDay("act");
+		fxSaleDuringBuy = 100;
+		fxSaleDuringBuyAt = 1;
+		fxBuyHtml = "You acquire an item: <b>Crimbonium pickaxe</b>";
+		r = smmDCPLadder("act");
+		check(r.bought == 1 && fxBuys == 1 && smmDGet(kSmmDCPStopKey).contains_text("Meat fell by 899900") && smmDGet(kSmmDCPStopKey).contains_text("no 'You spent'") && fxNoted("ALERT"),
+			"Meat fell by less with no 'You spent': the ladder stops: " + smmDGet(kSmmDCPStopKey));
+		// an overcharge that a sale makes up for exactly: stop, and the charge is what is recorded
+		fxNewDay("act");
+		fxOvercharge = 10000;
+		fxOverchargeAt = 2;
+		fxSaleDuringBuy = 10000;
+		fxSaleDuringBuyAt = 2;
+		r = smmDCPLadder("act");
+		check(r.bought == 2 && smmDGet(kSmmDCPStopKey).contains_text("the shop charged 1000000, not the price shown (990000)") && fxNoted("ALERT"), "an overcharge hidden by a sale still stops the ladder: " + smmDGet(kSmmDCPStopKey));
+		fxClose(fxBuyLog);
+		check(smmDGet(kSmmPXBoughtKey) == "900000,1000000" && smmDCPPnlLines()[0].contains_text("bought 2 for 1900000"), "at what it cost, counted once: " + smmDGet(kSmmPXBoughtKey));
 
 		// an unrecognised page: no purchase, a stop, an alert
 		fxNewDay("act");
