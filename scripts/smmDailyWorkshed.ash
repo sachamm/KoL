@@ -76,7 +76,8 @@ void smmDWVRunStart() {
 	if (failed != "") {
 		result = "failed: " + failed;
 		if (choir) smmWorkshedSet(kSmmChoirUnconfirmedProp, "true");
-		boolean left = smmWorkshedLeaveChoice();
+		string cleanup = catch { boolean left = smmWorkshedLeaveChoice(); };
+		if (cleanup != "") result += "; and the choice could not be left: " + cleanup;
 	}
 	if (result != "") smmDLog("workshed", "NOTE", "run-start return: " + result);
 	if (choir) smmDStopRun = smmDWVChoirProblem();
@@ -208,9 +209,10 @@ string smmDWVChoir(string raw) {
 		string day = clean == "arm today" ? today : smmChoirNextDay(today);
 		if (day == "") return "Choir: not armed: the game day could not be read";
 		smmWorkshedSet(kSmmChoirMorningProp, day);
-		return "Choir: armed for the morning of game day " + day + ". Do the block before any smmdaily run; smmdaily stops until then or until smmdaily choir disarm";
+		return "Choir: armed for the morning of game day " + day + ". Do the block (smmdaily choir block) before any smmdaily run; " + (day == today && smmWorkshedIo("get", kSmmChoirDemonsProp).to_int() > 0
+			? "a demon was already fought today, so the next smmdaily run silences the bells and puts the train set back" : "smmdaily stops until then or until smmdaily choir disarm");
 	}
-	if (clean != "") return "Use smmdaily choir [arm today|arm tomorrow|disarm]";
-	return "Choir: " + (installed ? "installed, bells " + smmWorkshedIo("get", kSmmChoirBellsProp) + (smmDWVChoirProblem() == "" ? " (silent)" : " (NOT confirmed silent)") : held ? "held, not installed" : "no opened Choir is held")
+	if (clean != "") return "Use smmdaily choir [arm today|arm tomorrow|disarm|block [check]]";
+	return "Choir: " + (installed ? "installed, bells " + (smmWorkshedIo("get", kSmmChoirBellsProp) == "" ? "not read" : smmWorkshedIo("get", kSmmChoirBellsProp)) + (smmDWVChoirProblem() == "" ? " (silent)" : " (NOT confirmed silent)") : held ? "held, not installed" : "no opened Choir is held")
 		+ "; armed morning: " + (morning == "" ? "none" : morning) + "; game day " + today;
 }

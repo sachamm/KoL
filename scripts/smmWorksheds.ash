@@ -470,6 +470,7 @@ string smmWorkshedChoirSilence() {
         string first=smmWorkshedChoirRead();
         string bells;
         for tries from 1 to 2 {
+            if (!smmWorkshedLeaveChoice()) { problem="the Choir's choice could not be left"; break; }
             boolean sent=smmWorkshedIo("choirSilence", "")=="true";
             if (!smmWorkshedLeaveChoice()) { problem="the Choir's choice could not be left"; break; }
             smmWorkshedSet(kSmmChoirBellsProp, "unread");

@@ -14,10 +14,12 @@ script "smmdaily";
 //   smmdaily unfence             take fenced items back out of the closet
 //   smmdaily settings            every smm.daily.* setting and its value
 //   smmdaily choir [arm today|tomorrow | disarm]   the Hell's Bell Choir block morning (#647)
+//   smmdaily choir block [check]                   the locket block itself, before any run (#646)
 //   smmdaily reset               clear the run lock, no-buy fence and grind marker a crashed run left
 
 import <smmDailyTasks.ash>
 import <smmDailyDecisions.ash>
+import <smmDailyChoir.ash>
 import <smmPricegun.ash> // smmPricegunFlush
 
 void smmDailyHeader() {
@@ -106,6 +108,14 @@ void smmDailyCommand(string command) {
 		smmIncomeReport(smmSpendLiquidMeat(), smmDTodaysLog());
 		break;
 	case "choir":
+		if (rest == "block" || rest.starts_with("block ")) {
+			string choirAcquisition=smmAcquisitionBuyAdapter;
+			string choirCrafting=smmAcquisitionCraftAdapter;
+			string choirCasting=smmRPCastAdapter;
+			try { smmRPCastAdapter="smmSpendLibraryCast"; smmAcquisitionBuyAdapter="smmSpendLibraryBuy"; smmAcquisitionCraftAdapter="smmSpendLibraryCraft"; smmDChoirBlock(substring(rest, 5)); }
+			finally { smmRPCastAdapter=choirCasting; smmAcquisitionBuyAdapter=choirAcquisition; smmAcquisitionCraftAdapter=choirCrafting; }
+			break;
+		}
 		print("smmDaily: " + smmDWVChoir(rest));
 		break;
 	case "settings":
@@ -121,7 +131,7 @@ void smmDailyCommand(string command) {
 		print("smmDaily: cleared the run lock, lifted any no-buy fence a stopped run left and cleared its collection-grind marker. Finished tasks, daily counters and spending were kept.");
 		break;
 	default:
-		abort("Use smmdaily plan | dry | run [phase|task] | status | decisions | journal [n] | retry <task> | book | audit | income | fence-status | unfence [accept-missing] | choir [arm today|tomorrow | disarm] | settings | reset");
+		abort("Use smmdaily plan | dry | run [phase|task] | status | decisions | journal [n] | retry <task> | book | audit | income | fence-status | unfence [accept-missing] | choir [arm today|tomorrow | disarm | block [check]] | settings | reset");
 	}
 }
 
