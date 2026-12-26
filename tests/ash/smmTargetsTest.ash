@@ -23,6 +23,8 @@ void main() {
 	check(smmTGKind(tote) == "buyable", "and the register leaves it out: " + smmTGKind(tote));
 	check(smmTGSource(tote).contains_text("Garbage Tote (unopened)"), "its source is the package: " + smmTGSource(tote));
 	check(smmTGAcquire($item[seal tooth]) == "mall", "a tradeable item is still a mall item");
+	foreach piece in $items[governor's daughter's pearl hairpin, governor's daughter's petticoats, governor's daughter's lace collar]
+		check(smmTGKind(piece) == "repeatable" && smmTGSource(piece).contains_text("luxury garment"), piece + " is a target from luxury garments, not hidden with the TakerSpace package");
 
 	check(smmTGDaysTo(0, 0, 0) == 0, "no shortfall takes no days");
 	check(smmTGDaysTo(10, 0, 5) == -1 && smmTGDaysTo(10, 4, 0) == -1, "nothing measured, no estimate");

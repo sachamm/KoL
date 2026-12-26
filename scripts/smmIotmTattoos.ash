@@ -132,6 +132,15 @@ boolean smmIRTattooDispatch(SmmIRWork work) {
         && total_turns_played()==turns && my_adventures()==adv && my_meat()==meat && my_mp()==mp && current_round()==0 && !handling_choice();
 }
 
+// The Pretentious Artist's link on the Wrong Side of the Tracks. The game has
+// two: KoLmafia and other scripts start the quest through artist_noquest, and
+// KoLmafia trades rat whiskers through artist_quest once it is finished. So
+// take the one the map shows, and artist_quest when neither can be read.
+string smmIRArtistUrl(string townPage) {
+    matcher link=create_matcher("action=(townwrong_artist_(?:no)?quest)\\b",townPage);
+    return "place.php?whichplace=town_wrong&action="+(link.find() ? link.group(1) : "townwrong_artist_quest");
+}
+
 boolean smmIROutfitTattooDispatch(SmmIRWork work) {
     if (my_id()<1 || work.kind!="tattoo.outfit" || work.allowed_turns!=0 || work.batch<0 || max(1,work.batch)!=1
         || get_property("questM02Artist")!="finished" || current_round()>0 || handling_choice()
@@ -141,7 +150,7 @@ boolean smmIROutfitTattooDispatch(SmmIRWork work) {
     int turns=total_turns_played(); int adv=my_adventures(); int meat=my_meat();
     int [item] before=smmTargetHoldings();
     if (!outfit(work.parameters) || !is_wearing_outfit(work.parameters)) return false;
-    string result=smmIRVisit("place.php?whichplace=town_wrong&action=townwrong_artist_noquest");
+    string result=smmIRVisit(smmIRArtistUrl(smmIRVisit("place.php?whichplace=town_wrong")));
     smmIRTattooPage=smmIRVisit("account_tattoos.php"); smmIRTattoosRead=true;
     int [item] after=smmTargetHoldings();
     foreach it, quantity in before if (after[it]!=quantity) return false;

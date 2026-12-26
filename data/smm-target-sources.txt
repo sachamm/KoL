@@ -28,3 +28,6 @@ worthless trinket	buyable		chewing gum on a string
 worthless gewgaw	buyable		chewing gum on a string	
 worthless knick-knack	buyable		chewing gum on a string	
 black sunglasses	repeatable		black sunglasses case from the attentive demon (Hell's Bell Choir)	a case costs about 33 to 36.9 million Meat (12-25), over the 700,000 rule; no drop rate is known
+governor's daughter's pearl hairpin	repeatable		packaged luxury garment (TakerSpace craft, or the mall)	one random piece a garment; the three pieces zap into each other; claim the Finery tattoo before placing any (workshed.md 6.1 and 6.2)
+governor's daughter's petticoats	repeatable		packaged luxury garment (TakerSpace craft, or the mall)	one random piece a garment; the three pieces zap into each other; claim the Finery tattoo before placing any (workshed.md 6.1 and 6.2)
+governor's daughter's lace collar	repeatable		packaged luxury garment (TakerSpace craft, or the mall)	one random piece a garment; the three pieces zap into each other; claim the Finery tattoo before placing any (workshed.md 6.1 and 6.2)
