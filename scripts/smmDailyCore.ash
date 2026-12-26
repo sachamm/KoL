@@ -469,7 +469,7 @@ boolean smmDIsCriticalTask(SmmDTask t) {
 // Plan v5 1.12(c) (#523): the rollover outfit (close.outfit), crimbo.shop.close
 // and crimbo.store join them, so a cut day still dresses for rollover, makes its
 // gem rows and lists its gems (2026-12-22 skipped all three).
-boolean [string] kSmmDTeardownTaskIds = $strings[goodnight, close.unfence, close.outfit, close.book, crimbo.shop.close, crimbo.store, close.report];
+boolean [string] kSmmDTeardownTaskIds = $strings[goodnight, close.unfence, close.outfit, garden.close, close.book, crimbo.shop.close, crimbo.store, close.report];
 boolean smmDTeardownOnly; // set for the rest of a run once a critical task is exhausted
 // Plan v5 1.12(e) (#523): on a labyrinth day the exhaustion of a critical task
 // before the labyrinth (or of garbo.final) keeps crimbo.labyrinth and the
@@ -780,10 +780,17 @@ int smmDSafeExitOption(int choice, string [int] options) {
 	return pick;
 }
 
+// Workshed plan 4.1 (#611): the workshed choices, the cabinet (1455), train
+// set (1485) and TakerSpace (1537), have no exit option; they are left by
+// loading the main page, and only when the game allows walking away
+// (can_walk_from_choice). smmWorksheds.ash keeps the same list.
+boolean smmDWalkAwayChoice(int choice) { return choice == 1455 || choice == 1485 || choice == 1537 || choice == 1643; }
+
 int smmDTestChoice;                   // tests only: the open choice
 string [int] smmDTestChoiceOptions;   // tests only: its options
 int [int] smmDTestChoiceTaken;        // tests only: options taken, in order
 boolean smmDTestLeaveAborts;          // tests only: leaving the choice aborts
+boolean smmDTestCanWalk = true;       // tests only: the game allows walking away from the choice
 
 // Leaves an open known choice (up to three in a row, a labyrinth exit can open
 // another); true when no fight or choice is open afterwards.
@@ -792,6 +799,13 @@ boolean smmDLeaveKnownChoice(string where) {
 		if (smmDTestMode) {
 			if (!smmDTestInEncounter) return true;
 			if (smmDTestLeaveAborts) abort("choice-cleanup fixture: leaving the choice aborted");
+			if (smmDWalkAwayChoice(smmDTestChoice)) {
+				if (!smmDTestCanWalk) return false;
+				smmDTestChoiceTaken[count(smmDTestChoiceTaken)] = 0; // 0: the main page
+				smmDTestInEncounter = false;
+				smmDLog(where, "NOTE", "walked away from choice " + smmDTestChoice + " (workshed plan 4.1)");
+				continue;
+			}
 			int opt = smmDSafeExitOption(smmDTestChoice, smmDTestChoiceOptions);
 			if (opt < 0) return false;
 			smmDTestChoiceTaken[count(smmDTestChoiceTaken)] = opt;
@@ -802,6 +816,13 @@ boolean smmDLeaveKnownChoice(string where) {
 		if (current_round() > 0) return false;
 		if (!handling_choice()) return true;
 		int choice = last_choice();
+		if (smmDWalkAwayChoice(choice)) {
+			if (!can_walk_from_choice()) return false;
+			print("smmDaily: walking away from choice " + choice + " so the account is not left inside it.", "orange");
+			visit_url("main.php");
+			smmDLog(where, "NOTE", "walked away from choice " + choice + " (workshed plan 4.1)");
+			continue;
+		}
 		int opt = smmDSafeExitOption(choice, available_choice_options());
 		if (opt < 0) return false;
 		print("smmDaily: leaving choice " + choice + " by option " + opt + " so the account is not left inside it.", "orange");
@@ -953,7 +974,7 @@ void smmDPrintCapacityLock() {
 // close.outfit too (plan v5 1.12 c): a day cut before the nightcap still dresses for rollover.
 // crimbo.store.lab (1.12 d) lists and converts like crimbo.store and crimbo.shop.close.
 boolean smmDCapacityLockAllowsTask(string taskId) {
-	return $strings[diet.finish, day.open, eudora, eudora.late, ask.fax, ask.crimbo, crimbo.notice, store.open, close.unfence, close.outfit, close.book, crimbo.store.lab, crimbo.shop.close, crimbo.store, crimbo.close, close.store, close.spend, close.report] contains taskId;
+	return $strings[diet.finish, day.open, eudora, eudora.late, ask.fax, ask.crimbo, crimbo.notice, store.open, close.unfence, close.outfit, garden.close, close.book, crimbo.store.lab, crimbo.shop.close, crimbo.store, crimbo.close, close.store, close.spend, close.report] contains taskId;
 }
 void smmDReleaseFinishReserveIfReal(string taskId, string taskEpoch) {
 	if (!smmDIsDryRun() && taskId == "diet.finish" && taskEpoch != "") smmDSet(kSmmDPGFinishReleasedKey, taskEpoch);
@@ -1270,6 +1291,13 @@ void smmDRun(string selector) {
 	}
 		if (!dry && smmDHookRunStart != "") call void smmDHookRunStart();
 		smmDRequireEpoch(epoch);
+		if (!dry && smmDStopRun != "") {
+			// the hook itself stops the run, before any task (#647)
+			smmDSetHaltKind("INVARIANT");
+			smmDLog("run", "STOP", smmDStopRun);
+			print("smmDaily: stopped before the first task: " + smmDStopRun, "red");
+			return;
+		}
 		int [int] deferred;          // task indexes moved behind a later anchor
 		string [int] deferredAnchor; // and that anchor's id
 		boolean stopped = false;

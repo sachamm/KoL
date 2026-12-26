@@ -11,6 +11,7 @@ import <smmFantasyTargets.ash>
 import <smmPrismDay.ash>
 import <smmForcedNcValues.ash>
 import <smmWorksheds.ash>
+import <smmChoir.ash>
 import <smmMayam.ash>
 string __unrestricted_version = "0.9";
 
@@ -6031,6 +6032,8 @@ void beforeOverdrunkGoodNight() {
 // start of the day (#416). Empty, as when run by hand: the command is run as it is.
 string gOverdrunkSinkRunner;
 boolean burnOverdrunkSinkRun(string name, string command) {
+	string choir = smmChoirProblem(); // #647: a sink may be garbo, which clears the between-battle script
+	if (choir != "") { print("not started: " + name + ": " + choir, "red"); return false; }
 	if (gOverdrunkSinkRunner != "") return call boolean gOverdrunkSinkRunner(name, command);
 	return cli_execute(command);
 }
@@ -8570,7 +8573,9 @@ void dailyGrind() {
 		grindDolphinItem();
 	}
 
-	if (smmWorkshedReady()=="") assert(smmWorkshedSwitch(),"couldn't confirm the preferred owned workshed installation");
+	// The safe return (workshed plan 4.1, #611): the switch puts the keeper back
+	// through it, without buying, driving or aborting.
+	if (smmWorkshedReady()=="" && !smmWorkshedSwitch()) print("couldn't confirm the preferred owned workshed installation; the installed workshed stays", "orange");
 
     int [int, string] leaderboard = gingerbreadLeaderboard();
     boolean winSprinkles = leaderboard.rank1Amount() <= 3000; // we can get to 3000 in 30 turns

@@ -233,6 +233,16 @@ void testBuyBlock() {
 		check(smmSpendBuyBlock(tooth) != "" && smmSpendGuardedBuy(1, tooth, 1000, "block fixture") == 0 && smmSpendTestDirectBuyCalls == 1, "until that one is paused");
 		smmMuseumTestPause[kSmmMuseumApronKit] = "off";
 		check(smmSpendBuyBlock(kit) == "", "off lets smmSpend buy the kits");
+		// #609: the workshed plan's goods, with no setting.
+		item polka = $item[Polka Pop];
+		item gin = $item[bottle of gin];
+		smmSpendAverages[polka] = 1600.0;
+		check(smmSpendBuyBlock(polka) != "" && smmSpendGuardedBuy(1, polka, 1600, "block fixture") == 0 && smmSpendTestDirectBuyCalls == 1, "Polka Pop is never bought back");
+		check(smmSpendBuyableGap(smmSpendPausedGap(polka, 5000, 800), smmSpendBuyBlock(polka)) == 0, "nor by the portfolio, not even to the top ten");
+		check(smmSpendBuyableGap(smmSpendPausedGap(gin, 1300000, 0), smmSpendBuyBlock(gin)) == 0, "gin with the top ten covered: nothing toward first place");
+		check(smmSpendBuyableGap(smmSpendPausedGap(gin, 1300000, 5), smmSpendBuyBlock(gin)) == 5, "gin that lost the top ten: only the gap back to it");
+		smmMuseumTestPause[polka.to_int()] = "off";
+		check(smmSpendBuyBlock(polka) == "" && smmSpendPausedGap(polka, 5000, 800) == 5000, "off lets smmSpend buy Polka Pop");
 		// #590: a fully paused item is still bought by a guarded buy, but never by the portfolio, and never listed by it.
 		smmMuseumTestPause[tooth.to_int()] = "all";
 		check(smmSpendBuyBlock(tooth) == "" && smmSpendGuardedBuy(1, tooth, 1000, "block fixture") == 1 && smmSpendTestDirectBuyCalls == 2, "all: the guarded buy still buys");
@@ -252,6 +262,7 @@ void testBuyBlock() {
 		smmMuseumTestMode = false;
 		smmSpendTestMode = false;
 		remove smmSpendAverages[kit];
+		remove smmSpendAverages[$item[Polka Pop]];
 		remove smmSpendAverages[tooth];
 	}
 

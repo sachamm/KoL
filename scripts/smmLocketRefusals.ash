@@ -32,6 +32,11 @@ string kSmmLRPresumed = "presumed";
 // counts them as hardest.
 boolean [monster] kSmmChoirDemons = $monsters[knife-faced demon, vibrating demon, collector demon, boozehound demon, abdominous demon, overdressed demon, attentive demon];
 
+// The five monsters of the Black Rose Garden's maze. garden.open fights the
+// ones the locket lacks for free (smmGarden.ash, #596), so the clan fax leaves
+// them alone while the schedule can plant the rose.
+boolean [monster] kSmmRoseFoes = $monsters[rose golem, giant flamingo statue, rose garden gnome, hollow-eyed angel statue, rose garden ghost];
+
 // The demons as a |-separated list of names, the default of the completion
 // phase's exclusion setting (smm.daily.completionLocketExclude).
 string smmLRChoirDemonList() {

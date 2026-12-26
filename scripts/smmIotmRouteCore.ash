@@ -332,7 +332,7 @@ int smmIRSaleCapacity(item it) {
     return smmDailyLiquidCapacity(market.volume,smmEconLiquidHorizonDays(),smmEconMarketShare());
 }
 
-float smmIRSurplusValue(item it, int quantity) {
+float smmIROwnSurplusValue(item it, int quantity) {
     if (it==$item[none] || quantity<=0) return 0;
     float quoted=smmIRSaleValue(it);
     // A conversion quote is input opportunity cost, not evidence that an
@@ -341,6 +341,34 @@ float smmIRSurplusValue(item it, int quantity) {
     SmmNRMarket market=smmIRMarket(it);
     int price=market.valid ? floor(min(quoted,market.price)) : autosell_price(it);
     return smmDailyLiquidValue(quantity,smmIRResaleStock(it),smmIRSaleCapacity(it),price,autosell_price(it));
+}
+
+// Statuary chunks, by themselves or combined (a free multi-use): the most one
+// chunk brings. Products and the chunks each takes, from KoLmafia's concoctions.
+int [item] kSmmIRChunkUses = {$item[partial tombstone]:3, $item[giant stonefruit]:5, $item[bed of stone roses]:11, $item[wide-eyed cherub statue]:23};
+float smmIRChunkValue(float own, float [item] products) {
+    float best=own;
+    foreach it, chunks in kSmmIRChunkUses best=max(best,products[it]/chunks);
+    return best;
+}
+
+// The whole products some chunks make, plus the leftover chunks' share of the next one.
+float smmIRChunkShare(float whole, float withNext, int leftover, int chunks) {
+    return whole+max(0,withNext-whole)*leftover/to_float(chunks);
+}
+
+float smmIRSurplusValue(item it, int quantity) {
+    if (it==$item[none] || quantity<=0) return 0;
+    if (it==$item[statuary chunk]) {
+        float [item] products;
+        foreach product, chunks in kSmmIRChunkUses {
+            int whole=quantity/chunks;
+            float worth=smmIRChunkShare(smmIRSurplusValue(product,whole),smmIRSurplusValue(product,whole+1),quantity%chunks,chunks);
+            products[product]=worth*chunks/to_float(quantity);
+        }
+        return quantity*smmIRChunkValue(smmIROwnSurplusValue(it,quantity)/quantity,products);
+    }
+    return smmIROwnSurplusValue(it,quantity);
 }
 
 float smmIRRewardValue(item it, int quantity) {
@@ -575,7 +603,8 @@ void smmIRDiscover() {
         smmIRVisit("desc_item.php?whichitem="+$item[legendary acorndion].descid);
     // Discover the existing garden only; never plant or replace a crop here.
     int [item] camp=get_campground();
-    if ((camp contains $item[black garden rose]) && my_inebriety()<=inebriety_limit()) {
+    // A day pass opens a maze beside any other crop (garden.md R11, #597).
+    if (((camp contains $item[black garden rose]) || get_property("_blackRoseGardenToday").to_boolean()) && my_inebriety()<=inebriety_limit()) {
         string page=smmIRVisit("campground.php?action=rosegarden");
         if (handling_choice() && last_choice()==1637) {
             smmIRGarden=smmIRParseGarden(page);
@@ -594,6 +623,13 @@ void smmIRDiscover() {
 
 boolean smmIRSkeleton(monster foe) { return foe.attributes.contains_text("SKELETON"); }
 
+// KoLmafia's data gives the rose golem a "black rose key" (10565, an old quest
+// item). The golem drops the black thorn key, which opens the maze's chests
+// (docs/slot-plans/garden.md R10, #596).
+item smmIRDropItem(monster foe, item listed) {
+    return foe==$monster[rose golem] && listed==$item[black rose key] ? $item[black thorn key] : listed;
+}
+
 boolean smmIRSimpleLoot(monster foe) {
     foreach i, drop in item_drops_array(foe)
         if (drop.type=="c" || drop.type=="0" || drop.rate<=0) return false;
@@ -606,7 +642,7 @@ float smmIRLoot(monster foe, float bonus, boolean forced) {
         if (drop.type=="p" || drop.type=="b" || drop.type=="a" || drop.type=="c" || drop.type=="0") continue;
         if (drop.type!="" && drop.type!="n" && drop.type!="f") continue;
         float chance=forced ? 1.0 : min(1.0,max(0.0,drop.rate*(drop.type=="f" ? 1 : 1+bonus/100.0)/100.0));
-        value += chance*smmIRRewardValue(drop.drop);
+        value += chance*smmIRRewardValue(smmIRDropItem(foe,drop.drop));
     }
     return value;
 }
@@ -616,7 +652,7 @@ float smmIRCashLoot(monster foe, float bonus) {
     foreach i, drop in item_drops_array(foe) {
         if (drop.rate<=0 || (drop.type!="" && drop.type!="n" && drop.type!="f")) continue;
         float chance=min(1.0,drop.rate*(drop.type=="f" ? 1 : 1+bonus/100.0)/100.0);
-        result+=chance*smmIRSurplusValue(drop.drop,1);
+        result+=chance*smmIRSurplusValue(smmIRDropItem(foe,drop.drop),1);
     }
     return result;
 }
@@ -738,7 +774,7 @@ boolean [item] smmIRExpectedOutputs(SmmIRWork work) {
         if (work.kind!="sword.seed" && companion==$familiar[Sword of S Words] && foe.copyable && !foe.boss
             && get_property("_swordOfSWordsKills").to_int()<100 && to_monster(get_property("swordOfSWordsMonster"))!=$monster[none])
             loot=to_monster(get_property("swordOfSWordsMonster"));
-        foreach i, drop in item_drops_array(loot) if (drop.rate>0 && (drop.type=="" || drop.type=="n" || drop.type=="f")) result[drop.drop]=true;
+        foreach i, drop in item_drops_array(loot) if (drop.rate>0 && (drop.type=="" || drop.type=="n" || drop.type=="f")) result[smmIRDropItem(loot,drop.drop)]=true;
         if (companion==$familiar[Robortender] && kRobortenderDrops()[foe.phylum]!=$item[none]) result[kRobortenderDrops()[foe.phylum]]=true;
         if (companion==$familiar[Mini Kiwi]) result[$item[mini kiwi]]=true;
         if (companion==$familiar[Peace Turkey]) {
@@ -747,7 +783,7 @@ boolean [item] smmIRExpectedOutputs(SmmIRWork work) {
         }
         if (companion==$familiar[Skeleton of Crimbo Past] && smmIRSkeleton(foe)) result[$item[knucklebone]]=true;
     }
-    if (work.kind=="collection.farm" || work.kind=="pasta.summon" || work.kind=="garden.harvest" || work.kind=="garden.mushroom"
+    if (work.kind=="collection.farm" || work.kind=="pasta.summon" || work.kind=="garden.mushroom"
         || work.kind=="coin.buy" || work.kind=="bones.buy" || work.kind=="craft" || work.kind=="cupid.collect"
         || work.kind=="extra.coin.sale" || work.kind=="extra.coin.unique" || work.kind=="extra.coin.collection"
         || work.kind=="more.cast" || work.kind=="more.buy" || work.kind=="more.kiwi" || work.kind=="more.create"
@@ -761,7 +797,7 @@ float smmIRMonsterProgress(monster foe) {
     foreach i, drop in item_drops_array(foe) {
         if (drop.rate<=0 || (drop.type!="" && drop.type!="n" && drop.type!="f")) continue;
         float chance=min(1.0,drop.rate*(drop.type=="f" ? 1 : 1+item_drop_modifier()/100.0)/100.0);
-        bonus+=chance*smmMuseumProgress(drop.drop,1);
+        bonus+=chance*smmMuseumProgress(smmIRDropItem(foe,drop.drop),1);
     }
     return bonus;
 }
@@ -771,7 +807,6 @@ float smmIRWorkProgress(SmmIRWork work) {
     if (work.kind=="ember.hulk") return smmMuseumProgress($item[embering hunk],1);
     if (work.kind=="collection.farm") return work.option/1000000.0*smmMuseumProgress(work.product,1);
     if (work.kind=="pasta.summon") return smmMuseumProgress(work.product,work.option);
-    if (work.kind=="garden.harvest") return smmMuseumProgress(work.product,work.choice_id);
     if (work.kind=="garden.mushroom") return smmIRMonsterProgress($monster[piranha plant])+smmMuseumProgress(work.product,work.choice_id);
     if (work.kind=="coin.buy" || work.kind=="bones.buy" || work.kind=="craft"
         || work.kind=="extra.coin.sale" || work.kind=="extra.coin.unique" || work.kind=="extra.coin.collection"
@@ -926,7 +961,6 @@ void smmIRAdd(string id, string description, SmmIRWork work, float benefits, flo
 int smmIRGuaranteedCopies(SmmIRWork work) {
     if (work.product==$item[none]) return 0;
     if (work.kind=="pasta.summon") return max(0,work.option);
-    if (work.kind=="garden.harvest") return max(0,work.choice_id);
     if (($strings[coin.buy,bones.buy,craft,extra.coin.sale,extra.coin.unique,extra.coin.collection,more.cast,more.buy,more.kiwi,more.create,more.photo,more.catalogue,more.shopgear,cupid.collect,ember.hulk]) contains work.kind) return 1;
     return 0;
 }

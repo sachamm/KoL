@@ -2453,11 +2453,23 @@ int [monster] smmCHardness(boolean [monster] missing) {
 }
 
 // allowed = the monster ask.fax was answered yes for, "" when nothing was.
+// garden.open photographs these for free, so the fax is not their last resort.
+boolean [monster] smmCGardenFoes(boolean routeOn, boolean rose) {
+	boolean [monster] out;
+	if (routeOn && rose) foreach foe in kSmmRoseFoes out[foe] = true;
+	return out;
+}
+boolean [monster] smmCGardenFoesNow() {
+	return smmCGardenFoes(get_property("smm.IR.enabled") != "false",
+		my_garden_type() == "black_rose" || available_amount($item[black garden rose]) > 0);
+}
+
 monster smmCFaxTarget(boolean [monster] missing, string allowed) {
 	// Reach and hardness are judged on the monsters the sweep goes after, so a
 	// monster left alone cannot make a zone look worth the sweep's turn.
 	boolean [monster] skip = smmCLeftAloneNow();
 	boolean [monster] workable = smmCWorkable(missing, skip);
+	foreach foe in smmCGardenFoesNow() skip[foe] = true;
 	monster [int] candidates = smmCFaxCandidates(missing, smmCReachable(workable), smmCHardness(workable), skip);
 	monster kept = smmCFaxAllowedOf(candidates, allowed);
 	if (kept != $monster[none] && can_faxbot(kept)) return kept;

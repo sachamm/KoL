@@ -25,7 +25,7 @@ A value counts as **enough** with at least five uses in the last 30 days and a 9
 | Möbius | Measured from logs: alarm when offered, otherwise the nap | Passive |
 | Mayam | Settled: garbo's plan; the other plan differs by about 2,000 Meat a day or less | Passive |
 | Fiesta Exit | Settled: Shadow Rift; no other target is planned | Nothing to measure |
-| Monodent wave | Not worth measuring until Barf Mountain can be fought underwater ([#605](https://github.com/sachamm/KoL/issues/605)) | Nothing yet |
+| Monodent wave | Unused: garbo dresses for a flooded Barf Mountain but does not price it, and has no sea zone to farm instead ([#605](https://github.com/sachamm/KoL/issues/605)) | Nothing yet |
 | Monodent lightning | Settled: no target | Nothing to measure |
 | Back in Time | **Unknown**: never cast | One supervised session, then every cast the route makes |
 | Across the Battlefield | **Unknown**: never cast | One supervised session, then every cast the route makes |
@@ -66,7 +66,8 @@ Garbo uses all the symbols before `good_night` reaches smmdaily's chooser, so th
 ### Monodent
 
 - **Lightning** needs a monster worth removing where the paid turns go. All three Barf Mountain tourists are marked `NOBANISH` in KoLmafia's monster data, so there is none.
-- **Wave** adds 30% Meat and items to its zone and puts it underwater: about 75 Meat a tourist fight before the cost of underwater gear. It has never been cast. Whether garbo can farm an underwater Barf Mountain is [#605](https://github.com/sachamm/KoL/issues/605); measuring the wave before that would measure the wrong outfit.
+- **Wave** adds 30% Meat and items to its zone and puts it underwater: about 75 Meat a tourist fight before the cost of underwater gear. It has never been cast. garbo (release 9dd27a88) would half handle it: in a flooded zone it asks for underwater gear, and wears the Monodent there without Fishy, but its Barf strategy still counts as dry land, so its buff choices ignore the underwater Meat penalty and no Fishy is planned. It never floods Barf itself. So casting first still risks the day's farming.
+- **A sea zone instead of Barf** is not on offer ([#605](https://github.com/sachamm/KoL/issues/605)). garbo farms The Coral Corral or The Marinara Trench only when the Book of Facts gives Fishy for the sea cow or the giant squid. The fact depends only on class, path and monster, and for this character (Turtle Tamer, no path) KoLmafia r29555 computes Imagining Guts for the sea cow and a 10% MP restore for the giant squid. After an ascension, ask again without logging in: `effect_fact($class[Turtle Tamer], $path[none], $monster[sea cow])` with the new class and path. In aftercore a Pastamancer gets Fishy from the sea cow and an Accordion Thief from the giant squid.
 
 ### Back in Time and Across the Battlefield
 
