@@ -196,15 +196,46 @@ boolean smmDCPFloatOk(int floatCap, int outlayToday, int carriedCost, int next) 
 	return next > 0 && max(0, outlayToday) + max(0, carriedCost) + next <= floatCap;
 }
 
-// After a purchase: "" when Meat fell by exactly the price shown, exactly one
-// pickaxe arrived and the next full price is the last one + 100,000. Anything
-// else stops the ladder for the day.
-string smmDCPAfterBuyProblem(int price, int meatBefore, int meatAfter, int haveBefore, int haveAfter, int fullBefore, SmmDCPPage after) {
+// What the game says a purchase cost: the one "You spent N Meat" in its answer.
+// 0 when there is none, more than one, or N is not a plain number.
+int smmDCPSpentFrom(string html) {
+	matcher m = create_matcher("You spent\\s+([0-9][0-9,]*)\\s+[Mm]eat\\.?", html);
+	if (!find(m)) return 0;
+	string shown = group(m, 1);
+	if (find(m)) return 0;
+	if (!create_matcher("^[0-9]{1,3}(,[0-9]{3})*$", shown).find() && !create_matcher("^[0-9]+$", shown).find()) return 0;
+	if (length(shown) > 15) return 0;
+	return max(0, shown.to_int());
+}
+
+// The cost to record for a purchase. A sale in our own shop can land between
+// the two Meat readings, so Meat can fall by less than was spent, or rise: the
+// amount the game says was spent is the cost then. The session log holds the
+// same amount, so the ledger does not take the purchase from it again (#695).
+// With no such amount, or when Meat fell by more, the cost is the fall in Meat.
+int smmDCPPaidFrom(int meatBefore, int meatAfter, int spent) {
+	int delta = meatBefore - meatAfter;
+	if (spent > 0 && delta <= spent) return spent;
+	return max(0, delta);
+}
+
+// After a purchase: "" when exactly one pickaxe arrived, the price shown is
+// what was paid and the next full price is the last one + 100,000. Anything
+// else stops the ladder for the day. Meat falling by less than the price is
+// all right only when the game says it charged the price (`spent`, 0 = it did
+// not say): a sale in our own shop made up the difference (#695).
+string smmDCPAfterBuyProblem(int price, int meatBefore, int meatAfter, int spent, int haveBefore, int haveAfter, int fullBefore, SmmDCPPage after) {
 	if (haveAfter - haveBefore != 1) return (haveAfter - haveBefore) + " pickaxes arrived, not 1";
-	if (meatBefore - meatAfter != price) return "Meat fell by " + (meatBefore - meatAfter) + ", not the price shown (" + price + ")";
+	int delta = meatBefore - meatAfter;
+	if (delta > price) return "Meat fell by " + delta + ", not the price shown (" + price + ")";
+	if (spent > 0 && spent != price) return "the shop charged " + spent + ", not the price shown (" + price + ")";
+	if (delta < price && spent != price) return "Meat fell by " + delta + ", not the price shown (" + price + ") (no 'You spent' in response)";
 	if (!after.ok) return "the page after the purchase was not recognised: " + after.problem;
 	if (after.full != fullBefore + kSmmDCPStep) return "the next full price is " + after.full + ", not " + (fullBefore + kSmmDCPStep);
 	return "";
+}
+string smmDCPAfterBuyProblem(int price, int meatBefore, int meatAfter, int haveBefore, int haveAfter, int fullBefore, SmmDCPPage after) {
+	return smmDCPAfterBuyProblem(price, meatBefore, meatAfter, 0, haveBefore, haveAfter, fullBefore, after);
 }
 
 // The ask: max(mall - 1, yesterday's day average) while the day average is
@@ -660,14 +691,16 @@ SmmDCPRun smmDCPLadder(string mode) {
 				break;
 			}
 			int have = smmDCPIoInt("have");
-			smmDCPIo("buy");
-			int paid = meat - smmDCPIoInt("meat");
+			string buyHtml = smmDCPIo("buy");
+			int meatAfter = smmDCPIoInt("meat");
+			int spent = smmDCPSpentFrom(buyHtml);
+			int paid = smmDCPPaidFrom(meat, meatAfter, spent);
 			int arrived = max(0, smmDCPIoInt("have") - have);
 			// What happened is recorded before it is judged.
 			if (arrived > 0 || paid > 0) {
 				int n = 0;
 				while (n < max(1, arrived)) {
-					int cost = n == 0 ? max(0, paid) : 0;
+					int cost = n == 0 ? paid : 0;
 					boughtToday[count(boughtToday)] = cost;
 					if (arrived > 0) {
 						SmmPXLot lot;
@@ -682,18 +715,20 @@ SmmDCPRun smmDCPLadder(string mode) {
 				smmDSet(kSmmPXLotsKey, smmPXFormatLots(book.lots));
 				smmDSet(kSmmPXHeldKey, held.to_string());
 				smmDSet(kSmmDCPUnlistedKey, (smmDGet(kSmmDCPUnlistedKey).to_int() + arrived).to_string());
-				outlayToday += max(0, paid);
-				run.outlay += max(0, paid);
+				outlayToday += paid;
+				run.outlay += paid;
 				run.bought += arrived;
 			}
 			SmmDCPPage after = smmDCPParsePage(smmDCPIo("shop"));
 			blackDay = smmDCPIo("blackday") == "true";
-			string problem = smmDCPAfterBuyProblem(page.price, meat, meat - paid, have, have + arrived, page.full, after);
+			string problem = smmDCPAfterBuyProblem(page.price, meat, meatAfter, spent, have, have + arrived, page.full, after);
 			if (problem != "") {
 				smmDCPStop("after a purchase at " + page.price + ": " + problem);
 				run.ended = "purchase check failed: " + problem;
 				break;
 			}
+			if (meat - meatAfter < page.price) smmDCPNote("the shop confirmed " + paid + " Meat paid, but Meat on hand fell by only " + (meat - meatAfter)
+				+ ": likely a sale in our own shop during the purchase; the ladder carries on");
 			smmDCPNote("bought 1 pickaxe for " + paid + " Meat (full price " + page.full + "); next full price " + after.full);
 			page = after;
 		}
