@@ -34,6 +34,18 @@ void main() {
  check(smmTattooOutfits()["FantasyRealm Warrior's Outfit"]=="frtat1" && smmTattooOutfits()["Guzzlr Uniform"]=="guzzlrtat","installed native data includes IoTM outfit tattoos");
  SmmIRWork outfitWork; outfitWork.kind="tattoo.outfit"; outfitWork.parameters="Guzzlr Uniform"; outfitWork.counter="guzzlrtat";
  check(!smmIROutfitTattooDispatch(outfitWork),"logged-out outfit claim refuses before any request");
+ // #598: the outfits whose tattoos wait for the finished Artist quest
+ string [string] claimImages={"Scorched Skeleton Suit":"sskeltat","Governor's Daughter's Fancy Finery":"govtat","Hellish Leathers":"cenotat"};
+ int [string] claimPieces={"Scorched Skeleton Suit":3,"Governor's Daughter's Fancy Finery":3,"Hellish Leathers":4};
+ foreach name, image in claimImages {
+  check(smmTattooOutfits()[name]==image,name+" gives the tattoo "+image);
+  check(count(outfit_pieces(name))==claimPieces[name],name+" has "+claimPieces[name]+" pieces");
+  check(!smmTattooOutfitOwned(name),name+" is not claimable without its pieces");
+ }
+ string town="place.php?whichplace=town_wrong";
+ check(smmIRArtistUrl("<a href='"+town+"&action=townwrong_artist_quest'>")==town+"&action=townwrong_artist_quest","the Artist's link is read from the map");
+ check(smmIRArtistUrl("<a href='"+town+"&action=townwrong_artist_noquest'>")==town+"&action=townwrong_artist_noquest","whichever of the two the map shows");
+ check(smmIRArtistUrl("")==town+"&action=townwrong_artist_quest","and KoLmafia's own link for a finished quest when the map shows neither");
  SmmTrophySnapshot trophy=smmTrophyParse("Trophies <td><img src=\"https://images.kingdomofloathing.com/otherimages/trophies/a.gif\"><td>A trophy< input name=public17 checked >",
   "Trophy Hut <a href='trophy.php?action=buytrophy&whichtrophy=18'>buy</a><input name=whichtrophy value=19>");
  check(trophy.ownedValid && trophy.owned[17]=="A trophy" && count(trophy.owned)==1,"owned trophy IDs and names follow native page records");
@@ -938,9 +950,9 @@ void main() {
 	remove smmDTestProps["smm.daily.completionLocketExclude"];
 	remove smmDTestProps[kSmmLRKey];
 	boolean [monster] excludedNow = smmCExcludedNow();
-	check(count(excludedNow) == 7 && (excludedNow contains $monster[vibrating demon]), "unset, the exclusion leaves the seven demons alone while #615 is open");
+	check(count(excludedNow) == 7 && (excludedNow contains $monster[vibrating demon]), "unset, the exclusion leaves the seven demons alone until the locket block");
 	smmDTestProps["smm.daily.completionLocketExclude"] = "none";
-	check(count(smmCExcludedNow()) == 0 && count(smmCLeftAloneNow()) == 0, "none clears the exclusion (answers (b) and (d))");
+	check(count(smmCExcludedNow()) == 0 && count(smmCLeftAloneNow()) == 0, "none clears the exclusion");
 	smmDTestProps["smm.daily.completionLocketExclude"] = "vibrating demon";
 	check(count(smmCExcludedNow()) == 1 && (smmCExcludedNow() contains $monster[vibrating demon]), "the exclusion can name fewer monsters");
 	remove smmDTestProps["smm.daily.completionLocketExclude"];

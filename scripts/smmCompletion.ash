@@ -40,7 +40,7 @@ boolean smmCSettings =
 	&& smmDDeclare("completionHeartstoneTurns", "8", "most of those turns a day that go to Heartstone letters; 0 turns it off (letters are still taken on the phase's other fights)")
 	&& smmDDeclare("completionCupidBow", "true", "true takes a familiar whose own equipment is not owned along on the phase's fights with the toy Cupid bow on: five fights with one familiar give its equipment, once a day each")
 	&& smmDDeclare("completionLocketDaily", "2", "most new combat lover's locket monsters a day the completion phase goes after (the locket sweep stops there and completion.fax waits); 0 stops both")
-	&& smmDDeclare("completionLocketExclude", smmLRChoirDemonList(), "monsters completion.locket, completion.fax and ask.fax leave alone, separated by | (names or ids); none clears it. The default is the seven Hell's Bell Choir demons while Sacha's box decision (#615) is open: keep it under answers (a) and (c) until each demon is in the locket, on smm.completion.locketRefused or given its wish or fax by Sacha, and set it to none under (b) and (d) (docs/slot-plans/workshed.md 6.3, follow-up 10)")
+	&& smmDDeclare("completionLocketExclude", smmLRChoirDemonList(), "monsters completion.locket, completion.fax and ask.fax leave alone, separated by | (names or ids); none clears it. The default is the seven Hell's Bell Choir demons, which the locket block fights (smmdaily choir block): leave it until each demon is in the locket, on smm.completion.locketRefused or given its wish or fax by Sacha. Never clear it for all seven at once: four of them need a prepared fight (docs/slot-plans/workshed.md 3.4 and 6.3)")
 	&& smmDDeclare("completionLocketFax", "true", "true lets completion.fax offer to change the clan fax to a monster the locket lacks that the sweep and the other completion steps cannot reach at a fair cost, hardest first. Clan rule: it asks in a dialog (cancel after 1 minute), then in clan chat, and changes the fax only if nobody objects within 1 minute")
 	&& smmDDeclare("completionNoncombatZones", "false", "true lets the locket sweep use every zone that also holds noncombat adventures. The default keeps to all-combat zones and the checked list in scripts/smmSweepZones.ash; the sweep leaves a choice without an answer and skips that zone from then on")
 	&& smmDDeclare("completionSafeMixedZones", "", "more mixed combat/noncombat zones the sweep may enter, besides the checked list in scripts/smmSweepZones.ash, separated by | (allowed even when completionNoncombatZones is false)")
@@ -1716,7 +1716,7 @@ void smmDCompletionRead() {
 				}
 			if (excluded > 0)
 				smmCRow("locket exclusion", excluded + " missing monster" + (excluded == 1 ? "" : "s") + " left alone by the sweep and the fax (smm.daily.completionLocketExclude)",
-					choir ? "the Choir demons wait for Sacha's box decision (#615); set the setting to none under answers (b) and (d)" : "set the setting to none to go after them (left empty it falls back to the seven Choir demons)");
+					choir ? "the Choir demons wait for the locket block (smmdaily choir block); leave the setting until each is in the locket or on smm.completion.locketRefused" : "set the setting to none to go after them (left empty it falls back to the seven Choir demons)");
 			smmCReadCheckedZones(workable);
 		}
 	}
