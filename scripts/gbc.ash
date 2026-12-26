@@ -55,6 +55,25 @@ boolean smmGbcSuppliesDue(string boughtToday) {
 	return !boughtToday.to_boolean();
 }
 
+// A gingerbread cigarette ends the fight with one of these. Without one, or
+// against anything else, the fight needs the ordinary combat script: on
+// 2026-12-25 the cigarettes ran out, the macro did nothing and the run stopped
+// inside the fight, twice (#683).
+string kGbcCigaretteMacro = "use gingerbread cigarette;";
+boolean [monster] kGbcCigaretteMonsters = $monsters[gingerbread convict, gingerbread finance bro,
+	gingerbread gentrifier, gingerbread lawyer, gingerbread tech bro, Judge Fudge];
+
+// "" runs the ordinary combat script.
+string gbcFightMacro(string scriptString, monster foe, int cigarettes) {
+	if (scriptString == kGbcCigaretteMacro && (cigarettes < 1 || !(kGbcCigaretteMonsters contains foe))) return "";
+	return scriptString;
+}
+
+// Called for every turn, so it notices when the last cigarette is used.
+string gbcRunTurn(string pageString, string scriptString) {
+	return runTurn(pageString, gbcFightMacro(scriptString, last_monster(), item_amount($item[gingerbread cigarette])));
+}
+
 // morningLoc and eveningLoc are more relevant for the choices than what locations are actually adventured at
 void grindGingerbread(boolean takeShortcut, location noonLoc, int noonChoice, location midnightLoc, int midnightChoice) {
 
@@ -79,7 +98,7 @@ void grindGingerbread(boolean takeShortcut, location noonLoc, int noonChoice, lo
 	turnsUsed = effectiveGingerbreadCityTurns();
 	while (turnsUsed < 9) {
 		print("grindGingerbread: MORNING", "blue");
-		redirectAdventure(gkGrindLocation, 9 - turnsUsed, "if monstername gingerbread convict || monstername gingerbread finance bro || monstername gingerbread gentrifier || monstername gingerbread lawyer || monstername gingerbread tech bro || monstername Judge Fudge;use gingerbread cigarette;endif;");
+		redirectAdventure(gkGrindLocation, 9 - turnsUsed, kGbcCigaretteMacro, "gbcRunTurn");
 		turnsUsed = effectiveGingerbreadCityTurns();
 	}
 
@@ -98,7 +117,7 @@ void grindGingerbread(boolean takeShortcut, location noonLoc, int noonChoice, lo
 	turnsUsed = effectiveGingerbreadCityTurns();
 	while (turnsUsed >= 10 && turnsUsed < 19) {
 		print("grindGingerbread: AFTERNOON/EVENING", "blue");
-		redirectAdventure(gkGrindLocation, 19 - turnsUsed, "if monstername gingerbread convict || monstername gingerbread finance bro || monstername gingerbread gentrifier || monstername gingerbread lawyer || monstername gingerbread tech bro || monstername Judge Fudge;use gingerbread cigarette;endif;");
+		redirectAdventure(gkGrindLocation, 19 - turnsUsed, kGbcCigaretteMacro, "gbcRunTurn");
 		turnsUsed = effectiveGingerbreadCityTurns();
 	}
 
@@ -116,7 +135,7 @@ void grindGingerbread(boolean takeShortcut, location noonLoc, int noonChoice, lo
 	// AFTER MIDNIGHT
 	turnsUsed = effectiveGingerbreadCityTurns();
 	while (turnsUsed >= 20 && !takeShortcut) {
-		redirectAdventure(gkGrindLocation, 15, "if monstername gingerbread convict || monstername gingerbread finance bro || monstername gingerbread gentrifier || monstername gingerbread lawyer || monstername gingerbread tech bro || monstername Judge Fudge;use gingerbread cigarette;endif;");
+		redirectAdventure(gkGrindLocation, 15, kGbcCigaretteMacro, "gbcRunTurn");
 		turnsUsed = effectiveGingerbreadCityTurns();
 	}
 }
@@ -166,7 +185,7 @@ void grindGingerbreadDEPRECATED(boolean takeShortcut, boolean adventureAfterMidn
 		turnsUsed = effectiveGingerbreadCityTurns();
 		while (turnsUsed < 9) {
 			print("MORNING", "blue");
-			redirectAdventure(kGrindLocation, 9 - turnsUsed, "if monstername gingerbread convict || monstername gingerbread finance bro || monstername gingerbread gentrifier || monstername gingerbread lawyer || monstername gingerbread tech bro || monstername Judge Fudge;use gingerbread cigarette;endif;");
+			redirectAdventure(kGrindLocation, 9 - turnsUsed, kGbcCigaretteMacro, "gbcRunTurn");
 			turnsUsed = effectiveGingerbreadCityTurns();
 		}
 
@@ -210,7 +229,7 @@ void grindGingerbreadDEPRECATED(boolean takeShortcut, boolean adventureAfterMidn
 		turnsUsed = effectiveGingerbreadCityTurns();
 		while (turnsUsed >= 10 && turnsUsed < 19) {
 			print("AFTERNOON/EVENING", "blue");
-			redirectAdventure(kGrindLocation, 19 - turnsUsed, "if monstername gingerbread convict || monstername gingerbread finance bro || monstername gingerbread gentrifier || monstername gingerbread lawyer || monstername gingerbread tech bro || monstername Judge Fudge;use gingerbread cigarette;endif;");
+			redirectAdventure(kGrindLocation, 19 - turnsUsed, kGbcCigaretteMacro, "gbcRunTurn");
 			turnsUsed = effectiveGingerbreadCityTurns();
 		}
 
@@ -265,7 +284,7 @@ void grindGingerbreadDEPRECATED(boolean takeShortcut, boolean adventureAfterMidn
 		// AFTER MIDNIGHT
 		turnsUsed = effectiveGingerbreadCityTurns();
 		while (turnsUsed >= 20 && adventureAfterMidnight) {
-			redirectAdventure(kGrindLocation, 15, "if monstername gingerbread convict || monstername gingerbread finance bro || monstername gingerbread gentrifier || monstername gingerbread lawyer || monstername gingerbread tech bro || monstername Judge Fudge;use gingerbread cigarette;endif;");
+			redirectAdventure(kGrindLocation, 15, kGbcCigaretteMacro, "gbcRunTurn");
 			turnsUsed = effectiveGingerbreadCityTurns();
 		}
 	} finally {
