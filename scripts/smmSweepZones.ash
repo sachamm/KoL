@@ -256,19 +256,39 @@ string smmCHardnessText(int hardness) {
 string kSmmCClosedZonesKey = "smm.completion.closedZones"; // kept: "<zone>#<yyyyMMdd>#<why>"
 int kSmmCClosedDays = 7;
 
+// The one cause that lasts until the clan acts. On 2026-12-25 KoL refused the
+// sewers although the clan's pages showed their map (sewer1.gif) and no way
+// deeper: those pages look the same before and after the raid's end. The clan's
+// chat had said on December 14 that the instance was complete. Only the raid
+// log tells, so such a zone stays closed while the log says so, and is free as
+// soon as it no longer does, not after a week.
+string kSmmCRaidOver = "the clan's Hobopolis raid is over (Hodgman is defeated)";
+string kSmmCRaidCheckedKey = "_smm.completion.raidChecked"; // the raid log was read again today
+string kSmmCNoCause = "no known reason";
+
+// The raid log (clan_raidlogs.php) lists what was done in the raids under way.
+boolean smmCRaidLogRead(string log) { return create_matcher("(?i)clan dungeons", log).find(); }
+boolean smmCRaidOver(string log) { return smmCRaidLogRead(log) && create_matcher("(?i)defeated\\s+(?:<[^>]*>\\s*)*Hodgman, The Hoboverlord", log).find(); }
+
 boolean smmCClanDungeon(string zone) { return $strings[Clan Basement, Hobopolis, Dreadsylvania] contains zone; }
 
-// Why KoL refused a clan dungeon zone, from the clan's basement page and the
-// Hobopolis page. The markers are the ones canadv.ash has long relied on.
-string smmCClosedCause(string name, string zone, string basement, string hobopolis) {
+// Why KoL refused a clan dungeon zone, from the clan's basement page, the
+// Hobopolis page and the raid log. The markers of the first two are the ones
+// canadv.ash has long relied on.
+string smmCClosedCause(string name, string zone, string basement, string hobopolis, string raidLog) {
 	if (basement.contains_text("not allowed")) return "the clan does not let this character into its dungeons";
 	string note;
 	if (zone == "Hobopolis") {
+		if (smmCRaidOver(raidLog)) return kSmmCRaidOver;
 		boolean crossed = hobopolis.contains_text("deeper.gif");
 		if (name == "A Maze of Sewer Tunnels" && crossed) return "this character has already crossed the sewers";
-		// No way past the sewers: not crossed yet, or no Hobopolis at all. The
-		// page alone does not say which, so the pictures are still named.
-		if (name != "A Maze of Sewer Tunnels" && !crossed) note = "no way past the sewers is shown; ";
+		if (name != "A Maze of Sewer Tunnels" && !crossed) {
+			// The sewers' own map without a way deeper: not crossed yet.
+			if (hobopolis.contains_text("hobopolis/sewer1.gif")) return "this character has not crossed the sewers";
+			// Neither: perhaps no Hobopolis at all, so the pictures are still named.
+			note = "no way past the sewers is shown; ";
+		}
+		note += smmCRaidLogRead(raidLog) ? "the raid log shows no defeat of Hodgman; " : "the raid log could not be read; ";
 	}
 	// Name the pictures, Hobopolis first, so the next log shows what to look for.
 	string seen;
@@ -280,7 +300,7 @@ string smmCClosedCause(string name, string zone, string basement, string hobopol
 		seen += (seen == "" ? "" : " ") + picture;
 		shown += 1;
 	}
-	return note + "no known reason on the clan's pages, which show " + (seen == "" ? "no pictures" : seen);
+	return note + kSmmCNoCause + " on the clan's pages, which show " + (seen == "" ? "no pictures" : seen);
 }
 
 // Whole days between two yyyyMMdd dates; rounded, as a clock change makes one
@@ -295,12 +315,16 @@ boolean smmCClosedStill(string date, string today) {
 	return days >= 0 && days < kSmmCClosedDays;
 }
 
+string smmCClosedUntil(string why) {
+	return why.contains_text(kSmmCRaidOver) ? "when the raid log shows a new raid" : "after " + kSmmCClosedDays + " days";
+}
+
 // Why a zone is left alone now, "" when it is not.
 string smmCClosedWhy(string list, string name, string today) {
 	foreach i, entry in split_string(list, "\\|") {
 		string [int] part = split_string(entry, "#");
 		if (count(part) == 3 && part[0] == name && smmCClosedStill(part[1], today))
-			return "KoL refused it on " + part[1] + " (" + part[2] + "); it is tried again after " + kSmmCClosedDays + " days";
+			return "KoL refused it on " + part[1] + " (" + part[2] + "); it is tried again " + smmCClosedUntil(part[2]);
 	}
 	return "";
 }
@@ -313,6 +337,23 @@ string smmCWithClosed(string list, string name, string today, string why) {
 		if (count(part) == 3 && part[0] != name && smmCClosedStill(part[1], today)) kept = smmCWithEntry(kept, entry);
 	}
 	return smmCWithEntry(kept, name + "#" + today + "#" + replace_all(create_matcher("[|#]", why), " "));
+}
+
+// The list after another look at the raid log: zones closed by the raid's end
+// stay closed from today, or are free again once a new raid is under way. A
+// page that is not the raid log changes nothing, so they then end by date.
+string smmCRaidLooked(string list, string today, string raidLog) {
+	if (!smmCRaidLogRead(raidLog)) return list;
+	string kept;
+	foreach i, entry in split_string(list, "\\|") {
+		string [int] part = split_string(entry, "#");
+		if (count(part) == 3 && part[2] == kSmmCRaidOver) {
+			if (!smmCRaidOver(raidLog)) continue;
+			entry = part[0] + "#" + today + "#" + part[2];
+		}
+		kept = smmCWithEntry(kept, entry);
+	}
+	return kept;
 }
 
 // ---------------------------------------------------------------------------

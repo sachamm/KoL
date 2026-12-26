@@ -40,7 +40,7 @@ Rules that apply to every step: the first piece found on a day takes 6 encounter
 1. **No clan ask.** Sacha, 2026-12-10: adventuring in Hobopolis is normal member play and needs no clan-chat ask (unlike changing the fax).
 2. **Choices.** For the visit only, the worker sets these choices (by KoLmafia number) and puts the old values back after: 219 The Furtivity of My City, option 1 (fight a sleaze hobo); 223 Getting Clubbed, option 1 (try to get inside); 224 Exclusive!, option 1 (fight a sleaze hobo); 205 Van, Damn, option 2 (walk away from Chester, no turn used). It never picks the options that spend clan Meat, move trash or change the club's popularity.
 3. **Chester.** When the zone is clear of hobos, every visit is Chester's van. The worker then stops and leaves the zone alone for the day; the boss is for the clan's raid.
-4. **Not opened.** KoLmafia cannot tell whether the clan has opened the zone (1,250 hobos killed in Town Square). If it is closed, the first visit is refused, no turn is spent, and the zone is skipped for the rest of the day.
+4. **Not opened.** KoLmafia cannot tell whether the clan has opened the zone (1,250 hobos killed in Town Square). If it is closed, the first visit is refused, no turn is spent, and the zone is left alone: until the clan's next raid when the raid log says Hodgman is defeated, otherwise for 7 days ([daily-script.md](daily-script.md)).
 5. **Lucky!** The worker stays out while Lucky! is active, so it is not spent on the zone's lucky noncombat.
 6. It shares the worker's 6 turns and its one-piece-a-day rule with the tank. Kills here count toward the clan's Hobopolis progress like any member's.
 
