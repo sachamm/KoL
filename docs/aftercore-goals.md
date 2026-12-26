@@ -43,6 +43,12 @@ Sacha added skills on 2026-12-24:
 
 > we definitely want to learn all skills as part of completionism.
 
+Sacha settled packages on 2026-12-25, about the Hell's Bell Choir ([#615](https://github.com/sachamm/KoL/issues/615)):
+
+> it is already opened and i will always want to open iotm packages for iotm that i don't have.
+
+So opening the package of an Item of the Month that Tquilla does not have yet is always wanted, whatever the package would sell for, and needs no open, keep or sell question. This does not cover spare packages of one Tquilla already has, or buying a package.
+
 What it covers:
 
 - **Scope.** Every skill Tquilla can learn (see **Skills** below), and every Item of the Month Tquilla owns, whether used from inventory, the campground, the workshed, the garden or the Chateau. Clan items (the fax machine, the clan VIP lounge furniture and other clan furnishings) are out of scope.
