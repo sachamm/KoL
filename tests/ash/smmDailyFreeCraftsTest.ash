@@ -201,6 +201,18 @@ void testDemandCapsAndValuation() {
 		smmDFCOutputListBlockedFrom(false, true, true, false));
 	check(round(unknownGoalVal) == 0, "unranked displayable product yields 0 output value when Museum tracking is enabled: got " + round(unknownGoalVal));
 
+	// Executable resale price cap (Codex P2 PRRT_kwDOGsSmvs7JZJ7d)
+	check(smmDFCExecutableResalePriceFrom(5000, 3200, 0, 0) == 3200,
+		"resale price is capped at lower current mall_price (3200 < 5000)");
+	check(smmDFCExecutableResalePriceFrom(5000, 6000, 0, 0) == 5000,
+		"resale price stays at verified marketPrice when current mall_price is higher");
+	check(smmDFCExecutableResalePriceFrom(5000, 4500, 3, 2800) == 2800,
+		"resale price is capped at lower existing shop_price when shop_amount > 0");
+	check(smmDFCExecutableResalePriceFrom(5000, 4500, 0, 2800) == 4500,
+		"shop_price does not cap resale when shop_amount == 0");
+	check(smmDFCExecutableResalePriceFrom(5000, 0, 0, 0) == 0,
+		"zero mall_price yields 0 executable resale price");
+
 	// Sequential demand-cap evaluation using live stock (no double-counting):
 	// volume14d = 28, horizon = 7, share = 0.15 -> capacity = floor(28/14 * 7 * 0.15) = 2
 	float seq1 = smmDFCOutputValueFrom(1, true, 50, true, 5000, 28, 0, 7, 0.15, 0, 0);
@@ -476,7 +488,9 @@ SmmDFCCandidate makeCand(item prod, string mode, int yieldQty, int cashCost, flo
 	c.cashCost = cashCost;
 	c.netProfit = netProfit;
 	c.profitPerCraft = netProfit;
+	c.resaleUnitPrice = floor((netProfit + cashCost) / max(1, yieldQty));
 	c.valid = true;
+	if (!(fxLiveMallPrice contains prod)) fxLiveMallPrice[prod] = c.resaleUnitPrice;
 	SmmDFCIngredientPlan ip;
 	ip.it = ing;
 	ip.needed = ingNeed;
@@ -585,11 +599,12 @@ void testExecutionLoop() {
 	int savedPgReqs = smmPGRequests;
 	SmmDFCResult r1d = smmDFCExecute("free.crafts");
 	smmPGRequests = savedPgReqs;
-	check(count(smmDFCTestPassLookupLog) >= 4, "multi-iteration lookup log recorded all 4 craft selections");
+	check(count(smmDFCTestPassLookupLog) >= 7, "multi-iteration lookup log recorded initial selects + pre-buy output refresh re-selects");
 	same(smmDFCTestPassLookupLog[0], "COOKING:4", "COOKING iteration 1 receives passBudget=4 (reserving 4 MIXING + 4 GENERAL)");
-	same(smmDFCTestPassLookupLog[1], "COOKING:0", "COOKING iteration 2 receives 0 remaining passBudget instead of re-slicing reserve");
-	same(smmDFCTestPassLookupLog[2], "MIXING:4", "MIXING pass preserves its 4 lookups");
-	same(smmDFCTestPassLookupLog[3], "GENERAL:4", "GENERAL pass preserves its 4 lookups after COOKING and MIXING");
+	same(smmDFCTestPassLookupLog[1], "COOKING:4", "COOKING post-refresh re-select retains passBudget=4");
+	same(smmDFCTestPassLookupLog[2], "COOKING:0", "COOKING craft 2 receives 0 remaining passBudget instead of re-slicing reserve");
+	same(smmDFCTestPassLookupLog[3], "MIXING:4", "MIXING pass preserves its 4 lookups");
+	same(smmDFCTestPassLookupLog[5], "GENERAL:4", "GENERAL pass preserves its 4 lookups after COOKING and MIXING");
 
 	// Case 1e: Pre-buy live mall_price refresh catches drifted ingredient 2 BEFORE buying ingredient 1 (0 Meat stranded)
 	resetFixture();
@@ -623,6 +638,17 @@ void testExecutionLoop() {
 	SmmDFCResult r1f = smmDFCExecute("free.crafts");
 	check(r1f.crafted == 1 && fxInv[$item[milk of magnesium]] == 3 && r1f.totalCashSpent == 1005,
 		"slight live mall_price drift (+5 under cap) re-selects and crafts at live quote 1005: crafted=" + r1f.crafted + " cash=" + r1f.totalCashSpent);
+
+	// Case 1f2: Pre-buy live output mall_price crash detected BEFORE buying inputs (0 stranded inputs, fallback crafted)
+	resetFixture();
+	smmDFCTestPools = smmDFCPoolsFrom(true, 4, false, 0, false, 0, false, 0, false, 0, false, 0);
+	smmDFCTestCandidates[0] = makeCand($item[milk of magnesium], kSmmDFCModeCooking, 1, 2000, 4000.0, $item[glass of goat's milk], 1, 1, 2000, false);
+	fxLiveMallPrice[$item[milk of magnesium]] = 1500; // live output price dropped below 2000 input cost!
+	smmDFCTestCandidates[1] = makeCand($item[hot hi mein], kSmmDFCModeCooking, 1, 500, 3000.0, $item[dry noodles], 1, 1, 500, false);
+	SmmDFCResult r1f2 = smmDFCExecute("free.crafts");
+	check(r1f2.crafted == 1 && fxInv[$item[hot hi mein]] == 1 && fxInv[$item[glass of goat's milk]] == 0
+		&& r1f2.totalCashSpent == 500,
+		"live output mall_price crash rejected before buying inputs (0 stranded, fallback crafted): cash=" + r1f2.totalCashSpent);
 
 	// Case 1g: Inigo's >= 5 turns defers free.crafts cleanly without setting skipped marker
 	resetFixture();

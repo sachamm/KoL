@@ -74,6 +74,7 @@ record SmmDFCCandidate {
 	float netProfit;         // outputValue - inputCost
 	float profitPerCraft;    // netProfit / turnsPerCraft
 	int museumDirect;        // copies filling a Museum #1 deficit
+	int resaleUnitPrice;     // executable resale price credited for surplus copies (0 when none)
 	boolean valid;
 	string reason;
 	SmmDFCIngredientPlan [int] ingredients;
@@ -396,6 +397,17 @@ int smmDFCEligibleMuseumMissingFrom(string pause, int goalFirst, int goalTenth, 
 // (unranked displayable items are skipped by smmSpendPortfolio() and reserved).
 boolean smmDFCOutputListBlockedFrom(boolean spendListBlocked, boolean museumEnabled, boolean displayable, boolean museumGoalKnown) {
 	return spendListBlocked || (museumEnabled && displayable && !museumGoalKnown);
+}
+
+// Cap surplus resale valuation at the output's executable listing price
+// (matching smmSpendPortfolio() in smmSpend.ash: min of verified market price,
+// current mall_price, and existing shop_price when shop_amount > 0; 0 when no
+// positive mall listing price exists).
+int smmDFCExecutableResalePriceFrom(int marketPrice, int mallPrice, int shopAmt, int shopPr) {
+	if (marketPrice <= 0 || mallPrice <= 0) return 0;
+	int price = min(marketPrice, mallPrice);
+	if (shopAmt > 0 && shopPr > 0) price = min(price, shopPr);
+	return max(0, price);
 }
 
 // Liquid + Museum-avoided value of crafting yieldQty copies of a product.
@@ -841,6 +853,12 @@ SmmDFCCandidate smmDFCEvaluateLive(
 	SmmNRMarket market = smmNRMarketFrom(outResp, floor(outAvg), now_to_int() / 86400000);
 	if (market.volume < smmSpendMinSales()) market.valid = false;
 
+	int prodMall = 0;
+	if (product.tradeable) {
+		if (!(mallCache contains product)) mallCache[product] = mall_price(product, 1.0);
+		prodMall = max(0, mallCache[product]);
+	}
+
 	// Live stock and Museum missing already reflect earlier crafts in this run.
 	// Respect per-item Museum pauses (smmMuseumPauseTarget) and listing blocks
 	// (smmSpendListBlocked) before assigning direct Museum or resale value.
@@ -854,22 +872,24 @@ SmmDFCCandidate smmDFCEvaluateLive(
 			int pauseTarget = smmMuseumPauseTarget(product, g);
 			museumMissing = max(0, pauseTarget - smmMuseumDisplay(product) - smmMuseumStock(product));
 			if (museumMissing > 0 && product.tradeable) {
-				if (!(mallCache contains product)) mallCache[product] = mall_price(product, 1.0);
-				int mp = max(0, mallCache[product]);
 				int cap = outAvg > 0.0 ? smmPriceCap(outAvg) : 0;
-				if (mp > 0 && cap > 0) replacementPrice = min(mp, cap);
+				if (prodMall > 0 && cap > 0) replacementPrice = min(prodMall, cap);
 				else if (market.valid && market.price > 0) replacementPrice = market.price;
 			}
 		}
 	}
 
+	int executableResale = (product.tradeable && market.valid && !listBlocked)
+		? smmDFCExecutableResalePriceFrom(market.price, prodMall, shop_amount(product), shop_price(product))
+		: 0;
 	int existingStock = smmDFCLiveResaleStock(product);
 	cand.outputValue = smmDFCOutputValueFrom(
 		yieldQty, product.tradeable, autosell_price(product),
-		market.valid, market.price, market.volume, existingStock,
+		market.valid && executableResale > 0, executableResale, market.volume, existingStock,
 		smmEconLiquidHorizonDays(), smmEconMarketShare(),
 		museumMissing, replacementPrice, listBlocked);
 	cand.museumDirect = (museumMissing > 0 && replacementPrice > 0) ? min(yieldQty, museumMissing) : 0;
+	cand.resaleUnitPrice = (yieldQty > cand.museumDirect && executableResale > 0) ? executableResale : 0;
 
 	if (cand.outputValue <= 0.0) { cand.reason = "no verified liquid or Museum output value"; return cand; }
 
@@ -959,7 +979,17 @@ SmmDFCCandidate smmDFCSelectBest(
 			cand.turnsPerCraft = rawCand.turnsPerCraft;
 			cand.outputValue = rawCand.outputValue;
 			cand.museumDirect = rawCand.museumDirect;
+			cand.resaleUnitPrice = rawCand.resaleUnitPrice;
 			cand.valid = true;
+			// Re-cap resale output value if the product's live mall_price was refreshed.
+			int surplusQty = max(0, rawCand.yieldQty - rawCand.museumDirect);
+			if (surplusQty > 0 && rawCand.resaleUnitPrice > 0 && (mallCache contains rawCand.product)) {
+				int liveOutMp = mallCache[rawCand.product];
+				int execOut = smmDFCExecutableResalePriceFrom(rawCand.resaleUnitPrice, liveOutMp, 0, 0);
+				int deltaOut = surplusQty * (execOut - rawCand.resaleUnitPrice);
+				cand.outputValue = max(0.0, cand.outputValue + deltaOut);
+				cand.resaleUnitPrice = execOut;
+			}
 			float newInputCost = rawCand.inputCost;
 			int newCashCost = rawCand.cashCost;
 			boolean priceOk = true;
@@ -1168,10 +1198,17 @@ SmmDFCResult smmDFCExecute(string taskId) {
 				break;
 			}
 
-			// Pre-buy live mall_price refresh for any unrefreshed buy_mall ingredient
-			// so stale 24h quotes cannot strand earlier ingredients or falsely
-			// blacklist a still-profitable recipe.
+			// Pre-buy live mall_price refresh for the output product (when crediting
+			// resale value) and all unrefreshed buy_mall ingredients so stale 24h
+			// quotes cannot strand inputs or falsely blacklist a profitable recipe.
 			boolean refreshedAny = false;
+			if (choice.yieldQty > choice.museumDirect && choice.resaleUnitPrice > 0
+					&& !(mallLiveRefreshed contains choice.product)) {
+				int liveOutMp = smmDFCIo("mall_price", choice.product.to_int().to_string(), "").to_int();
+				mallCache[choice.product] = liveOutMp;
+				mallLiveRefreshed[choice.product] = true;
+				refreshedAny = true;
+			}
 			foreach i, ip in choice.ingredients {
 				if (ip.useNpc || ip.toBuy <= 0) continue;
 				if (mallLiveRefreshed contains ip.it) continue;
