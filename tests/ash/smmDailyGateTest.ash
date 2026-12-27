@@ -900,7 +900,8 @@ void testAuditTable() {
 	same(smmDTPoolOwner(byPref["_clubEmTimeUsed"]), "crimbo.freekills / forced.nc / garbo", "Club Back in Time mapped to free-kill owners");
 	same(smmDTPoolOwner(byPref["_beretBuskingUses"]), "route / garbo", "Prismatic Beret owned by route / garbo");
 	same(smmDTPoolOwner(byPref["_muffinOrderedToday"]), "monorail.muffin / monorail.muffin.order", "Monorail muffin owned by monorail.muffin tasks");
-	same(smmDTPoolOwner(byPref["_cookbookbatCrafting"]), "unassigned", "Cookbookbat free crafts marked unassigned");
+	foreach p in $strings[_cookbookbatCrafting,_rapidPrototypingUsed,_expertCornerCutterUsed,_holidayMultitaskingUsed,_elfGuardCookingUsed,_oldSchoolCocktailCraftingUsed]
+		same(smmDTPoolOwner(byPref[p]), "free.crafts", "free-craft pool " + p + " owned by free.crafts");
 	same(smmDTPoolOwner(byPref["_batWingsFreeFights"]), "route / garbo / goodnight", "Bat Wings free flaps not mistaken for MP rests");
 }
 
