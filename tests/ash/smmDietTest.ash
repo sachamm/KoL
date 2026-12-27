@@ -2537,6 +2537,67 @@ void testLastCallAndD8() {
 	check(melangeUnits(200000, 0, "spareOneMelange") == 1, "an owned melange is used whatever X (D8)");
 }
 
+int fitDropRefreshCalls;
+boolean refreshDropOneMallDrink(DietPlan plan) {
+	fitDropRefreshCalls += 1;
+	int [string] units = smmDietPlanUnits(plan);
+	boolean dropped = false;
+	int [int] keys;
+	foreach c in dietConsumables keys[count(keys)] = c;
+	for (int k = count(keys) - 1; k >= 0; k--) {
+		int c = keys[k];
+		DietItem e = dietConsumables[c];
+		if (units[e.name] > 0 && !e.owned && e.name.starts_with("mall drink ")) {
+			remove dietConsumables[c];
+			dropped = true;
+		}
+	}
+	return dropped;
+}
+
+void testFitPlanOwnedFallback() {
+	// #722: room == 0 with >kSmmDietPlanPasses uncached mall items must restrict to owned immediately
+	// without burning refresh passes or leaking an unverified fallback mall item.
+	clear(dietConsumables);
+	clear(testCustomSpares);
+	testCustomSpares["owned drink"] = 2;
+	for (int i = 1; i <= kSmmDietPlanPasses + 4; i++) {
+		smmDietAdd(toy("mall drink " + i, 30.0 - 0.5 * i, "booze", 0, 1, 0, 1000));
+	}
+	smmDietAdd(toy("owned drink", 5.0, "booze", 0, 1, 0, 500));
+	DietSettings s0 = toySettings(5000);
+	s0.organs = dtoSize(0, 2, 0);
+	s0.base = dtoSize(0, 2, 0);
+	s0.overdrinkCandidates = false;
+	s0.fillBase = true;
+	s0.ode = false;
+	fitDropRefreshCalls = 0;
+	SmmDietFit f0 = smmDietFitPlan(smmDietPlanDay(s0, false), s0, false, 0.0, "refreshDropOneMallDrink", "spareCustom");
+	int [string] u0 = smmDietPlanUnits(f0.plan);
+	check(f0.ownedOnly && !f0.over && f0.toBuy == 0.0 && fitDropRefreshCalls == 0 && unitList(u0) == "owned drink=2 ",
+		"room==0 restricts to owned immediately without refresh churn: ownedOnly=" + f0.ownedOnly + " calls=" + fitDropRefreshCalls + " units=" + unitList(u0));
+
+	// #722: room > 0 with >kSmmDietPlanPasses uncached mall items dropped by cacheonly refresh must
+	// fall back cleanly to owned-only at pass cap rather than exiting with an unrefreshed mall item.
+	clear(dietConsumables);
+	for (int i = 1; i <= kSmmDietPlanPasses + 4; i++) {
+		smmDietAdd(toy("mall drink " + i, 30.0 - 0.5 * i, "booze", 0, 1, 0, 1000));
+	}
+	smmDietAdd(toy("owned drink", 5.0, "booze", 0, 1, 0, 500));
+	DietSettings s1 = toySettings(5000);
+	s1.organs = dtoSize(0, 2, 0);
+	s1.base = dtoSize(0, 2, 0);
+	s1.overdrinkCandidates = false;
+	s1.fillBase = true;
+	s1.ode = false;
+	fitDropRefreshCalls = 0;
+	SmmDietFit f1 = smmDietFitPlan(smmDietPlanDay(s1, false), s1, false, 100000.0, "refreshDropOneMallDrink", "spareCustom");
+	int [string] u1 = smmDietPlanUnits(f1.plan);
+	check(f1.ownedOnly && !f1.over && f1.toBuy == 0.0 && unitList(u1) == "owned drink=2 ",
+		"unconverged cacheonly drops at pass cap fall back to owned-only: ownedOnly=" + f1.ownedOnly + " toBuy=" + f1.toBuy + " units=" + unitList(u1));
+	clear(testCustomSpares);
+}
+
 void main() {
  check(smmYetiAffordable(800,400,"adventures") && !smmYetiAffordable(799,400,"adventures"),"Yeti retains the full twenty-pound base XP reserve");
  check(smmYetiAffordable(625,400,"effect") && !smmYetiAffordable(700,500,"effect"),"larger explicit Yeti XP reserves constrain each menu action");
@@ -2555,6 +2616,7 @@ void main() {
 	testBuyCap();
 	testRestrict();
 	testBudget();
+	testFitPlanOwnedFallback();
 	testPaidUnits();
 	testPaidPlans();
 	testBounds();

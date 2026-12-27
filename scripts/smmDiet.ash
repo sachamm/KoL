@@ -3489,6 +3489,12 @@ SmmDietFit smmDietFitPlan(DietPlan plan, DietSettings settings, boolean finish, 
 	boolean ownedOnly = false;
 	room = max(0.0, room);
 	string ownedLiveFn = refreshFn != "" ? "smmDietLiveOwnedCandyPrice" : "";
+	if (room <= 0.0 && smmDietPlanPurchaseCost(smmDietPlanUnits(plan), dietConsumables, spareFn) > 0.0) {
+		smmDietRestrictToOwned(dietConsumables, spareFn, ownedLiveFn);
+		settings.advValue = fullValue;
+		ownedOnly = true;
+		plan = smmDietPlanDay(settings, finish);
+	}
 	for (int pass = 0; ; pass++) {
 		boolean changed = refreshFn != "" && !ownedOnly ? smmDietRefresh(refreshFn, plan) : false;
 		int [string] units = smmDietPlanUnits(plan);
@@ -3518,6 +3524,26 @@ SmmDietFit smmDietFitPlan(DietPlan plan, DietSettings settings, boolean finish, 
 				}
 			}
 			toBuy = smmDietPlanPurchaseCost(units, dietConsumables, spareFn);
+			boolean needOwnedFallback = !ownedOnly && toBuy > room;
+			if (!needOwnedFallback && !ownedOnly && changed && refreshFn != "") {
+				int beforeCons = count(dietConsumables);
+				boolean droppedMore = smmDietRefresh(refreshFn, plan);
+				if (droppedMore && count(dietConsumables) < beforeCons) needOwnedFallback = true;
+			}
+			if (needOwnedFallback) {
+				smmDietRestrictToOwned(dietConsumables, spareFn, ownedLiveFn);
+				settings.advValue = fullValue;
+				ownedOnly = true;
+				plan = smmDietPlanDay(settings, finish);
+				units = smmDietPlanUnits(plan);
+				boolean fixShared3 = smmDietResolveSharedOwnedShortage(units, dietConsumables, spareFn, ownedOnly, ownedLiveFn, false);
+				if (smmDietResolveSharedStoreShortage(units, dietConsumables, spareFn)) fixShared3 = true;
+				if (fixShared3) {
+					plan = smmDietPlanDay(settings, finish);
+					units = smmDietPlanUnits(plan);
+				}
+				toBuy = smmDietPlanPurchaseCost(units, dietConsumables, spareFn);
+			}
 			break;
 		}
 		if (!changed) {
