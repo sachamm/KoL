@@ -2885,12 +2885,20 @@ int smmDCLBanishHorizon(int roomRemCap, int budgetLeft, int banishDuration) {
 }
 
 int smmDCLRoomCapOf(SmmDCLRoom room);
-int smmDCLOtherBudgetNow();
 int smmDCLCombatBudgetOverride = -1; // authorized combat budget for banish amortization (#715)
+// Strictly nonrecursive fallback combat budget (#715): never calls
+// smmDCLBudgetNow / smmDCLCapNow / smmDCLPileTurnsNow / smmDCLExecutablePiles,
+// avoiding recursion when room scoring runs during pile shadow-price calculation.
+int smmDCLNonRecursiveOtherBudgetFrom(int crimboTurns, int spentToday, int pileSpent, int adventures, int leaveTurns) {
+	int advAvail = max(0, adventures - max(0, leaveTurns));
+	int otherRem = max(0, crimboTurns - max(0, spentToday - max(0, pileSpent)));
+	return min(advAvail, otherRem);
+}
 int smmDCLBanishHorizonNow(SmmDCLRoom room) {
 	string pl = smmDCLPlaceKey(smmDCLPlace(room.name));
 	int remCap = pl == "" ? 0 : max(0, smmDCLRoomCapOf(room) - smmDGet("_smm.daily.crimboFights." + pl).to_int());
-	int bud = smmDCLCombatBudgetOverride >= 0 ? smmDCLCombatBudgetOverride : (smmDTestMode ? remCap : smmDCLOtherBudgetNow());
+	int bud = smmDCLCombatBudgetOverride >= 0 ? smmDCLCombatBudgetOverride
+		: (smmDTestMode ? remCap : smmDCLNonRecursiveOtherBudgetFrom(smmDCTurns(), smmDCLSpent(), smmDCLPileSpent(), my_adventures(), smmDLeaveTurnsNow()));
 	return smmDCLBanishHorizon(remCap, bud, 20);
 }
 
@@ -5624,11 +5632,13 @@ boolean [string] smmDCLActiveTubEffectsNow() {
 	return active;
 }
 
-// Positive choice option matcher for Elemental Tubs (#715): returns the
-// explicitly matching soak/enter option, or 0 on unexpected choices (never
-// submits an arbitrary option).
+// Positive choice option matcher for Elemental Tubs (#715): rejects any
+// leave/cancel option and returns the explicitly matching soak/enter option,
+// or 0 on unexpected choices (never submits an arbitrary option).
 int smmDCLTubChoiceOptionFrom(string [int] opts) {
 	foreach option, text in opts {
+		if (create_matcher("(?i)\\b(leave|walk away|go back|back away|never ?mind|cancel)\\b", text).find())
+			continue;
 		if (create_matcher("(?i)\\b(soak|dip|enter|relax|tub|waters|get in|hop in|climb in)\\b", text).find())
 			return option;
 	}
@@ -6550,10 +6560,26 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 					if (have_effect($effect[Beaten Up]) > 0 || my_maxhp() < hpFloor) continue;
 					if (my_hp() < min(my_maxhp(), hpFloor * 2) && !smmSpendRestoreOwnedHP(min(my_maxhp(), hpFloor * 2))) break;
 					if (!smmDCLCheckNoRestSpent("overdrunk pile HP")) break;
+					int haveBeforePile = numeric_modifier(bestPile.element + " Resistance").to_int();
+					int preAttemptBudget = min(maxTurns - spentHere, my_adventures());
 					int advBefore = my_adventures();
-					smmDCLPickPileOutcome(bestPile, hpFloor);
-					spentHere += max(0, advBefore - my_adventures());
+					string out = smmDCLPickPileOutcome(bestPile, hpFloor);
+					int pileTurnsUsed = max(0, advBefore - my_adventures());
+					spentHere += pileTurnsUsed;
 					if (smmDGet(kSmmDCLStopKey) != "" || !smmDCLCheckNoRestSpent("overdrunk pile pickup") || current_round() != 0 || handling_choice() || have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) break;
+					string defReason = (smmDCLDeferredMap() contains bestPile.pos) ? smmDCLDeferredMap()[bestPile.pos] : "";
+					if (smmDCLCanRetryWithFeelPeaceful(out, bestPile.giant, preAttemptBudget - pileTurnsUsed, my_adventures(), smmDCLDeferredNeed(defReason), haveBeforePile) && smmDCLFeelPeacefulReady()) {
+						boolean castOk = smmDCLCastFeelPeaceful();
+						if (!smmDCLCheckNoRestSpent("overdrunk Feel Peaceful") || smmDGet(kSmmDCLStopKey) != "") break;
+						int haveAfterFp = numeric_modifier(bestPile.element + " Resistance").to_int();
+						if (smmDCLFeelPeacefulIncreased(castOk, haveBeforePile, haveAfterFp)) {
+							smmDCLClearDeferred(bestPile.pos);
+							int advBeforeRetry = my_adventures();
+							smmDCLPickPileOutcome(bestPile, hpFloor);
+							spentHere += max(0, advBeforeRetry - my_adventures());
+							if (smmDGet(kSmmDCLStopKey) != "" || !smmDCLCheckNoRestSpent("overdrunk Feel Peaceful pile retry") || current_round() != 0 || handling_choice() || have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) break;
+						}
+					}
 				}
 			} else {
 				smmDCLOverdrunkWineglass = true;

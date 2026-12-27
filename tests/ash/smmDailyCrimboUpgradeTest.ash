@@ -100,11 +100,12 @@ void testTubsAndHelletype() {
 	check(smmDCLHelletypeCmdFor("sleaze") == "BOO" && smmDCLHelletypeEffectFor("BOO") == "Enigmaphobia" && smmDCLHelletypeCmdFor("hot") == "",
 		"Helletype command mapping for sleaze vs unsupported hot");
 
-	// 8. Positive choice/page matchers reject unexpected choices (never click an arbitrary option)
-	string [int] tubOpts = { 1: "Soak in the waters", 2: "Leave" };
+	// 8. Positive choice/page matchers reject unexpected choices and leave-worded tub options
+	string [int] tubOpts = { 1: "Soak in the waters", 2: "Leave the tub" };
+	string [int] leaveTubOpts = { 1: "Leave the tub", 2: "Walk away from the waters" };
 	string [int] oddOpts = { 1: "Pull the mysterious lever", 2: "Walk away" };
-	check(smmDCLTubChoiceOptionFrom(tubOpts) == 1 && smmDCLTubChoiceOptionFrom(oddOpts) == 0,
-		"smmDCLTubChoiceOptionFrom requires positive tub wording and rejects unrelated choices");
+	check(smmDCLTubChoiceOptionFrom(tubOpts) == 1 && smmDCLTubChoiceOptionFrom(leaveTubOpts) == 0 && smmDCLTubChoiceOptionFrom(oddOpts) == 0,
+		"smmDCLTubChoiceOptionFrom requires positive tub wording and rejects leave/cancel or unrelated choices");
 	check(smmDCLHelletypePageOk("<b>The Helletype Terminal</b><input name=\"word\">")
 		&& !smmDCLHelletypePageOk("<b>An Unrelated Encounter</b>"),
 		"smmDCLHelletypePageOk verifies Helletype Terminal page before submitting");
@@ -208,6 +209,60 @@ void testRoomEvPityAndBanish() {
 	} finally {
 		smmDCLCombatBudgetOverride = savedBudOv;
 		smmDSet("_smm.daily.crimboRoomCap.Windmill", savedCapProp);
+	}
+
+	// 5b. Nonrecursive banish budget fallback (PRRT_kwDOGsSmvs7JRQjU):
+	// never recurses through smmDCLPileTurnsNow / smmDCLExecutablePiles when
+	// smmDCLPileTurnsCache == -1, turn split is on, crimboApprovedSinks is nonempty,
+	// and both an executable pile and an unbanished 2-T/Q/U room exist.
+	check(smmDCLNonRecursiveOtherBudgetFrom(50, 20, 10, 100, 10) == 40
+		&& smmDCLNonRecursiveOtherBudgetFrom(100000, 5, 5, 15, 10) == 5
+		&& smmDCLNonRecursiveOtherBudgetFrom(50, 60, 0, 100, 10) == 0,
+		"smmDCLNonRecursiveOtherBudgetFrom bounds combat budget without reading pile supply");
+	string savedSplit = smmDGet("smm.daily." + kSmmDCSwitchTurnSplit);
+	string savedSinks = smmDGet("smm.daily.crimboApprovedSinks");
+	string savedMapEpoch = smmDGet("_smm.crimbo.mapEpoch");
+	string savedMapStatus = smmDGet("_smm.crimbo.mapStatus");
+	int savedPileCache = smmDCLPileTurnsCache;
+	boolean savedMapLoaded = smmDCLMapLoaded;
+	boolean savedTestMode = smmDTestMode;
+	SmmDCLMapRow [string] savedMap;
+	foreach k, v in smmDCLMapCache savedMap[k] = v;
+	float [string] savedGemVals;
+	foreach k, v in smmDCLGemValues savedGemVals[k] = v;
+	try {
+		smmDCLMapLoaded = true;
+		clear(smmDCLMapCache);
+		smmDCLMapCache["-620,610"] = new SmmDCLMapRow(1, -620, 610, 870.0, "hot", "abc", "The A B C", "trial", "A Pile of Hot Gems", false, false, false);
+		smmDCLMapCache["-570,555"] = new SmmDCLMapRow(2, -570, 555, 795.6, "physical", "tqw", "The Tortured Quiet Windmill", "", "", false, false, false);
+		smmDCLGemValues["hot"] = 2000.0;
+		smmDCLGemValues["physical"] = 2000.0;
+		smmDSet("smm.daily." + kSmmDCSwitchTurnSplit, "true");
+		smmDSet("smm.daily.crimboApprovedSinks", "Hell ruby:charred marionette:100:300:resale");
+		smmDSet("_smm.crimbo.mapEpoch", smmDEpoch());
+		smmDSet("_smm.crimbo.mapStatus", "ok");
+		smmDCLPileTurnsCache = -1;
+		smmDCLCombatBudgetOverride = -1;
+		SmmDCLRoom windRm2 = new SmmDCLRoom("-570,555", "The Tortured Quiet Windmill", "physical");
+		// Call smmDCLBanishHorizonNow with smmDTestMode=false to exercise the nonrecursive fallback directly
+		smmDTestMode = false;
+		int hNonRec = smmDCLBanishHorizonNow(windRm2);
+		smmDTestMode = true;
+		SmmDCLPile [int] execPiles = smmDCLExecutablePiles();
+		check(hNonRec >= 0 && smmDCLPileTurnsCache == -1 && count(execPiles) == 1,
+			"nonrecursive banish budget fallback never touches smmDCLPileTurnsCache or recurses through smmDCLExecutablePiles");
+	} finally {
+		smmDTestMode = savedTestMode;
+		smmDCLMapLoaded = savedMapLoaded;
+		smmDSet("smm.daily." + kSmmDCSwitchTurnSplit, savedSplit);
+		smmDSet("smm.daily.crimboApprovedSinks", savedSinks);
+		smmDSet("_smm.crimbo.mapEpoch", savedMapEpoch);
+		smmDSet("_smm.crimbo.mapStatus", savedMapStatus);
+		smmDCLPileTurnsCache = savedPileCache;
+		clear(smmDCLMapCache);
+		foreach k, v in savedMap smmDCLMapCache[k] = v;
+		clear(smmDCLGemValues);
+		foreach k, v in savedGemVals smmDCLGemValues[k] = v;
 	}
 
 	// 6. Banish macro guards pamphlet of banishing with hascombatitem, and free-kill scoring excludes hypothetical banishes
@@ -375,6 +430,13 @@ void testOverdrunkRouting() {
 	int sinksStart = labSrc.index_of("OverdrunkSink [int] smmDCLOverdrunkSinksNow()");
 	check(odStart > 0 && labSrc.substring(odStart, min(length(labSrc), odStart + 1200)).contains_text("smmDCLRunReset();"),
 		"smmDCLRunOverdrunkLabyrinth calls smmDCLRunReset() before burning turns");
+	check(odStart > 0 && labSrc.substring(odStart, length(labSrc)).contains_text("smmDCLCanRetryWithFeelPeaceful(")
+		&& labSrc.substring(odStart, length(labSrc)).contains_text("smmDCLCastFeelPeaceful()"),
+		"smmDCLRunOverdrunkLabyrinth retries 1-2 res-short piles with Feel Peaceful");
+	check(smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 2, 10, 47, 45)
+		&& !smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 2, 10, 48, 45)
+		&& !smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 0, 10, 47, 45),
+		"Feel Peaceful retry triggers for 1-2 res shortfall with remaining budget, not 3+ or 0 budget");
 	check(sinksStart > 0 && labSrc.substring(sinksStart, min(length(labSrc), sinksStart + 1200)).contains_text("smmDCLGemRawAskNow("),
 		"smmDCLOverdrunkSinksNow uses smmDCLGemRawAskNow matching the overdrunk vein runner");
 }
