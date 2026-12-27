@@ -489,13 +489,12 @@ string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, 
 	if (forLocket) spec.append(", +equip combat lover's locket");
 	if (fkSource == "Chest X-Ray" || fkSource == "Reflex Hammer") spec.append(", +equip Lil' Doctor&trade; bag");
 	else if (fkSource == "Fire the Jokester's Gun") spec.append(", +equip The Jokester's gun");
-	else if (fkSource == "Darts: Aim for the Bullseye") spec.append(", +equip Everfull Dart Holster");
 	if (overdrunkWineglass) spec.append(", +equip Drunkula's wineglass");
 	// Optional after-combat passives weighted strictly below 1000 so elemental
 	// resistance always takes precedence in elemental rooms.
 	if (lockGnomeKgnee) spec.append(", 500 bonus gnomish housemaid's kgnee");
 	if (hasThumbRing) spec.append(", 500 bonus mafia thumb ring");
-	if (hasDartHolster && redReady && fkSource != "Darts: Aim for the Bullseye") spec.append(", 450 bonus Everfull Dart Holster");
+	if (hasDartHolster && redReady) spec.append(", 450 bonus Everfull Dart Holster");
 	if (hasLuckyGoldRing) spec.append(", 350 bonus Lucky Gold Ring");
 	if (hasPantsgiving) spec.append(", 300 bonus Pantsgiving");
 	if (hasDesignerSweatpants) spec.append(", 250 bonus Designer Sweatpants");
@@ -3629,8 +3628,6 @@ string smmDCLNextFreeKill(boolean locketNeeded, float crimboEv, float garboBasel
 	if (!(skipped contains "Chest X-Ray") && available_amount($item[Lil' Doctor&trade; bag]) > 0 && get_property("_chestXRayUsed").to_int() < 3) return "Chest X-Ray";
 	if (!(skipped contains "replica bat-oomerang") && item_amount($item[replica bat-oomerang]) > 0 && get_property("_usedReplicaBatoomerang").to_int() < 3) return "replica bat-oomerang";
 	if (!(skipped contains "Fire the Jokester's Gun") && available_amount($item[The Jokester's gun]) > 0 && !get_property("_firedJokestersGun").to_boolean()) return "Fire the Jokester's Gun";
-	skill bullseye = smmDCSkill("Darts: Aim for the Bullseye");
-	if (!(skipped contains "Darts: Aim for the Bullseye") && available_amount($item[Everfull Dart Holster]) > 0 && bullseye != $skill[none] && have_effect($effect[Everything Looks Red]) == 0) return "Darts: Aim for the Bullseye";
 	if (!(skipped contains "Free-For-All") && have_skill($skill[Free-For-All]) && have_effect($effect[Everything Looks Red]) == 0) return "Free-For-All";
 	skill wrath = smmDCSkill("Wrath Enthusiast");
 	if (!(skipped contains "Wrath Enthusiast") && wrath != $skill[none] && have_skill(wrath) && have_effect($effect[Everything Looks Red]) == 0) return "Wrath Enthusiast";
@@ -3651,7 +3648,6 @@ boolean smmDCLFreeKillReadyNow(string fk) {
 	if (fk == "shadow brick") return item_amount($item[shadow brick]) > 0;
 	if (fk == "Chest X-Ray") return have_equipped($item[Lil' Doctor&trade; bag]);
 	if (fk == "Fire the Jokester's Gun") return have_equipped($item[The Jokester's gun]);
-	if (fk == "Darts: Aim for the Bullseye") return have_equipped($item[Everfull Dart Holster]) && have_effect($effect[Everything Looks Red]) == 0;
 	skill sk = smmDCSkill(fk);
 	return sk != $skill[none] && have_skill(sk) && my_mp() >= mp_cost(sk);
 }
@@ -6492,6 +6488,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 	int prevBudOv = smmDCLCombatBudgetOverride;
 	boolean [string] triedPos;
 	try {
+		if (entryStop != "") smmDSet(kSmmDCLStopKey, ""); // allow zero-turn ceiling & new safety stops to propagate
 		smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
 		smmDCLRunReset();
 		smmDCLPool();
@@ -6499,7 +6496,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 			smmDRequireEpoch(epoch);
 			if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) break;
 			if (smmDLastCallOn() && smmDSecondsToCutoff() < 0) break;
-			if (smmDGet(kSmmDCLStopKey) != entryStop) break;
+			if (smmDGet(kSmmDCLStopKey) != "") break;
 			int remTurns = min(maxTurns - spentHere, my_adventures());
 			if (remTurns <= 0) break;
 			// 1. Best remaining POI (pile/Giant Vein or vein) and best competing accessible POI
@@ -6548,7 +6545,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 					smmDCLMine(bestVeinPos, bestPoiVal);
 					smmDCLInvalidatePos(bestVeinPos);
 					spentHere += max(0, advBefore - my_adventures());
-					if (smmDGet(kSmmDCLStopKey) != entryStop || current_round() != 0 || handling_choice()) break;
+					if (smmDGet(kSmmDCLStopKey) != "" || current_round() != 0 || handling_choice()) break;
 				} else {
 					triedPos[bestPile.pos] = true;
 					if (!bestPile.giant && !smmDCLDress("pile", bestPile.element)) {
@@ -6573,7 +6570,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 						int advBeforeTub = my_adventures();
 						boolean tubOk = smmDCLTryTubForShortPile(task, bestPile.element, bestPile.pos, listNeed, dressedRes, tubCands, tubFloor, remTurns, hpFloor);
 						spentHere += max(0, advBeforeTub - my_adventures());
-						if (smmDGet(kSmmDCLStopKey) != entryStop || spentHere >= maxTurns || my_adventures() <= 0) break;
+						if (smmDGet(kSmmDCLStopKey) != "" || spentHere >= maxTurns || my_adventures() <= 0) break;
 						if (tubOk) dressedRes = numeric_modifier(bestPile.element + " Resistance").to_int();
 					}
 					if (smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) continue;
@@ -6586,19 +6583,19 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 					string out = smmDCLPickPileOutcome(bestPile, hpFloor);
 					int pileTurnsUsed = max(0, advBefore - my_adventures());
 					spentHere += pileTurnsUsed;
-					if (smmDGet(kSmmDCLStopKey) != entryStop || !smmDCLCheckNoRestSpent("overdrunk pile pickup") || current_round() != 0 || handling_choice() || have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) break;
+					if (smmDGet(kSmmDCLStopKey) != "" || !smmDCLCheckNoRestSpent("overdrunk pile pickup") || current_round() != 0 || handling_choice() || have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) break;
 					string defReason = (smmDCLDeferredMap() contains bestPile.pos) ? smmDCLDeferredMap()[bestPile.pos] : "";
 					boolean collectedNow = out == "collected";
 					if (smmDCLCanRetryWithFeelPeaceful(out, bestPile.giant, preAttemptBudget - pileTurnsUsed, my_adventures(), smmDCLDeferredNeed(defReason), haveBeforePile) && smmDCLFeelPeacefulReady()) {
 						boolean castOk = smmDCLCastFeelPeaceful();
-						if (!smmDCLCheckNoRestSpent("overdrunk Feel Peaceful") || smmDGet(kSmmDCLStopKey) != entryStop) break;
+						if (!smmDCLCheckNoRestSpent("overdrunk Feel Peaceful") || smmDGet(kSmmDCLStopKey) != "") break;
 						int haveAfterFp = numeric_modifier(bestPile.element + " Resistance").to_int();
 						if (smmDCLFeelPeacefulIncreased(castOk, haveBeforePile, haveAfterFp)) {
 							smmDCLClearDeferred(bestPile.pos);
 							int advBeforeRetry = my_adventures();
 							string retryOut = smmDCLPickPileOutcome(bestPile, hpFloor);
 							spentHere += max(0, advBeforeRetry - my_adventures());
-							if (smmDGet(kSmmDCLStopKey) != entryStop || !smmDCLCheckNoRestSpent("overdrunk Feel Peaceful pile retry") || current_round() != 0 || handling_choice() || have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) break;
+							if (smmDGet(kSmmDCLStopKey) != "" || !smmDCLCheckNoRestSpent("overdrunk Feel Peaceful pile retry") || current_round() != 0 || handling_choice() || have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) break;
 							if (retryOut == "collected") collectedNow = true;
 						}
 					}
@@ -6610,13 +6607,13 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 							int advBeforeTub = my_adventures();
 							boolean tubOk = smmDCLTryTubForShortPile(task, bestPile.element, bestPile.pos, tubNeed, tubHave, tubCands, tubFloor, remAfterPile, hpFloor);
 							spentHere += max(0, advBeforeTub - my_adventures());
-							if (smmDGet(kSmmDCLStopKey) != entryStop || spentHere >= maxTurns || my_adventures() <= 0) break;
+							if (smmDGet(kSmmDCLStopKey) != "" || spentHere >= maxTurns || my_adventures() <= 0) break;
 							if (tubOk && numeric_modifier(bestPile.element + " Resistance").to_int() >= tubNeed) {
 								smmDCLClearDeferred(bestPile.pos);
 								int advBeforeRetry = my_adventures();
 								smmDCLPickPileOutcome(bestPile, hpFloor);
 								spentHere += max(0, advBeforeRetry - my_adventures());
-								if (smmDGet(kSmmDCLStopKey) != entryStop || !smmDCLCheckNoRestSpent("overdrunk tub pile retry") || current_round() != 0 || handling_choice() || have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) break;
+								if (smmDGet(kSmmDCLStopKey) != "" || !smmDCLCheckNoRestSpent("overdrunk tub pile retry") || current_round() != 0 || handling_choice() || have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) break;
 							}
 						}
 					}
@@ -6639,6 +6636,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 			}
 		}
 	} finally {
+		if (entryStop != "" && smmDGet(kSmmDCLStopKey) == "") smmDSet(kSmmDCLStopKey, entryStop);
 		smmDCLOverdrunkWineglass = prevWine;
 		smmDCLCombatBudgetOverride = prevBudOv;
 		smmDCLOutfitDone = "";

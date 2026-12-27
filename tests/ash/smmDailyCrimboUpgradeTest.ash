@@ -344,10 +344,13 @@ void testPassiveOutfitAndFreeKills() {
 		&& reflexSpec.contains_text("500 bonus mafia thumb ring"),
 		"Reflex Hammer hard-equips Lil' Doctor bag while kgnee and passives use weighted bonus < 1000");
 
-	// 6. Bullseye free-kill macro validation
-	string bMacro = smmDCLFreeKillMacro("Darts: Aim for the Bullseye");
-	check(smmDCLFreeKillMacroOk(bMacro) && !bMacro.contains_text("attack") && !bMacro.contains_text("Saucegeyser"),
-		"Bullseye free-kill macro is safe and never falls through to paid attacks");
+	// 6. Bullseye is excluded from crimbo.freekills (can miss -> stranded combat) and used only in paid combat with fallback macro
+	check(smmDCLNextFreeKill(false, 10000.0, 4592.0) != "Darts: Aim for the Bullseye",
+		"smmDCLNextFreeKill never selects Darts: Aim for the Bullseye");
+	string fightSrc = file_to_buffer("scripts/smmDailyCrimboLabyrinth.ash").to_string();
+	check(!fightSrc.contains_text("skipped contains \"Darts: Aim for the Bullseye\"")
+		&& fightSrc.contains_text("fightMacro = \"if hasskill \" + bullseye.to_int() + \";skill \" + bullseye.to_int() + \";endif;\" + fightMacro;"),
+		"Bullseye is restricted to paid combat with the normal killing macro as fallback");
 }
 
 void testOverdrunkRouting() {
@@ -431,6 +434,30 @@ void testOverdrunkRouting() {
 		&& !smmDCLOverdrunkStopAllowsFrom("HP recovery used a free rest")
 		&& !smmDCLOverdrunkStopAllowsFrom("within rollover buffer"),
 		"overdrunk routing reconsiders daytime economic stops while preserving safety/rollover stops");
+	// 4b. Zero-turn ceiling still propagates when resuming from a permitted economic stop (PRRT_kwDOGsSmvs7JRYM6)
+	string savedStop = smmDGet(kSmmDCLStopKey);
+	string savedZCap = smmDGet("smm.daily.crimboZeroTurnCap");
+	try {
+		string econStop = "the best room (The A B C) is worth 3000 a fight, under 5175";
+		smmDSet("smm.daily.crimboZeroTurnCap", "2");
+		smmDSet(kSmmDCLStopKey, econStop);
+		check(smmDCLOverdrunkStopAllowsFrom(smmDGet(kSmmDCLStopKey)), "economic stop permits overdrunk entry");
+		// Mirrors smmDCLRunOverdrunkLabyrinth clearing entryStop inside try and restoring only if still empty
+		smmDSet(kSmmDCLStopKey, "");
+		smmDCLRunReset();
+		boolean trip1 = smmDCLNoteVisitTurns(false);
+		boolean trip2 = smmDCLNoteVisitTurns(false);
+		string afterTrip = smmDGet(kSmmDCLStopKey);
+		check(!trip1 && trip2 && afterTrip.contains_text("zero-turn ceiling"),
+			"zero-turn ceiling sets kSmmDCLStopKey after resuming from a cleared economic stop");
+		if (econStop != "" && smmDGet(kSmmDCLStopKey) == "") smmDSet(kSmmDCLStopKey, econStop);
+		check(smmDGet(kSmmDCLStopKey) == afterTrip && !smmDCLOverdrunkStopAllowsFrom(smmDGet(kSmmDCLStopKey)),
+			"finally preserves the new zero-turn safety stop instead of restoring the economic stop");
+	} finally {
+		smmDSet(kSmmDCLStopKey, savedStop);
+		smmDSet("smm.daily.crimboZeroTurnCap", savedZCap);
+		smmDCLRunReset();
+	}
 	smmDCLZeroConsec = 49;
 	smmDCLZeroRun = 149;
 	smmDCLRunReset();
@@ -439,7 +466,7 @@ void testOverdrunkRouting() {
 	string labSrc = file_to_buffer("scripts/smmDailyCrimboLabyrinth.ash").to_string();
 	int odStart = labSrc.index_of("boolean smmDCLRunOverdrunkLabyrinth(");
 	int sinksStart = labSrc.index_of("OverdrunkSink [int] smmDCLOverdrunkSinksNow()");
-	check(odStart > 0 && labSrc.substring(odStart, min(length(labSrc), odStart + 1200)).contains_text("smmDCLRunReset();"),
+	check(odStart > 0 && labSrc.substring(odStart, min(length(labSrc), odStart + 1600)).contains_text("smmDCLRunReset();"),
 		"smmDCLRunOverdrunkLabyrinth calls smmDCLRunReset() before burning turns");
 	check(odStart > 0 && labSrc.substring(odStart, length(labSrc)).contains_text("smmDCLCanRetryWithFeelPeaceful(")
 		&& labSrc.substring(odStart, length(labSrc)).contains_text("smmDCLCastFeelPeaceful()"),
