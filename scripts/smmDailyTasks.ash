@@ -12,6 +12,7 @@ import <smmCompletion.ash>
 import <smmDailyCyber.ash>
 import <smmDailyEudora.ash>
 import <smmDailyMuffin.ash>
+import <smmDailyFreeCrafts.ash>
 import <smmDailyWorkshed.ash>
 import <smmTargets.ash>
 import <smmAuditCalibration.ash>
@@ -2113,7 +2114,7 @@ string smmDTPoolOwner(SmmDPool pool) {
  if (pref == "_muffinorderedtoday") return "monorail.muffin / monorail.muffin.order";
  if (pref == "_cookbookbatcrafting" || pref == "_rapidprototypingused"
   || pref == "_expertcornercutterused" || pref == "_holidaymultitaskingused"
-  || pref == "_elfguardcookingused" || pref == "_oldschoolcocktailcraftingused") return "unassigned";
+  || pref == "_elfguardcookingused" || pref == "_oldschoolcocktailcraftingused") return "free.crafts";
  return "route / garbo / goodnight";
 }
 string smmDTPoolBlocked(SmmDPool pool) {
@@ -2683,6 +2684,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "workshed.surplus", "cabinet and TakerSpace goods short of #1 that the Museum pause holds (smm.daily.workshedSurplus: off, report or act; workshed plan 6.2, #613): lists the surplus, keeps the case's copies", "smmDWVSurplusReady", "", "smmDWVSurplus", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "garden.close", "the night's garden crop (garden.md 5.1), once the day's fighting is over: spores until the test night has passed, then the daily crop; an absence crop when one is declared", "smmDTGardenCloseReady", "", "smmDTGardenClose", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat nobuy", "on", "on");
+	smmDTAdd(7, "free.crafts", "monetize the 6 daily free-craft pools (Cookbookbat, Elf Guard, Old-School Cocktailcrafting, Rapid Prototyping, Expert Corner-Cutter, Holiday Multitasking) with Pricegun demand caps, Museum/keepItem protection, and exact counter/inventory verification", "smmDFCReady", "smmDFCDone", "smmDFCRun", "", "repeat", "on", "on");
 	smmDTAdd(7, "crimbo.shop.close", "Crimbo 2026: A Demonic Store 1/10/100-gem Museum & arbitrage crafts after today's gems and garbo Meat", "smmDCShopReady", "smmDCShopDone", "smmDTCrimboShopClose", "", "", "off", "on");
 	smmDTAdd(7, "crimbo.store", "Crimbo 2026: Display Case deposits up to the Museum target, spare copies listed within the daily sales caps", "smmDCStoreReady", "", "smmDTCrimboStore", "", "repeat nobuy", "off", "on");
 	smmDTAdd(7, "crimbo.close", "Crimbo 2026 close (plan v5 3.6, D3; smm.daily.crimboClose and crimboCloseBuy: off, report or act): from the notice or game day Jan 2, rankings refreshed, the gems and 1- and 10-gem store items topped up, everything else listed; the account's close list bought from the final day", "smmDCCReady", "", "smmDCCRun", "", "repeat", "off", "on");
