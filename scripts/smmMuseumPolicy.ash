@@ -217,7 +217,11 @@ string [int] kSmmMuseumPauseDefaults = {
     12332: "top10", // black rose pentacle
     // Garden goods with another use first (#599; garden.md section 7)
     9187: "all", // cashew: until the owned ones are spent at the Thanksgiving shop
-    10490: "all" // mushroom slab: until Mushroom Masquerade is claimed or declined
+    10490: "all", // mushroom slab: until Mushroom Masquerade is claimed or declined
+    // Guard tower drops (#515, #705): held for inventory, not cased
+    12529: "all", // demonhorn cap
+    12534: "all", // double-ended trumpet
+    12535: "all" // d3-99
 };
 string smmMuseumPauseDefault(int id) { return kSmmMuseumPauseDefaults contains id ? kSmmMuseumPauseDefaults[id] : ""; }
 string smmMuseumPauseFrom(string explicit, string byDefault) {

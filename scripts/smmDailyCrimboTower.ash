@@ -27,12 +27,15 @@
 
 import <smmDailyCrimboLabyrinth.ash>
 
+string kSmmDGTDefaultMonsters = "One More Tower=1-Horned Demon|Twoer=2-horned demon|Ranged Tower=3-99-horned demon";
+
 boolean smmDGTSettings =
 	smmDDeclare("crimboTowerFight", "report", "Crimbo 2026 guard towers (plan v5 2.6, D5): off, report (default: logs whether it would fight each standing tower; no fight) or act (fights a tower only when the winnability rule passes)")
-	&& smmDDeclare("crimboTowerMonsters", "One More Tower=1-Horned Demon|Twoer=2-horned demon|Ranged Tower=3-99-horned demon", "guard towers: the guard monster of each tower title, title=monster pairs separated by |; a tower whose title is not listed, or whose monster KoLmafia does not know, is never fought")
-	&& smmDDeclare("crimboTowerBuy", "report", "D5: one demonhorn cap and one double-ended trumpet for inventory: off, report (default: logs the price it would pay; no purchase) or act")
+	&& smmDDeclare("crimboTowerMonsters", kSmmDGTDefaultMonsters, "guard towers: the guard monster of each tower title, title=monster pairs separated by | (merged over the built-in defaults; use Title=none or Title=- to disable a default tower); a tower with no guard listed, or whose monster KoLmafia does not know, is never fought")
+	&& smmDDeclare("crimboTowerBuy", "report", "D5: one demonhorn cap, one double-ended trumpet and one d3-99 for inventory: off, report (default: logs the price it would pay; no purchase) or act")
 	&& smmDDeclare("crimboTowerCapCeiling", "16000000", "D5: the most Meat paid for the demonhorn cap")
-	&& smmDDeclare("crimboTowerTrumpetCeiling", "9000000", "D5: the most Meat paid for the double-ended trumpet");
+	&& smmDDeclare("crimboTowerTrumpetCeiling", "9000000", "D5: the most Meat paid for the double-ended trumpet")
+	&& smmDDeclare("crimboTowerD399Ceiling", "0", "D5: the most Meat paid for the d3-99 (0 by default: never bought until raised)");
 
 string kSmmDGTTriedKey = "_smm.crimbo.towerTried";       // cleared at rollover: tower positions already fought (or tried) today, ";"-separated (a position has a comma)
 string kSmmDGTReportKey = "_smm.crimbo.towerReport";     // cleared at rollover: the last crimbo.tower run, for smmdaily decisions
@@ -49,28 +52,112 @@ string smmDGTModeFrom(string setting) {
 	return (mode == "report" || mode == "act") ? mode : "off";
 }
 
+string smmDGTTrim(string s) {
+	while (length(s) > 0 && s.char_at(0) == " ") s = s.substring(1);
+	while (length(s) > 0 && s.char_at(length(s) - 1) == " ") s = s.substring(0, length(s) - 1);
+	return s;
+}
+
 // "Title=Monster|Title=Monster" -> lower-case title -> monster name.
 string [string] smmDGTMonsterMapFrom(string setting) {
 	string [string] out;
 	foreach i, part in split_string(setting, "\\|") {
 		int eq = part.index_of("=");
 		if (eq <= 0) continue;
-		string title = part.substring(0, eq).to_lower_case();
-		string name = part.substring(eq + 1);
-		// trim
-		while (length(title) > 0 && title.char_at(0) == " ") title = title.substring(1);
-		while (length(title) > 0 && title.char_at(length(title) - 1) == " ") title = title.substring(0, length(title) - 1);
-		while (length(name) > 0 && name.char_at(0) == " ") name = name.substring(1);
-		while (length(name) > 0 && name.char_at(length(name) - 1) == " ") name = name.substring(0, length(name) - 1);
+		string title = smmDGTTrim(part.substring(0, eq)).to_lower_case();
+		string name = smmDGTTrim(part.substring(eq + 1));
 		if (title != "" && name != "") out[title] = name;
 	}
 	return out;
 }
 
+// Merge built-in defaults underneath any explicit user setting: explicit
+// entries override matching titles and add new ones, while unmentioned defaults
+// stay available even if a saved property predates newer towers.
+string smmDGTMergeMonstersFrom(string defaults, string explicit) {
+	string [string] explicitPair;
+	string [int] explicitKeys;
+	foreach i, part in split_string(explicit, "\\|") {
+		int eq = part.index_of("=");
+		if (eq <= 0) continue;
+		string title = smmDGTTrim(part.substring(0, eq));
+		string name = smmDGTTrim(part.substring(eq + 1));
+		string key = title.to_lower_case();
+		if (key == "" || name == "") continue;
+		if (!(explicitPair contains key)) explicitKeys[count(explicitKeys)] = key;
+		explicitPair[key] = title + "=" + name;
+	}
+	boolean [string] emitted;
+	buffer out;
+	foreach i, part in split_string(defaults, "\\|") {
+		int eq = part.index_of("=");
+		if (eq <= 0) continue;
+		string title = smmDGTTrim(part.substring(0, eq));
+		string name = smmDGTTrim(part.substring(eq + 1));
+		string key = title.to_lower_case();
+		if (key == "" || name == "" || (emitted contains key)) continue;
+		emitted[key] = true;
+		if (out.length() > 0) out.append("|");
+		out.append((explicitPair contains key) ? explicitPair[key] : (title + "=" + name));
+	}
+	foreach i, key in explicitKeys {
+		if (emitted contains key) continue;
+		emitted[key] = true;
+		if (out.length() > 0) out.append("|");
+		out.append(explicitPair[key]);
+	}
+	return out.to_string();
+}
+
 string smmDGTGuardNameFrom(string setting, string title) {
 	string [string] m = smmDGTMonsterMapFrom(setting);
 	string key = title.to_lower_case();
-	return (m contains key) ? m[key] : "";
+	if (!(m contains key)) return "";
+	string name = m[key];
+	if (name.to_lower_case() == "none" || name == "-") return "";
+	return name;
+}
+
+string smmDGTFormatChoiceOpts(string [int] opts) {
+	buffer b;
+	boolean first = true;
+	foreach opt, label in opts {
+		if (!first) b.append("\n");
+		first = false;
+		string clean = label.replace_string("\r", " ").replace_string("\n", " ").replace_string("\t", " ");
+		b.append(opt.to_string() + "\t" + clean);
+	}
+	return b.to_string();
+}
+
+string [int] smmDGTParseChoiceOpts(string text) {
+	string [int] opts;
+	if (text == "") return opts;
+	foreach i, line in split_string(text, "\\r?\\n") {
+		int tab = line.index_of("\t");
+		if (tab <= 0) continue;
+		string optStr = line.substring(0, tab);
+		if (!optStr.is_integer()) continue;
+		int opt = optStr.to_int();
+		if (opt <= 0) continue;
+		opts[opt] = line.substring(tab + 1);
+	}
+	return opts;
+}
+
+// Fail-closed fight option selector for guard tower POI choices: returns the
+// option number iff exactly one option matches a fight verb and no leave verb.
+int smmDGTFightChoiceFrom(string [int] opts) {
+	int found = 0;
+	int matches = 0;
+	foreach opt, label in opts {
+		if (opt <= 0) continue;
+		if (!create_matcher("(?i)\\b(attack|fight|battle|challenge)\\b", label).find()) continue;
+		if (create_matcher("(?i)\\b(leave|walk away|back away|ignore|retreat|flee|never\\s*mind|cancel)\\b", label).find()) continue;
+		found = opt;
+		matches += 1;
+	}
+	return matches == 1 ? found : 0;
 }
 
 // What KoLmafia knows of a monster, as numbers for the rule. known is false
@@ -203,7 +290,8 @@ SmmDGTBuyPlan smmDGTBuyPlanFrom(string name, boolean known, int held, boolean bo
 	p.limit = smmDailyPurchaseLimit(ceiling, average);
 	if (mall <= 0) { p.block = "none for sale in the mall"; return p; }
 	if (mall > p.limit) { p.block = "the mall's " + mall + " is over the limit of " + p.limit + " (ceiling " + ceiling + ", average " + round(average) + " + 10%)"; return p; }
-	if (budget >= 0 && smmDailyGuardedBuyQuantity(1, ceiling, average, budget, fenced) < 1) {
+	if (budget < 0) { p.block = "the day's spending ledger has not started"; return p; }
+	if (smmDailyGuardedBuyQuantity(1, ceiling, average, budget, fenced) < 1) {
 		p.block = "the day's shared allowance (" + budget + ") does not cover the limit of " + p.limit;
 		return p;
 	}
@@ -311,22 +399,37 @@ string smmDGTIo(string op, string arg) {
 			return (smmDCLRestoreFamiliar(smmDGTPrevFam, smmDGTPrevFamEq) && outfitOk).to_string();
 		}
 		case "prep": return smmDGTPrep(arg);
-		case "fight": {
-			string page = visit_url("crimbo26.php?action=adventure&pos=" + arg, false);
-			smmDGTKeepPage(arg, "start", page);
-			if (current_round() == 0 && !smmDCLWon(page) && !page.contains_text("fight.php")) {
-				boolean choice = handling_choice();
-				if (choice) smmDCLLeave();
-				if (current_round() != 0 || handling_choice()) return "open||"; // the way out did not close it
-				if (have_effect($effect[Beaten Up]) > 0) return "lost||"; // beaten on the first page
-				return (choice ? "choice" : "nofight") + "||";
-			}
-			string mon = last_monster().to_string();
-			if (!(current_round() == 0 && smmDCLWon(page))) page += smmGateRunCombat(smmDCLMacro()); // keeps round-0 drops
+		case "poi": {
+			string page = visit_url("crimbo26.php?action=poi&pos=" + arg, false);
+			smmDGTKeepPage(arg, "poi", page);
+			return page;
+		}
+		case "choice": return handling_choice().to_string();
+		case "choiceid": return last_choice().to_string();
+		case "choiceopts": return smmDGTFormatChoiceOpts(available_choice_options());
+		case "choose": {
+			string [int] parts = split_string(arg, "\\|");
+			string pos = count(parts) > 0 ? parts[0] : "";
+			int opt = count(parts) > 1 ? parts[1].to_int() : 0;
+			string page = run_choice(opt, false);
+			smmDGTKeepPage(pos, "start", page);
+			return page;
+		}
+		case "round": return current_round().to_string();
+		case "sync": {
+			string page = visit_url("main.php", false);
+			smmDGTKeepPage(arg, "sync", page);
+			return page;
+		}
+		case "combat": {
+			string page = smmGateRunCombat(smmDCLMacro());
 			smmDGTKeepPage(arg, "end", page);
-			string got = smmDCLAcquiredText(smmDCLAcquired(page));
-			if (current_round() != 0 || handling_choice()) return "open|" + mon + "|" + got;
-			return (smmDCLWon(page) ? "won" : "lost") + "|" + mon + "|" + got;
+			return page;
+		}
+		case "lastmonster": return last_monster().to_string();
+		case "leave": {
+			smmDCLLeave();
+			return (current_round() == 0 && !handling_choice()).to_string();
 		}
 		case "beatenup": return (have_effect($effect[Beaten Up]) > 0).to_string();
 		case "cure": {
@@ -390,11 +493,58 @@ string smmDGTFightReady() {
 
 // The verdict for one standing tower, from the game's numbers now.
 string smmDGTVerdict(SmmDGTTower t, int maxHp, boolean gear) {
-	string name = smmDGTGuardNameFrom(smmDSetting("crimboTowerMonsters"), t.title);
+	string merged = smmDGTMergeMonstersFrom(kSmmDGTDefaultMonsters, smmDSetting("crimboTowerMonsters"));
+	string name = smmDGTGuardNameFrom(merged, t.title);
 	SmmDGTStats guard;
 	if (name != "") guard = smmDGTParseStats(smmDGTIo("guard", name));
 	if (name != "" && guard.name == "") guard.name = name; // unknown to KoLmafia: keep the name for the message
 	return smmDGTWinBlockFrom(t.title, guard, smmDGTParseStats(smmDGTIo("ref")), maxHp, gear);
+}
+
+// Verified POI fight state machine for guard towers (issue #705).
+// Uses granular smmDGTIo ops so every branch is exercised offline.
+string smmDGTResolveFight(string pos) {
+	string page = smmDGTIo("poi", pos);
+	if (smmDGTIo("choice") == "true") {
+		string choiceId = smmDGTIo("choiceid");
+		string rawOpts = smmDGTIo("choiceopts");
+		string [int] opts = smmDGTParseChoiceOpts(rawOpts);
+		smmDGTNote("crimbo.tower", "guard tower " + pos + " choice " + choiceId + ": " + rawOpts.replace_string("\n", "; ").replace_string("\t", "="));
+		int fightOpt = smmDGTFightChoiceFrom(opts);
+		if (fightOpt <= 0) {
+			smmDGTIo("leave");
+			return (smmDGTIo("round").to_int() != 0 || smmDGTIo("choice") == "true") ? "open||" : "choice||";
+		}
+		page = smmDGTIo("choose", pos + "|" + fightOpt);
+	}
+	boolean inRound = smmDGTIo("round").to_int() > 0;
+	boolean inChoice = smmDGTIo("choice") == "true";
+	boolean wonAlready = smmDCLWon(page);
+	string syncPage = "";
+	if (!inRound && !inChoice && !wonAlready) {
+		syncPage = smmDGTIo("sync", pos);
+		inRound = smmDGTIo("round").to_int() > 0;
+		inChoice = smmDGTIo("choice") == "true";
+		wonAlready = wonAlready || smmDCLWon(syncPage);
+	}
+	if (inChoice && !inRound && !wonAlready) {
+		smmDGTIo("leave");
+		return (smmDGTIo("round").to_int() != 0 || smmDGTIo("choice") == "true") ? "open||" : "choice||";
+	}
+	if (!inRound && !inChoice && !wonAlready) {
+		if (smmDGTIo("beatenup") == "true") return "lost||";
+		smmDGTIo("leave");
+		if (smmDGTIo("round").to_int() != 0 || smmDGTIo("choice") == "true") return "open||";
+		return "nofight||";
+	}
+	string mon = smmDGTIo("lastmonster");
+	string endPage = page + syncPage;
+	if (inRound) endPage += smmDGTIo("combat", pos);
+	string got = smmDCLAcquiredText(smmDCLAcquired(endPage));
+	if (smmDGTIo("round").to_int() != 0 || smmDGTIo("choice") == "true") return "open|" + mon + "|" + got;
+	smmDGTIo("leave");
+	if (smmDGTIo("round").to_int() != 0 || smmDGTIo("choice") == "true") return "open|" + mon + "|" + got;
+	return (smmDCLWon(endPage) ? "won" : "lost") + "|" + mon + "|" + got;
 }
 
 // One fight. Returns the outcome word; the result is recorded and journaled.
@@ -407,7 +557,7 @@ string smmDGTFightOne(string task, SmmDGTTower t) {
 		smmDGTAlert(task, "guard tower standing, not fought: " + where + ": " + why);
 		return "notready";
 	}
-	string [int] r = split_string(smmDGTIo("fight", t.pos), "\\|");
+	string [int] r = split_string(smmDGTResolveFight(t.pos), "\\|");
 	string outcome = count(r) > 0 ? r[0] : "nofight";
 	string mon = count(r) > 1 ? r[1] : "";
 	string got = count(r) > 2 ? r[2] : "";
@@ -417,7 +567,7 @@ string smmDGTFightOne(string task, SmmDGTTower t) {
 	smmDSet(kSmmDGTFightsKey, kept == "" ? entry : kept + "|" + entry);
 	string line = "guard tower " + where + ": " + outcome + (mon != "" ? " against " + mon : "") + (got != "" ? "; drops: " + got : "; no drop");
 	if (outcome == "won") {
-		smmDGTNote(task, line);
+		smmDGTNote(task, line + " (if the tower remains standing tomorrow, tomorrow's run will see it again)");
 		return outcome;
 	}
 	if (outcome == "open") {
@@ -513,10 +663,14 @@ string [int] smmDGTBuyNames() {
 	string [int] n;
 	n[0] = "demonhorn cap";
 	n[1] = "double-ended trumpet";
+	n[2] = "d3-99";
 	return n;
 }
 int smmDGTCeilingOf(string name) {
-	return max(0, smmDSettingInt(name == "demonhorn cap" ? "crimboTowerCapCeiling" : "crimboTowerTrumpetCeiling"));
+	if (name == "demonhorn cap") return max(0, smmDSettingInt("crimboTowerCapCeiling"));
+	if (name == "double-ended trumpet") return max(0, smmDSettingInt("crimboTowerTrumpetCeiling"));
+	if (name == "d3-99") return max(0, smmDSettingInt("crimboTowerD399Ceiling"));
+	return 0;
 }
 
 void smmDGTBuyRun() {
@@ -573,7 +727,7 @@ string [int] smmDGTDecisionLines() {
 	string [int] lines;
 	string mode = smmDGTFightMode();
 	lines[count(lines)] = "smm.daily.crimboTowerFight = " + mode + (mode == "off" ? " (no tower is checked or fought)" : mode == "report" ? " (logs whether it would fight; no fight)" : " (fights a standing tower when the rule passes)")
-		+ "; guards known by title: " + smmDSetting("crimboTowerMonsters");
+		+ "; guards known by title: " + smmDGTMergeMonstersFrom(kSmmDGTDefaultMonsters, smmDSetting("crimboTowerMonsters"));
 	if (mode != "off") {
 		boolean live = smmDTestMode ? smmDCLMapLoaded : smmDCLHasLiveMap();
 		if (!live) lines[count(lines)] = "no live map today: the step loads it when it runs";
@@ -590,7 +744,7 @@ string [int] smmDGTDecisionLines() {
 	lines[count(lines)] = "last crimbo.tower run today: " + (report == "" ? "none" : report);
 	string buyMode = smmDGTBuyMode();
 	lines[count(lines)] = "smm.daily.crimboTowerBuy = " + buyMode + (buyMode == "off" ? " (nothing bought)" : buyMode == "report" ? " (logs the price it would pay; no purchase)" : " (buys once when none is held)")
-		+ "; ceilings: demonhorn cap " + smmDGTCeilingOf("demonhorn cap") + ", double-ended trumpet " + smmDGTCeilingOf("double-ended trumpet");
+		+ "; ceilings: demonhorn cap " + smmDGTCeilingOf("demonhorn cap") + ", double-ended trumpet " + smmDGTCeilingOf("double-ended trumpet") + ", d3-99 " + smmDGTCeilingOf("d3-99");
 	foreach i, name in smmDGTBuyNames() {
 		boolean known = smmDGTIo("known", name) == "true";
 		lines[count(lines)] = name + ": " + (!known ? "unknown to this KoLmafia" : smmDGTIo("held", name) + " held")

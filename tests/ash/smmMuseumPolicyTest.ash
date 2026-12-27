@@ -170,7 +170,9 @@ void testWorkshedDefaults() {
  int rose = listedDefaults("all", "12331:black thorn key|12333:statuary chunk") + listedDefaults("top10", "12332:black rose pentacle");
  // #599: garden goods with another use before the case.
  int garden = listedDefaults("all", "9187:cashew|10490:mushroom slab");
- check(count(kSmmMuseumPauseDefaults) == buy + sell + top + rose + garden + 1, "nothing but the lists and the Apron meal kit is paused by default, got " + count(kSmmMuseumPauseDefaults));
+ // #515, #705: guard tower drops are held for inventory, not cased.
+ int tower = listedDefaults("all", "12529:demonhorn cap|12534:double-ended trumpet|12535:d3-99");
+ check(count(kSmmMuseumPauseDefaults) == buy + sell + top + rose + garden + tower + 1, "nothing but the lists and the Apron meal kit is paused by default, got " + count(kSmmMuseumPauseDefaults));
  check(smmMuseumPauseDefault(kSmmMuseumApronKit) == "buy", "the Apron meal kit keeps its own default");
  // What section 6.2 leaves to the spending step.
  foreach it in $items[Breathitin, groggles, tankard of spiced Goldschlepper, star pop, vinyl ore, chili powder cutlass, frozen tofu pop, anti-creep cream,
