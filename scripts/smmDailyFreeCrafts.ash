@@ -74,6 +74,7 @@ record SmmDFCCandidate {
 	float netProfit;         // outputValue - inputCost
 	float profitPerCraft;    // netProfit / turnsPerCraft
 	int museumDirect;        // copies filling a Museum #1 deficit
+	int museumReplacementPrice; // avoided replacement price credited per Museum copy (0 when none)
 	int resaleUnitPrice;     // executable resale price credited for surplus copies (0 when none)
 	boolean valid;
 	string reason;
@@ -874,7 +875,7 @@ SmmDFCCandidate smmDFCEvaluateLive(
 			if (museumMissing > 0 && product.tradeable) {
 				int cap = outAvg > 0.0 ? smmPriceCap(outAvg) : 0;
 				if (prodMall > 0 && cap > 0) replacementPrice = min(prodMall, cap);
-				else if (market.valid && market.price > 0) replacementPrice = market.price;
+				else if (market.valid && market.price > 0) replacementPrice = prodMall > 0 ? min(market.price, prodMall) : market.price;
 			}
 		}
 	}
@@ -889,6 +890,7 @@ SmmDFCCandidate smmDFCEvaluateLive(
 		smmEconLiquidHorizonDays(), smmEconMarketShare(),
 		museumMissing, replacementPrice, listBlocked);
 	cand.museumDirect = (museumMissing > 0 && replacementPrice > 0) ? min(yieldQty, museumMissing) : 0;
+	cand.museumReplacementPrice = (cand.museumDirect > 0) ? replacementPrice : 0;
 	cand.resaleUnitPrice = (yieldQty > cand.museumDirect && executableResale > 0) ? executableResale : 0;
 
 	if (cand.outputValue <= 0.0) { cand.reason = "no verified liquid or Museum output value"; return cand; }
@@ -979,16 +981,24 @@ SmmDFCCandidate smmDFCSelectBest(
 			cand.turnsPerCraft = rawCand.turnsPerCraft;
 			cand.outputValue = rawCand.outputValue;
 			cand.museumDirect = rawCand.museumDirect;
+			cand.museumReplacementPrice = rawCand.museumReplacementPrice;
 			cand.resaleUnitPrice = rawCand.resaleUnitPrice;
 			cand.valid = true;
-			// Re-cap resale output value if the product's live mall_price was refreshed.
-			int surplusQty = max(0, rawCand.yieldQty - rawCand.museumDirect);
-			if (surplusQty > 0 && rawCand.resaleUnitPrice > 0 && (mallCache contains rawCand.product)) {
+			// Re-cap Museum replacement and resale output value if live mall_price was refreshed.
+			if (mallCache contains rawCand.product) {
 				int liveOutMp = mallCache[rawCand.product];
-				int execOut = smmDFCExecutableResalePriceFrom(rawCand.resaleUnitPrice, liveOutMp, 0, 0);
-				int deltaOut = surplusQty * (execOut - rawCand.resaleUnitPrice);
-				cand.outputValue = max(0.0, cand.outputValue + deltaOut);
-				cand.resaleUnitPrice = execOut;
+				if (rawCand.museumDirect > 0 && rawCand.museumReplacementPrice > 0) {
+					int freshRepl = liveOutMp > 0 ? min(rawCand.museumReplacementPrice, liveOutMp) : 0;
+					cand.outputValue = max(0.0, cand.outputValue + rawCand.museumDirect * (freshRepl - rawCand.museumReplacementPrice));
+					cand.museumReplacementPrice = freshRepl;
+				}
+				int surplusQty = max(0, rawCand.yieldQty - rawCand.museumDirect);
+				if (surplusQty > 0 && rawCand.resaleUnitPrice > 0) {
+					int execOut = smmDFCExecutableResalePriceFrom(rawCand.resaleUnitPrice, liveOutMp, 0, 0);
+					int deltaOut = surplusQty * (execOut - rawCand.resaleUnitPrice);
+					cand.outputValue = max(0.0, cand.outputValue + deltaOut);
+					cand.resaleUnitPrice = execOut;
+				}
 			}
 			float newInputCost = rawCand.inputCost;
 			int newCashCost = rawCand.cashCost;
@@ -1199,11 +1209,13 @@ SmmDFCResult smmDFCExecute(string taskId) {
 			}
 
 			// Pre-buy live mall_price refresh for the output product (when crediting
-			// resale value) and all unrefreshed buy_mall ingredients so stale 24h
-			// quotes cannot strand inputs or falsely blacklist a profitable recipe.
+			// Museum replacement or resale value) and all unrefreshed buy_mall
+			// ingredients so stale 24h quotes cannot strand inputs or falsely
+			// blacklist a profitable recipe.
 			boolean refreshedAny = false;
-			if (choice.yieldQty > choice.museumDirect && choice.resaleUnitPrice > 0
-					&& !(mallLiveRefreshed contains choice.product)) {
+			boolean needsOutputRefresh = choice.product.tradeable
+				&& (choice.museumDirect > 0 || (choice.yieldQty > choice.museumDirect && choice.resaleUnitPrice > 0));
+			if (needsOutputRefresh && !(mallLiveRefreshed contains choice.product)) {
 				int liveOutMp = smmDFCIo("mall_price", choice.product.to_int().to_string(), "").to_int();
 				mallCache[choice.product] = liveOutMp;
 				mallLiveRefreshed[choice.product] = true;

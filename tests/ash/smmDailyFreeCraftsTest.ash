@@ -650,6 +650,22 @@ void testExecutionLoop() {
 		&& r1f2.totalCashSpent == 500,
 		"live output mall_price crash rejected before buying inputs (0 stranded, fallback crafted): cash=" + r1f2.totalCashSpent);
 
+	// Case 1f3: 100% Museum-retained output live mall_price drop detected BEFORE buying inputs (Codex P2 PRRT_kwDOGsSmvs7JZO1V)
+	resetFixture();
+	smmDFCTestPools = smmDFCPoolsFrom(true, 4, false, 0, false, 0, false, 0, false, 0, false, 0);
+	SmmDFCCandidate museumOnly = makeCand($item[milk of magnesium], kSmmDFCModeCooking, 1, 10000, 10000.0, $item[glass of goat's milk], 1, 1, 10000, false);
+	museumOnly.museumDirect = 1;
+	museumOnly.museumReplacementPrice = 20000;
+	museumOnly.resaleUnitPrice = 0; // 100% Museum-retained, 0 resale
+	museumOnly.outputValue = 20000.0;
+	fxLiveMallPrice[$item[milk of magnesium]] = 1000; // live replacement price dropped to 1000 (< 10000 input cost!)
+	smmDFCTestCandidates[0] = museumOnly;
+	smmDFCTestCandidates[1] = makeCand($item[hot hi mein], kSmmDFCModeCooking, 1, 500, 3000.0, $item[dry noodles], 1, 1, 500, false);
+	SmmDFCResult r1f3 = smmDFCExecute("free.crafts");
+	check(r1f3.crafted == 1 && fxInv[$item[hot hi mein]] == 1 && fxInv[$item[glass of goat's milk]] == 0
+		&& r1f3.totalCashSpent == 500,
+		"100% Museum-retained output live replacement price crash rejected before buying inputs (0 stranded, fallback crafted): cash=" + r1f3.totalCashSpent);
+
 	// Case 1g: Inigo's >= 5 turns defers free.crafts cleanly without setting skipped marker
 	resetFixture();
 	fxInigos = 5;
