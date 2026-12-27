@@ -86,7 +86,7 @@ boolean smmDCLSettings =
 	&& smmDDeclare("crimboVeinMeanYield", "false", "plan v5 Definitions (#471): true = with crimboTurnSplit off, a vein is valued at the turns file's mean gems a mined vein, kept separately with and without a vein tool, once that class has 30 mined veins (4 gems until then); false = 4 gems. Each labyrinth run logs both means either way")
 	&& smmDDeclare("crimboGiantRankOrder", "false", "plan v5 2.1 (#471): true = once the turns file has three Giant Vein takes with a first-seen age, and their looter ranks follow distance more closely than first-seen age, Giant Veins are tried farthest first without the newest-first stamp order; false = newest first, then farthest. Each labyrinth run logs the comparison either way")
 	&& smmDDeclare("crimboTubs", "true", "#715: visit an outer-rim Elemental Tub (Waters of *, +22-25 res to 2 elements for 100t) or The Helletype Terminal (-9,0) before deferring resistance-short gem piles when net positive")
-	&& smmDDeclare("crimboPickaxesDropped", "-1", "#715: Crimbonium pickaxes dropped this Crimbo for the 300 + 20*n pity EV model (-1 = use logged count from smm-crimbo26-turns.txt, with safe fallback cap when unknown)")
+	&& smmDDeclare("crimboPickaxesDropped", "-1", "#715: explicit season baseline of Crimbonium pickaxes dropped this Crimbo for the 300 + 20*n pity EV model (-1 = unknown season total, use safe fallback cap; >= 0 = max(baseline, logged))")
 	&& smmDDeclare("crimboBanishRooms", "true", "#715: evaluate and use 1-banish on 2-letter T/Q/U rooms via free banishers or spare pamphlet of banishing")
 	&& smmDDeclare("crimboBanishCap", "5", "#715: maximum labyrinth room banishes per day")
 	&& smmDDeclare("crimboOverdrunkExcess", "true", "#715: route overdrunk excess adventures (goodnight.adv.excess / burnOverdrunkExcess) to Crimbo POIs or Drunkula's wineglass Hell combat rooms ahead of Beach Comb");
@@ -468,9 +468,10 @@ string smmDCLPickCombatFamiliar(boolean hasGnome, boolean hasKgnee, boolean hasR
 }
 
 // Passive combat maximizer spec for Hell (#715): replaces useless `item drop`
-// with `familiar weight` and after-combat passive gear while preserving locket,
-// free-kill gear, Drunkula's wineglass (overdrunk), shackle safety, and
-// elemental resistance requirements.
+// with `familiar weight` and weighted `bonus <item>` passives (< 1000) so
+// `1000 <elem> resistance 3 max` always wins slots in elemental rooms, while
+// keeping hard `+equip` strictly for mandatory operational slots (locket,
+// free-kill/banish gear, Drunkula's wineglass).
 string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, string fkSource,
 		boolean shackleSafe, boolean hasThumbRing, boolean hasPantsgiving, boolean hasDesignerSweatpants,
 		boolean hasDartHolster, boolean redReady, boolean hasLuckyGoldRing, boolean hasCheengs,
@@ -484,26 +485,24 @@ string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, 
 		spec.append(", -equip Kramco Sausage-o-Matic&trade;, -equip cursed magnifying glass, -equip \"I Voted!\" sticker, -equip June cleaver");
 	if (!shackleSafe)
 		spec.append(", -equip familiar shackle");
-	if (lockGnomeKgnee)
-		spec.append(", +equip gnomish housemaid's kgnee");
-	// Mandatory accessory/weapon/off-hand requirements first.
-	int accSlots = 0;
-	if (forLocket) { spec.append(", +equip combat lover's locket"); accSlots += 1; }
-	if ((fkSource == "Chest X-Ray" || fkSource == "Reflex Hammer") && accSlots < 3) { spec.append(", +equip Lil' Doctor&trade; bag"); accSlots += 1; }
+	// Mandatory operational slots only (hard +equip).
+	if (forLocket) spec.append(", +equip combat lover's locket");
+	if (fkSource == "Chest X-Ray" || fkSource == "Reflex Hammer") spec.append(", +equip Lil' Doctor&trade; bag");
 	else if (fkSource == "Fire the Jokester's Gun") spec.append(", +equip The Jokester's gun");
-	else if (fkSource == "Darts: Aim for the Bullseye" && accSlots < 3) { spec.append(", +equip Everfull Dart Holster"); accSlots += 1; }
+	else if (fkSource == "Darts: Aim for the Bullseye") spec.append(", +equip Everfull Dart Holster");
 	if (overdrunkWineglass) spec.append(", +equip Drunkula's wineglass");
-	// Passive pants, back, hat slots.
-	if (hasPantsgiving) spec.append(", +equip Pantsgiving");
-	else if (hasDesignerSweatpants) spec.append(", +equip Designer Sweatpants");
-	if (hasBuddyBjorn) spec.append(", +equip Buddy Bjorn");
-	if (hasCrownOfThrones) spec.append(", +equip Crown of Thrones");
-	// Remaining accessory slots in after-combat passive value order.
-	if (accSlots < 3 && hasThumbRing) { spec.append(", +equip mafia thumb ring"); accSlots += 1; }
-	if (accSlots < 3 && hasDartHolster && redReady && fkSource != "Darts: Aim for the Bullseye") { spec.append(", +equip Everfull Dart Holster"); accSlots += 1; }
-	if (accSlots < 3 && hasLuckyGoldRing) { spec.append(", +equip Lucky Gold Ring"); accSlots += 1; }
-	if (accSlots < 3 && hasCheengs) { spec.append(", +equip Mr. Cheeng's spectacles"); accSlots += 1; }
-	if (accSlots < 3 && hasScreeges) { spec.append(", +equip Mr. Screege's spectacles"); accSlots += 1; }
+	// Optional after-combat passives weighted strictly below 1000 so elemental
+	// resistance always takes precedence in elemental rooms.
+	if (lockGnomeKgnee) spec.append(", 500 bonus gnomish housemaid's kgnee");
+	if (hasThumbRing) spec.append(", 500 bonus mafia thumb ring");
+	if (hasDartHolster && redReady && fkSource != "Darts: Aim for the Bullseye") spec.append(", 450 bonus Everfull Dart Holster");
+	if (hasLuckyGoldRing) spec.append(", 350 bonus Lucky Gold Ring");
+	if (hasPantsgiving) spec.append(", 300 bonus Pantsgiving");
+	if (hasDesignerSweatpants) spec.append(", 250 bonus Designer Sweatpants");
+	if (hasBuddyBjorn) spec.append(", 250 bonus Buddy Bjorn");
+	if (hasCrownOfThrones) spec.append(", 250 bonus Crown of Thrones");
+	if (hasCheengs) spec.append(", 220 bonus Mr. Cheeng's spectacles");
+	if (hasScreeges) spec.append(", 180 bonus Mr. Screege's spectacles");
 	spec.append(", -tie");
 	return spec.to_string();
 }
@@ -1625,7 +1624,7 @@ SmmDCLTubPlan smmDCLChooseTubFrom(SmmDCLMapRow [string] rows, SmmDCLPile [int] p
 	}
 	if (best.pos != "") return best;
 	// 2. Optional Helletype Terminal (-9,0) when still short and unused today.
-	if (!helletypeUsed) {
+	if (!helletypeUsed && !(invalid contains "-9,0") && smmDCLPosOk("-9,0")) {
 		string cmd = smmDCLHelletypeCmdFor(low);
 		string effName = smmDCLHelletypeEffectFor(cmd);
 		if (cmd != "" && effName != "" && !(activeEffects contains effName) && haveRes + 10 >= needRes) {
@@ -2842,12 +2841,20 @@ int smmDCLMapTargetCount() {
 
 float smmDCLRoomGemValueNow(string el){if (!smmDCLSplitOn()) return smmDCLGemValue(el);int nd=smmDCLMuseumNeedNow(el);return smmDCSGemShadowPriceFrom(smmDCLGemAskNow(el,false),nd,nd>0?smmDCLGemReplacementNow(el,false):0.0);}
 
+// Pure banish-credit gate (#715): 2-letter rooms credit a banish if the non-gem
+// monster is already banished, or (only when allowNewBanish=true, e.g. paid
+// fights, never crimbo.freekills) when a bounded banisher is available.
+boolean smmDCLUseBanishForScoring(int gemMonsters, boolean alreadyBanished, boolean allowNewBanish, boolean hasBanisher) {
+	return gemMonsters == 2 && (alreadyBanished || (allowNewBanish && hasBanisher));
+}
+
 // #715: total Crimbonium pickaxes dropped this Crimbo for the 300 + 20*n pity
-// model (-1 when unknown -> safe fallback divisor/cap in smmDCLPickaxePityTerm).
+// model. Only uses the exact formula when an explicit season baseline
+// (crimboPickaxesDropped >= 0) is set; otherwise returns -1 so partial logs
+// stay on the conservative unknown fallback.
 int smmDCLPickaxesDroppedNow() {
 	int cfg = smmDSettingInt("crimboPickaxesDropped");
 	if (cfg >= 0) return max(cfg, smmDCLPickaxes);
-	if (smmDCLAllFights > 0 || smmDCLPickaxes > 0) return smmDCLPickaxes;
 	return -1;
 }
 
@@ -2901,7 +2908,7 @@ string smmDCLNextBanisherNow(float expectedGain) {
 }
 
 string smmDCLBanishMacro(string source) {
-	if (source == "pamphlet of banishing") return "use pamphlet of banishing;";
+	if (source == "pamphlet of banishing") return "if hascombatitem pamphlet of banishing;use pamphlet of banishing;endif;";
 	skill sk = smmDCSkill(source);
 	string ref = sk != $skill[none] ? sk.to_int().to_string() : source;
 	return "if hasskill " + ref + ";skill " + ref + ";endif;";
@@ -2929,21 +2936,24 @@ float smmDCLBanishCostPerFightNow(SmmDCLRoom room, float gemVal, float dist) {
 	return price / horizon.to_float();
 }
 
-float smmDCLValueOf(SmmDCLRoom room, float gemPriceOverride) {
+float smmDCLValueOf(SmmDCLRoom room, float gemPriceOverride, boolean allowNewBanish) {
 	string place = smmDCLPlaceKey(smmDCLPlace(room.name));
 	SmmDCLPlace [string] places = smmDCLPlaces();
 	float itemValue = places contains place ? smmDCLItemValue(smmDCItem(places[place].item)) : 0;
 	float pickaxe = smmDCLPickaxePityTerm(smmDCLPickaxesDroppedNow(), smmDCValue(smmDCItem("Crimbonium pickaxe")));
 	float gemVal = gemPriceOverride >= 0.0 ? gemPriceOverride : smmDCLRoomGemValueNow(room.element);
 	float dist = smmDCLRoomDistanceNow(room.pos);
-	boolean useBanish = smmDCLCanBanishRoomNow(room, gemVal, dist);
-	float banishCost = useBanish ? smmDCLBanishCostPerFightNow(room, gemVal, dist) : 0.0;
+	boolean alreadyBan = smmDCLNonGemBanishedNow(room);
+	boolean useBanish = smmDCLUseBanishForScoring(smmDCLGemMonsters(room.name), alreadyBan, allowNewBanish,
+		allowNewBanish && !alreadyBan && smmDCLCanBanishRoomNow(room, gemVal, dist));
+	float banishCost = (useBanish && !alreadyBan && allowNewBanish) ? smmDCLBanishCostPerFightNow(room, gemVal, dist) : 0.0;
 	return smmDCLRoomValue(smmDCLRate(smmDCLDrops[place], smmDCLFights[place]), itemValue,
 		smmDCLGemMonsters(room.name), gemVal, pickaxe,
 		room.element != "physical" ? smmDSettingInt("crimboHealCost") : 0,
 		dist, useBanish, banishCost);
 }
-float smmDCLValueOf(SmmDCLRoom room) { return smmDCLValueOf(room, -1.0); }
+float smmDCLValueOf(SmmDCLRoom room, float gemPriceOverride) { return smmDCLValueOf(room, gemPriceOverride, true); }
+float smmDCLValueOf(SmmDCLRoom room) { return smmDCLValueOf(room, -1.0, true); }
 
 int smmDCLRoomCapOf(SmmDCLRoom room) {
 	string place = smmDCLPlaceKey(smmDCLPlace(room.name));
@@ -3775,13 +3785,13 @@ void smmDCFreeKills() {
 					float score = smmDCLLocketRoomScore(row.letters, missing);
 					if (score <= 0) continue;
 					SmmDCLRoom cand = new SmmDCLRoom(pos, row.name, row.element);
-					float candEv = smmDCLValueOf(cand);
+					float candEv = smmDCLValueOf(cand, -1.0, false);
 					float tie = (row.element == "physical" ? 1000.0 : 0.0) + min(999.0, max(0.0, candEv) * 0.01);
 					float total = score * 10000.0 + tie;
 					if (total > bestScore) { bestScore = total; pickPos = pos; pickRow = row; bestEv = candEv; }
 				} else {
 					SmmDCLRoom cand = new SmmDCLRoom(pos, row.name, row.element);
-					float candEv = smmDCLValueOf(cand);
+					float candEv = smmDCLValueOf(cand, -1.0, false);
 					if (candEv > bestEv) { bestEv = candEv; bestScore = candEv; pickPos = pos; pickRow = row; }
 				}
 			}
@@ -4526,10 +4536,11 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	// a banisher when combat is still open and its skill/gear is ready, with
 	// base macro fallback so combat is never left open.
 	boolean autoWon = current_round() == 0 && smmDCLWon(page);
+	monster banishTarget = last_monster();
 	string activeBanisher = "";
 	string fightMacro = macro;
-	if (!autoWon && smmDSettingBool("crimboBanishRooms") && smmDCLGemMonsters(room.name) == 2 && last_monster() != $monster[none] && smmDCLIsCrimboMonster(last_monster())) {
-		string firstCh = last_monster().name.char_at(0).to_lower_case();
+	if (!autoWon && smmDSettingBool("crimboBanishRooms") && smmDCLGemMonsters(room.name) == 2 && banishTarget != $monster[none] && smmDCLIsCrimboMonster(banishTarget)) {
+		string firstCh = banishTarget.name.char_at(0).to_lower_case();
 		if (firstCh != "t" && firstCh != "q" && firstCh != "u") {
 			int horizon = smmDCLBanishHorizonNow(room);
 			float dist = smmDCLRoomDistanceNow(room.pos);
@@ -4560,7 +4571,7 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	// an auto-attack can win the fight on the first page; then there is no combat to run
 	if (!autoWon) page += smmGateRunCombat(fightMacro); // keeps round-0 drops
 	smmDCLCount(before);
-	if (activeBanisher != "" && !smmDCLWon(page) && current_round() == 0 && !handling_choice() && (is_banished(last_monster()) || my_turncount() == before)) {
+	if (activeBanisher != "" && !smmDCLWon(page) && current_round() == 0 && !handling_choice() && is_banished(banishTarget)) {
 		smmDSet(kSmmDCLBanishCountKey, (smmDGet(kSmmDCLBanishCountKey).to_int() + 1).to_string());
 		smmDLog(task, "NOTE", "banished " + turn.monster + " at " + room.pos + " (" + room.name + ") with " + activeBanisher);
 		if (my_hp() < floor) {
@@ -5648,8 +5659,10 @@ boolean smmDCLVisitTub(string task, SmmDCLTubPlan plan, int hpFloor) {
 	turn.poiType = plan.isHelletype ? "helletype" : "hottub";
 	turn.expectedEV = plan.netGain;
 	string page = visit_url("crimbo26.php?action=poi&pos=" + plan.pos, false);
+	boolean htChoiceOpened = false;
 	if (plan.isHelletype) {
 		if (handling_choice()) {
+			htChoiceOpened = true;
 			int ch = last_choice();
 			page += visit_url("choice.php?whichchoice=" + ch + "&option=1&word=" + url_encode(plan.helletypeCmd) + "&pwd", true);
 		}
@@ -5674,6 +5687,8 @@ boolean smmDCLVisitTub(string task, SmmDCLTubPlan plan, int hpFloor) {
 	if (plan.isHelletype) {
 		if (hasEff || my_turncount() > before || create_matcher("(?i)already used|come back tomorrow", page).find())
 			smmDSet(kSmmDCLHelletypeKey, smmDEpoch());
+		if (!htChoiceOpened || (!hasEff && !page.contains_text("You acquire an effect")))
+			smmDCLInvalidatePos(plan.pos);
 	} else {
 		if (smmDCLMapCache contains plan.pos) smmDCLMapCache[plan.pos].spent = true;
 		smmDCLInvalidatePos(plan.pos);
@@ -6397,11 +6412,13 @@ OverdrunkSink [int] smmDCLOverdrunkSinksNow() {
 			if (p.value.to_int() > bestPoi) bestPoi = p.value.to_int();
 		}
 		string [int] veins = smmDCLExecutableVeins();
-		SmmDCLMapRow [string] rows = smmDCLMapRows();
-		foreach i, pos in veins {
-			if (!(rows contains pos) || rows[pos].element == "") continue;
-			float gv = smmDCLGemValue(rows[pos].element);
-			int vv = smmDCLVeinValue(smmDCLVeinYieldGemsNow(), gv).to_int();
+		string [int] vEl = smmDCLVeinElemsFrom(veins);
+		float [string] vAsk;
+		foreach vi, e in vEl if (e != "" && !(vAsk contains e)) vAsk[e] = smmDCLGemRawAskNow(e);
+		float veinYield = smmDCLVeinYieldGemsNow();
+		foreach vi, e in vEl {
+			if (e == "" || !(vAsk contains e) || vAsk[e] <= 0.0) continue;
+			int vv = smmDCLVeinValue(veinYield, vAsk[e]).to_int();
 			if (vv > bestPoi) bestPoi = vv;
 		}
 	}
@@ -6452,6 +6469,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 	boolean [string] triedPos;
 	try {
 		smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
+		smmDCLRunReset();
 		smmDCLPool();
 		while (spentHere < maxTurns && my_adventures() > 0) {
 			smmDRequireEpoch(epoch);

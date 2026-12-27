@@ -93,6 +93,10 @@ void testTubsAndHelletype() {
 		"Helletype PYROTECHNY fallback unlocks cold pile (+10 res)");
 	check(smmDCLChooseTubFrom(noTubs, coldPiles, coldNeeds, "cold", 40, 48, 5000.0, 5, noneInv, noneEff, true).pos == "",
 		"Helletype skipped when already used today");
+	boolean [string] invHt;
+	invHt["-9,0"] = true;
+	check(smmDCLChooseTubFrom(noTubs, coldPiles, coldNeeds, "cold", 40, 48, 5000.0, 5, invHt, noneEff, false).pos == "",
+		"Helletype skipped when -9,0 is invalidated for today");
 	check(smmDCLHelletypeCmdFor("sleaze") == "BOO" && smmDCLHelletypeEffectFor("BOO") == "Enigmaphobia" && smmDCLHelletypeCmdFor("hot") == "",
 		"Helletype command mapping for sleaze vs unsupported hot");
 }
@@ -114,6 +118,28 @@ void testRoomEvPityAndBanish() {
 	check(round(smmDCLPickaxePityTerm(5, 2000000.0)) == 5000, "pity n=5: 2.0M / 400 = 5,000");
 	check(round(smmDCLPickaxePityTerm(-1, 3000000.0)) == 4500 && round(smmDCLPickaxePityTerm(-1, 1500000.0)) == 3000,
 		"unknown n < 0 uses safe fallback divisor 500 capped at 4,500");
+
+	// 2b. Default crimboPickaxesDropped=-1 keeps partial logs on unknown fallback; explicit >=0 uses max(baseline, logged)
+	string savedPickCfg = smmDGet("smm.daily.crimboPickaxesDropped");
+	int savedAllFights = smmDCLAllFights;
+	int savedPickaxes = smmDCLPickaxes;
+	try {
+		smmDCLAllFights = 425;
+		smmDCLPickaxes = 1;
+		smmDSet("smm.daily.crimboPickaxesDropped", "-1");
+		check(smmDCLPickaxesDroppedNow() == -1,
+			"default crimboPickaxesDropped=-1 stays on unknown fallback even with partial post-trial logs");
+		smmDSet("smm.daily.crimboPickaxesDropped", "0");
+		check(smmDCLPickaxesDroppedNow() == 1,
+			"explicit baseline 0 combines with logged drops via max(0, 1) = 1");
+		smmDSet("smm.daily.crimboPickaxesDropped", "3");
+		check(smmDCLPickaxesDroppedNow() == 3,
+			"explicit baseline 3 overrides smaller logged count");
+	} finally {
+		smmDSet("smm.daily.crimboPickaxesDropped", savedPickCfg);
+		smmDCLAllFights = savedAllFights;
+		smmDCLPickaxes = savedPickaxes;
+	}
 
 	// 3. 2-letter banish room detection & scoring
 	check(smmDCLNonGemLetter("The Tortured Quiet Windmill") == "w"
@@ -168,6 +194,15 @@ void testRoomEvPityAndBanish() {
 		smmDCLCombatBudgetOverride = savedBudOv;
 		smmDSet("_smm.daily.crimboRoomCap.Windmill", savedCapProp);
 	}
+
+	// 6. Banish macro guards pamphlet of banishing with hascombatitem, and free-kill scoring excludes hypothetical banishes
+	check(smmDCLBanishMacro("pamphlet of banishing") == "if hascombatitem pamphlet of banishing;use pamphlet of banishing;endif;",
+		"pamphlet of banishing macro checks hascombatitem before throwing");
+	check(!smmDCLUseBanishForScoring(2, false, false, true)
+		&& smmDCLUseBanishForScoring(2, true, false, false)
+		&& smmDCLUseBanishForScoring(2, false, true, true)
+		&& !smmDCLUseBanishForScoring(3, false, true, true),
+		"free-kill scoring (allowNewBanish=false) credits only already-active banishes, never hypothetical ones");
 }
 
 void testPassiveOutfitAndFreeKills() {
@@ -177,56 +212,62 @@ void testPassiveOutfitAndFreeKills() {
 	check(smmDCLPickCombatFamiliar(true, false, false) == "Reagnimated Gnome", "uses bare Gnome when no Riftlet");
 	check(smmDCLPickCombatFamiliar(false, false, false) == "", "returns empty when neither passive familiar owned");
 
-	// 2. Paid Hell fight passive spec (redReady=true -> equips Dart Holster; no item drop!)
+	// 2. Paid Hell fight passive spec (redReady=true -> weighted bonus < 1000; never item drop or hard +equip on optional passives)
 	string paidSpec = smmDCLCombatMaxSpec("physical", false, false, "", false,
 		true, true, true, true, true, true, true, true, true, true, false);
 	check(paidSpec.starts_with("familiar weight") && !paidSpec.contains_text("item drop"),
 		"Hell combat dresses for familiar weight, never item drop");
-	check(paidSpec.contains_text("+equip mafia thumb ring")
-		&& paidSpec.contains_text("+equip Everfull Dart Holster")
-		&& paidSpec.contains_text("+equip Lucky Gold Ring")
-		&& !paidSpec.contains_text("+equip Mr. Cheeng's spectacles"),
-		"fills 3 accessory slots with thumb ring + Dart Holster + Lucky Gold Ring when !Everything Looks Red");
-	check(paidSpec.contains_text("+equip Pantsgiving") && !paidSpec.contains_text("+equip Designer Sweatpants")
-		&& paidSpec.contains_text("+equip Buddy Bjorn") && paidSpec.contains_text("+equip Crown of Thrones")
+	check(paidSpec.contains_text("500 bonus mafia thumb ring")
+		&& paidSpec.contains_text("450 bonus Everfull Dart Holster")
+		&& paidSpec.contains_text("350 bonus Lucky Gold Ring")
+		&& paidSpec.contains_text("300 bonus Pantsgiving")
+		&& paidSpec.contains_text("250 bonus Designer Sweatpants")
+		&& paidSpec.contains_text("250 bonus Buddy Bjorn")
+		&& paidSpec.contains_text("250 bonus Crown of Thrones")
+		&& paidSpec.contains_text("220 bonus Mr. Cheeng's spectacles")
+		&& paidSpec.contains_text("180 bonus Mr. Screege's spectacles")
+		&& !paidSpec.contains_text("+equip")
 		&& paidSpec.contains_text("-equip familiar shackle"),
-		"equips Pantsgiving, Buddy Bjorn, Crown of Thrones and respects shackle safety");
+		"paid Hell spec uses weighted bonus (<1000) for all optional passives and respects shackle safety");
 
-	// 3. When Everything Looks Red is active (redReady=false) & no Pantsgiving -> swaps in Cheeng's & Designer Sweatpants
+	// 3. Elemental room: 1000 <elem> resistance 3 max outranks all weighted passive bonuses; ELR drops Dart Holster
 	string redSpec = smmDCLCombatMaxSpec("hot", false, false, "", true,
 		true, false, true, true, false, true, true, true, false, false, false);
-	check(!redSpec.contains_text("+equip Everfull Dart Holster")
-		&& redSpec.contains_text("+equip Mr. Cheeng's spectacles")
-		&& redSpec.contains_text("+equip Designer Sweatpants")
+	check(!redSpec.contains_text("Everfull Dart Holster")
+		&& redSpec.contains_text("220 bonus Mr. Cheeng's spectacles")
+		&& redSpec.contains_text("250 bonus Designer Sweatpants")
 		&& redSpec.contains_text("1000 hot resistance 3 max")
+		&& !redSpec.contains_text("+equip")
 		&& !redSpec.contains_text("-equip familiar shackle"),
-		"swaps Dart Holster for Cheeng's when ELR active, uses Designer Sweatpants, preserves hot res and shackleSafe=true");
+		"elemental room keeps 1000 hot resistance 3 max ahead of weighted bonuses (no hard +equip) and drops Dart Holster when ELR active");
 
-	// 4. Free-kill with locket + Chest X-Ray uses 2 mandatory acc slots -> leaves 1 slot for mafia thumb ring
+	// 4. Free-kill with locket + Chest X-Ray uses hard +equip ONLY for mandatory slots, weighted bonus for passives
 	string fkSpec = smmDCLCombatMaxSpec("physical", true, true, "Chest X-Ray", false,
 		true, true, false, true, true, true, true, true, true, true, false);
 	check(fkSpec.contains_text("+equip combat lover's locket")
 		&& fkSpec.contains_text("+equip Lil' Doctor&trade; bag")
-		&& fkSpec.contains_text("+equip mafia thumb ring")
-		&& !fkSpec.contains_text("+equip Everfull Dart Holster")
+		&& fkSpec.contains_text("500 bonus mafia thumb ring")
+		&& fkSpec.contains_text("450 bonus Everfull Dart Holster")
+		&& !fkSpec.contains_text("+equip mafia thumb ring")
+		&& !fkSpec.contains_text("+equip Pantsgiving")
 		&& fkSpec.contains_text("-equip Kramco Sausage-o-Matic&trade;"),
-		"free-kill spec respects 3-acc budget (locket + doctor bag + thumb ring) and excludes wanderers");
+		"free-kill spec keeps hard +equip for locket & doctor bag, weighted bonus for passives, and excludes wanderers");
 
-	// 5. Overdrunk wineglass spec includes Drunkula's wineglass
+	// 5. Overdrunk wineglass spec keeps hard +equip for Drunkula's wineglass
 	string wineSpec = smmDCLCombatMaxSpec("physical", false, false, "", true,
 		true, true, false, false, false, true, true, false, false, false, true);
-	check(wineSpec.contains_text("+equip Drunkula's wineglass"),
-		"overdrunk combat spec equips Drunkula's wineglass");
+	check(wineSpec.contains_text("+equip Drunkula's wineglass") && !wineSpec.contains_text("+equip mafia thumb ring"),
+		"overdrunk combat spec hard-equips Drunkula's wineglass and uses bonus for passives");
 
-	// 5b. Reflex Hammer banisher reserves Lil' Doctor bag and lockGnomeKgnee locks kgnee in paid combat spec
-	string reflexSpec = smmDCLCombatMaxSpec("physical", false, false, "Reflex Hammer", true,
+	// 5b. Reflex Hammer hard-equips Lil' Doctor bag and lockGnomeKgnee uses 500 bonus kgnee
+	string reflexSpec = smmDCLCombatMaxSpec("hot", false, false, "Reflex Hammer", true,
 		true, true, false, true, true, true, true, true, true, true, false, true);
 	check(reflexSpec.contains_text("+equip Lil' Doctor&trade; bag")
-		&& reflexSpec.contains_text("+equip gnomish housemaid's kgnee")
-		&& reflexSpec.contains_text("+equip mafia thumb ring")
-		&& reflexSpec.contains_text("+equip Everfull Dart Holster")
-		&& !reflexSpec.contains_text("+equip Lucky Gold Ring"),
-		"Reflex Hammer reserves Lil' Doctor bag and lockGnomeKgnee locks kgnee against familiar-weight replacement");
+		&& reflexSpec.contains_text("1000 hot resistance 3 max")
+		&& reflexSpec.contains_text("500 bonus gnomish housemaid's kgnee")
+		&& !reflexSpec.contains_text("+equip gnomish housemaid's kgnee")
+		&& reflexSpec.contains_text("500 bonus mafia thumb ring"),
+		"Reflex Hammer hard-equips Lil' Doctor bag while kgnee and passives use weighted bonus < 1000");
 
 	// 6. Bullseye free-kill macro validation
 	string bMacro = smmDCLFreeKillMacro("Darts: Aim for the Bullseye");
@@ -305,6 +346,22 @@ void testOverdrunkRouting() {
 		gOverdrunkSinkRunner = savedRunner;
 		gOverdrunkTestAdventures = savedAdv;
 	}
+
+	// 4. Verify production callback wiring, per-run reset, and ask-based overdrunk vein valuation
+	check(gOverdrunkSinkRunner == "smmDTOverdrunkSinkRun" && gOverdrunkExtraSinksFn == "smmDTOverdrunkExtraSinks",
+		"smmDailyTasks registers both gOverdrunkSinkRunner and gOverdrunkExtraSinksFn callbacks");
+	smmDCLZeroConsec = 49;
+	smmDCLZeroRun = 149;
+	smmDCLRunReset();
+	check(smmDCLZeroConsec == 0 && smmDCLZeroRun == 0,
+		"smmDCLRunReset clears zero-turn visit counters before overdrunk burn");
+	string labSrc = file_to_buffer("scripts/smmDailyCrimboLabyrinth.ash").to_string();
+	int odStart = labSrc.index_of("boolean smmDCLRunOverdrunkLabyrinth(");
+	int sinksStart = labSrc.index_of("OverdrunkSink [int] smmDCLOverdrunkSinksNow()");
+	check(odStart > 0 && labSrc.substring(odStart, min(length(labSrc), odStart + 1200)).contains_text("smmDCLRunReset();"),
+		"smmDCLRunOverdrunkLabyrinth calls smmDCLRunReset() before burning turns");
+	check(sinksStart > 0 && labSrc.substring(sinksStart, min(length(labSrc), sinksStart + 1200)).contains_text("smmDCLGemRawAskNow("),
+		"smmDCLOverdrunkSinksNow uses smmDCLGemRawAskNow matching the overdrunk vein runner");
 }
 
 void main() {
