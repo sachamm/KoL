@@ -3948,6 +3948,7 @@ record SmmDietStep {
 	int seq;
 };
 string smmDietYetiDrink;
+float smmDietYetiDrinkAdv;
 
 string smmDietBestYetiDrink(SmmDietStep [int] steps) {
  string best; float value;
@@ -3958,6 +3959,16 @@ string smmDietBestYetiDrink(SmmDietStep [int] steps) {
   best=step.row.name; value=spec.adv;
  }
  return best;
+}
+
+float smmDietBestYetiDrinkAdv(SmmDietStep [int] steps) {
+ float value;
+ foreach i, step in steps {
+  DietSpec spec=smmDietRowSpec(step.row);
+  if (step.stage>2 || step.row.isNightcap || spec.item.type!="booze" || spec.item.speakeasy>0 || spec.adv<=value) continue;
+  value=spec.adv;
+ }
+ return value;
 }
 
 // Which organ (0-2) this unit would overflow right now, or -1 if it fits.
@@ -4243,9 +4254,10 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 	if (!smmDietResourcesReady(row)) return "organ capacity changed while acquiring " + name;
 	string type = spec.item.type;
 	if (step.stage<=2 && type=="booze" && !row.isNightcap && get_property("coolerYetiMode")=="") {
+		SmmYetiPlan yetiPlan=smmYetiSupply(smmDietYetiDrinkAdv);
 		boolean prepared;
-		if (name==smmDietYetiDrink) prepared=smmYetiPrepare("adventures");
-		if (!prepared && have_effect($effect[Looking Cool])<50 && my_adventures()>=25) prepared=smmYetiPrepare("effect");
+		if (name==smmDietYetiDrink && yetiPlan.admitAdventures) prepared=smmYetiPrepare("adventures");
+		if (!prepared && yetiPlan.admitEffect && have_effect($effect[Looking Cool])<50 && my_adventures()>=25) prepared=smmYetiPrepare("effect");
 	}
 	if (!smmDietResourcesReady(row)) return "organ capacity changed during Yeti preparation for "+name;
 	string seasoningErr = smmDietFenceSeasoning(!row.isNightcap && (type == "food" || spec.item.eat), seasoningPlanned);
@@ -4646,6 +4658,7 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 	}
 	smmDietSortSteps(steps);
 	smmDietYetiDrink=smmDietBestYetiDrink(steps);
+	smmDietYetiDrinkAdv=smmDietBestYetiDrinkAdv(steps);
 	// early: phases 1-2 (organs' normal space, no gear); late: phases 3-4
 	SmmDietStep [int] early;
 	SmmDietStep [int] late;

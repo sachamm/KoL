@@ -629,7 +629,7 @@ done
 
 ASH_TESTS=(
 	smmMuseumPolicyTest smmSpendBoundaryTest
-	smmConfirmTest smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest
+	smmConfirmTest smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest smmYetiTest
 	smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest
 	smmIotmPeridotTest smmIotmRouteGuardsTest smmIotmClubTest smmIotmBodyBudgetTest smmBackupCameraTest
 	smmIotmShopGearTest smmIotmCupidTest smmIotmCatalogueTest smmIotmPhotoTest
