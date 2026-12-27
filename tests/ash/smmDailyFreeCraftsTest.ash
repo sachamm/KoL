@@ -77,18 +77,28 @@ void testPoolsAndModes() {
 		&& smmDFCModeAllowedForPass(kSmmDFCModeGeneral, kSmmDFCModeGeneral),
 		"GENERAL pass allows all 3 modes once dedicated pools are spent");
 
-	// Recipe prerequisite checks (skills, tools, unmodeled tags)
+	// Recipe prerequisite checks (skills, campground facilities, tools, unmodeled tags)
 	boolean [string] noSkills;
 	boolean [string] someSkills;
 	someSkills["Advanced Saucecrafting"] = true;
 	someSkills["Super-Advanced Meatsmithing"] = true;
-	check(smmDFCHasRecipePrereqsFrom("Cooking (fancy)", noSkills, false), "plain fancy cooking needs no extra skill");
-	check(!smmDFCHasRecipePrereqsFrom("Cooking (fancy) (Advanced Saucecrafting)", noSkills, false), "missing Advanced Saucecrafting rejects recipe before buying");
-	check(smmDFCHasRecipePrereqsFrom("Cooking (fancy) (Advanced Saucecrafting)", someSkills, false), "owned Advanced Saucecrafting passes prereq check");
-	check(smmDFCHasRecipePrereqsFrom("Meatsmithing (not Innabox) (Super-Advanced Meatsmithing)", someSkills, false), "owned Super-Advanced Meatsmithing passes prereq check");
-	check(!smmDFCHasRecipePrereqsFrom("Jewelry-making pliers", noSkills, false), "missing jewelry-making pliers rejects recipe");
-	check(smmDFCHasRecipePrereqsFrom("Jewelry-making pliers", noSkills, true), "owned jewelry-making pliers passes prereq check");
-	check(!smmDFCHasRecipePrereqsFrom("Meatsmithing (females only)", someSkills, true), "unmodeled gender-locked tag fails closed");
+	check(smmDFCHasRecipePrereqsFrom("Cooking (fancy)", noSkills, true, false, false, false), "plain fancy cooking passes with Dramatic range");
+	check(!smmDFCHasRecipePrereqsFrom("Cooking (fancy)", noSkills, false, true, true, true), "fancy cooking rejected without Dramatic range");
+	check(!smmDFCHasRecipePrereqsFrom("Mixing (fancy)", noSkills, true, false, true, true), "fancy mixing rejected without cocktailcrafting kit");
+	check(smmDFCHasRecipePrereqsFrom("Mixing (fancy)", noSkills, false, true, false, false), "fancy mixing passes with cocktailcrafting kit");
+	check(!smmDFCHasRecipePrereqsFrom("Meatsmithing (not Innabox) (Super-Advanced Meatsmithing)", someSkills, true, true, false, true), "Meatsmithing rejected without tenderizing hammer");
+	check(smmDFCHasRecipePrereqsFrom("Meatsmithing (not Innabox) (Super-Advanced Meatsmithing)", someSkills, false, false, true, false), "owned Super-Advanced Meatsmithing + tenderizing hammer passes prereq check");
+	check(!smmDFCHasRecipePrereqsFrom("Cooking (fancy) (Advanced Saucecrafting)", noSkills, true, true, true, true), "missing Advanced Saucecrafting rejects recipe before buying");
+	check(smmDFCHasRecipePrereqsFrom("Cooking (fancy) (Advanced Saucecrafting)", someSkills, true, false, false, false), "owned Advanced Saucecrafting + range passes prereq check");
+	check(!smmDFCHasRecipePrereqsFrom("Jewelry-making pliers", noSkills, true, true, true, false), "missing jewelry-making pliers rejects recipe");
+	check(smmDFCHasRecipePrereqsFrom("Jewelry-making pliers", noSkills, false, false, false, true), "owned jewelry-making pliers passes prereq check");
+	check(!smmDFCHasRecipePrereqsFrom("Meatsmithing (females only)", someSkills, true, true, true, true), "unmodeled gender-locked tag fails closed");
+
+	// Lookup allowance reservation across passes (COOKING cannot starve MIXING/GENERAL)
+	check(smmDFCPassLookupCap(kSmmDFCModeCooking, full, 40) == 20, "COOKING pass reserves 10 each for MIXING and GENERAL (40 -> 20)");
+	check(smmDFCPassLookupCap(kSmmDFCModeMixing, full, 20) == 10, "MIXING pass reserves 10 for GENERAL (20 -> 10)");
+	check(smmDFCPassLookupCap(kSmmDFCModeGeneral, full, 10) == 10, "GENERAL pass uses all remaining lookups");
+	check(smmDFCPassLookupCap(kSmmDFCModeCooking, cookOnly, 40) == 40, "COOKING gets full lookup budget when no later passes have pools");
 
 	// Sauceror triple-potion crafting
 	check(smmDFCRecipeYield($item[milk of magnesium], $class[Sauceror]) == 3, "Sauceror crafts 3x milk of magnesium");
@@ -161,6 +171,14 @@ void testIngredientProtectionAndBudget() {
 		"dynamic inventory floor protects copies");
 	check(smmDFCConsumableOwnedFrom(10, 0, 0, 0, 0, 6, true, true, true, 100, 100, false) == 4,
 		"museumHold protects copies");
+
+	// Additive protection: keep floor (5) + Museum deficit (10) = 15 protected, so 12 inv has 0 consumable
+	check(smmDFCConsumableOwnedFrom(12, 5, 0, 0, 0, 0, true, true, true, 90, 100, false) == 0,
+		"keep floor (5) and Museum deficit (10) are additive (15 protected > 12 inv -> 0 consumable)");
+	check(smmDFCConsumableOwnedFrom(17, 5, 0, 0, 0, 0, true, true, true, 90, 100, false) == 2,
+		"copies above keep floor (5) + Museum deficit (10) are consumable (17 - 15 = 2)");
+	check(!smmDFCPostBuyConsumableFrom(12, 1, 1, 5, 0, 0, 0, 0, true, true, true, 90, 100, false),
+		"post-buy projection rejects purchase when 12 + 1 = 13 < keep(5) + deficit(10)");
 
 	// Projected post-purchase protection check: refuse buying when post-buy inventory still sits under floor
 	check(!smmDFCPostBuyConsumableFrom(2, 1, 1, 5, 0, 0, 0, 0, true, true, true, 100, 100, false),
@@ -237,11 +255,15 @@ void testDeltaVerification() {
 	check(smmDFCVerifyCraftDelta(kSmmDFCModeCooking, 1, 1, before, before, 0, 1, 100, 100).contains_text("counter delta mismatch"),
 		"unchanged free-craft counter fails verification");
 
-	// Mismatch: wrong mode pool consumed!
+	// Mismatch: wrong mode pool consumed OR individual counter moves backwards!
 	check(smmDFCVerifyCraftDelta(kSmmDFCModeCooking, 1, 1, before, afterMix, 0, 1, 100, 100).contains_text("MIXING pool"),
 		"COOKING craft consuming MIXING pool fails verification");
 	check(smmDFCVerifyCraftDelta(kSmmDFCModeGeneral, 1, 1, before, afterCook, 0, 1, 100, 100).contains_text("dedicated pool"),
 		"GENERAL craft consuming dedicated COOKING pool fails verification");
+	SmmDFCPools mixedGenBefore = smmDFCPoolsFrom(true, 0, true, 0, true, 0, true, 1, true, 2, true, 0);
+	SmmDFCPools mixedGenAfter = smmDFCPoolsFrom(true, 0, true, 0, true, 0, true, 3, true, 1, true, 0); // rapid -2, corner +1 -> net -1!
+	check(smmDFCVerifyCraftDelta(kSmmDFCModeGeneral, 1, 1, mixedGenBefore, mixedGenAfter, 0, 1, 100, 100).contains_text("moved backwards"),
+		"individual counter moving backwards fails even when aggregate delta equals 1");
 }
 
 // ---------------------------------------------------------------------------
@@ -415,15 +437,25 @@ void testExecutionLoop() {
 	check(r3.stoppedOnMismatch && fxCreateCalls == 1 && r3.problem.contains_text("paid adventures"),
 		"paid adventure loss stops immediately after 1 craft");
 
-	// Case 4: Pre-craft ingredient protection refuses consuming protected copies
+	// Case 4: Pre-craft ingredient protection refuses consuming protected copies and does not mark day skipped
 	resetFixture();
 	smmDFCTestPools = smmDFCPoolsFrom(true, 0, false, 0, false, 0, false, 0, false, 0, false, 0);
 	fxInv[$item[glass of goat's milk]] = 5;
 	fxProtected[$item[glass of goat's milk]] = 5; // all 5 protected by Museum / keepItem
 	smmDFCTestCandidates[0] = makeCand($item[milk of magnesium], kSmmDFCModeCooking, 3, 0, 4000.0, $item[glass of goat's milk], 1, 0, 0, false);
 	SmmDFCResult r4 = smmDFCExecute("free.crafts");
-	check(r4.crafted == 0 && fxCreateCalls == 0,
-		"pre-craft guard refuses craft when owned ingredient copies are protected");
+	check(r4.crafted == 0 && fxCreateCalls == 0 && smmDGet(kSmmDFCSkippedKey) == "",
+		"pre-craft guard refuses craft when owned ingredient copies are protected and leaves skipped unset");
+
+	// Case 4b: Museum candidate below freeCraftsMinProfit is rejected
+	resetFixture();
+	smmDFCTestPools = smmDFCPoolsFrom(true, 0, false, 0, false, 0, false, 0, false, 0, false, 0);
+	SmmDFCCandidate lowMuseum = makeCand($item[milk of magnesium], kSmmDFCModeCooking, 1, 0, 100.0, $item[glass of goat's milk], 1, 0, 0, false);
+	lowMuseum.museumDirect = 1;
+	smmDFCTestCandidates[0] = lowMuseum;
+	SmmDFCResult r4b = smmDFCExecute("free.crafts");
+	check(r4b.crafted == 0 && fxCreateCalls == 0,
+		"positive Museum candidate below freeCraftsMinProfit (100 < 500) is rejected");
 
 	// Case 5: Budget exhaustion stops before exceeding smmSpendBudget()
 	resetFixture();

@@ -172,10 +172,20 @@ int smmDFCBaseTurns(string craftType, boolean haveChef, boolean haveBartender, b
 	return 1;
 }
 
-// Check whether the character has the skills/tools required by craft_type().
-// Checked BEFORE buying ingredients so we never spend Meat on an unusable recipe.
-boolean smmDFCHasRecipePrereqsFrom(string craftType, boolean [string] ownedSkills, boolean hasPliers) {
+// Check whether the character has the skills, campground facilities, and tools
+// required by craft_type(). Checked BEFORE buying ingredients so we never
+// spend Meat on an unusable recipe.
+boolean smmDFCHasRecipePrereqsFrom(
+		string craftType,
+		boolean [string] ownedSkills,
+		boolean hasRange,
+		boolean hasCocktailKit,
+		boolean hasHammer,
+		boolean hasPliers) {
 	if (craftType == "") return false;
+	if (craftType.starts_with("Cooking (fancy)") && !hasRange) return false;
+	if (craftType.starts_with("Mixing (fancy)") && !hasCocktailKit) return false;
+	if (craftType.starts_with("Meatsmithing") && !hasHammer) return false;
 	if (craftType.starts_with("Jewelry-making pliers") && !hasPliers) return false;
 	matcher tag = create_matcher("\\(([^()]+)\\)", craftType);
 	while (find(tag)) {
@@ -202,7 +212,30 @@ boolean smmDFCHasRecipePrereqsLive(string craftType) {
 		skill sk = name.to_skill();
 		if (sk != $skill[none] && have_skill(sk)) ownedSkills[name] = true;
 	}
-	return smmDFCHasRecipePrereqsFrom(craftType, ownedSkills, available_amount($item[jewelry-making pliers]) > 0);
+	int [item] camp = get_campground();
+	boolean hasRange = (camp contains $item[Dramatic&trade; range]);
+	boolean hasCocktailKit = (camp contains $item[Queue Du Coq cocktailcrafting kit]);
+	boolean hasHammer = available_amount($item[tenderizing hammer]) > 0;
+	boolean hasPliers = available_amount($item[jewelry-making pliers]) > 0;
+	return smmDFCHasRecipePrereqsFrom(craftType, ownedSkills, hasRange, hasCocktailKit, hasHammer, hasPliers);
+}
+
+// Per-pass Pricegun lookup cap so an early pass (e.g. COOKING on a cold cache)
+// never exhausts the lookup budget before remaining dedicated passes (MIXING,
+// GENERAL) can be evaluated.
+int smmDFCPassLookupCap(string pass, SmmDFCPools pools, int remainingLookups) {
+	int rem = max(0, remainingLookups);
+	if (rem <= 0) return 0;
+	int laterPasses = 0;
+	if (pass == kSmmDFCModeCooking) {
+		if (smmDFCMixingOnlyRemaining(pools) > 0) laterPasses += 1;
+		if (smmDFCGeneralRemaining(pools) > 0) laterPasses += 1;
+	} else if (pass == kSmmDFCModeMixing) {
+		if (smmDFCGeneralRemaining(pools) > 0) laterPasses += 1;
+	}
+	if (laterPasses <= 0) return rem;
+	int perLater = max(1, min(10, rem / (laterPasses + 1)));
+	return max(1, rem - laterPasses * perLater);
 }
 
 // Sauceror triple-potion yield (3 copies per craft as Sauceror, 1 otherwise).
@@ -279,7 +312,8 @@ int smmDFCProtectedCopiesFrom(
 		if (!museumGoalKnown) return invAmount; // unranked displayable item: keep all owned copies
 		if (!museumPauseStopsDeposits) museumReserved = max(0, museumTarget - max(0, museumDisplay));
 	}
-	return max(floorKeep, max(max(0, museumHold), museumReserved));
+	int museumNeed = max(max(0, museumHold), museumReserved);
+	return floorKeep + museumNeed;
 }
 
 int smmDFCConsumableOwnedFrom(
@@ -440,6 +474,11 @@ string smmDFCVerifyCraftDelta(
 	int gained = invAfter - invBefore;
 	if (gained != yieldExpected)
 		return "inventory delta mismatch (expected +" + yieldExpected + ", got +" + gained + ")";
+
+	if (after.cookbookbat > before.cookbookbat || after.elfGuard > before.elfGuard
+			|| after.oldSchool > before.oldSchool || after.rapid > before.rapid
+			|| after.cornerCutter > before.cornerCutter || after.holiday > before.holiday)
+		return "individual free-craft pool counter moved backwards";
 
 	int cookDelta = smmDFCCookingOnlyRemaining(before) - smmDFCCookingOnlyRemaining(after);
 	int mixDelta = smmDFCMixingOnlyRemaining(before) - smmDFCMixingOnlyRemaining(after);
@@ -769,9 +808,7 @@ SmmDFCCandidate smmDFCEvaluateLive(
 
 	cand.netProfit = cand.outputValue - cand.inputCost;
 	cand.profitPerCraft = cand.netProfit / max(1, turnsPerCraft);
-	if (cand.museumDirect > 0) {
-		if (cand.netProfit <= 0.0) { cand.reason = "Museum craft does not save Meat"; return cand; }
-	} else if (cand.profitPerCraft < minProfit) {
+	if (cand.profitPerCraft < minProfit) {
 		cand.reason = "profit/craft (" + round(cand.profitPerCraft) + ") below minimum (" + minProfit + ")";
 		return cand;
 	}
@@ -800,8 +837,7 @@ SmmDFCCandidate smmDFCSelectBest(
 			if (smmDFCModeRemaining(pools, cand.mode) < cand.turnsPerCraft) continue;
 			if (cand.inputCost > maxIngCost) continue;
 			if (!smmDFCCashAllowedFrom(cand.cashCost, spendBudget, myMeat, meatReserve, buyFenced)) continue;
-			if (cand.museumDirect <= 0 && cand.profitPerCraft < minProfit) continue;
-			if (cand.museumDirect > 0 && cand.netProfit <= 0.0) continue;
+			if (cand.profitPerCraft < minProfit) continue;
 			if (!best.valid || cand.profitPerCraft > best.profitPerCraft) best = cand;
 		}
 		return best;
@@ -913,6 +949,7 @@ SmmDFCResult smmDFCExecute(string taskId) {
 	int [item] mallCache;
 	int reqStart = smmPGRequests;
 	boolean reportOnly = (modeSetting == "report");
+	boolean hadTransientFailure = false;
 
 	// Pass order: COOKING-only -> MIXING-only -> GENERAL (which can use any mode).
 	string [int] passes = { 0: kSmmDFCModeCooking, 1: kSmmDFCModeMixing, 2: kSmmDFCModeGeneral };
@@ -930,10 +967,11 @@ SmmDFCResult smmDFCExecute(string taskId) {
 			int myMeat = smmDFCIo("meat", "", "").to_int();
 			boolean buyFenced = smmDGet(kSmmDBuyFenceKey) != "";
 			int remLookups = max(0, maxLookups - (smmPGRequests - reqStart));
+			int passLookups = smmDFCPassLookupCap(pass, pools, remLookups);
 
 			SmmDFCCandidate choice = smmDFCSelectBest(
 				pass, pools, spendBudget, myMeat, meatReserve,
-				buyFenced, minProfit, maxIngCost, mallCache, remLookups);
+				buyFenced, minProfit, maxIngCost, mallCache, passLookups);
 			if (!choice.valid) break;
 
 			if (reportOnly) {
@@ -968,7 +1006,7 @@ SmmDFCResult smmDFCExecute(string taskId) {
 					break;
 				}
 			}
-			if (!acquired) break;
+			if (!acquired) { hadTransientFailure = true; break; }
 
 			// Final pre-craft ingredient protection check: never consume protected copies.
 			boolean safe = true;
@@ -982,11 +1020,12 @@ SmmDFCResult smmDFCExecute(string taskId) {
 					break;
 				}
 			}
-			if (!safe) break;
+			if (!safe) { hadTransientFailure = true; break; }
 
 			// Confirm zero paid turns and non-zero base turns right before crafting.
 			if (smmDFCIo("creatable_free", choice.product.to_string(), choice.yieldQty.to_string()) != "true") {
 				smmDFCNote(taskId, "recipe is no longer a verified 0-turn free craft: " + choice.product + "; stopping");
+				hadTransientFailure = true;
 				break;
 			}
 
@@ -1024,7 +1063,7 @@ SmmDFCResult smmDFCExecute(string taskId) {
 	}
 
 	if (!reportOnly && !res.stoppedOnMismatch) {
-		if (smmDFCTotalRemaining(smmDFCReadPools()) > 0) smmDSet(kSmmDFCSkippedKey, epoch);
+		if (!hadTransientFailure && smmDFCTotalRemaining(smmDFCReadPools()) > 0) smmDSet(kSmmDFCSkippedKey, epoch);
 		if (res.crafted == 0) {
 			res.note = "no profitable Museum-safe free craft cleared threshold/budget";
 			smmDFCNote(taskId, res.note);
