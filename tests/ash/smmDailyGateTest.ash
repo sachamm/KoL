@@ -873,6 +873,35 @@ void testAuditTable() {
 	check(smmDTLatteThrown("Round 0: Tester casts SNOKEBOMB!\n") == 0, "other escapes are not latte throws");
 	check(smmDTLatteThrown("Round 0: Tester casts THROW LATTE ON OPPONENT!\nPreference _latteBanishUsed changed from true to false\nRound 2: Tester casts THROW LATTE ON OPPONENT!\n") == 2,
 		"each throw in the session log counts, across refills");
+	// Expanded TourGuide audit pools (#730) and owner mappings.
+	SmmDPool [string] byPref;
+	foreach i, line in smmDTPools {
+		SmmDPool parsed = smmDTParsePool(line);
+		byPref[parsed.pref] = parsed;
+	}
+	foreach p in $strings[_knuckleboneRests,_heartstoneKillUsed,_heartstoneLuckUsed,_heartstonePalsUsed,_heartstoneBanishUsed,_heartstoneBuffUsed,_baseballInnings,_coolerYetiAdventures,_batWingsFreeFights,_voidFreeFights,_clubEmTimeUsed,_clubEmNextWeekUsed,_muffinOrderedToday,_aprilBandInstruments,_aprilBandSaxophoneUses,_aprilBandTomUses,_aprilBandPiccoloUses,_augSkillsCast,_cyberFreeFights,_photoBoothEquipment,_photoBoothEffects,_assertYourAuthorityCast,_beretBuskingUses,_archSpadeDigs,_cargoPocketEmptied,_monstersMapped,_feelEnvyUsed,_feelNostalgicUsed,_timeCopsFoughtToday,_seadentWaveUsed,_seadentLightningUsed,_monsterHabitatsRecalled,_circadianRhythmsRecalled,_leafMonstersFought,_mimicEggsObtained,_meatifyMatterUsed,_cookbookbatCrafting,_rapidPrototypingUsed,_expertCornerCutterUsed,_holidayMultitaskingUsed,_elfGuardCookingUsed,_oldSchoolCocktailCraftingUsed]
+		check(byPref contains p, "TourGuide pool " + p + " is listed in smmDTPools");
+	check(byPref["_circadianRhythmsRecalled"].limit == 1 && byPref["_circadianRhythmsRecalled"].kind == "skill" && byPref["_circadianRhythmsRecalled"].need == "Just the Facts",
+		"Circadian Rhythms is 1/day gated by Just the Facts");
+	check(byPref["_knuckleboneRests"].limit == 5 && byPref["_knuckleboneRests"].kind == "familiar" && byPref["_knuckleboneRests"].need == "Skeleton of Crimbo Past",
+		"Skeleton rests are 5/day gated by familiar Skeleton of Crimbo Past");
+	check(byPref["_heartstoneKillUsed"].limit == 5 && byPref["_heartstoneKillUsed"].kind == "pref" && byPref["_heartstoneKillUsed"].need == "heartstoneKillUnlocked=true",
+		"Heartstone BOOM is 5/day gated by heartstoneKillUnlocked=true");
+	check(byPref["_leafMonstersFought"].limit == 5 && byPref["_leafMonstersFought"].kind == "camp" && byPref["_leafMonstersFought"].need == "A Guide to Burning Leaves",
+		"Burning Leaves fights are 5/day gated by campground item");
+	check(byPref["_assertYourAuthorityCast"].limit == 3 && byPref["_assertYourAuthorityCast"].kind == "item" && byPref["_assertYourAuthorityCast"].need == "Clan VIP Lounge key",
+		"Assert Your Authority is 3/day gated by Clan VIP Lounge key");
+	same(smmDTPoolOwner(byPref["_knuckleboneRests"]), "forced.nc / mp.bootstrap / garbo / goodnight", "Skeleton rests owned by forced.nc / mp.bootstrap / garbo / goodnight");
+	same(smmDTPoolOwner(byPref["_cyberFreeFights"]), "cyber.free", "CyberRealm fights owned by cyber.free");
+	same(smmDTPoolOwner(byPref["_coolerYetiAdventures"]), "diet / diet.pregarbo / diet.finish", "Cooler Yeti owned by diet tasks");
+	same(smmDTPoolOwner(byPref["_archSpadeDigs"]), "garden.open / route / garbo", "Archaeologist's Spade owned by garden.open / route / garbo");
+	same(smmDTPoolOwner(byPref["_heartstoneKillUsed"]), "crimbo.freekills / forced.nc / garbo", "Heartstone BOOM mapped to free-kill owners");
+	same(smmDTPoolOwner(byPref["_assertYourAuthorityCast"]), "crimbo.freekills / forced.nc / garbo", "Assert Your Authority mapped to free-kill owners");
+	same(smmDTPoolOwner(byPref["_clubEmTimeUsed"]), "crimbo.freekills / forced.nc / garbo", "Club Back in Time mapped to free-kill owners");
+	same(smmDTPoolOwner(byPref["_beretBuskingUses"]), "route / garbo", "Prismatic Beret owned by route / garbo");
+	same(smmDTPoolOwner(byPref["_muffinOrderedToday"]), "unassigned", "Monorail muffin marked unassigned");
+	same(smmDTPoolOwner(byPref["_cookbookbatCrafting"]), "unassigned", "Cookbookbat free crafts marked unassigned");
+	same(smmDTPoolOwner(byPref["_batWingsFreeFights"]), "route / garbo / goodnight", "Bat Wings free flaps not mistaken for MP rests");
 }
 
 void testRegistry() {

@@ -4495,13 +4495,165 @@ void burnNuns() {
 
 
 
+boolean smmShouldEquipSkeletonForRest(boolean hasSkeleton, int knuckleboneRests, familiar current) {
+	return hasSkeleton && knuckleboneRests < 5 && current != $familiar[Skeleton of Crimbo Past];
+}
+
+boolean smmCinchNeedsFreeRest(int cinch, int held, int minCinch, int freeRests) {
+	return minCinch > 0 && cinch >= 0 && cinch <= 100 && held >= 0 && held + minCinch <= 100
+		&& cinch - held < minCinch && freeRests > 0;
+}
+
+boolean smmSkeletonRestTestMode;
+boolean smmSkeletonRestTestHasSkeleton;
+int smmSkeletonRestTestRests;
+familiar smmSkeletonRestTestCurrentFam = $familiar[none];
+item smmSkeletonRestTestCurrentGear = $item[none];
+string smmSkeletonRestTestFamScript;
+boolean smmSkeletonRestTestInEncounter;
+string smmSkeletonRestUseFamiliarAction;
+string smmSkeletonRestEquipGearAction;
+string smmSkeletonRestRunAction;
+
+boolean smmSkeletonRestHasSkeleton() {
+	return smmSkeletonRestTestMode ? smmSkeletonRestTestHasSkeleton : have_familiar($familiar[Skeleton of Crimbo Past]);
+}
+
+int smmSkeletonRestCount() {
+	return smmSkeletonRestTestMode ? smmSkeletonRestTestRests : get_property("_knuckleboneRests").to_int();
+}
+
+familiar smmSkeletonRestCurrentFam() {
+	return smmSkeletonRestTestMode ? smmSkeletonRestTestCurrentFam : my_familiar();
+}
+
+item smmSkeletonRestCurrentGear() {
+	return smmSkeletonRestTestMode ? smmSkeletonRestTestCurrentGear : equipped_item($slot[familiar]);
+}
+
+string smmSkeletonRestGetFamScript() {
+	return smmSkeletonRestTestMode ? smmSkeletonRestTestFamScript : get_property("familiarScript");
+}
+
+void smmSkeletonRestSetFamScript(string value) {
+	if (smmSkeletonRestTestMode) smmSkeletonRestTestFamScript = value;
+	else set_property("familiarScript", value);
+}
+
+boolean smmSkeletonRestInEncounter() {
+	return smmSkeletonRestTestMode ? smmSkeletonRestTestInEncounter : (current_round() > 0 || handling_choice());
+}
+
+boolean smmSkeletonRestUseFam(familiar f) {
+	if (smmSkeletonRestTestMode) {
+		if (smmSkeletonRestUseFamiliarAction == "") return false;
+		string action = smmSkeletonRestUseFamiliarAction;
+		return call boolean action(f);
+	}
+	return use_familiar(f);
+}
+
+boolean smmSkeletonRestEquipGear(item gear) {
+	if (smmSkeletonRestTestMode) {
+		if (smmSkeletonRestEquipGearAction == "") return false;
+		string action = smmSkeletonRestEquipGearAction;
+		return call boolean action(gear);
+	}
+	return equip($slot[familiar], gear);
+}
+
+boolean smmCampRestWithSkeleton() {
+	familiar prev = smmSkeletonRestCurrentFam();
+	boolean shouldSwitch = !smmSkeletonRestInEncounter()
+		&& smmShouldEquipSkeletonForRest(smmSkeletonRestHasSkeleton(), smmSkeletonRestCount(), prev);
+	if (!shouldSwitch) {
+		if (smmSkeletonRestTestMode) {
+			if (smmSkeletonRestRunAction == "") return false;
+			string action = smmSkeletonRestRunAction;
+			return call boolean action("camp rest");
+		}
+		return cli_execute("camp rest");
+	}
+	item prevGear = smmSkeletonRestCurrentGear();
+	string prevFamScript = smmSkeletonRestGetFamScript();
+	boolean rested = false;
+	try {
+		if (prevFamScript != "") smmSkeletonRestSetFamScript("");
+		if (!smmSkeletonRestUseFam($familiar[Skeleton of Crimbo Past]))
+			print("Skeleton of Crimbo Past: could not switch before free rest; resting with current familiar.", "orange");
+		if (smmSkeletonRestTestMode) {
+			if (smmSkeletonRestRunAction == "") rested = false;
+			else {
+				string action = smmSkeletonRestRunAction;
+				rested = call boolean action("camp rest");
+			}
+		} else rested = cli_execute("camp rest");
+	} finally {
+		try {
+			if (!smmSkeletonRestInEncounter()) {
+				if (smmSkeletonRestCurrentFam() != prev && !smmSkeletonRestUseFam(prev))
+					print("Skeleton of Crimbo Past: could not restore " + prev + " after free rest.", "orange");
+				if (prev != $familiar[none] && smmSkeletonRestCurrentFam() == prev && smmSkeletonRestCurrentGear() != prevGear && !smmSkeletonRestEquipGear(prevGear))
+					print("Skeleton of Crimbo Past: could not restore " + prevGear + " after free rest.", "orange");
+			}
+		} finally {
+			if (prevFamScript != "") smmSkeletonRestSetFamScript(prevFamScript);
+		}
+	}
+	return rested;
+}
+
+boolean forcedNcReadyCinch(int minCinch) {
+	SmmCinchRecoveryState state = smmCinchRecoveryState();
+	familiar prev = smmSkeletonRestCurrentFam();
+	boolean needRest = smmCinchNeedsFreeRest(state.cinch, state.held, minCinch, state.free)
+		&& state.allowed > 0 && state.equipped && state.active;
+	boolean shouldSwitch = needRest && !smmSkeletonRestInEncounter()
+		&& smmShouldEquipSkeletonForRest(smmSkeletonRestHasSkeleton(), smmSkeletonRestCount(), prev);
+	if (!shouldSwitch) {
+		if (smmSkeletonRestTestMode) {
+			if (smmSkeletonRestRunAction == "") return false;
+			string action = smmSkeletonRestRunAction;
+			return call boolean action("readyCinch:" + minCinch);
+		}
+		return readyCinch(minCinch);
+	}
+	item prevGear = smmSkeletonRestCurrentGear();
+	string prevFamScript = smmSkeletonRestGetFamScript();
+	boolean ready = false;
+	try {
+		if (prevFamScript != "") smmSkeletonRestSetFamScript("");
+		if (!smmSkeletonRestUseFam($familiar[Skeleton of Crimbo Past]))
+			print("Skeleton of Crimbo Past: could not switch before Cinch rest; resting with current familiar.", "orange");
+		if (smmSkeletonRestTestMode) {
+			if (smmSkeletonRestRunAction == "") ready = false;
+			else {
+				string action = smmSkeletonRestRunAction;
+				ready = call boolean action("readyCinch:" + minCinch);
+			}
+		} else ready = readyCinch(minCinch);
+	} finally {
+		try {
+			if (!smmSkeletonRestInEncounter()) {
+				if (smmSkeletonRestCurrentFam() != prev && !smmSkeletonRestUseFam(prev))
+					print("Skeleton of Crimbo Past: could not restore " + prev + " after Cinch rest.", "orange");
+				if (prev != $familiar[none] && smmSkeletonRestCurrentFam() == prev && smmSkeletonRestCurrentGear() != prevGear && !smmSkeletonRestEquipGear(prevGear))
+					print("Skeleton of Crimbo Past: could not restore " + prevGear + " after Cinch rest.", "orange");
+			}
+		} finally {
+			if (prevFamScript != "") smmSkeletonRestSetFamScript(prevFamScript);
+		}
+	}
+	return ready;
+}
+
 void burnFreeRests() {
 	print("burnFreeRests", "green");
 	int do_it = smmGateUses("rest.free", total_free_rests() - to_int(get_property("timesRested")));
 	burnMP();
 	while (do_it > 0) {
 		do_it--;
-		cli_execute("camp rest");
+		boolean rested = smmCampRestWithSkeleton();
 	}
 }
 
@@ -4528,7 +4680,7 @@ void burnFreeMP() {
 
 		while (campRestsAvailable > 0 && my_maxmp() - my_mp() >= 160) {
 			campRestsAvailable--;
-			cli_execute("camp rest");
+			boolean rested = smmCampRestWithSkeleton();
 			tries = 3;
 		}
 
@@ -5762,7 +5914,7 @@ void forcedNcMeasuredTargets() {
             rejected[id]=get_property("_smm.forcedNC.auto.missed."+id).to_boolean();
         }
         string best=smmForcedNcPickComparable(rows,accessible,used,rejected,now,age,skew,rift.to_float(),baselineMeasuredAt,baselineEvidence);
-        if (best=="" || !readyCinch(60)) return;
+        if (best=="" || !forcedNcReadyCinch(60)) return;
         SmmForcedNcValue row=rows[best];
         print("Forced-NC chooser: "+best+" full-chain measured value "+row.net_value+" vs Rift "+rift+"; evidence "+row.evidence,"blue");
         ForcedNcTarget target=new ForcedNcTarget(row.where,row.choice,row.option,row.per_day);
@@ -5797,7 +5949,7 @@ void forcedNcTargets() {
 		}
 		string doneKey = "_smm.forcedNC.done." + i;
 		string missKey = "_smm.forcedNC.missed." + i; // the target gave another choice today: no more Cinch on it
-		while (get_property(doneKey).to_int()<t.perDay && !get_property(missKey).to_boolean() && forcedNcTargetReady(t) && readyCinch(60))
+		while (get_property(doneKey).to_int()<t.perDay && !get_property(missKey).to_boolean() && forcedNcTargetReady(t) && forcedNcReadyCinch(60))
 			if (!forcedNcRunTarget(t,doneKey,missKey)) return;
 	}
 	forcedNcMeasuredTargets();
@@ -5993,7 +6145,7 @@ void grindRufusAndTheShadowRiftsForFree() {
 	equip($item[Cincho de Mayo]);
 	while (questStage("questRufus") == 0 && forcedNcFiestaPossible()) {
 		if (!forcedNcEnsureNotBeatenUp("Fiesta Exit", "fiesta")) return;
-		if (!readyCinch(60)) break;
+		if (!forcedNcReadyCinch(60)) break;
 		if (!forcedNcFiesta()) return;
 		grindRufusAndTheShadowRifts(1); // the boss, or the Labyrinth of Shadows on an artifact quest
 		grindRufusAndTheShadowRiftsForFreeHelper();
