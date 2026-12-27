@@ -74,6 +74,32 @@ void main() {
 	check(smmDNBExtraForcedNoncombatsLeft(true, true, true, 2, true, true) == 1,
 		"extra forced NC count reflects remaining tuba uses once Pill Keeper is spent");
 
+	// Rufus boss-quest forecasting with usable nobarf Rift forces (#729 review)
+	check(smmDNBUsableRiftForces(false, true, false, true, 15000.0, true, 0, "noncombat") == 0,
+		"normal Barf day adds 0 extra Rift forces to Rufus forecasting");
+	check(smmDNBUsableRiftForces(true, true, false, true, 0.0, true, 0, "noncombat") == 0,
+		"non-positive Rift value adds 0 extra Rift forces");
+	check(smmDNBUsableRiftForces(true, true, true, true, 15000.0, true, 0, "noncombat") == 0,
+		"active Lucky! defers extra Rift forces in Rufus forecasting");
+	check(smmDNBUsableRiftForces(true, true, false, true, 15000.0, true, 2, "noncombat") == 2,
+		"nobarf forecasting counts 1 remaining tuba + 1 free Pill Keeper Sneakisol");
+	check(smmDNBUsableRiftForces(true, true, false, true, 15000.0, true, 2, "semirare") == 1,
+		"nobarf forecasting excludes Pill Keeper when Surprise Me (semirare) is chosen");
+	check(forcedNcRiftForceComing(10, 0, 0, 0, 0, false, false, 0, 0, 1),
+		"forcedNcRiftForceComing returns true while a nobarf tuba/Pill Keeper Rift force remains");
+	check(!forcedNcRiftForceComing(10, 0, 0, 0, 0, false, false, 0, 0, 0),
+		"forcedNcRiftForceComing returns false after the last nobarf Rift force so Rufus switches to artifact quest");
+	check(!forcedNcRiftForceComing(0, 0, 0, 0, 0, false, false, 0, 0, 2),
+		"forcedNcRiftForceComing returns false with 0 adventures even with extra Rift forces");
+
+	// Apriling instrument inventory readiness before aprilplay (#729 review)
+	check(smmDNBAprilingPlayNeedsUnequip(0, 1),
+		"equipped Apriling instrument with 0 in inventory must be unequipped before aprilplay");
+	check(!smmDNBAprilingPlayNeedsUnequip(1, 0),
+		"Apriling instrument already in inventory does not need unequip");
+	check(!smmDNBAprilingPlayNeedsUnequip(0, 0),
+		"unowned Apriling instrument does not report unequip needed");
+
 	// -----------------------------------------------------------------------
 	// 3. Apriling Band instrument choice (_aprilBandInstruments + #728 Yeti piccolo)
 	// Normal Barf day preserves existing order (sax, piccolo if Yeti wants, drum).
@@ -144,10 +170,16 @@ void main() {
 
 	// #727 free-kill coordination in smmConsult.ash and smmDailyCrimboLabyrinth.ash
 	PrioritySkillRecord boomRec = smmHeartstoneBoomRecord(true, 0, 1, false, false, true);
-	PrioritySkillRecord assertRec = smmAssertAuthorityRecord(true, true, true, 0, false, false, true);
-	check(assertRec.theSkill == $skill[Assert Your Authority] && assertRec.usesAvailable == 3 && assertRec.isAvailableNow,
-		"smmAssertAuthorityRecord exposes 3 available free kills when Sheriff set is dressable");
-	check(assertRec.priority > boomRec.priority,
+	PrioritySkillRecord assertUnworn = smmAssertAuthorityRecord(true, true, true, 0, false, false);
+	check(assertUnworn.theSkill == $skill[Assert Your Authority] && assertUnworn.usesAvailable == 3 && !assertUnworn.isAvailableNow,
+		"smmAssertAuthorityRecord stays unavailable to single-item callers when Sheriff props are not all worn");
+	PrioritySkillRecord assertNoSkill = smmAssertAuthorityRecord(true, true, true, 0, true, false);
+	check(!assertNoSkill.isAvailableNow,
+		"smmAssertAuthorityRecord requires have_skill(Assert Your Authority)");
+	PrioritySkillRecord assertWorn = smmAssertAuthorityRecord(true, true, true, 0, true, true);
+	check(assertWorn.theSkill == $skill[Assert Your Authority] && assertWorn.usesAvailable == 3 && assertWorn.isAvailableNow,
+		"smmAssertAuthorityRecord exposes 3 available free kills when all 3 Sheriff props are worn and skill is active");
+	check(assertWorn.priority > boomRec.priority,
 		"Assert Your Authority (3 gear slots) ranks after Heartstone: BOOM (1 slot) in priority");
 
 	boolean [string] skipped;
@@ -178,6 +210,10 @@ void main() {
 		"Photo Booth never counteracts Wild and Westy! with Towering Muscles");
 	check(smmDNBPhotoEffectChoice(true, true, 2, 120, true, "", "", 50, 0, 50) == "space",
 		"Photo Booth extends active space buff when remaining adventures exceed current duration");
+	check(smmDNBPhotoEffectChoice(true, true, 2, 120, true, "", "", 0, 0, 50) == "space",
+		"Photo Booth neutral mood extends Spaced Out before picking Wild and Westy!");
+	check(smmDNBPhotoEffectChoice(true, true, 2, 50, true, "", "", 0, 0, 50) == "wild",
+		"Photo Booth neutral mood falls back to Wild and Westy! once Spaced Out covers remaining adventures");
 	check(smmDNBPhotoEffectChoice(true, true, 2, 100, true, "", "+combat", 10, 0, 100) == "",
 		"Photo Booth auto-selection never extends Wild and Westy! during a +combat mood");
 	check(smmDNBPhotoEffectChoice(true, true, 2, 100, true, "", "-combat", 0, 10, 100) == "",

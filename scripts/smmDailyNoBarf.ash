@@ -81,6 +81,33 @@ int smmDNBExtraForcedNoncombatsLeft() {
 		get_property("_freePillKeeperUsed").to_boolean());
 }
 
+// Usable nobarf Shadow Rift forces remaining for Rufus boss-quest forecasting
+// (forcedNcRiftForceComing): counts remaining tuba charges and free Pill Keeper
+// Sneakisol only when they will actually be aimed at the Shadow Rift.
+int smmDNBUsableRiftForces(boolean noBarf, boolean sober, boolean hasLuckyEffect,
+		boolean hasPayPhone, float riftValue, boolean hasTuba, int tubaUses, string pillKeeperChoice) {
+	if (!noBarf || !sober || hasLuckyEffect || !hasPayPhone || riftValue <= 0.0) return 0;
+	int left = 0;
+	if (hasTuba) left += max(0, 3 - max(0, tubaUses));
+	if (pillKeeperChoice == "noncombat") left += 1;
+	return left;
+}
+
+// Apriling band tuba and saxophone are equippable off-hand items; inventory.php?action=aprilplay
+// requires the instrument in inventory (item_amount > 0).
+boolean smmDNBAprilingPlayNeedsUnequip(int invCount, int eqCount) {
+	return invCount <= 0 && eqCount > 0;
+}
+
+boolean smmDNBUnequipToInventory(item it) {
+	if (item_amount(it) > 0) return true;
+	if (equipped_amount(it) <= 0) return false;
+	foreach sl in $slots[hat, back, shirt, weapon, off-hand, pants, acc1, acc2, acc3, familiar] {
+		if (equipped_item(sl) == it) equip(sl, $item[none]);
+	}
+	return item_amount(it) > 0;
+}
+
 // ---------------------------------------------------------------------------
 // 2. Apriling Band instrument choice (_aprilBandInstruments, 0..2)
 
@@ -252,9 +279,8 @@ string smmDNBPhotoEffectChoice(boolean noBarf, boolean hasPhotoBooth, int effect
 	boolean more = mood.to_lower_case().contains_text("+combat");
 	if (less && !more && towerTurns <= 0 && wildTurns < adventures) return "wild";
 	if (more && !less && wildTurns <= 0 && towerTurns < adventures) return "tower";
-	if (spaceTurns == 0) return "space";
+	if (spaceTurns == 0 || spaceTurns < adventures) return "space";
 	if (wildTurns == 0 && towerTurns <= 0 && !more) return "wild";
-	if (spaceTurns < adventures) return "space";
 	if (wildTurns > 0 && towerTurns <= 0 && !more && wildTurns < adventures) return "wild";
 	if (towerTurns > 0 && wildTurns <= 0 && !less && towerTurns < adventures) return "tower";
 	return "";

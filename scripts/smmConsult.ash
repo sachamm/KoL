@@ -417,15 +417,18 @@ PrioritySkillRecord smmHeartstoneBoomRecord(boolean unlocked, int used, int wear
 }
 
 // Pure Clan Photo Booth: Assert Your Authority free-kill candidate builder (#729).
-// Requires Sheriff pistol (weapon), Sheriff badge (acc), and Sheriff moustache (acc).
+// PrioritySkillRecord carries only one item slot, so single-item callers (such as
+// burnInstaKills) must only select Assert Your Authority when all 3 Sheriff props
+// (Sheriff pistol, Sheriff badge, Sheriff moustache) are already worn and the skill
+// is active. Multi-slot callers (crimbo.freekills) equip all 3 props explicitly.
 PrioritySkillRecord smmAssertAuthorityRecord(boolean hasPistol, boolean hasBadge, boolean hasMoustache,
-		int castUsed, boolean wornAll, boolean inFight, boolean canDressAll) {
+		int castUsed, boolean wornAll, boolean hasSkill) {
 	PrioritySkillRecord r = new PrioritySkillRecord();
 	r.theSkill = $skill[Assert Your Authority];
 	r.theItem = $item[Sheriff pistol];
 	r.priority = 5;
 	r.usesAvailable = smmDNBAssertRemaining(hasPistol, hasBadge, hasMoustache, castUsed);
-	r.isAvailableNow = r.usesAvailable > 0 && (wornAll || (!inFight && canDressAll));
+	r.isAvailableNow = r.usesAvailable > 0 && wornAll && hasSkill;
 	return r;
 }
 
@@ -450,14 +453,10 @@ PrioritySkillRecord [int] smmInstaKillSkillData() {
 		boolean hasBadge = available_amount($item[Sheriff badge]) > 0;
 		boolean hasMoustache = available_amount($item[Sheriff moustache]) > 0;
 		boolean wornAll = have_equipped($item[Sheriff pistol]) && have_equipped($item[Sheriff badge]) && have_equipped($item[Sheriff moustache]);
-		boolean canDressAll = !inFight && hasPistol && hasBadge && hasMoustache
-			&& canEquipWithExistingAutomatedDressup($item[Sheriff pistol])
-			&& canEquipWithExistingAutomatedDressup($item[Sheriff badge])
-			&& canEquipWithExistingAutomatedDressup($item[Sheriff moustache]);
 		psrArray[count(psrArray)] = smmAssertAuthorityRecord(
 			hasPistol, hasBadge, hasMoustache,
 			get_property("_assertYourAuthorityCast").to_int(),
-			wornAll, inFight, canDressAll);
+			wornAll, have_skill($skill[Assert Your Authority]));
 	}
 	return psrArray;
 }
