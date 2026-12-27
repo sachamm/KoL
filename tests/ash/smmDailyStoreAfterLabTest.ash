@@ -52,14 +52,18 @@ void testWiring() {
 		&& run.index_of("smmDCShopRows(") < run.last_index_of("smmDCStoreAs("), "it converts (owned spare gems only) before it lists, as 3.2 asks at both store runs");
 	check(run.contains_text("smmDCShopMuseumRows(task, false)") && run.contains_text("smmDCPGemPickaxeRun(task, shopWhy, snap)")
 		&& run.contains_text("smmDCShopResaleRows(task, gRun.plan.rowCopies)") && run.contains_text("smmDCPListManagedPickaxes(task, false)")
+		&& run.contains_text("if (gRun.haltedPending) smmDCShopRows(task, false);")
 		&& run.index_of("smmDCShopMuseumRows(") < run.index_of("smmDCPGemPickaxeRun(")
 		&& run.index_of("smmDCPGemPickaxeRun(") < run.index_of("smmDCShopResaleRows(")
 		&& run.index_of("smmDCShopResaleRows(") < run.last_index_of("smmDCPListManagedPickaxes("),
-		"in act mode smmDTStoreAfterLab runs Museum -> gem-pickaxe -> resale -> managed pickaxe listing -> store");
+		"in act mode smmDTStoreAfterLab runs Museum -> gem-pickaxe -> resale (falling back to smmDCShopRows on haltedPending) -> managed pickaxe listing -> store");
 	string closeShop = bodyOf(tasks, "void smmDTCrimboShopClose()");
 	check(closeShop.contains_text("smmDCShopMuseumRows(task, true)") && closeShop.contains_text("smmDCPGemPickaxeRun(task, shopWhy, snap)")
-		&& closeShop.contains_text("smmDCShopResaleRows(task, gRun.plan.rowCopies)") && closeShop.contains_text("smmDSet(kSmmDCShopKey, smmDEpoch())"),
-		"crimbo.shop.close wrapper runs Museum -> gem-pickaxe -> resale in act and marks itself done");
+		&& closeShop.contains_text("if (gRun.haltedPending) smmDCShopRows(task, true);")
+		&& closeShop.contains_text("smmDCShopResaleRows(task, gRun.plan.rowCopies)")
+		&& closeShop.contains_text("if (smmSpendSpent() == spentBefore)")
+		&& closeShop.contains_text("smmDSet(kSmmDCShopKey, smmDEpoch())"),
+		"crimbo.shop.close wrapper runs Museum -> gem-pickaxe -> resale (with pending fallback and post-mall-buy snapshot invalidation) and marks itself done");
 	string closeStore = bodyOf(tasks, "void smmDTCrimboStore()");
 	check(closeStore.contains_text("smmDCPListManagedPickaxes(task, false)") && closeStore.contains_text("smmDCStoreAs(task, snap)")
 		&& closeStore.index_of("smmDCPListManagedPickaxes(") < closeStore.index_of("smmDCStoreAs("),

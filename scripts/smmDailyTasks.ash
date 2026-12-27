@@ -1496,7 +1496,8 @@ void smmDTStoreAfterLab() {
 	if (smmPXGemGateFrom(smmDCPMode(), smmDCPGemMode(), smmDGet(kSmmPXLotsKey)).canCraft) {
 		smmDCShopMuseumRows(task, false);
 		SmmDCPGemRun gRun = smmDCPGemPickaxeRun(task, shopWhy, snap);
-		smmDCShopResaleRows(task, gRun.plan.rowCopies);
+		if (gRun.haltedPending) smmDCShopRows(task, false); // unrelated gems still convert; pending gem stays quarantined
+		else smmDCShopResaleRows(task, gRun.plan.rowCopies);
 	} else {
 		smmDCPGemPickaxeRun(task, shopWhy, snap);
 		smmDCShopRows(task, false);
@@ -1518,15 +1519,22 @@ void smmDTCrimboShopClose() {
 		return;
 	}
 	SmmDCStoreSnapshot snap = smmDCStoreSnapshotNow(task);
-	smmDTLastStoreSnap = snap;
-	smmDTLastStoreSnapEpoch = smmDEpoch();
+	int spentBefore = smmSpendSpent();
 	if (smmPXGemGateFrom(smmDCPMode(), smmDCPGemMode(), smmDGet(kSmmPXLotsKey)).canCraft) {
 		smmDCShopMuseumRows(task, true);
 		SmmDCPGemRun gRun = smmDCPGemPickaxeRun(task, shopWhy, snap);
-		smmDCShopResaleRows(task, gRun.plan.rowCopies);
+		if (gRun.haltedPending) smmDCShopRows(task, true); // unrelated gems still convert; pending gem stays quarantined
+		else smmDCShopResaleRows(task, gRun.plan.rowCopies);
 	} else {
 		smmDCPGemPickaxeRun(task, shopWhy, snap);
 		smmDCShopRows(task, true);
+	}
+	// Reuse snap in crimbo.store only when no mall gems were bought during conversion.
+	if (smmSpendSpent() == spentBefore) {
+		smmDTLastStoreSnap = snap;
+		smmDTLastStoreSnapEpoch = smmDEpoch();
+	} else {
+		smmDTLastStoreSnapEpoch = "";
 	}
 	smmDSet(kSmmDCShopKey, smmDEpoch());
 }
@@ -2605,7 +2613,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "crimbo.store", "Crimbo 2026: Display Case deposits up to the Museum target, spare copies listed within the daily sales caps", "smmDCStoreReady", "", "smmDTCrimboStore", "", "repeat nobuy", "off", "on");
 	smmDTAdd(7, "crimbo.close", "Crimbo 2026 close (plan v5 3.6, D3; smm.daily.crimboClose and crimboCloseBuy: off, report or act): from the notice or game day Jan 2, rankings refreshed, the gems and 1- and 10-gem store items topped up, everything else listed; the account's close list bought from the final day", "smmDCCReady", "", "smmDCCRun", "", "repeat", "off", "on");
 	smmDTAdd(7, "close.store", "restock the store", "", "", "smmDNStore", "smmDLStore", "repeat", "legacy", "on");
-	smmDTAdd(7, "crimbo.towerbuy", "D5: one demonhorn cap and one double-ended trumpet for inventory, once each, when none is held anywhere, at most smm.daily.crimboTowerCapCeiling / crimboTowerTrumpetCeiling and within the shared allowance (smm.daily.crimboTowerBuy: off, report or act)", "smmDTCrimboTowerBuyReady", "", "smmDGTBuyRun", "", "repeat", "off", "on");
+	smmDTAdd(7, "crimbo.towerbuy", "D5: one demonhorn cap, one double-ended trumpet, and one d3-99 for inventory, once each, when none is held anywhere, at most smm.daily.crimboTowerCapCeiling / crimboTowerTrumpetCeiling / crimboTowerD399Ceiling and within the shared allowance (smm.daily.crimboTowerBuy: off, report or act)", "smmDTCrimboTowerBuyReady", "", "smmDGTBuyRun", "", "repeat", "off", "on");
 	smmDTAdd(7, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "smmDTSpendReady", "", "smmDNSpend", "smmDLSpend", "repeat", "legacy", "on");
 	smmDTAdd(7, "close.report", "ledgers, price check and the daily resources still unused", "", "", "smmDTReport", "", "repeat nobuy", "on", "on");
 

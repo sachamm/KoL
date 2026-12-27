@@ -1514,6 +1514,8 @@ void smmDCShopResaleRows(string task, int [string] rowCopies) {
 		int want = min(cap, smmDCMakeWant(it, madeKey, 1));
 		int made = 0;
 		while (made < want && smmDCGemsForMarket(gem) >= 1) {
+			float gemVal = smmDCValue(gem);
+			if (gemVal <= 0.0 || gemVal >= worth) break;
 			int before = item_amount(it);
 			if (!buy(store, 1, it) || item_amount(it) <= before) {
 				smmDLog(task, "NOTE", "A Demonic Store did not sell " + name + " (not on sale today?)");
