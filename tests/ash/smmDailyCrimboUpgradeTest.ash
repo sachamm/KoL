@@ -99,6 +99,21 @@ void testTubsAndHelletype() {
 		"Helletype skipped when -9,0 is invalidated for today");
 	check(smmDCLHelletypeCmdFor("sleaze") == "BOO" && smmDCLHelletypeEffectFor("BOO") == "Enigmaphobia" && smmDCLHelletypeCmdFor("hot") == "",
 		"Helletype command mapping for sleaze vs unsupported hot");
+
+	// 8. Positive choice/page matchers reject unexpected choices (never click an arbitrary option)
+	string [int] tubOpts = { 1: "Soak in the waters", 2: "Leave" };
+	string [int] oddOpts = { 1: "Pull the mysterious lever", 2: "Walk away" };
+	check(smmDCLTubChoiceOptionFrom(tubOpts) == 1 && smmDCLTubChoiceOptionFrom(oddOpts) == 0,
+		"smmDCLTubChoiceOptionFrom requires positive tub wording and rejects unrelated choices");
+	check(smmDCLHelletypePageOk("<b>The Helletype Terminal</b><input name=\"word\">")
+		&& !smmDCLHelletypePageOk("<b>An Unrelated Encounter</b>"),
+		"smmDCLHelletypePageOk verifies Helletype Terminal page before submitting");
+
+	// 9. Overdrunk 2-turn opportunity cost: 12k pile + tub vs 8k/turn wineglass combat -> rejects tub (12k < 2*8k)
+	SmmDCLPile [int] single12k;
+	single12k[0] = new SmmDCLPile("-620,610", "stench", 870.0, false, 12000.0, 102.0);
+	check(smmDCLChooseTubFrom(rows, single12k, listNeeds, "stench", 45, 51, 8000.0, 2, noneInv, noneEff, false).pos == "",
+		"rejects tub for single 12k pile when competing wineglass combat yields 8k/turn (12k < 16k over 2 turns)");
 }
 
 void testRoomEvPityAndBanish() {

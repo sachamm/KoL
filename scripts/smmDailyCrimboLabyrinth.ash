@@ -2894,18 +2894,22 @@ int smmDCLBanishHorizonNow(SmmDCLRoom room) {
 	return smmDCLBanishHorizon(remCap, bud, 20);
 }
 
-string smmDCLNextBanisherNow(float expectedGain) {
+string smmDCLNextBanisherNow(float expectedGain, boolean requireEquipped) {
 	if (!smmDSettingBool("crimboBanishRooms")) return "";
 	item pamph = smmDCItem("pamphlet of banishing");
 	int sparePamph = pamph != $item[none] ? min(item_amount(pamph), smmMuseumSpareCopies(pamph)) : 0;
 	int pamphPrice = (sparePamph > 0 && pamph != $item[none]) ? max(0, smmDCLItemValue(pamph).to_int()) : 0;
+	boolean fhOk = have_skill($skill[Feel Hatred]) && my_mp() >= mp_cost($skill[Feel Hatred]);
+	boolean snokeOk = have_skill($skill[Snokebomb]) && my_mp() >= mp_cost($skill[Snokebomb]);
+	boolean reflexOk = requireEquipped ? have_equipped($item[Lil' Doctor&trade; bag]) : (available_amount($item[Lil' Doctor&trade; bag]) > 0);
 	return smmDCLNextBanisher(
-		have_skill($skill[Feel Hatred]), get_property("_feelHatredUsed").to_int(),
-		have_skill($skill[Snokebomb]), get_property("_snokebombUsed").to_int(),
-		available_amount($item[Lil' Doctor&trade; bag]) > 0, get_property("_reflexHammerUsed").to_int(),
+		fhOk, get_property("_feelHatredUsed").to_int(),
+		snokeOk, get_property("_snokebombUsed").to_int(),
+		reflexOk, get_property("_reflexHammerUsed").to_int(),
 		sparePamph, pamphPrice, expectedGain,
 		smmDGet(kSmmDCLBanishCountKey).to_int(), smmDSettingInt("crimboBanishCap"));
 }
+string smmDCLNextBanisherNow(float expectedGain) { return smmDCLNextBanisherNow(expectedGain, false); }
 
 string smmDCLBanishMacro(string source) {
 	if (source == "pamphlet of banishing") return "if hascombatitem pamphlet of banishing;use pamphlet of banishing;endif;";
@@ -4544,18 +4548,8 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 		if (firstCh != "t" && firstCh != "q" && firstCh != "u") {
 			int horizon = smmDCLBanishHorizonNow(room);
 			float dist = smmDCLRoomDistanceNow(room.pos);
-			string candBan = horizon > 0 ? smmDCLNextBanisherNow((1.0 / 3.0) * smmDCLGemDropRate(dist) * max(0.0, preRoomGemVal) * horizon) : "";
-			boolean banReady = false;
-			if (candBan == "pamphlet of banishing") {
-				item pamph = smmDCItem("pamphlet of banishing");
-				banReady = pamph != $item[none] && item_amount(pamph) > 0 && smmMuseumSpareCopies(pamph) > 0;
-			} else if (candBan == "Reflex Hammer") {
-				banReady = have_equipped($item[Lil' Doctor&trade; bag]);
-			} else if (candBan != "") {
-				skill bsk = smmDCSkill(candBan);
-				banReady = bsk != $skill[none] && have_skill(bsk) && my_mp() >= mp_cost(bsk);
-			}
-			if (banReady) {
+			string candBan = horizon > 0 ? smmDCLNextBanisherNow((1.0 / 3.0) * smmDCLGemDropRate(dist) * max(0.0, preRoomGemVal) * horizon, true) : "";
+			if (candBan != "") {
 				string banMacro = smmDCLBanishMacro(candBan);
 				if (smmGateFightProblem(banMacro, 0) == "") {
 					activeBanisher = candBan;
@@ -5067,7 +5061,7 @@ foreach i,rm in rms {
 if (!smmDCLElementOk(rm.element)) continue;string pl=smmDCLPlaceKey(smmDCLPlace(rm.name));if (pl==""||(rm.element!="physical"&&smmDCLNoHot)) continue;
 int rem=max(0,smmDCLRoomCapOf(rm) - smmDGet("_smm.daily.crimboFights."+pl).to_int());if (rem<=0) continue;pR[pl]=rem;float a=0.0;float r=0.0;
 if (sp){if (!(aC contains rm.element)) aC[rm.element]=smmDCLGemAskNow(rm.element,false);a=aC[rm.element];if (!(nC contains rm.element)) nC[rm.element]=smmDCLMuseumNeedNow(rm.element);if (nC[rm.element]>0){if (!(rC contains rm.element)) rC[rm.element]=smmDCLGemReplacementNow(rm.element,false);r=rC[rm.element];}}
-int ci=count(cs);cToR[ci]=i;float rDist=smmDCLRoomDistanceNow(rm.pos);float rGemV=sp?a:smmDCLRoomGemValueNow(rm.element);cs[ci]=new SmmDCLRoomCand(pl,rm.element,sp?smmDCLValueOf(rm,a):smmDCLValueOf(rm),smmDCLRoomExpectedGems(smmDCLGemMonsters(rm.name),rDist,smmDCLCanBanishRoomNow(rm,rGemV,rDist)),a,r);
+int ci=count(cs);cToR[ci]=i;float rDist=smmDCLRoomDistanceNow(rm.pos);float rGemV=sp?a:smmDCLRoomGemValueNow(rm.element);boolean rUseBan=smmDCLUseBanishForScoring(smmDCLGemMonsters(rm.name),smmDCLNonGemBanishedNow(rm),true,smmDCLCanBanishRoomNow(rm,rGemV,rDist));cs[ci]=new SmmDCLRoomCand(pl,rm.element,sp?smmDCLValueOf(rm,a):smmDCLValueOf(rm),smmDCLRoomExpectedGems(smmDCLGemMonsters(rm.name),rDist,rUseBan),a,r);
 }
 }
 int smmDCLPickRoomNow(SmmDCLRoom [int] rms,float [int] vals,int oC,float sF){
@@ -5630,6 +5624,22 @@ boolean [string] smmDCLActiveTubEffectsNow() {
 	return active;
 }
 
+// Positive choice option matcher for Elemental Tubs (#715): returns the
+// explicitly matching soak/enter option, or 0 on unexpected choices (never
+// submits an arbitrary option).
+int smmDCLTubChoiceOptionFrom(string [int] opts) {
+	foreach option, text in opts {
+		if (create_matcher("(?i)\\b(soak|dip|enter|relax|tub|waters|get in|hop in|climb in)\\b", text).find())
+			return option;
+	}
+	return 0;
+}
+
+// Positive page identity check for The Helletype Terminal (-9,0) (#715).
+boolean smmDCLHelletypePageOk(string page) {
+	return create_matcher("(?i)helletype|terminal|name=\"word\"", page).find();
+}
+
 // Visit an Elemental Tub or The Helletype Terminal (-9,0) (#715).
 // Preserves no-rest and HP safety guards; works while overdrunk.
 boolean smmDCLVisitTub(string task, SmmDCLTubPlan plan, int hpFloor) {
@@ -5661,22 +5671,14 @@ boolean smmDCLVisitTub(string task, SmmDCLTubPlan plan, int hpFloor) {
 	string page = visit_url("crimbo26.php?action=poi&pos=" + plan.pos, false);
 	boolean htChoiceOpened = false;
 	if (plan.isHelletype) {
-		if (handling_choice()) {
+		if (handling_choice() && smmDCLHelletypePageOk(page)) {
 			htChoiceOpened = true;
 			int ch = last_choice();
 			page += visit_url("choice.php?whichchoice=" + ch + "&option=1&word=" + url_encode(plan.helletypeCmd) + "&pwd", true);
 		}
 	} else {
 		if (handling_choice()) {
-			int pickOpt = 0;
-			foreach option, text in available_choice_options() {
-				if (create_matcher("(?i)\\b(soak|dip|enter|relax|tub|waters|get in|hop in|climb in)\\b", text).find()) {
-					pickOpt = option;
-					break;
-				}
-				if (pickOpt == 0 && !create_matcher("(?i)\\b(leave|walk away|go back|back away|never ?mind|cancel)\\b", text).find())
-					pickOpt = option;
-			}
+			int pickOpt = smmDCLTubChoiceOptionFrom(available_choice_options());
 			if (pickOpt > 0) page += run_choice(pickOpt);
 		}
 	}
@@ -6532,8 +6534,14 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 					int listNeed = bestPile.giant ? 0 : smmDCPNeed(bestPile.pos);
 					int dressedRes = numeric_modifier(bestPile.element + " Resistance").to_int();
 					if (!bestPile.giant && smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) {
+						// Exclude previously rejected piles from tub valuation and price
+						// the tub's 1-turn opportunity cost against the best competing combat room.
+						SmmDCLPile [int] tubCands;
+						foreach pi, lp in livePiles
+							if (lp.pos == bestPile.pos || !(triedPos contains lp.pos)) tubCands[count(tubCands)] = lp;
+						float tubFloor = max(floorVal, wineglassOk ? bestRoomVal : 0.0);
 						int advBeforeTub = my_adventures();
-						boolean tubOk = smmDCLTryTubForShortPile(task, bestPile.element, bestPile.pos, listNeed, dressedRes, livePiles, floorVal, remTurns, hpFloor);
+						boolean tubOk = smmDCLTryTubForShortPile(task, bestPile.element, bestPile.pos, listNeed, dressedRes, tubCands, tubFloor, remTurns, hpFloor);
 						spentHere += max(0, advBeforeTub - my_adventures());
 						if (smmDGet(kSmmDCLStopKey) != "" || spentHere >= maxTurns || my_adventures() <= 0) break;
 						if (tubOk) dressedRes = numeric_modifier(bestPile.element + " Resistance").to_int();
