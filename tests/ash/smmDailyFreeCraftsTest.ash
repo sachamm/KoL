@@ -213,6 +213,41 @@ void testDemandCapsAndValuation() {
 	check(smmDFCExecutableResalePriceFrom(5000, 0, 0, 0) == 0,
 		"zero mall_price yields 0 executable resale price");
 
+	// Retained output copy projection (Codex P2 PRRT_kwDOGsSmvs7JZTAB)
+	// a. Museum target met, inventory below smmSpendSaleKeep -> 0 sellable, 0 outputValue
+	SmmDFCOutputProjection pKeep = smmDFCProjectOutputCopiesFrom(
+		1, true, false, true, true, true, false,
+		2, 2, 5, 5, 5, 0, 100, 100, 100, 100, 5000);
+	check(pKeep.directMuseum == 0 && pKeep.sellableCopies == 0 && pKeep.retainedCopies == 1,
+		"Museum target met with inv below saleKeep yields 0 sellable and 1 retained");
+	check(round(smmDFCOutputValueProjectedFrom(pKeep.directMuseum, pKeep.sellableCopies, true, 50, true, 5000, 280, 0, 7, 0.15, 5000, false)) == 0,
+		"retained-only output receives 0 output value");
+
+	// b. Partial fill of operating keep with multi-copy yield (saleKeep=5, inv=4, yieldQty=3 -> 1 retained, 2 sellable)
+	SmmDFCOutputProjection pPartial = smmDFCProjectOutputCopiesFrom(
+		3, true, false, true, true, true, false,
+		4, 4, 5, 5, 5, 0, 100, 100, 100, 100, 5000);
+	check(pPartial.directMuseum == 0 && pPartial.retainedCopies == 1 && pPartial.sellableCopies == 2,
+		"multi-copy yield across saleKeep boundary credits only 2 sellable copies and retains 1");
+	check(round(smmDFCOutputValueProjectedFrom(pPartial.directMuseum, pPartial.sellableCopies, true, 50, true, 5000, 280, 0, 7, 0.15, 5000, false)) == 10000,
+		"only the 2 sellable copies receive resale credit (10000, not 15000)");
+
+	// c. Museum target unmet + depositKeep unmet (copies fill depositKeep before increasing directMuseum)
+	SmmDFCOutputProjection pDep = smmDFCProjectOutputCopiesFrom(
+		3, true, false, true, true, true, false,
+		3, 3, 5, 5, 5, 0, 90, 100, 100, 100, 4000);
+	check(pDep.directMuseum == 1 && pDep.sellableCopies == 0 && pDep.retainedCopies == 2,
+		"copies fill depositKeep (3->5) before counting 1 directMuseum copy");
+	check(round(smmDFCOutputValueProjectedFrom(pDep.directMuseum, pDep.sellableCopies, true, 50, true, 5000, 280, 0, 7, 0.15, 4000, false)) == 4000,
+		"only the 1 net Museum-depositable copy receives replacement credit");
+
+	// d. Keep-or-sell tested item past wanted with operating keep respected
+	SmmDFCOutputProjection pTested = smmDFCProjectOutputCopiesFrom(
+		3, true, false, true, true, true, true,
+		1, 1, 2, 2, 2, 0, 20, 100, 20, 20, 4000);
+	check(pTested.directMuseum == 0 && pTested.retainedCopies == 1 && pTested.sellableCopies == 2,
+		"keep-or-sell tested item past wanted retains 1 copy for saleKeep=2 and credits 2 sellable copies");
+
 	// Sequential demand-cap evaluation using live stock (no double-counting):
 	// volume14d = 28, horizon = 7, share = 0.15 -> capacity = floor(28/14 * 7 * 0.15) = 2
 	float seq1 = smmDFCOutputValueFrom(1, true, 50, true, 5000, 28, 0, 7, 0.15, 0, 0);
@@ -296,6 +331,10 @@ void testIngredientProtectionAndBudget() {
 	SmmDFCIngredientPlan npcUntradeable = smmDFCPlanIngredientFrom($item[spices], 2, 0, false, 50, 0, 0.0, 0, false, "");
 	check(npcUntradeable.useNpc && npcUntradeable.buyLimit == 50 && npcUntradeable.cashCost == 100,
 		"untradeable NPC ingredient uses fixed NPC price");
+
+	SmmDFCIngredientPlan unpricedOwned = smmDFCPlanIngredientFrom($item[seal tooth], 1, 5, true, 0, 0, 0.0, 10, false, "");
+	check(unpricedOwned.buyLimit < 0,
+		"unpriced tradeable non-NPC owned ingredient is rejected instead of valued at autosell");
 
 	// Stage 1 quick price: stale historical_price (>7d) kept as lower bound for tradeable ingredients
 	check(smmDFCQuickPriceFrom(true, 0, 2500, 14.0, 10, true) == 2500,
@@ -386,6 +425,7 @@ int fxMallPriceCalls;
 string fxFailMode; // "", "counter_stall", "short_inv", "adv_spent", "excess_inv"
 boolean [item] fxBuyFailItem;
 boolean [item] fxCreatableFailItem;
+boolean [item] fxSelloutAfterBuy;
 boolean fxSawNonIdArg;
 int fxLookupsPerCreate;
 
@@ -436,6 +476,7 @@ string fxIo(string op, string arg1, string arg2) {
 		fxInv[it] += qty;
 		fxMeat -= qty * liveMp;
 		fxBudget -= qty * liveMp;
+		if (fxSelloutAfterBuy contains it) fxLiveMallPrice[it] = 0;
 		return qty.to_string();
 	}
 	case "creatable_free": {
@@ -516,6 +557,7 @@ void resetFixture() {
 	clear(fxLiveMallPrice);
 	clear(fxBuyFailItem);
 	clear(fxCreatableFailItem);
+	clear(fxSelloutAfterBuy);
 	smmDTaskProblem = "";
 	fxAdv = 100;
 	fxInigos = 0;
@@ -665,6 +707,16 @@ void testExecutionLoop() {
 	check(r1f3.crafted == 1 && fxInv[$item[hot hi mein]] == 1 && fxInv[$item[glass of goat's milk]] == 0
 		&& r1f3.totalCashSpent == 500,
 		"100% Museum-retained output live replacement price crash rejected before buying inputs (0 stranded, fallback crafted): cash=" + r1f3.totalCashSpent);
+
+	// Case 1f4: Post-buy mall sellout (postMp == 0) stays cached at 0 so batch 2 switches to fallback without retrying sold-out ingredient
+	resetFixture();
+	smmDFCTestPools = smmDFCPoolsFrom(true, 3, false, 0, false, 0, false, 0, false, 0, false, 0); // 2 COOKING
+	smmDFCTestCandidates[0] = makeCand($item[milk of magnesium], kSmmDFCModeCooking, 3, 1000, 6000.0, $item[glass of goat's milk], 1, 1, 1000, false);
+	smmDFCTestCandidates[1] = makeCand($item[hot hi mein], kSmmDFCModeCooking, 1, 500, 3000.0, $item[dry noodles], 1, 1, 500, false);
+	fxSelloutAfterBuy[$item[glass of goat's milk]] = true;
+	SmmDFCResult r1f4 = smmDFCExecute("free.crafts");
+	check(r1f4.crafted == 2 && fxInv[$item[milk of magnesium]] == 3 && fxInv[$item[hot hi mein]] == 1 && fxBuyMallCalls == 2,
+		"post-buy sellout (postMp == 0) stays cached at 0 and batch 2 crafts fallback without retrying sold-out buy: crafted=" + r1f4.crafted + " buys=" + fxBuyMallCalls);
 
 	// Case 1g: Inigo's >= 5 turns defers free.crafts cleanly without setting skipped marker
 	resetFixture();

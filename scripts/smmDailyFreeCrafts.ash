@@ -63,6 +63,12 @@ record SmmDFCPrereqs {
 	boolean hasPliers;
 };
 
+record SmmDFCOutputProjection {
+	int directMuseum;
+	int sellableCopies;
+	int retainedCopies;
+};
+
 record SmmDFCCandidate {
 	item product;
 	string mode;             // COOKING | MIXING | GENERAL
@@ -411,6 +417,88 @@ int smmDFCExecutableResalePriceFrom(int marketPrice, int mallPrice, int shopAmt,
 	return max(0, price);
 }
 
+// Project exact post-craft Museum-depositable copies, sellable surplus copies
+// (mirroring smmSpendSurplus() in smmSpend.ash), and retained copies that
+// neither fill an eligible Museum gap nor become listable surplus.
+SmmDFCOutputProjection smmDFCProjectOutputCopiesFrom(
+		int yieldQty,
+		boolean tradeable,
+		boolean listBlocked,
+		boolean museumEnabled,
+		boolean displayable,
+		boolean goalKnown,
+		boolean tested,
+		int inv,
+		int heldBefore,
+		int depositKeep,
+		int museumKeep,
+		int saleKeep,
+		int held,
+		int disp,
+		int first,
+		int wanted,
+		int pauseTarget,
+		int replacementPrice) {
+	SmmDFCOutputProjection out;
+	if (yieldQty <= 0) return out;
+	int stockBefore = max(0, heldBefore - max(0, depositKeep));
+	int stockAfter = max(0, heldBefore + yieldQty - max(0, depositKeep));
+	int deltaStock = max(0, stockAfter - stockBefore);
+	if (museumEnabled && displayable) {
+		if (goalKnown) {
+			int museumMissing = max(0, pauseTarget - max(0, disp) - stockBefore);
+			out.directMuseum = (museumMissing > 0 && replacementPrice > 0) ? min(deltaStock, museumMissing) : 0;
+			if (!listBlocked && tradeable) {
+				int surplusBefore = tested
+					? smmPortfolioSurplus(inv, saleKeep, held, disp + 1, stockBefore, wanted + 1, true)
+					: smmPortfolioSurplus(inv, saleKeep, held, disp, smmSpendSaleStockFrom(stockBefore, museumKeep, saleKeep), first, true);
+				int surplusAfter = tested
+					? smmPortfolioSurplus(inv + yieldQty, saleKeep, held, disp + 1, stockAfter, wanted + 1, true)
+					: smmPortfolioSurplus(inv + yieldQty, saleKeep, held, disp, smmSpendSaleStockFrom(stockAfter, museumKeep, saleKeep), first, true);
+				out.sellableCopies = max(0, surplusAfter - surplusBefore);
+			}
+		}
+	} else if (!listBlocked) {
+		int surplusBefore = max(0, inv - max(0, saleKeep) - max(0, held));
+		int surplusAfter = max(0, inv + yieldQty - max(0, saleKeep) - max(0, held));
+		out.sellableCopies = max(0, surplusAfter - surplusBefore);
+	}
+	out.sellableCopies = min(max(0, yieldQty - out.directMuseum), max(0, out.sellableCopies));
+	out.retainedCopies = max(0, yieldQty - out.directMuseum - out.sellableCopies);
+	return out;
+}
+
+// Value projected direct Museum copies at replacementPrice and sellable copies
+// via smmDailyLiquidValue (or autosell if untradeable & !listBlocked); retained
+// copies receive 0 credit.
+float smmDFCOutputValueProjectedFrom(
+		int directCopies,
+		int sellableCopies,
+		boolean tradeable,
+		int autosell,
+		boolean marketValid,
+		int marketPrice,
+		int marketVolume14d,
+		int existingResaleStock,
+		int horizonDays,
+		float marketShare,
+		int replacementPrice,
+		boolean listBlocked) {
+	float directVal = max(0, directCopies) * to_float(max(0, replacementPrice));
+	float surplusVal = 0.0;
+	int sell = max(0, sellableCopies);
+	int salePrice = (tradeable && marketValid && marketPrice > 0) ? marketPrice : 0;
+	if (sell > 0 && !listBlocked) {
+		if (!tradeable || salePrice <= 0) {
+			surplusVal = sell * max(0, autosell);
+		} else {
+			int capacity = smmDailyLiquidCapacity(marketVolume14d, horizonDays, marketShare);
+			surplusVal = smmDailyLiquidValue(sell, max(0, existingResaleStock), capacity, salePrice, max(0, autosell));
+		}
+	}
+	return directVal + surplusVal;
+}
+
 // Liquid + Museum-avoided value of crafting yieldQty copies of a product.
 // Museum-retained copies are valued strictly at their avoided replacement cost;
 // surplus copies receive 0 resale credit when listBlocked (e.g. Museum pause
@@ -485,6 +573,11 @@ SmmDFCIngredientPlan smmDFCPlanIngredientFrom(
 	plan.toBuy = plan.needed - plan.useOwned;
 
 	// Opportunity cost of owned copies: verified average / NPC / mall / autosell.
+	// Reject unpriced tradeable non-NPC owned inputs instead of underpricing them at autosell.
+	if (plan.useOwned > 0 && tradeable && npcPrice <= 0 && avgPrice <= 0.0 && mallPrice <= 0) {
+		plan.buyLimit = -1;
+		return plan;
+	}
 	float ownedUnit = 0.0;
 	if (npcPrice > 0 && (avgPrice <= 0.0 || npcPrice < avgPrice)) ownedUnit = npcPrice;
 	else if (avgPrice > 0.0) ownedUnit = avgPrice;
@@ -678,8 +771,8 @@ int smmDFCLiveResaleStock(item it) {
 
 // Check 0-turn free creatability under the exact same autoSatisfyWith* fence
 // used by smmDFCFencedCreate() so preflight never disagrees with create().
-boolean smmDFCFencedCreatableFree(int qty, item product) {
-	if (qty < 1 || product == $item[none]) return false;
+boolean smmDFCFencedCreatableFree(int qty, int turnsExpected, item product) {
+	if (qty < 1 || turnsExpected < 1 || product == $item[none]) return false;
 	string [string] saved;
 	foreach i, prop in split_string(kSmmDFCFenceProps, "\\|")
 		saved[prop] = get_property(prop);
@@ -692,7 +785,7 @@ boolean smmDFCFencedCreatableFree(int qty, item product) {
 		set_property("autoSatisfyWithStash", "false");
 		set_property("buyScript", "");
 		set_property("autoBuyPriceLimit", "-1");
-		return creatable_turns(product, qty, false) > 0
+		return creatable_turns(product, qty, false) == turnsExpected
 			&& creatable_turns(product, qty, true) == 0
 			&& creatable_amount(product) >= qty;
 	} finally {
@@ -782,8 +875,10 @@ string smmDFCIo(string op, string arg1, string arg2) {
 	}
 	case "creatable_free": {
 		item it = smmDFCParseItemArg(arg1);
-		int qty = arg2.to_int();
-		return smmDFCFencedCreatableFree(qty, it).to_string();
+		string [int] parts = split_string(arg2, ":");
+		int qty = count(parts) >= 1 ? parts[0].to_int() : 0;
+		int turnsExpected = count(parts) >= 2 ? parts[1].to_int() : 1;
+		return smmDFCFencedCreatableFree(qty, turnsExpected, it).to_string();
 	}
 	case "create": {
 		item it = smmDFCParseItemArg(arg1);
@@ -861,18 +956,30 @@ SmmDFCCandidate smmDFCEvaluateLive(
 	}
 
 	// Live stock and Museum missing already reflect earlier crafts in this run.
-	// Respect per-item Museum pauses (smmMuseumPauseTarget) and listing blocks
-	// (smmSpendListBlocked) before assigning direct Museum or resale value.
-	int museumMissing = 0;
+	// Respect per-item Museum pauses (smmMuseumPauseTarget), listing blocks
+	// (smmSpendListBlocked), and retained operating-keep copies before crediting
+	// direct Museum or resale value.
+	boolean museumOn = smmMuseumEnabled();
+	boolean dispItem = is_displayable(product);
+	boolean goalKnown = false;
+	boolean tested = false;
+	int disp = 0;
+	int first = 0;
+	int wanted = 0;
+	int pauseTarget = 0;
 	int replacementPrice = 0;
 	boolean listBlocked = smmSpendCrimboSellBlocked(product) || smmSpendSoldElsewhere(product);
-	if (smmMuseumEnabled() && is_displayable(product)) {
+	if (museumOn && dispItem) {
 		SmmMuseumGoal g = smmMuseumGoal(product);
 		listBlocked = smmDFCOutputListBlockedFrom(smmSpendListBlocked(product, g), true, true, g.known);
+		goalKnown = g.known;
 		if (g.known) {
-			int pauseTarget = smmMuseumPauseTarget(product, g);
-			museumMissing = max(0, pauseTarget - smmMuseumDisplay(product) - smmMuseumStock(product));
-			if (museumMissing > 0 && product.tradeable) {
+			disp = smmMuseumDisplay(product);
+			first = g.first;
+			wanted = smmMuseumWanted(product, g);
+			pauseTarget = smmMuseumPauseTarget(product, g);
+			tested = smmSpendTested(product);
+			if (product.tradeable) {
 				int cap = outAvg > 0.0 ? smmPriceCap(outAvg) : 0;
 				if (prodMall > 0 && cap > 0) replacementPrice = min(prodMall, cap);
 				else if (market.valid && market.price > 0) replacementPrice = prodMall > 0 ? min(market.price, prodMall) : market.price;
@@ -880,18 +987,30 @@ SmmDFCCandidate smmDFCEvaluateLive(
 		}
 	}
 
+	int inv = item_amount(product);
+	int heldBefore = smmMuseumTestMode ? smmMuseumTestHeld[product] : (inv + closet_amount(product) + storage_amount(product));
+	int depositKeep = smmMuseumDepositKeep(product);
+	int museumKeep = smmMuseumKeep(product);
+	int saleKeep = smmSpendSaleKeepFrom(museumKeep, smmSpendBuyMapKeep(product));
+	int held = smmMuseumHeld(product);
+
+	SmmDFCOutputProjection proj = smmDFCProjectOutputCopiesFrom(
+		yieldQty, product.tradeable, listBlocked, museumOn, dispItem, goalKnown, tested,
+		inv, heldBefore, depositKeep, museumKeep, saleKeep, held, disp, first, wanted,
+		pauseTarget, replacementPrice);
+
 	int executableResale = (product.tradeable && market.valid && !listBlocked)
 		? smmDFCExecutableResalePriceFrom(market.price, prodMall, shop_amount(product), shop_price(product))
 		: 0;
 	int existingStock = smmDFCLiveResaleStock(product);
-	cand.outputValue = smmDFCOutputValueFrom(
-		yieldQty, product.tradeable, autosell_price(product),
+	cand.outputValue = smmDFCOutputValueProjectedFrom(
+		proj.directMuseum, proj.sellableCopies, product.tradeable, autosell_price(product),
 		market.valid && executableResale > 0, executableResale, market.volume, existingStock,
 		smmEconLiquidHorizonDays(), smmEconMarketShare(),
-		museumMissing, replacementPrice, listBlocked);
-	cand.museumDirect = (museumMissing > 0 && replacementPrice > 0) ? min(yieldQty, museumMissing) : 0;
-	cand.museumReplacementPrice = (cand.museumDirect > 0) ? replacementPrice : 0;
-	cand.resaleUnitPrice = (yieldQty > cand.museumDirect && executableResale > 0) ? executableResale : 0;
+		replacementPrice, listBlocked);
+	cand.museumDirect = proj.directMuseum;
+	cand.museumReplacementPrice = (proj.directMuseum > 0) ? replacementPrice : 0;
+	cand.resaleUnitPrice = (proj.sellableCopies > 0 && executableResale > 0) ? executableResale : 0;
 
 	if (cand.outputValue <= 0.0) { cand.reason = "no verified liquid or Museum output value"; return cand; }
 
@@ -917,8 +1036,8 @@ SmmDFCCandidate smmDFCEvaluateLive(
 		SmmDFCIngredientPlan ip = smmDFCPlanIngredientFrom(
 			ing, qty, consumable, ing.tradeable, npc, mp, ingAvg,
 			autosell_price(ing), buyFenced, smmSpendBuyBlock(ing));
-		if (ip.toBuy > 0 && ip.buyLimit < 0) {
-			cand.reason = "cannot safely acquire ingredient " + ing;
+		if (ip.buyLimit < 0) {
+			cand.reason = "cannot safely acquire or price ingredient " + ing;
 			return cand;
 		}
 		if (!smmDFCLivePostBuyConsumable(ing, ip.toBuy, qty)) {
@@ -1214,7 +1333,7 @@ SmmDFCResult smmDFCExecute(string taskId) {
 			// blacklist a profitable recipe.
 			boolean refreshedAny = false;
 			boolean needsOutputRefresh = choice.product.tradeable
-				&& (choice.museumDirect > 0 || (choice.yieldQty > choice.museumDirect && choice.resaleUnitPrice > 0));
+				&& (choice.museumDirect > 0 || choice.resaleUnitPrice > 0);
 			if (needsOutputRefresh && !(mallLiveRefreshed contains choice.product)) {
 				int liveOutMp = smmDFCIo("mall_price", choice.product.to_int().to_string(), "").to_int();
 				mallCache[choice.product] = liveOutMp;
@@ -1246,10 +1365,9 @@ SmmDFCResult smmDFCExecute(string taskId) {
 					got = smmDFCIo("buy_npc", ingId, ip.toBuy.to_string()).to_int();
 				} else {
 					got = smmDFCIo("buy_mall", ingId, ip.toBuy + ":" + ip.buyLimit).to_int();
-					// Live-refresh mall price after any mall buy attempt so subsequent batches see live quotes.
+					// Live-refresh mall price after any mall buy attempt (keeping 0 cached on sellout).
 					int postMp = smmDFCIo("mall_price", ingId, "").to_int();
-					if (postMp > 0) mallCache[ip.it] = postMp;
-					else remove mallCache[ip.it];
+					mallCache[ip.it] = max(0, postMp);
 					mallLiveRefreshed[ip.it] = true;
 				}
 				int meatAfterBuy = smmDFCIo("meat", "", "").to_int();
@@ -1290,8 +1408,8 @@ SmmDFCResult smmDFCExecute(string taskId) {
 
 			string prodId = choice.product.to_int().to_string();
 
-			// Confirm zero paid turns and non-zero base turns right before crafting.
-			if (smmDFCIo("creatable_free", prodId, choice.yieldQty.to_string()) != "true") {
+			// Confirm exact base turn cost and zero paid turns right before crafting.
+			if (smmDFCIo("creatable_free", prodId, choice.yieldQty + ":" + choice.turnsPerCraft) != "true") {
 				smmDFCNote(taskId, "recipe is no longer a verified 0-turn free craft: " + choice.product + "; skipping candidate");
 				failedProducts[choice.product] = true;
 				hadTransientFailure = true;
