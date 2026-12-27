@@ -1103,6 +1103,60 @@ void main() {
 		"settled marker after finally budget settlement never double-charges budgetSpent");
 	smmDTestEpoch = prevBudgetEpoch;
 
+	// #727: Heartstone BOOM (5 free kills/day) and post-unlock TAPE heart-stealing
+	check(smmHAllUnlocked(kSmmHWords) && !smmHAllUnlocked("BOOM|GONE|STUN|LUCK|BUDS") && !smmHAllUnlocked(""),
+		"smmHAllUnlocked requires all 6 unlock prefs confirmed true");
+	check(smmHTapeEnabled("") && smmHTapeEnabled("true") && !smmHTapeEnabled("false") && !smmHTapeEnabled("FALSE"),
+		"smmHTapeEnabled defaults on and honors explicit false");
+	// Unlock priority over TAPE: any locked Tier-1 or Tier-2 word wins even if held letters start TAPE
+	check(smmHWantedWithTape("", "BOOM|GONE|STUN|LUCK|BUDS", "", true) == "B",
+		"locked Tier-2 BUFF takes priority over TAPE");
+	check(smmHWantedWithTape("T", "BOOM|GONE|STUN|LUCK|BUDS", "", true) == "",
+		"held T does not steal toward TAPE while any unlock word remains locked");
+	check(smmHWantedWithTape("", "BOOM|GONE|STUN|LUCK|BUDS", "BUFF", true) == "",
+		"spelled-but-unconfirmed BUFF does not activate TAPE mode");
+	// Post-unlock TAPE stealing: all 6 confirmed true
+	check(smmHWantedWithTape("", kSmmHWords, "", true) == "T"
+		&& smmHWantedWithTape("LUCK", kSmmHWords, "", true) == "T"
+		&& smmHWantedWithTape("TAPE", kSmmHWords, "", true) == "T",
+		"post-unlock TAPE starts on T from empty, finished LUCK, or repeatable finished TAPE");
+	check(smmHWantedWithTape("T", kSmmHWords, "", true) == "A"
+		&& smmHWantedWithTape("TA", kSmmHWords, "", true) == "P"
+		&& smmHWantedWithTape("ta", kSmmHWords, "", true) == "P"
+		&& smmHWantedWithTape("TAP", kSmmHWords, "", true) == "E",
+		"post-unlock TAPE advances through T -> A -> P -> E regardless of case");
+	check(smmHWantedWithTape("X", kSmmHWords, "", true) == ""
+		&& smmHWantedWithTape("TX", kSmmHWords, "", true) == "",
+		"non-TAPE loose prefix stops stealing instead of spending steals on junk");
+	check(smmHWantedWithTape("", kSmmHWords, "", false) == ""
+		&& smmHWantedWithTape("TA", kSmmHWords, "", false) == "",
+		"disabling TAPE mode suppresses post-unlock stealing");
+	check(smmHStealMacroFor(true, $monster[giant sandworm], smmHWantedWithTape("T", kSmmHWords, "", true), "") == stealExpected,
+		"equipped Heartstone steals middle letter A of giant sandworm for TAPE");
+	// Heartstone: BOOM gating (unlocked/locked, limit 5, codpiece exclusion, macro ref)
+	check(smmHBoomRemaining(false, 0, 1) == 0 && !smmHBoomAvailable(false, 0, 1),
+		"locked Heartstone: BOOM reports 0 remaining");
+	check(smmHBoomRemaining(true, 0, 0) == 0 && !smmHBoomAvailable(true, 0, 0),
+		"Heartstone held in Eternity Codpiece (wearable 0) cannot use BOOM");
+	check(smmHBoomRemaining(true, 0, 1) == 5 && smmHBoomRemaining(true, 4, 1) == 1 && smmHBoomRemaining(true, 5, 1) == 0 && smmHBoomRemaining(true, 7, 1) == 0,
+		"Heartstone: BOOM enforces the 5/day limit");
+	check(smmHBoomReady(true, 0, true, 0, 0) && !smmHBoomReady(true, 5, true, 0, 0) && !smmHBoomReady(true, 0, false, 0, 0) && !smmHBoomReady(false, 0, true, 0, 0),
+		"smmHBoomReady requires unlocked, worn accessory, <5 uses, and MP");
+	check(smmHBoomMacro() == "if hasskill 7586;skill 7586;endif;",
+		"Heartstone: BOOM macro uses numeric skill ID 7586");
+	check(smmHSkillMacroRef(to_skill(7586)) == "7586" && smmHSkillMacroRef($skill[Shattering Punch]) == "Shattering Punch",
+		"smmHSkillMacroRef uses numeric ID for Heartstone skills and name for standard skills");
+	PrioritySkillRecord boomRec = smmHeartstoneBoomRecord(true, 2, 1, false, false, true);
+	check(boomRec.theSkill == to_skill(7586) && boomRec.theItem == $item[Heartstone] && boomRec.usesAvailable == 3 && boomRec.isAvailableNow,
+		"smmHeartstoneBoomRecord exposes remaining BOOM kills when unlocked and dressable");
+	check(!smmHeartstoneBoomRecord(true, 2, 0, false, false, true).isAvailableNow
+		&& !smmHeartstoneBoomRecord(true, 2, 1, false, true, true).isAvailableNow
+		&& smmHeartstoneBoomRecord(true, 2, 1, true, true, false).isAvailableNow
+		&& !smmHeartstoneBoomRecord(false, 0, 1, true, false, true).isAvailableNow,
+		"smmHeartstoneBoomRecord respects codpiece exclusion, in-combat worn check, and unlock state");
+	check(smmConsultGuaranteedKill($monster[fluffy bunny], to_skill(7586)) && !smmConsultGuaranteedKill($monster[Naughty Sorceress], to_skill(7586)),
+		"smmConsultGuaranteedKill recognizes Heartstone: BOOM on normal monsters only");
+
 	// Reset test properties modified by the reconciliation and D3 scenarios.
 	smmDSet("smm.daily.completionTurns", "");
 	smmDSet(kSmmCTurnsKey, "");

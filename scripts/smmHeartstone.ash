@@ -12,9 +12,15 @@
 string kSmmHTier1Words = "BOOM|GONE|LUCK";
 string kSmmHTier2Words = "STUN|BUDS|BUFF";
 string kSmmHWords = "BOOM|GONE|STUN|LUCK|BUDS|BUFF";
+// Repeatable post-unlock word (4 odd-length steals -> Spooky VHS Tape).
+string kSmmHTapeWord = "TAPE";
 // Optional explicit override: "false" suppresses Heartstone stealing in smmConsult.ash;
 // unset ("") or "true" steals across all non-garbo combats whenever Heartstone is equipped.
 string kSmmHStealKey = "_smm.completion.heartstoneSteal";
+// Optional explicit override for post-unlock TAPE stealing: unset ("") or "true"
+// steals toward TAPE once all 6 Heartstone unlock prefs are confirmed true;
+// "false" disables TAPE stealing.
+string kSmmHTapeKey = "smm.heartstone.tape";
 // Words seen completed in heartstoneLetters. It keeps a word from being spelled
 // twice; it does not prove the skill. KoLmafia sets the unlock settings of the
 // three fight skills (BOOM, GONE, STUN) from any fight with the Heartstone worn,
@@ -26,6 +32,7 @@ string kSmmHSpelledKey = "smm.completion.heartstoneSpelled";
 // a finished word still held that skillz.php did not list; cleared by the next letter
 string kSmmHRefusedKey = "smm.completion.heartstoneRefused";
 int kSmmHStealSkill = 7585; // Steal Monster's Heart
+int kSmmHBoomLimit = 5;
 
 // ---------------------------------------------------------------------------
 // Pure parts, tested offline in tests/ash/smmCompletionTest.ash
@@ -198,6 +205,55 @@ string smmHActiveLockedOf(string letters, string unlocked, string spelled) {
 	return tier1;
 }
 
+// True only when all six Heartstone unlock preferences are confirmed true
+// (spelled-but-unconfirmed words do not count).
+boolean smmHAllUnlocked(string unlocked) {
+	return smmHLockedIn(kSmmHWords, unlocked, "") == "";
+}
+
+boolean smmHTapeEnabled(string tapeFlag) {
+	return tapeFlag.to_lower_case() != "false";
+}
+
+// Wanted next letters with unlock priority and optional post-unlock TAPE mode (#727):
+// 1. Any locked unlock word (Tier-1 before Tier-2) always takes priority.
+// 2. Only when all 6 unlock prefs are confirmed true AND tapeEnabled is true,
+//    steal toward TAPE (4 odd-length steals -> Spooky VHS Tape).
+string smmHWantedWithTape(string letters, string unlocked, string spelled, boolean tapeEnabled) {
+	string activeLocked = smmHActiveLockedOf(letters, unlocked, spelled);
+	if (activeLocked != "") return smmHWanted(letters, activeLocked);
+	if (tapeEnabled && smmHAllUnlocked(unlocked)) return smmHWanted(letters, kSmmHTapeWord);
+	return "";
+}
+
+// Pure Heartstone: BOOM (5 free kills/day, skill 7586) gating helpers (#727).
+// wearable excludes copies held in The Eternity Codpiece (smmWearableAmount).
+int smmHBoomRemaining(boolean unlocked, int used, int wearable) {
+	if (!unlocked || wearable < 1) return 0;
+	return max(0, kSmmHBoomLimit - max(0, used));
+}
+
+boolean smmHBoomAvailable(boolean unlocked, int used, int wearable) {
+	return smmHBoomRemaining(unlocked, used, wearable) > 0;
+}
+
+boolean smmHBoomReady(boolean unlocked, int used, boolean worn, int mp, int mpCost) {
+	return unlocked && worn && max(0, used) < kSmmHBoomLimit && mp >= max(0, mpCost);
+}
+
+string smmHBoomMacro() {
+	int id = smmHSkillId("BOOM");
+	return "if hasskill " + id + ";skill " + id + ";endif;";
+}
+
+// KoLmafia's Heartstone skill names use placeholders ("Heartstone: %kill"),
+// which KoL's combat macro parser rejects; emit the numeric skill ID for them.
+string smmHSkillMacroRef(skill sk) {
+	int id = sk.to_int();
+	if (id >= 7586 && id <= 7591) return id.to_string();
+	return sk.to_string();
+}
+
 // ---------------------------------------------------------------------------
 // Game state
 
@@ -248,7 +304,8 @@ string smmHLocked() {
 }
 
 string smmHWantedNow() {
-	return smmHWanted(get_property("heartstoneLetters"), smmHLocked());
+	SmmHRecord r = smmHRecordNow();
+	return smmHWantedWithTape(r.letters, r.unlocked, r.spelled, smmHTapeEnabled(get_property(kSmmHTapeKey)));
 }
 
 boolean smmHWantsMonster(monster foe, string wanted) {

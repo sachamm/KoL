@@ -488,6 +488,7 @@ string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, 
 	// Mandatory operational slots only (hard +equip).
 	if (forLocket) spec.append(", +equip combat lover's locket");
 	if (fkSource == "Chest X-Ray" || fkSource == "Reflex Hammer") spec.append(", +equip Lil' Doctor&trade; bag");
+	else if (fkSource == "Heartstone: BOOM") spec.append(", +equip Heartstone");
 	else if (fkSource == "Fire the Jokester's Gun") spec.append(", +equip The Jokester's gun");
 	if (overdrunkWineglass) spec.append(", +equip Drunkula's wineglass");
 	// Optional after-combat passives weighted strictly below 1000 so elemental
@@ -3619,12 +3620,17 @@ boolean smmDCFreeKillsDone() {
 	return smmDGet(kSmmDCLFkDoneKey) == smmDEpoch() || smmDGet(kSmmDCLFkStopKey) != "" || !smmDSettingBool("crimboFreeKills");
 }
 
+boolean smmDCLHeartstoneBoomOk(boolean [string] skipped, boolean unlocked, int used, int wearable) {
+	return !(skipped contains "Heartstone: BOOM") && smmHBoomAvailable(unlocked, used, wearable);
+}
+
 // Next available 0-turn free-kill source in lowest slot/ray opportunity-cost
 // order (excludes Spit jurassic acid which is a turn-consuming Yellow Ray, #370).
 string smmDCLNextFreeKill(boolean locketNeeded, float crimboEv, float garboBaseline, boolean [string] skipped) {
 	if (!(skipped contains "Shattering Punch") && have_skill($skill[Shattering Punch]) && get_property("_shatteringPunchUsed").to_int() < 3) return "Shattering Punch";
 	if (!(skipped contains "Gingerbread Mob Hit") && have_skill($skill[Gingerbread Mob Hit]) && !get_property("_gingerbreadMobHitUsed").to_boolean()) return "Gingerbread Mob Hit";
 	if (!(skipped contains "Shocking Lick") && get_property("shockingLickCharges").to_int() > 0) return "Shocking Lick";
+	if (smmDCLHeartstoneBoomOk(skipped, get_property("heartstoneKillUnlocked").to_boolean(), get_property("_heartstoneKillUsed").to_int(), smmWearableAmount($item[Heartstone]))) return "Heartstone: BOOM";
 	if (!(skipped contains "Chest X-Ray") && available_amount($item[Lil' Doctor&trade; bag]) > 0 && get_property("_chestXRayUsed").to_int() < 3) return "Chest X-Ray";
 	if (!(skipped contains "replica bat-oomerang") && item_amount($item[replica bat-oomerang]) > 0 && get_property("_usedReplicaBatoomerang").to_int() < 3) return "replica bat-oomerang";
 	if (!(skipped contains "Fire the Jokester's Gun") && available_amount($item[The Jokester's gun]) > 0 && !get_property("_firedJokestersGun").to_boolean()) return "Fire the Jokester's Gun";
@@ -3646,6 +3652,12 @@ boolean smmDCLFreeKillReadyNow(string fk) {
 	if (fk == "Shocking Lick") return get_property("shockingLickCharges").to_int() > 0;
 	if (fk == "replica bat-oomerang") return item_amount($item[replica bat-oomerang]) > 0;
 	if (fk == "shadow brick") return item_amount($item[shadow brick]) > 0;
+	if (fk == "Heartstone: BOOM") {
+		skill boom = to_skill(smmHSkillId("BOOM"));
+		return smmHBoomReady(get_property("heartstoneKillUnlocked").to_boolean(),
+			get_property("_heartstoneKillUsed").to_int(),
+			have_equipped($item[Heartstone]), my_mp(), mp_cost(boom));
+	}
 	if (fk == "Chest X-Ray") return have_equipped($item[Lil' Doctor&trade; bag]);
 	if (fk == "Fire the Jokester's Gun") return have_equipped($item[The Jokester's gun]);
 	skill sk = smmDCSkill(fk);
@@ -3658,9 +3670,17 @@ boolean smmDCLFreeKillReadyNow(string fk) {
 string smmDCLFreeKillMacro(string source) {
 	if (source == "replica bat-oomerang") return "use replica bat-oomerang;";
 	if (source == "shadow brick") return "use shadow brick;";
+	if (source == "Heartstone: BOOM") return smmHBoomMacro();
 	skill sk = smmDCSkill(source);
 	string ref = sk != $skill[none] ? sk.to_int().to_string() : source;
 	return "if hasskill " + ref + ";skill " + ref + ";endif;";
+}
+
+// Prepend Steal Monster's Heart before a free kill only in safe physical rooms
+// so elemental damage is never risked for an extra round (#727).
+string smmDCLFreeKillCombatMacro(string fkMacro, string stealMacro, boolean physicalRoom) {
+	if (!physicalRoom || stealMacro == "") return fkMacro;
+	return stealMacro + fkMacro;
 }
 
 // True when the planner holds what this free kill spends for another owner (#556).
@@ -3760,7 +3780,7 @@ void smmDCFreeKills() {
 		boolean noElemental = (smmDGet("_smm.crimbo.noElementalEpoch") == epoch);
 		boolean locketDone = (missing == "");
 		int kills = 0;
-		while (my_adventures() > 0 && kills < 25) {
+		while (my_adventures() > 0 && kills < 30) {
 			smmDRequireEpoch(epoch);
 			if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) {
 				smmDSet(kSmmDCLFkDoneKey, epoch);
@@ -3899,7 +3919,8 @@ void smmDCFreeKills() {
 				smmDCLFkStop("unexpected non-Crimbo monster (" + last_monster() + ") at " + pickPos + "; stopping without spending a paid turn", true);
 				break;
 			}
-			if (!(current_round() == 0 && smmDCLWon(page))) page += smmGateRunCombat(macro);
+			string combatMacro = smmDCLFreeKillCombatMacro(macro, smmHStealMacro(last_monster()), pickRow.element == "physical");
+			if (!(current_round() == 0 && smmDCLWon(page))) page += smmGateRunCombat(combatMacro);
 			string trail = get_property("lastAdventureTrail");
 			boolean moved = trail != trailBefore && smmDCLPlace(trail) != "";
 			if (moved && trail.to_lower_case() != pickRow.name.to_lower_case()) {
@@ -3937,7 +3958,7 @@ void smmDCFreeKills() {
 				if (missing == "") locketDone = true;
 			}
 		}
-		if (kills >= 25 && smmDGet(kSmmDCLFkStopKey) == "") smmDSet(kSmmDCLFkDoneKey, epoch);
+		if (kills >= 30 && smmDGet(kSmmDCLFkStopKey) == "") smmDSet(kSmmDCLFkDoneKey, epoch);
 	} finally {
 		if (current_round() == 0 && !handling_choice()) {
 			set_auto_attack(prevAA);
@@ -4139,7 +4160,7 @@ void smmDCLPrepCombatFamiliar(string task) {
 string smmDCLCombatMaxSpecNow(string elem, boolean forFreeKill, boolean forLocket, string fkSource, boolean overdrunkWineglass) {
 	boolean shackleSafe = smmDSettingBool("crimboFamiliarShackleSafe") || smmDCItem("familiar shackle") == $item[none];
 	boolean lockKgnee = my_familiar() == $familiar[Reagnimated Gnome] && available_amount($item[gnomish housemaid's kgnee]) > 0;
-	return smmDCLCombatMaxSpec(elem, forFreeKill, forLocket, fkSource, shackleSafe,
+	return smmCodpieceExcludeHeld(smmDCLCombatMaxSpec(elem, forFreeKill, forLocket, fkSource, shackleSafe,
 		available_amount($item[mafia thumb ring]) > 0,
 		available_amount($item[Pantsgiving]) > 0,
 		available_amount($item[Designer Sweatpants]) > 0,
@@ -4151,7 +4172,7 @@ string smmDCLCombatMaxSpecNow(string elem, boolean forFreeKill, boolean forLocke
 		available_amount($item[Buddy Bjorn]) > 0,
 		available_amount($item[Crown of Thrones]) > 0,
 		overdrunkWineglass,
-		lockKgnee);
+		lockKgnee));
 }
 
 boolean smmDCLDress(string mode, string elem) {

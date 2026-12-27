@@ -1,6 +1,7 @@
 import <smmUtils.ash>
 import <smmDailyPolicy.ash>
 import <smmHeartstone.ash>
+import <smmCodpiece.ash>
 import <smmPlannerGate.ash>
 string __smm_consult_version = "0.1";
 
@@ -402,13 +403,60 @@ int expectedRoundsToKill(monster foe, int monsterHP, int damageDone) {
 	return ceil(monsterHP / to_float(damageDone)); // int/int = int, which will truncate any fraction instead of rounding up
 }
 
+// Pure Heartstone: BOOM free-kill candidate builder (#727).
+// wearable and worn exclude copies held in The Eternity Codpiece.
+PrioritySkillRecord smmHeartstoneBoomRecord(boolean unlocked, int used, int wearable, boolean worn, boolean inFight, boolean canDress) {
+	PrioritySkillRecord r = new PrioritySkillRecord();
+	r.theSkill = to_skill(smmHSkillId("BOOM"));
+	r.theItem = $item[Heartstone];
+	r.priority = 3;
+	r.usesAvailable = smmHBoomRemaining(unlocked, used, wearable);
+	r.isAvailableNow = r.usesAvailable > 0 && (worn || (!inFight && canDress));
+	return r;
+}
+
+// Repo-local free-kill wrappers extending KoLUtils instaKillSkillData() with
+// Heartstone: BOOM (5 free kills/day, skill 7586, respecting Heartstone
+// accessory slot, Eternity Codpiece exclusion, and planner reservations, #727).
+PrioritySkillRecord [int] smmInstaKillSkillData() {
+	PrioritySkillRecord [int] psrArray = instaKillSkillData();
+	boolean inFight = inCombat();
+	int wearable = smmWearableAmount($item[Heartstone]);
+	boolean worn = have_equipped($item[Heartstone]);
+	boolean canDress = !inFight && wearable > 0 && canEquipWithExistingAutomatedDressup($item[Heartstone]);
+	psrArray[count(psrArray)] = smmHeartstoneBoomRecord(
+		get_property("heartstoneKillUnlocked").to_boolean(),
+		get_property("_heartstoneKillUsed").to_int(),
+		wearable, worn, inFight, canDress);
+	return psrArray;
+}
+
+int smmInstaKillsAvailable() {
+	int rval;
+	foreach idx, psr in smmInstaKillSkillData() {
+		if (!psr.isAvailableNow) continue;
+		int uses = smmRPAllowedSkillUses(psr.theSkill, psr.usesAvailable);
+		if (uses <= 0) continue;
+		if (uses >= kMaxInt - rval) return kMaxInt;
+		rval += uses;
+	}
+	return rval;
+}
+
+PrioritySkillRecord smmChooseInstaKillSkill() {
+	PrioritySkillRecord [int] excludedSkills;
+	if (!inCombat() && isAsdonWorkshed())
+		ensureAsdonMartinFuel(100);
+	return skillToUse(smmInstaKillSkillData(), $location[none], kMaxInt, excludedSkills);
+}
+
 // does NOT take into consideration any debuffing that might happen
 boolean smmConsultGuaranteedKill(monster foe,skill cast) {
 	if (cast==$skill[none] || foe.boss || !foe.instakillable || (gkNoInstaKillMonsters contains foe)) return false;
 	// A bullseye can miss, so its presence in the free-kill table is not a
 	// guarantee. The other modeled instant kills need one successful action.
 	if (cast==$skill[Darts: Aim for the Bullseye]) return false;
-	foreach i, source in instaKillSkillData() if (source.theSkill==cast) return true;
+	foreach i, source in smmInstaKillSkillData() if (source.theSkill==cast) return true;
 	return false;
 }
 
@@ -2215,11 +2263,11 @@ string customScriptWithDefaultKill(string customScript) {
 
 
 string customScriptWithInstaKill(int initround, monster foe, string aPage, string customScript) {
-	PrioritySkillRecord instaKillSkill = chooseInstaKillSkill();
+	PrioritySkillRecord instaKillSkill = smmChooseInstaKillSkill();
 	if (instaKillSkill.theSkill == $skill[none])
 		abort("no insta kill skill!");
 
-	return customScriptWithDefaultKill(initround, foe, aPage, customScript + ";skill " + instaKillSkill.theSkill + ";");
+	return customScriptWithDefaultKill(initround, foe, aPage, customScript + ";skill " + smmHSkillMacroRef(instaKillSkill.theSkill) + ";");
 }
 
 string instaKill(int initround, monster foe, string aPage) {

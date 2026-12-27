@@ -209,6 +209,9 @@ void testSites() {
 	hold("shattering.kills,quest,1");
 	check(gt_smmDCLFreeKillHeld("Shattering Punch", smmDCLFreeKillMacro("Shattering Punch")), "a held free kill is skipped before the room");
 	check(!gt_smmDCLFreeKillHeld("shadow brick", smmDCLFreeKillMacro("shadow brick")), "a free kill from another pool is not");
+	hold("heart.kill,quest,1");
+	check(gt_smmDCLFreeKillHeld("Heartstone: BOOM", smmDCLFreeKillMacro("Heartstone: BOOM")), "a held Heartstone: BOOM pool is skipped before the room");
+	check(!gt_smmDCLFreeKillHeld("Shattering Punch", smmDCLFreeKillMacro("Shattering Punch")), "holding heart.kill does not block Shattering Punch");
 	hold("");
 
 	// Tongue of the Walrus
