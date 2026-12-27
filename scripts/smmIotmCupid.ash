@@ -1,4 +1,5 @@
 import <smmIotmRouteCore.ash>
+import <smmIotmBaseball.ash>
 
 boolean smmIRCupidDone(familiar fam,string done) {
     foreach i, id in split_string(done,";") if (id.to_int()==fam.to_int() && fam!=$familiar[none]) return true;
@@ -62,11 +63,17 @@ boolean smmIRCupidDispatch(SmmIRWork work) {
         || work.allowed_turns!=work.option || smmIRCupidFightsLeft(work.companion)!=work.option
         || !smmIRCupidZone(work.zone) || my_adventures()<work.option || smmIRPaidRemaining()<work.option) return false;
     int before=item_amount(work.product); int turns=smmIRTurns();
-    for attempt from 1 to work.option+3 {
-        if (smmIRCupidDone(work.companion,get_property("_cupidBowFamiliars"))) break;
-        if (smmIRTurns()-turns>=work.allowed_turns || my_adventures()<1 || my_hp()<my_maxhp()/3 || my_mp()<30
-            || my_familiar()!=work.companion || equipped_item($slot[familiar])!=$item[toy Cupid bow]) break;
-        if (!smmIRAdventure(work.zone) || handling_choice() || current_round()>0 || have_effect($effect[Beaten Up])>0) break;
+    item [slot] baseballBaseAcc=smmIRBaseballSaveAcc();
+    try {
+        for attempt from 1 to work.option+3 {
+            if (smmIRCupidDone(work.companion,get_property("_cupidBowFamiliars"))) break;
+            if (smmIRTurns()-turns>=work.allowed_turns || my_adventures()<1 || my_hp()<my_maxhp()/3 || my_mp()<30
+                || my_familiar()!=work.companion || equipped_item($slot[familiar])!=$item[toy Cupid bow]) break;
+            smmIRBaseballPrepareTurn(work,baseballBaseAcc);
+            if (!smmIRAdventure(work.zone) || handling_choice() || current_round()>0 || have_effect($effect[Beaten Up])>0) break;
+        }
+    } finally {
+        smmIRBaseballRestoreAcc(baseballBaseAcc);
     }
     return smmIRCupidDone(work.companion,get_property("_cupidBowFamiliars")) && item_amount(work.product)==before+1
         && smmIRTurns()-turns<=work.allowed_turns && !handling_choice() && current_round()==0;

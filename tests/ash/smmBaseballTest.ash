@@ -37,6 +37,8 @@ void main() {
 	check(smmBaseballTeamCount(" , , 0 , -5 , bad ") == 0, "malformed tokens are ignored");
 	monster bunny = $monster[fluffy bunny];
 	monster goat = $monster[dairy goat];
+	check(smmBaseballTeamCount("fluffy bunny, dairy goat") == 2, "monster names parse cleanly alongside numeric IDs");
+	check(smmBaseballTeamCount(bunny.to_int() + ", dairy goat") == 2, "mixed numeric IDs and monster names parse cleanly");
 	string partial5 = bunny.to_int() + "," + bunny.to_int() + "," + bunny.to_int() + "," + goat.to_int() + "," + goat.to_int();
 	check(smmBaseballTeamCount(partial5) == 5, "five valid monster IDs parse as 5: " + smmBaseballTeamCount(partial5));
 	string full9 = partial5 + "," + goat.to_int() + "," + goat.to_int() + "," + goat.to_int() + "," + goat.to_int();
@@ -125,6 +127,28 @@ void main() {
 	check(smmBaseballBestSlot(worn, loss, 667, $item[none]) == $slot[acc3], "non-protected accessory losing less than budget is allowed");
 
 	check(smmBaseballBestSlot(worn, loss, 667, $item[Mayor Ghost's sash]) == $slot[none], "required worker accessory is never displaced");
+
+	// Unequipped required accessory (e.g. Peridot of Peril) reserves its own
+	// slot first: with 2 protected accessories + 1 open/non-protected slot,
+	// no slot remains for Baseball Diamond.
+	check(smmBaseballBestSlot(worn, loss, 667, $item[Peridot of Peril]) == $slot[none],
+		"unequipped Peridot of Peril + 2 protected accessories leaves no slot for Baseball Diamond");
+	worn[$slot[acc2]] = $item[none];
+	check(smmBaseballBestSlot(worn, loss, 667, $item[Peridot of Peril]) == $slot[acc3],
+		"unequipped Peridot takes empty acc2, leaving affordable acc3 for Baseball Diamond");
+	worn[$slot[acc2]] = $item[The Eternity Codpiece];
+
+	// Dressup exclusion guard (smmAutomation.ash)
+	check(smmBaseballShouldExcludeInDressup(5, 0, false, 1, false),
+		"wearable Diamond is excluded in dressup when protecting late slots (#6-#9)");
+	check(smmBaseballShouldExcludeInDressup(9, 0, false, 1, false),
+		"wearable Diamond is excluded in dressup when 9-monster lineup is ready");
+	check(smmBaseballShouldExcludeInDressup(2, 0, true, 1, false),
+		"already-worn Diamond is excluded in dressup on any declined fight");
+	check(!smmBaseballShouldExcludeInDressup(2, 0, false, 1, false),
+		"unworn Diamond in early slots does not need explicit exclusion");
+	check(!smmBaseballShouldExcludeInDressup(5, 3, true, 1, false),
+		"no dressup exclusion after all 3 innings are played");
 
 	// Dressup guard (smmAutomation.ash)
 	check(smmBaseballDressupAllowed("fight", "fight", $location[The Oasis], 0, 0, 1, true, false),
@@ -222,13 +246,14 @@ void main() {
 	SmmIRWork bWork; bWork.kind = "baseball"; bWork.product = $item[Baseball Diamond]; bWork.counter = "_baseballInnings";
 	check(!smmIRDispatch(bWork), "logged-out / unwearable baseball dispatch refuses safely");
 
-	// Queue planning excludes unaffordable priority fights so an affordable
-	// filler at 8/9 is not skipped for a priority fight that fails displacement.
+	// Queue planning excludes unaffordable priority fights (including peridot.target
+	// when Peridot of Peril is unequipped and 2 accessories are protected) so an
+	// affordable filler at 8/9 is not skipped for a fight that fails displacement.
 	clear(smmIRWorkers);
 	SmmIRWork fillerWork; fillerWork.kind = "locket"; fillerWork.foe = bunny; fillerWork.allowed_turns = 1;
-	SmmIRWork prioBlocked; prioBlocked.kind = "locket"; prioBlocked.foe = goat; prioBlocked.product = $item[Mayor Ghost's sash]; prioBlocked.allowed_turns = 1;
+	SmmIRWork prioPeridot; prioPeridot.kind = "peridot.target"; prioPeridot.zone = $location[The Goatlet]; prioPeridot.foe = goat; prioPeridot.allowed_turns = 1;
 	smmIRWorkers["filler"] = fillerWork;
-	smmIRWorkers["prio"] = prioBlocked;
+	smmIRWorkers["prio"] = prioPeridot;
 	int [string] q; q["filler"] = 1; q["prio"] = 1;
 	item [slot] qWorn;
 	qWorn[$slot[acc1]] = $item[mafia thumb ring];
@@ -236,9 +261,38 @@ void main() {
 	qWorn[$slot[acc3]] = $item[Mayor Ghost's sash];
 	smmIRBaseballPlanQueueFor(q, qWorn, 8, 0);
 	check(smmIRBaseballQueuePriority == 0 && smmIRBaseballQueueOther == 1,
-		"unaffordable/blocked priority fight is excluded from queue reservation: prio=" + smmIRBaseballQueuePriority + " other=" + smmIRBaseballQueueOther);
+		"unequipped peridot.target with 2 protected accessories is excluded from queue reservation: prio=" + smmIRBaseballQueuePriority + " other=" + smmIRBaseballQueueOther);
 	check(smmBaseballShouldRecruitSlot(8, false, smmIRBaseballQueuePriority, 0),
 		"affordable filler at 8/9 recruits to complete the 9-monster lineup instead of stalling");
+	check(!smmIRPeridotDispatch(prioPeridot), "logged-out Peridot dispatch refuses without mutating gear");
+
+	// Multi-turn workers (farm, acorn.block, cupid.collect) re-evaluate per combat.
+	SmmIRWork acornWork; acornWork.kind = "acorn.block"; acornWork.zone = $location[The Oasis]; acornWork.allowed_turns = 5;
+	SmmIRWork cupidWork; cupidWork.kind = "cupid.collect"; cupidWork.zone = $location[The Oasis]; cupidWork.allowed_turns = 5;
+	SmmIRWork multiFarm; multiFarm.kind = "farm"; multiFarm.zone = $location[The Oasis]; multiFarm.allowed_turns = 5;
+	check(smmIRBaseballMultiTurn(multiFarm) && smmIRBaseballMultiTurn(acornWork) && smmIRBaseballMultiTurn(cupidWork),
+		"farm, acorn.block, and cupid.collect are marked for per-combat re-evaluation");
+	check(!smmIRBaseballMultiTurn(locket) && !smmIRBaseballMultiTurn(prioPeridot),
+		"single-combat workers are not multi-turn");
+	SmmIRWork singleFarm; singleFarm.kind = "farm"; singleFarm.zone = $location[The Oasis]; singleFarm.allowed_turns = 1;
+	check(smmIRBaseballDisplacementLoss(multiFarm, $item[Mayor Ghost's sash]) == smmIRBaseballDisplacementLoss(singleFarm, $item[Mayor Ghost's sash]),
+		"multi-turn farm displacement is priced per combat because each turn re-evaluates");
+	// Simulate 2 consecutive turns of a multi-turn filler farm starting at 4/9 with 4 priority targets queued:
+	// turn 1 recruits slot #5, turn 2 declines and unequips to protect slots #6-#9.
+	check(smmBaseballShouldRecruitSlot(4, false, 4, 5), "multi-turn farm turn 1 recruits slot #5");
+	check(!smmBaseballShouldRecruitSlot(5, false, 4, 4) && smmBaseballShouldUnequipForSkip(5, 0, true, false),
+		"multi-turn farm turn 2 declines and unequips to protect reserved slots #6-#9");
+
+	// Unreachable heart.lucky branch removed; smmIRInventory is never clobbered.
+	SmmIRWork heartWork; heartWork.kind = "heart.lucky";
+	check(smmIRBaseballRequiredAccessory(heartWork) == $item[none]
+		&& smmIRBaseballRequiredAccessory(prioPeridot) == $item[Peridot of Peril],
+		"required accessory maps peridot.target to Peridot of Peril without unreachable heart.lucky branch");
+	string priorInv = smmIRInventory;
+	smmIRInventory = "sentinel-which-1-3";
+	smmIRGenerateBaseball();
+	check(smmIRInventory == "sentinel-which-1-3", "smmIRGenerateBaseball never clobbers smmIRInventory");
+	smmIRInventory = priorInv;
 	clear(smmIRActions); clear(smmIRWorkers);
 
 	if (failures == 0) print("PASS smmBaseballTest: " + checks + " checks");

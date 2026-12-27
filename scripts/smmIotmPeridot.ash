@@ -1,4 +1,5 @@
 import <smmIotmRouteCore.ash>
+import <smmIotmBaseball.ash>
 float smmIRPeridotMagnitude(float n) { return n<0 ? -n : n; }
 
 boolean smmIRPeridotUsed(location zone,string used) {
@@ -115,6 +116,8 @@ boolean smmIRPeridotDispatch(SmmIRWork work) {
         if (smmIRPeridotMagnitude(item_drop_modifier()-fields[2].to_float())>0.001 || smmIRPeridotMagnitude(meat_drop_modifier()-fields[3].to_float())>0.001) return false;
     }
     if (smmWornAmount($item[Peridot of Peril])<1 || !can_adventure(work.zone)) return false;
+    item [slot] baseballBaseAcc=smmIRBaseballSaveAcc();
+    smmIRBaseballPrepare(work);
     string choice=get_property("choiceAdventure1557"); int autoattack=get_auto_attack(); int turns=smmIRTurns();
     string mobius=get_property("choiceAdventure1562");
     string page; boolean selected;
@@ -142,6 +145,7 @@ boolean smmIRPeridotDispatch(SmmIRWork work) {
             }
         } finally {
             set_property("choiceAdventure1557",choice); set_property("choiceAdventure1562",mobius); smmIRSetAutoAttack(autoattack);
+            smmIRBaseballRestoreAcc(baseballBaseAcc);
         }
     }
     return selected && isWinPage(page) && last_monster()==work.foe && smmIRPeridotUsed(work.zone,get_property("_perilLocations"))

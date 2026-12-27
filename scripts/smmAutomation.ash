@@ -1260,15 +1260,16 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 		&& !wantsToNotEquip(maxString, $item[Baseball Diamond])) {
 		int baseballTeamCnt = smmBaseballTeamCount(get_property("baseballTeam"));
 		int baseballInnings = get_property("_baseballInnings").to_int();
+		int baseballWearable = smmWearableAmount($item[Baseball Diamond]);
 		if (count_accessories(maxString) < 3
 			&& smmBaseballDressupAllowed(selector, maxString, advLocation,
 				baseballTeamCnt, baseballInnings,
-				smmWearableAmount($item[Baseball Diamond]),
+				baseballWearable,
 				can_equip($item[Baseball Diamond]),
 				smmBaseballZoneHasPriorityTarget(advLocation, item_drop_modifier(), meat_drop_modifier(), smmBaseballTargetMinValue()))) {
 			maxString = maxStringAppend(maxString, "equip Baseball Diamond");
-		} else if (smmBaseballShouldUnequipForSkip(baseballTeamCnt, baseballInnings,
-			smmWornAmount($item[Baseball Diamond]) > 0, false)) {
+		} else if (smmBaseballShouldExcludeInDressup(baseballTeamCnt, baseballInnings,
+			smmWornAmount($item[Baseball Diamond]) > 0, baseballWearable, false)) {
 			maxString = maxStringAppend(maxString, "-equip Baseball Diamond");
 		}
 	}

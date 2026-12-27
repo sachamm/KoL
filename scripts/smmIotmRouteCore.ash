@@ -81,6 +81,7 @@ SmmIRGardenPoint [int] smmIRGarden;
 string smmIRInventory;
 boolean smmIRDiscovered;
 boolean smmIRBaseballLinkRefreshed;
+string smmIRBaseballInventory;
 boolean smmIRNoPaidTurns;
 string smmIROwner = "iotm.route";
 int smmIRQuotes;
@@ -1321,11 +1322,13 @@ void smmIRGenerateBaseball() {
     string rawTeam=get_property("baseballTeam");
     if (wearable<1 || innings>=kSmmBaseballMaxInnings
         || smmBaseballTeamCount(rawTeam)<kSmmBaseballTeamSize) return;
-    if (smmIRUseLink(smmIRInventory,$item[Baseball Diamond])=="" && my_id()>0 && !handling_choice() && current_round()==0 && !smmIRBaseballLinkRefreshed) {
+    string inv=smmIRUseLink(smmIRInventory,$item[Baseball Diamond])!="" ? smmIRInventory : smmIRBaseballInventory;
+    if (smmIRUseLink(inv,$item[Baseball Diamond])=="" && my_id()>0 && !handling_choice() && current_round()==0 && !smmIRBaseballLinkRefreshed) {
         smmIRBaseballLinkRefreshed=true;
-        smmIRInventory=smmIRVisit("inventory.php?which=2");
+        smmIRBaseballInventory=smmIRVisit("inventory.php?which=2");
+        inv=smmIRBaseballInventory;
     }
-    smmIRGenerateBaseballFor(wearable,innings,rawTeam,smmIRInventory);
+    smmIRGenerateBaseballFor(wearable,innings,rawTeam,inv);
 }
 
 float smmIRTargetChance(item target,location zone) {

@@ -43,21 +43,36 @@ boolean smmIRBaseballWorkIsPriority(SmmIRWork work) {
 	return smmIRBaseballWorkTargetScore(work) >= floor;
 }
 
+boolean smmIRBaseballMultiTurn(SmmIRWork work) {
+	return work.kind == "farm" || work.kind == "acorn.block" || work.kind == "cupid.collect";
+}
+
+item [slot] smmIRBaseballSaveAcc() {
+	item [slot] saved;
+	foreach s in $slots[acc1, acc2, acc3] saved[s] = equipped_item(s);
+	return saved;
+}
+
+void smmIRBaseballRestoreAcc(item [slot] saved) {
+	if (handling_choice() || current_round() > 0) return;
+	foreach s in $slots[acc1, acc2, acc3]
+		if (equipped_item(s) != saved[s]) equip(s, saved[s]);
+}
+
 item smmIRBaseballRequiredAccessory(SmmIRWork work) {
-	if (work.kind == "heart.lucky") return $item[Heartstone];
 	if (work.kind == "peridot.target") return $item[Peridot of Peril];
 	if (work.product != $item[none] && to_slot(work.product) == $slot[acc1]) return work.product;
 	return $item[none];
 }
 
 // Expected Meat + Item Drop loss from replacing oldAcc with Baseball Diamond
-// for the duration of work.
+// for a single combat of work (multi-turn workers re-evaluate before each combat).
 float smmIRBaseballDisplacementLoss(SmmIRWork work, item oldAcc) {
 	if (oldAcc == $item[none] || oldAcc == $item[Baseball Diamond]) return 0.0;
 	float lostMeatPct = max(0.0, numeric_modifier(oldAcc, "Meat Drop") - numeric_modifier($item[Baseball Diamond], "Meat Drop"));
 	float lostItemPct = max(0.0, numeric_modifier(oldAcc, "Item Drop") - numeric_modifier($item[Baseball Diamond], "Item Drop"));
 	if (lostMeatPct <= 0 && lostItemPct <= 0) return 0.0;
-	int turns = max(1, work.allowed_turns);
+	int turns = smmIRBaseballMultiTurn(work) ? 1 : max(1, work.allowed_turns);
 	if (work.foe != $monster[none]) {
 		float meatLoss = meat_drop(work.foe) * lostMeatPct / 100.0;
 		float itemLoss = lostItemPct > 0
@@ -117,13 +132,19 @@ void smmIRBaseballPlanQueue(int [string] queue) {
 
 boolean smmIRBaseballPrepare(SmmIRWork work) {
 	if (my_id() < 1 || get_property("smm.IR.baseballRecruit") == "false") return false;
-	if (!smmIRBaseballCarrier(work)) return false;
 	int innings = get_property("_baseballInnings").to_int();
 	string rawTeam = get_property("baseballTeam");
 	int teamCount = smmBaseballTeamCount(rawTeam);
 	item [slot] wornAcc;
 	foreach s in $slots[acc1, acc2, acc3] wornAcc[s] = equipped_item(s);
 	slot wornAt = smmBaseballWornSlot(wornAcc);
+	if (!smmIRBaseballCarrier(work)) {
+		// Non-carrier route combats must still protect reserved late slots or
+		// a ready 9-monster lineup if Baseball Diamond was already worn.
+		if (smmIRMayFight(work) && smmBaseballShouldUnequipForSkip(teamCount, innings, wornAt != $slot[none], false))
+			equip(wornAt, $item[none]);
+		return false;
+	}
 	boolean needsRecruit = smmBaseballNeedsRecruit(rawTeam, innings, smmWearableAmount($item[Baseball Diamond]), can_equip($item[Baseball Diamond]));
 	boolean isPriority = needsRecruit && smmIRBaseballWorkIsPriority(work);
 	int otherEligible = max(0, (smmIRBaseballQueuePriority + smmIRBaseballQueueOther) - 1);
@@ -140,4 +161,14 @@ boolean smmIRBaseballPrepare(SmmIRWork work) {
 	if (target == $slot[none]) return false;
 	if (equipped_item(target) == $item[Baseball Diamond]) return true;
 	return smmIROwnedRetrieve(1, $item[Baseball Diamond]) && equip(target, $item[Baseball Diamond]);
+}
+
+// Re-evaluate Baseball Diamond recruitment before each combat inside a
+// multi-turn worker (farm, acorn.block, cupid.collect), restoring from
+// baseAcc first so later combats never overwrite reserved or full lineups.
+boolean smmIRBaseballPrepareTurn(SmmIRWork work, item [slot] baseAcc) {
+	smmIRBaseballRestoreAcc(baseAcc);
+	SmmIRWork turnWork = smmIRCopyWork(work);
+	turnWork.allowed_turns = 1;
+	return smmIRBaseballPrepare(turnWork);
 }

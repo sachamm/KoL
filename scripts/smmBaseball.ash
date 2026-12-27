@@ -12,17 +12,23 @@ int kSmmBaseballMaxInnings = 3;
 int kSmmBaseballDefaultInningEV = 2000;
 int kSmmBaseballDefaultTargetFloor = 500;
 
-// Parse KoLmafia's comma-separated baseballTeam monster IDs, ignoring empty or
-// invalid entries (split_string("", ",") returns a single empty token).
+// Parse KoLmafia's comma-separated baseballTeam monster IDs or names, ignoring
+// empty or invalid entries (split_string("", ",") returns a single empty token).
 monster [int] smmBaseballParseTeam(string raw) {
 	monster [int] team;
 	if (raw == "") return team;
 	foreach i, token in split_string(raw, ",") {
 		string clean = replace_all(create_matcher("^\\s+|\\s+$", token), "");
 		if (clean == "") continue;
-		int id = clean.to_int();
-		if (id < 1) continue;
-		monster m = to_monster(id);
+		monster m = $monster[none];
+		if (create_matcher("^-?[0-9]+$", clean).find()) {
+			int id = clean.to_int();
+			if (id > 0) m = to_monster(id);
+		} else {
+			monster named = to_monster(clean);
+			if (named != $monster[none] && named.name.to_lower_case() == clean.to_lower_case())
+				m = named;
+		}
 		if (m != $monster[none]) team[count(team)] = m;
 	}
 	return team;
@@ -114,16 +120,45 @@ float smmBaseballSlotBudget(int teamCount, int inningsPlayed, float inningEV) {
 
 // Pick the lowest-loss accessory slot to equip Baseball Diamond into, or
 // $slot[none] if every slot is protected or loses at least budget Meat.
+// When requiredAcc is not yet worn, reserve an open or lowest-loss
+// non-protected slot for requiredAcc first so queue planning and preparation
+// never assume both accessories can occupy the same last free slot.
 slot smmBaseballBestSlot(item [slot] wornAcc, float [slot] slotLoss, float budget, item requiredAcc) {
 	if (budget <= 0) return $slot[none];
+	item [slot] simWorn;
+	foreach s in $slots[acc1, acc2, acc3] simWorn[s] = wornAcc[s];
+	if (requiredAcc != $item[none] && requiredAcc != $item[Baseball Diamond]) {
+		boolean hasRequired = false;
+		foreach s in $slots[acc1, acc2, acc3]
+			if (simWorn[s] == requiredAcc) hasRequired = true;
+		if (!hasRequired) {
+			slot reqSlot = $slot[none];
+			foreach s in $slots[acc1, acc2, acc3]
+				if (simWorn[s] == $item[none]) { reqSlot = s; break; }
+			if (reqSlot == $slot[none]) {
+				float reqLoss = -1.0;
+				foreach s in $slots[acc1, acc2, acc3] {
+					item acc = simWorn[s];
+					if (smmBaseballProtectedAccessory(acc)) continue;
+					float loss = max(0.0, slotLoss[s]);
+					if (reqSlot == $slot[none] || loss < reqLoss) {
+						reqSlot = s;
+						reqLoss = loss;
+					}
+				}
+			}
+			if (reqSlot == $slot[none]) return $slot[none];
+			simWorn[reqSlot] = requiredAcc;
+		}
+	}
 	foreach s in $slots[acc1, acc2, acc3]
-		if (wornAcc[s] == $item[Baseball Diamond]) return s;
+		if (simWorn[s] == $item[Baseball Diamond]) return s;
 	foreach s in $slots[acc1, acc2, acc3]
-		if (wornAcc[s] == $item[none]) return s;
+		if (simWorn[s] == $item[none]) return s;
 	slot best = $slot[none];
 	float bestLoss = budget;
 	foreach s in $slots[acc1, acc2, acc3] {
-		item acc = wornAcc[s];
+		item acc = simWorn[s];
 		if (acc == requiredAcc || smmBaseballProtectedAccessory(acc)) continue;
 		float loss = max(0.0, slotLoss[s]);
 		if (loss < bestLoss) {
@@ -165,6 +200,14 @@ slot smmBaseballWornSlot(item [slot] wornAcc) {
 // lineup before innings run.
 boolean smmBaseballShouldUnequipForSkip(int teamCount, int inningsPlayed, boolean diamondWorn, boolean recruitAllowed) {
 	return diamondWorn && inningsPlayed < kSmmBaseballMaxInnings && !recruitAllowed;
+}
+
+// In smmAutomation dressup, explicitly exclude Baseball Diamond when innings
+// remain and recruitment is declined if it is currently worn OR wearable in
+// late/full lineup slots (so the maximizer cannot pick it on its own).
+boolean smmBaseballShouldExcludeInDressup(int teamCount, int inningsPlayed, boolean diamondWorn, int wearable, boolean recruitAllowed) {
+	if (inningsPlayed >= kSmmBaseballMaxInnings || recruitAllowed) return false;
+	return diamondWorn || (wearable > 0 && teamCount >= kSmmBaseballLateSlotStart);
 }
 
 float smmBaseballTargetMinValue() {
