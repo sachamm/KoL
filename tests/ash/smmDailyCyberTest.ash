@@ -80,6 +80,28 @@ void main() {
 	SmmDTask task=smmDTasks[smmDTaskIndex["cyber.free"]];
 	check(task.phase==2 && task.do_fn=="smmDCyber" && !smmDSpendsTurns(task),"the new worker is registered in the free phase");
 	check(smmDCyberReady()!="","a logged-out account is refused without a request");
+
+	// familiar-in-the-middle wrapper (#731): equip only into an empty familiar slot
+	clear(worn); clear(level); clear(owned);
+	plan=smmDCyberWithWrapper(smmDCyberGearFrom(0,0,worn,level,owned,false),worn,true);
+	check((plan.change contains $slot[familiar]) && plan.change[$slot[familiar]]==$item[familiar-in-the-middle wrapper],
+		"owned FITMW equips when the familiar slot is empty");
+	plan=smmDCyberWithWrapper(smmDCyberGearFrom(0,0,worn,level,owned,false),worn,false);
+	check(!(plan.change contains $slot[familiar]),
+		"unowned FITMW leaves the familiar slot untouched");
+	worn[$slot[familiar]]=$item[tiny stillsuit];
+	plan=smmDCyberWithWrapper(smmDCyberGearFrom(0,0,worn,level,owned,false),worn,true);
+	check(!(plan.change contains $slot[familiar]),
+		"owned FITMW never displaces an equipped tiny stillsuit");
+	worn[$slot[familiar]]=$item[familiar-in-the-middle wrapper];
+	plan=smmDCyberWithWrapper(smmDCyberGearFrom(0,0,worn,level,owned,false),worn,true);
+	check(!(plan.change contains $slot[familiar]),
+		"already-equipped FITMW schedules no redundant change");
+	worn[$slot[familiar]]=$item[party whip]; level[$slot[familiar]]=10;
+	plan=smmDCyberWithWrapper(smmDCyberGearFrom(10,0,worn,level,owned,false),worn,true);
+	check((plan.change contains $slot[familiar]) && plan.change[$slot[familiar]]==$item[familiar-in-the-middle wrapper],
+		"owned FITMW fills a familiar slot emptied by removing +ML gear");
+
 	if (failures==0) print("PASS smmDailyCyberTest: "+checks+" checks");
 	else print("FAILED smmDailyCyberTest: "+failures+" of "+checks);
 }
