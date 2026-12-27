@@ -65,33 +65,55 @@ item smmIRBaseballRequiredAccessory(SmmIRWork work) {
 	return $item[none];
 }
 
+// Resolve the effective loot monster for item-drop displacement pricing:
+// when a compatible combat uses Sword of S Words with an active replacement
+// target and kills remaining (matching smmIRFamiliarBonus), item drops come
+// from the replacement target while Meat still comes from the encountered foe.
+monster smmIRBaseballLootMonsterFor(monster foe, familiar fam, string workKind, monster swordTarget, int swordKills) {
+	if (foe == $monster[none]) return $monster[none];
+	if (workKind != "sword.seed" && fam == $familiar[Sword of S Words]
+		&& swordTarget != $monster[none] && swordTarget.copyable
+		&& foe.copyable && !foe.boss && swordKills < 100)
+		return swordTarget;
+	return foe;
+}
+
 // Expected Meat + Item Drop loss from replacing oldAcc with Baseball Diamond
 // for a single combat of work (multi-turn workers re-evaluate before each combat).
-float smmIRBaseballDisplacementLoss(SmmIRWork work, item oldAcc) {
+float smmIRBaseballDisplacementLossFor(SmmIRWork work, item oldAcc, monster swordTarget, int swordKills) {
 	if (oldAcc == $item[none] || oldAcc == $item[Baseball Diamond]) return 0.0;
 	float lostMeatPct = max(0.0, numeric_modifier(oldAcc, "Meat Drop") - numeric_modifier($item[Baseball Diamond], "Meat Drop"));
 	float lostItemPct = max(0.0, numeric_modifier(oldAcc, "Item Drop") - numeric_modifier($item[Baseball Diamond], "Item Drop"));
 	if (lostMeatPct <= 0 && lostItemPct <= 0) return 0.0;
 	int turns = smmIRBaseballMultiTurn(work) ? 1 : max(1, work.allowed_turns);
+	familiar fam = work.companion != $familiar[none] ? work.companion : my_familiar();
 	if (work.foe != $monster[none]) {
+		monster lootFoe = smmIRBaseballLootMonsterFor(work.foe, fam, work.kind, swordTarget, swordKills);
 		float meatLoss = meat_drop(work.foe) * lostMeatPct / 100.0;
 		float itemLoss = lostItemPct > 0
-			? max(0.0, smmIRLoot(work.foe, item_drop_modifier(), false) - smmIRLoot(work.foe, item_drop_modifier() - lostItemPct, false))
+			? max(0.0, smmIRLoot(lootFoe, item_drop_modifier(), false) - smmIRLoot(lootFoe, item_drop_modifier() - lostItemPct, false))
 			: 0.0;
 		return (meatLoss + itemLoss) * turns;
 	}
 	if (work.zone != $location[none]) {
 		float perTurn = 0.0;
 		foreach foe, rate in appearance_rates(work.zone) if (foe != $monster[none] && rate > 0) {
+			monster lootFoe = smmIRBaseballLootMonsterFor(foe, fam, work.kind, swordTarget, swordKills);
 			float meatLoss = meat_drop(foe) * lostMeatPct / 100.0;
 			float itemLoss = lostItemPct > 0
-				? max(0.0, smmIRLoot(foe, item_drop_modifier(), false) - smmIRLoot(foe, item_drop_modifier() - lostItemPct, false))
+				? max(0.0, smmIRLoot(lootFoe, item_drop_modifier(), false) - smmIRLoot(lootFoe, item_drop_modifier() - lostItemPct, false))
 				: 0.0;
 			perTurn += rate / 100.0 * (meatLoss + itemLoss);
 		}
 		return perTurn * turns;
 	}
 	return 0.0;
+}
+
+float smmIRBaseballDisplacementLoss(SmmIRWork work, item oldAcc) {
+	return smmIRBaseballDisplacementLossFor(work, oldAcc,
+		to_monster(get_property("swordOfSWordsMonster")),
+		get_property("_swordOfSWordsKills").to_int());
 }
 
 slot smmIRBaseballTargetSlot(SmmIRWork work, item [slot] wornAcc, int teamCount, int innings) {
@@ -171,4 +193,15 @@ boolean smmIRBaseballPrepareTurn(SmmIRWork work, item [slot] baseAcc) {
 	SmmIRWork turnWork = smmIRCopyWork(work);
 	turnWork.allowed_turns = 1;
 	return smmIRBaseballPrepare(turnWork);
+}
+
+// Decrement remaining recruitment queue counts after each encounter in a
+// multi-turn worker (including declined encounters) so subsequent turns see
+// the actual remaining fight count.
+void smmIRBaseballConsumeTurn(SmmIRWork work) {
+	if (!smmIRBaseballCarrier(work)) return;
+	if (smmIRBaseballWorkIsPriority(work))
+		smmIRBaseballQueuePriority = max(0, smmIRBaseballQueuePriority - 1);
+	else
+		smmIRBaseballQueueOther = max(0, smmIRBaseballQueueOther - 1);
 }

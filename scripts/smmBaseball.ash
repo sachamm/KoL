@@ -210,6 +210,18 @@ boolean smmBaseballShouldExcludeInDressup(int teamCount, int inningsPlayed, bool
 	return diamondWorn || (wearable > 0 && teamCount >= kSmmBaseballLateSlotStart);
 }
 
+// Decide how a multi-turn farm combat proceeds after smmIRBaseballPrepareTurn:
+// keep the recruited Baseball Diamond only if the actual combat loadout stays
+// above the farm profitability floor; otherwise fall back to baseline if
+// baseline is profitable, or stop before spending a paid turn below floor.
+string smmBaseballFarmTurnAction(boolean recruited, float recruitedIncome, float baselineIncome, float floor) {
+	if (recruited) {
+		if (recruitedIncome > floor) return "recruited";
+		return baselineIncome > floor ? "baseline" : "stop";
+	}
+	return baselineIncome > floor ? "baseline" : "stop";
+}
+
 float smmBaseballTargetMinValue() {
 	string raw = get_property("smm.IR.baseballTargetMinValue");
 	float parsed = raw == "" ? kSmmBaseballDefaultTargetFloor : raw.to_float();

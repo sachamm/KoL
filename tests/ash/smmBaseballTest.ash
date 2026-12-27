@@ -283,16 +283,113 @@ void main() {
 	check(!smmBaseballShouldRecruitSlot(5, false, 4, 4) && smmBaseballShouldUnequipForSkip(5, 0, true, false),
 		"multi-turn farm turn 2 declines and unequips to protect reserved slots #6-#9");
 
-	// Unreachable heart.lucky branch removed; smmIRInventory is never clobbered.
+	// Decrementing recruitment queue counts inside a multi-turn priority farm block
+	// (e.g. 9-turn priority block starting at 0/9) recruits all 9 slots instead of 1.
+	smmIRBaseballQueuePriority = 9;
+	smmIRBaseballQueueOther = 0;
+	int recruitedInBlock = 0;
+	for turn from 1 to 9 {
+		int otherRem = max(0, (smmIRBaseballQueuePriority + smmIRBaseballQueueOther) - 1);
+		if (smmBaseballShouldRecruitSlot(recruitedInBlock, true, smmIRBaseballQueuePriority, otherRem))
+			recruitedInBlock += 1;
+		// Decrement priority bucket after each encounter (simulating smmIRBaseballConsumeTurn).
+		smmIRBaseballQueuePriority = max(0, smmIRBaseballQueuePriority - 1);
+	}
+	check(recruitedInBlock == 9 && smmIRBaseballQueuePriority == 0,
+		"decrementing queue counts per turn lets a 9-turn priority block recruit all 9 slots: got " + recruitedInBlock);
+	// Also verify smmIRBaseballConsumeTurn directly decrements the non-priority bucket for a filler work.
+	smmIRBaseballQueuePriority = 0;
+	smmIRBaseballQueueOther = 3;
+	smmIRBaseballConsumeTurn(fillerWork);
+	check(smmIRBaseballQueueOther == 2, "smmIRBaseballConsumeTurn decrements remaining count after an encounter");
+
+	// Sword of S Words replacement loot pricing for accessory displacement:
+	// item-drop loss uses swordTarget when eligible & kills < 100, while Meat loss stays on encountered foe.
+	check(smmIRBaseballLootMonsterFor(bunny, $familiar[Sword of S Words], "locket", goat, 50) == goat,
+		"Sword of S Words with < 100 kills resolves item-drop displacement against replacement target");
+	check(smmIRBaseballLootMonsterFor(bunny, $familiar[Sword of S Words], "locket", goat, 100) == bunny,
+		"Sword of S Words at 100 kills falls back to encountered monster");
+	check(smmIRBaseballLootMonsterFor(bunny, $familiar[Sword of S Words], "sword.seed", goat, 10) == bunny,
+		"sword.seed fight keeps encountered monster for loot");
+	check(smmIRBaseballLootMonsterFor(bunny, $familiar[Robortender], "locket", goat, 10) == bunny,
+		"non-Sword familiar keeps encountered monster for loot");
+	check(smmIRBaseballLootMonsterFor($monster[Embering Hulk], $familiar[Sword of S Words], "locket", goat, 10) == $monster[Embering Hulk],
+		"uncopyable monster is not replaced by Sword of S Words");
+	// Verify displacement loss reflects replacement loot value when Sword is active.
+	item itemDropAcc = $item[none];
+	foreach it in $items[] if (to_slot(it) == $slot[acc1] && !smmBaseballProtectedAccessory(it)
+		&& numeric_modifier(it, "Item Drop") > numeric_modifier($item[Baseball Diamond], "Item Drop")) {
+		itemDropAcc = it;
+		break;
+	}
+	item [int] goatDrops;
+	foreach i, d in item_drops_array(goat) if (d.rate > 0 && (d.type == "" || d.type == "n" || d.type == "f")) goatDrops[count(goatDrops)] = d.drop;
+	if (itemDropAcc != $item[none] && count(goatDrops) > 0) {
+		item sampleDrop = goatDrops[0];
+		float priorPrice = smmIRPrices[sampleDrop];
+		smmIRPrices[sampleDrop] = 5000.0;
+		try {
+			SmmIRWork swordFight; swordFight.kind = "locket"; swordFight.foe = bunny; swordFight.companion = $familiar[Sword of S Words]; swordFight.allowed_turns = 1;
+			float withSword = smmIRBaseballDisplacementLossFor(swordFight, itemDropAcc, goat, 10);
+			float noSword = smmIRBaseballDisplacementLossFor(swordFight, itemDropAcc, goat, 100);
+			check(withSword > noSword,
+				"Sword replacement loot increases item-drop displacement loss over low-value encountered monster (" + withSword + " vs " + noSword + ")");
+		} finally {
+			if (priorPrice == 0) remove smmIRPrices[sampleDrop];
+			else smmIRPrices[sampleDrop] = priorPrice;
+		}
+	}
+
+	// Farm profitability guard after Baseball Diamond preparation:
+	// baseline clears floor, Diamond-equipped loadout falls below floor -> fall back to baseline (not stop, not recruit).
+	check(smmBaseballFarmTurnAction(true, 4400.0, 4800.0, 4550.0) == "baseline",
+		"when Diamond displacement drops farm income below floor while baseline clears it, fall back to baseline");
+	check(smmBaseballFarmTurnAction(true, 4700.0, 4800.0, 4550.0) == "recruited",
+		"when Diamond-equipped farm income stays above floor, keep Baseball Diamond equipped");
+	check(smmBaseballFarmTurnAction(true, 4400.0, 4500.0, 4550.0) == "stop",
+		"when both Diamond-equipped and baseline farm income fall below floor, stop before spending a paid turn");
+	check(smmBaseballFarmTurnAction(false, 4500.0, 4500.0, 4550.0) == "stop",
+		"when not recruited and baseline is at/below floor, stop before spending a paid turn");
+	check(smmBaseballFarmTurnAction(false, 4800.0, 4800.0, 4550.0) == "baseline",
+		"when not recruited and baseline clears floor, continue with baseline");
+
+	// Unreachable heart.lucky branch removed; inventory selection and refresh never clobber smmIRInventory.
 	SmmIRWork heartWork; heartWork.kind = "heart.lucky";
 	check(smmIRBaseballRequiredAccessory(heartWork) == $item[none]
 		&& smmIRBaseballRequiredAccessory(prioPeridot) == $item[Peridot of Peril],
 		"required accessory maps peridot.target to Peridot of Peril without unreachable heart.lucky branch");
 	string priorInv = smmIRInventory;
-	smmIRInventory = "sentinel-which-1-3";
-	smmIRGenerateBaseball();
-	check(smmIRInventory == "sentinel-which-1-3", "smmIRGenerateBaseball never clobbers smmIRInventory");
-	smmIRInventory = priorInv;
+	string priorBaseballInv = smmIRBaseballInventory;
+	boolean priorRefreshed = smmIRBaseballLinkRefreshed;
+	try {
+		clear(smmIRActions); clear(smmIRWorkers);
+		smmIRInventory = "sentinel-which-1-3";
+		smmIRBaseballInventory = "";
+		smmIRBaseballLinkRefreshed = false;
+		// Primary inventory lacks [play ball]; refresh populates smmIRBaseballInventory without clobbering smmIRInventory.
+		smmIRGenerateBaseballWithRefresh(1, 0, full9, true, invFixture);
+		check(smmIRInventory == "sentinel-which-1-3",
+			"inventory refresh never clobbers smmIRInventory");
+		check(smmIRBaseballInventory == invFixture && smmIRBaseballLinkRefreshed,
+			"inventory refresh caches refreshed equipment HTML in smmIRBaseballInventory and sets refresh flag");
+		check((smmIRActions contains "2026-04.baseball") && smmIRActions["2026-04.baseball"].limit == 3,
+			"refreshed equipment HTML enables scheduling all 3 daily innings");
+		// Once refreshed, a second call reuses smmIRBaseballInventory without overwriting it.
+		clear(smmIRActions); clear(smmIRWorkers);
+		smmIRGenerateBaseballWithRefresh(1, 0, full9, true, "stale-empty");
+		check(smmIRBaseballInventory == invFixture && (smmIRActions contains "2026-04.baseball"),
+			"subsequent generation reuses cached smmIRBaseballInventory");
+		// When primary smmIRInventory already contains [play ball], primary is selected with no refresh.
+		smmIRInventory = invFixture;
+		smmIRBaseballInventory = "";
+		smmIRBaseballLinkRefreshed = false;
+		check(smmIRBaseballSelectInventory(smmIRInventory, "") == invFixture,
+			"primary smmIRInventory is selected directly when it already has the play ball link");
+	} finally {
+		smmIRInventory = priorInv;
+		smmIRBaseballInventory = priorBaseballInv;
+		smmIRBaseballLinkRefreshed = priorRefreshed;
+	}
 	clear(smmIRActions); clear(smmIRWorkers);
 
 	if (failures == 0) print("PASS smmBaseballTest: " + checks + " checks");

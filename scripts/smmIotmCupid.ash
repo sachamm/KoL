@@ -70,7 +70,10 @@ boolean smmIRCupidDispatch(SmmIRWork work) {
             if (smmIRTurns()-turns>=work.allowed_turns || my_adventures()<1 || my_hp()<my_maxhp()/3 || my_mp()<30
                 || my_familiar()!=work.companion || equipped_item($slot[familiar])!=$item[toy Cupid bow]) break;
             smmIRBaseballPrepareTurn(work,baseballBaseAcc);
-            if (!smmIRAdventure(work.zone) || handling_choice() || current_round()>0 || have_effect($effect[Beaten Up])>0) break;
+            boolean advOk=smmIRAdventure(work.zone);
+            if (!advOk) break;
+            smmIRBaseballConsumeTurn(work);
+            if (handling_choice() || current_round()>0 || have_effect($effect[Beaten Up])>0) break;
         }
     } finally {
         smmIRBaseballRestoreAcc(baseballBaseAcc);

@@ -383,12 +383,21 @@ boolean smmIRDispatch(SmmIRWork work) {
             for attempt from 1 to work.allowed_turns+3 {
                 if (smmIRTurns()-start>=work.allowed_turns || smmIRPaidRemaining()<1 || my_adventures()<1) break;
                 if (my_hp()<my_maxhp()/3 || my_mp()<30 || have_effect($effect[Beaten Up])>0) break;
-                // Recompute expected base yield before each paid turn. Stop rather
-                // than continue a stale profitable-looking forecast after a buff ends.
-                smmIRBaseballRestoreAcc(baseballBaseAcc);
-                if (smmIRZoneIncome(work.zone)<=smmIRTurnValue()+max(0,smmIRSetting("combatCost",50))) break;
-                smmIRBaseballPrepareTurn(work,baseballBaseAcc);
+                // Re-evaluate Baseball Diamond recruitment first, then check
+                // profitability on the actual combat loadout. If Diamond
+                // displacement drops income to/below floor, fall back to
+                // baseline if baseline clears floor, otherwise stop.
+                float farmFloor=smmIRTurnValue()+max(0,smmIRSetting("combatCost",50));
+                boolean recruited=smmIRBaseballPrepareTurn(work,baseballBaseAcc);
+                float combatIncome=smmIRZoneIncome(work.zone);
+                float baselineIncome=combatIncome;
+                if (recruited && combatIncome<=farmFloor) {
+                    smmIRBaseballRestoreAcc(baseballBaseAcc);
+                    baselineIncome=smmIRZoneIncome(work.zone);
+                }
+                if (smmBaseballFarmTurnAction(recruited,combatIncome,baselineIncome,farmFloor)=="stop") break;
                 if (!smmIRAdventure(work.zone)) break;
+                smmIRBaseballConsumeTurn(work);
                 if (handling_choice() || current_round()>0) break;
             }
         } finally {

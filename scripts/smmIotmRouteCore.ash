@@ -1316,19 +1316,32 @@ void smmIRGenerateBaseballFor(int wearable, int innings, string rawTeam, string 
     }
 }
 
+string smmIRBaseballSelectInventory(string primaryInv, string cachedInv) {
+    return smmIRUseLink(primaryInv,$item[Baseball Diamond])!="" ? primaryInv : cachedInv;
+}
+
+void smmIRGenerateBaseballWithRefresh(int wearable, int innings, string rawTeam, boolean allowRefresh, string refreshedEquipHtml) {
+    if (wearable<1 || innings>=kSmmBaseballMaxInnings
+        || smmBaseballTeamCount(rawTeam)<kSmmBaseballTeamSize) return;
+    string inv=smmIRBaseballSelectInventory(smmIRInventory,smmIRBaseballInventory);
+    if (smmIRUseLink(inv,$item[Baseball Diamond])=="" && allowRefresh && !smmIRBaseballLinkRefreshed) {
+        smmIRBaseballLinkRefreshed=true;
+        smmIRBaseballInventory=refreshedEquipHtml;
+        inv=smmIRBaseballSelectInventory(smmIRInventory,smmIRBaseballInventory);
+    }
+    smmIRGenerateBaseballFor(wearable,innings,rawTeam,inv);
+}
+
 void smmIRGenerateBaseball() {
     int wearable=smmWearableAmount($item[Baseball Diamond]);
     int innings=get_property("_baseballInnings").to_int();
     string rawTeam=get_property("baseballTeam");
     if (wearable<1 || innings>=kSmmBaseballMaxInnings
         || smmBaseballTeamCount(rawTeam)<kSmmBaseballTeamSize) return;
-    string inv=smmIRUseLink(smmIRInventory,$item[Baseball Diamond])!="" ? smmIRInventory : smmIRBaseballInventory;
-    if (smmIRUseLink(inv,$item[Baseball Diamond])=="" && my_id()>0 && !handling_choice() && current_round()==0 && !smmIRBaseballLinkRefreshed) {
-        smmIRBaseballLinkRefreshed=true;
-        smmIRBaseballInventory=smmIRVisit("inventory.php?which=2");
-        inv=smmIRBaseballInventory;
-    }
-    smmIRGenerateBaseballFor(wearable,innings,rawTeam,inv);
+    boolean needsRefresh=smmIRUseLink(smmIRBaseballSelectInventory(smmIRInventory,smmIRBaseballInventory),$item[Baseball Diamond])=="";
+    boolean canRefresh=needsRefresh && my_id()>0 && !handling_choice() && current_round()==0 && !smmIRBaseballLinkRefreshed;
+    string refreshed=canRefresh ? smmIRVisit("inventory.php?which=2") : "";
+    smmIRGenerateBaseballWithRefresh(wearable,innings,rawTeam,canRefresh,refreshed);
 }
 
 float smmIRTargetChance(item target,location zone) {
