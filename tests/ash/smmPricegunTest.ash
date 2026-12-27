@@ -139,6 +139,14 @@ void main() {
 		&& smmPGAdmitFrom("finish",187,0,0,10,3,false,false,200) && smmPGAdmitFrom("finish",196,9,0,10,3,false,false,200) && !smmPGAdmitFrom("finish",197,10,0,10,3,false,false,200)
 		&& smmPGAdmitFrom("finish",100,10,0,10,3,false,false,500) && !smmPGAdmitFrom("finish",497,15,0,10,3,false,false,500)
 		&& smmPGAdmitFrom("normal",486,0,0,10,3,false,false,500) && !smmPGAdmitFrom("normal",487,0,0,10,3,false,false,500),"normal/finish admission & borrow");
+	check(smmPGAdmitRemainingFrom("normal",142,0,0,10,3,false,false,500)==345
+		&& smmPGAdmitRemainingFrom("normal",480,0,0,10,3,false,false,500)==7
+		&& smmPGAdmitRemainingFrom("normal",487,0,0,10,3,false,false,500)==0
+		&& smmPGAdmitRemainingFrom("finish",200,0,0,10,3,false,false,500)==297
+		&& smmPGAdmitRemainingFrom("finish",490,3,0,10,3,false,false,500)==7
+		&& smmPGAdmitRemainingFrom("finish",497,10,0,10,3,false,false,500)==0
+		&& smmPGAdmitRemainingFrom("audit",487,0,0,10,3,false,false,500)==3
+		&& smmPGAdmitRemainingFrom("cacheonly",0,0,0,10,3,false,false,500)==0,"admissible remaining budget preserves daily cap and finish/audit reserves");
 	check(smmPGAdmitFrom("audit",199,6,6,10,3,true,false,200) && !smmPGAdmitFrom("audit",200,6,7,10,3,true,false,200)
 		&& smmPGAdmitFrom("audit",14,0,14,10,3,false,false,200) && smmPGAdmitFrom("normal",189,0,15,10,3,false,false,200) && !smmPGAdmitFrom("normal",190,0,15,10,3,false,false,200)
 		&& smmPGAdmitFrom("finish",199,9,15,10,3,false,false,200) && !smmPGAdmitFrom("finish",200,10,15,10,3,false,false,200)

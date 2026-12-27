@@ -2791,7 +2791,7 @@ boolean [item] smmDietUncachedFinishItemSet(DietPlan plan, string spareFn) {
 	int [item] fullNeed = smmDietTerminalNeedBuy(plan, kSmmDietLastPhase, spareFn);
 	int [item] earlyNeed = smmDietTerminalNeedBuy(plan, 2, spareFn);
 	boolean [item] uncached;
-	foreach it, qty in fullNeed if (!(smmDietStoreOnly contains it) && qty - (earlyNeed contains it ? earlyNeed[it] : 0) > 0 && smmPricegunCachedResponse(it) == "") uncached[it] = true;
+	foreach it, qty in fullNeed if (!(smmDietStoreOnly contains it) && !smmDietFixedCap(it) && qty - (earlyNeed contains it ? earlyNeed[it] : 0) > 0 && smmPricegunCachedResponse(it) == "") uncached[it] = true;
 	return uncached;
 }
 
@@ -5047,9 +5047,17 @@ int smmDietPickGridWinner(SmmDietGridCandidate [int] c, SmmDietCurveSeg [int] s,
 	return smmDietPickGridWinner(c, s, av, fb, ve, vo, false);
 }
 
-// Cumulative Pass-1 shortlist cap (execute: 8; finish: unused finishReserve).
+// Cumulative Pass-1 / grid Pricegun prefetch cap for one diet run.
+// Bounded by kSmmDietPass1Max and the active tier's remaining admissible
+// Pricegun budget (daily cap less held finish/audit reserve floors).
+int kSmmDietPass1Max = 64;
+
+int smmDietPass1ShortlistLimit(boolean finish, int finishReserve, int finishUsed, int admissibleRemaining) {
+	return min(kSmmDietPass1Max, max(0, admissibleRemaining));
+}
+
 int smmDietPass1ShortlistLimit(boolean finish, int finishReserve, int finishUsed) {
-	return finish ? min(8, max(0, finishReserve - max(0, finishUsed))) : 8;
+	return finish ? min(kSmmDietPass1Max, max(0, finishReserve - max(0, finishUsed))) : kSmmDietPass1Max;
 }
 
 // Bounded Pass-1 shortlist (nightcap wine first, then descending plan value).
@@ -5070,7 +5078,7 @@ item [int] smmDietSelectShortlist(DietPlan vMaxPlan, int maxItems, string spareF
 	}
 	item [int] uncached;
 	foreach it, qty in needBuy {
-		if (qty <= 0 || (smmDietStoreOnly contains it)) continue;
+		if (qty <= 0 || (smmDietStoreOnly contains it) || smmDietFixedCap(it)) continue;
 		if (smmPricegunCachedResponse(it) != "") continue;
 		uncached[count(uncached)] = it;
 	}
@@ -5079,6 +5087,33 @@ item [int] smmDietSelectShortlist(DietPlan vMaxPlan, int maxItems, string spareF
 	int lim = min(maxItems, count(uncached));
 	for (int i = 0; i < lim; i++) out[i] = uncached[i];
 	return out;
+}
+
+int smmDietGridLiveCap = 0;
+int smmDietGridLiveBaseReqs = 0;
+string smmDietGridLiveSpareFn = "smmDietSpareLive";
+
+boolean smmDietGridLiveBudgetLeft() {
+	return smmDietGridLiveCap > 0
+		&& (smmPGRequestsToday - smmDietGridLiveBaseReqs) < smmDietGridLiveCap
+		&& !smmPricegunDown()
+		&& smmPGAdmitNow(smmPricegunContext());
+}
+
+// Grid refresh callback: prefetches uncached items for the candidate plan
+// (including replacements after over-cap drops and intermediate-grid items)
+// up to the run's remaining Pricegun budget while preserving daily cap and
+// finish/audit reserve floors, then validates strictly from cache.
+boolean smmDietRefreshPlanPricesGrid(DietPlan plan) {
+	if (!smmDietGridLiveBudgetLeft()) return smmDietRefreshPlanPricesCacheOnly(plan);
+	int rem = max(0, smmDietGridLiveCap - (smmPGRequestsToday - smmDietGridLiveBaseReqs));
+	string spareFn = smmDietGridLiveSpareFn != "" ? smmDietGridLiveSpareFn : "smmDietSpareLive";
+	item [int] missing = smmDietSelectShortlist(plan, rem, spareFn);
+	foreach mi, mit in missing {
+		if (!smmDietGridLiveBudgetLeft()) break;
+		string fetched = smmPricegunResponse(mit);
+	}
+	return smmDietRefreshPlanPricesCacheOnly(plan);
 }
 
 float smmDietPlanTotalTurns(DietPlan plan, int lastPhase) {
@@ -5274,33 +5309,44 @@ void smmDietMainBody(string [string] opts) {
 		float rolloverFallback = baseVal;
 
 		// Pass 1: bounded nightcap-first prefetch (V_max=13000 + baseVal within pass1Lim).
-		if (smmDietPass1Eligible(executing, refreshFn, smmDietMuseumCreditError)) {
+		boolean pass1CanLive = smmDietPass1Eligible(executing, refreshFn, smmDietMuseumCreditError);
+		int pass1Lim = 0;
+		int pass1StartReqs = smmPGRequestsToday;
+		boolean [item] p1Uncached;
+		boolean hasP1Uncached = false;
+		if (pass1CanLive) {
 			string [string] vMaxOpts = smmDietShortlistPreviewOpts(opts, baseVal);
 			DietSettings vMaxS = smmDietInitSettings(vMaxOpts, overdrunkNow);
 			smmDietBuildConsumables(vMaxS.excluded, vMaxS.luckyWanted, vMaxS.effectRates, smmDietAllowRolloverEffectBonus(vMaxS), vMaxS.organs[2], vMaxS.organs[0], vMaxS.organs[1]);
 			DietPlan vMaxPlan = smmDietPlanDay(vMaxS, finish);
-			int pass1Lim = smmDietPass1ShortlistLimit(finish, smmPGFinishReserveFrom(smmPGProp(kSmmPGFinishReserveKey), smmPGDay()), smmPGTierUsedToday(kSmmPGFinishUsedKey));
-			int p1Fetched = 0;
-			if (room > 0.0) {
+			pass1Lim = smmDietPass1ShortlistLimit(finish, smmPGFinishReserveFrom(smmPGProp(kSmmPGFinishReserveKey), smmPGDay()), smmPGTierUsedToday(kSmmPGFinishUsedKey), smmPGAdmitRemainingNow(smmPricegunContext()));
+			if (room > 0.0 && pass1Lim > 0) {
 				item [int] shortlist = smmDietSelectShortlist(vMaxPlan, pass1Lim, "smmDietSpareLive");
-				foreach si, sit in shortlist { string fetched = smmPricegunResponse(sit); p1Fetched += 1; }
+				foreach si, sit in shortlist {
+					if ((smmPGRequestsToday - pass1StartReqs) >= pass1Lim || smmPricegunDown() || !smmPGAdmitNow(smmPricegunContext())) break;
+					string fetched = smmPricegunResponse(sit);
+				}
 			}
-			boolean [item] p1Uncached;
 			if (!finish) p1Uncached = smmDietUncachedFinishItemSet(vMaxPlan, "smmDietSpareLive");
-			if (!finish || (room > 0.0 && p1Fetched < pass1Lim)) {
+			int p1Rem = max(0, pass1Lim - (smmPGRequestsToday - pass1StartReqs));
+			if (!finish || (room > 0.0 && p1Rem > 0)) {
 				string [string] basePrevOpts = smmDietBasePreviewOpts(opts, baseVal);
 				DietSettings basePrevS = smmDietInitSettings(basePrevOpts, overdrunkNow);
 				smmDietBuildConsumables(basePrevS.excluded, basePrevS.luckyWanted, basePrevS.effectRates, smmDietAllowRolloverEffectBonus(basePrevS), basePrevS.organs[2], basePrevS.organs[0], basePrevS.organs[1]);
 				DietPlan basePrevPlan = smmDietPlanDay(basePrevS, finish);
-				if (room > 0.0 && p1Fetched < pass1Lim) {
-					item [int] baseShort = smmDietSelectShortlist(basePrevPlan, pass1Lim - p1Fetched, "smmDietSpareLive");
-					foreach bsi, bsit in baseShort { string bfetched = smmPricegunResponse(bsit); }
+				if (room > 0.0 && p1Rem > 0) {
+					item [int] baseShort = smmDietSelectShortlist(basePrevPlan, p1Rem, "smmDietSpareLive");
+					foreach bsi, bsit in baseShort {
+						if ((smmPGRequestsToday - pass1StartReqs) >= pass1Lim || smmPricegunDown() || !smmPGAdmitNow(smmPricegunContext())) break;
+						string bfetched = smmPricegunResponse(bsit);
+					}
 				}
 				if (!finish) {
 					foreach bit in smmDietUncachedFinishItemSet(basePrevPlan, "smmDietSpareLive") p1Uncached[bit] = true;
 					foreach uit in p1Uncached if (smmPricegunCachedResponse(uit) != "") remove p1Uncached[uit];
 					pass1FinishUncached = count(p1Uncached);
 					pass1FillBase = vMaxS.fillBase;
+					hasP1Uncached = true;
 				}
 			}
 		}
@@ -5316,7 +5362,12 @@ void smmDietMainBody(string [string] opts) {
 		DietItem [int, int] candCons; DietSpec [int, int] candSpecs; float [int] candVapOpps;
 		float b0Benefit = 0.0;
 		float gridAvail = usePlanStop ? 0.0 : availTurns;
-		string savedTier = smmPricegunSetContext("cacheonly");
+		boolean gridCanLive = pass1CanLive && room > 0.0 && pass1Lim > 0;
+		string gridRefreshFn = gridCanLive ? "smmDietRefreshPlanPricesGrid" : "smmDietRefreshPlanPricesCacheOnly";
+		string savedTier = gridCanLive ? smmPricegunContext() : smmPricegunSetContext("cacheonly");
+		smmDietGridLiveCap = gridCanLive ? pass1Lim : 0;
+		smmDietGridLiveBaseReqs = pass1StartReqs;
+		smmDietGridLiveSpareFn = "smmDietSpareLive";
 		try {
 			for (int g = 0; g < count(labels); g++) {
 				string [string] gOpts; foreach k, v in opts gOpts[k] = v;
@@ -5326,7 +5377,7 @@ void smmDietMainBody(string [string] opts) {
 				DietSettings gSet = smmDietInitSettings(gOpts, overdrunkNow); float gFullVal = gSet.advValue;
 				smmDietBuildConsumables(gSet.excluded, gSet.luckyWanted, gSet.effectRates, smmDietAllowRolloverEffectBonus(gSet), gSet.organs[2], gSet.organs[0], gSet.organs[1]);
 				DietPlan gPlan = smmDietPlanDay(gSet, finish);
-				SmmDietFit gFit = smmDietFitPlan(gPlan, gSet, finish, room, "smmDietRefreshPlanPricesCacheOnly", "smmDietSpareLive");
+				SmmDietFit gFit = smmDietFitPlan(gPlan, gSet, finish, room, gridRefreshFn, "smmDietSpareLive");
 				gPlan = gFit.plan;
 				string gErr = smmDietVerifyPlanTerminal(gPlan, gSet, targetPhase, room, true, "smmDietSpareLive");
 				SmmDietSpendDown gSd = smmDietFinishSpendDownFor(lastCall, gPlan.held, gPlan.stopAt, finish, finishHallowFloor, finishHallowBlocks);
@@ -5353,7 +5404,11 @@ void smmDietMainBody(string [string] opts) {
 				foreach si, sp in dtoSpecs candSpecs[g, si] = sp;
 				candVapOpps[g] = smmDietCandidateVaporOpp(ca.vaporReadyOpp, ca.vaporRubyTurns, ca.vaporRubyOpp, ca.vaporRubyCapRem, ca.vaporMallHeadroom, ca.vaporMallOpp, gridAvail, gCandToday, gCash);
 			}
-		} finally { smmPricegunSetContext(savedTier); }
+		} finally { smmDietGridLiveCap = 0; smmDietGridLiveSpareFn = "smmDietSpareLive"; smmPricegunSetContext(savedTier); }
+		if (hasP1Uncached) {
+			foreach uit in p1Uncached if (smmPricegunCachedResponse(uit) != "") remove p1Uncached[uit];
+			pass1FinishUncached = count(p1Uncached);
+		}
 		winIdx = smmDietPickGridWinner(cands, curveSegs, rolloverSegs, gridAvail, 0.0, todayFallback, rolloverFallback, candVapOpps, rolloverUsesCurve, finishHallowFloor, gv2Seg, gv1Before);
 		int buildIdx = winIdx >= 0 ? winIdx : 0;
 		settings = candSets[buildIdx]; fullValue = candFullVals[buildIdx]; plan = candPlans[buildIdx]; fit = candFits[buildIdx];

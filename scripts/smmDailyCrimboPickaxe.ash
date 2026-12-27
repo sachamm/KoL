@@ -31,7 +31,7 @@ boolean smmDCPSettings =
 	&& smmDDeclare("crimboPickaxeFloat", "14000000", "pickaxe ladder: the most Meat tied up at once, today's outlay (pickaxes and coupons) plus the cost of pickaxes still unsold (decision D1)")
 	&& smmDDeclare("crimboPickaxeClosingNotice", "false", "pickaxe ladder: set true once the game has posted Crimbo's closing notice; the ladder then buys only on a day that starts with no unsold pickaxe")
 	&& smmDDeclare("crimboGemPickaxe", "report", "Crimbo 2026 gem-to-pickaxe crafting at A Demonic Store (ROW1794-1798, v6): off, report (default; verifies rows and logs plan without crafting), or act (requires crimboPickaxeResale=act)")
-	&& smmDDeclare("crimboGemPickaxeMaxPerDay", "1", "gem-to-pickaxe: maximum pickaxes crafted from elemental Hell gems per game day (also capped at floor(weekDailyVolume / 4))")
+	&& smmDDeclare("crimboGemPickaxeMaxPerDay", "5", "gem-to-pickaxe: maximum pickaxes crafted from elemental Hell gems per game day (also capped at floor(weekDailyVolume / 4))")
 	&& smmDDeclare("crimboGemPickaxeMaxStock", "10", "gem-to-pickaxe: maximum total unsold pickaxes (shop + held) before halting new gem crafts");
 
 string kSmmDCPShopUrl = "shop.php?whichshop=unclep";

@@ -173,16 +173,31 @@ void smmPricegunMarkAuditTerminal() { smmPGSetProp(kSmmPGAuditDoneKey, smmPGDay(
 boolean smmPGFinishTerminalNow() { return smmPGDayMatches(smmPGProp(kSmmPGFinishReleasedKey), smmPGDay()); }
 boolean smmPGAuditTerminalNow() { return smmPGDayMatches(smmPGProp(kSmmPGAuditDoneKey), smmPGDay()); }
 
-boolean smmPGAdmitFrom(string tier, int totalUsed, int finishUsed, int auditUsed,
+int smmPGAdmitRemainingFrom(string tier, int totalUsed, int finishUsed, int auditUsed,
 		int finishReserve, int auditReserve, boolean finishTerminal, boolean auditTerminal, int dailyLimit) {
-	if (tier == "cacheonly") return false;
+	if (tier == "cacheonly") return 0;
 	int used = max(0, totalUsed);
-	if (used >= dailyLimit) return false;
+	if (used >= dailyLimit) return 0;
 	int finishHeld = finishTerminal ? 0 : max(0, max(0, finishReserve) - max(0, finishUsed));
 	int auditHeld = auditTerminal ? 0 : max(0, max(0, auditReserve) - max(0, auditUsed));
-	if (tier == "normal") return used + finishHeld + auditHeld < dailyLimit;
-	if (tier == "finish") return used + auditHeld < dailyLimit;
-	return tier == "audit" && used + finishHeld < dailyLimit;
+	if (tier == "normal") return max(0, dailyLimit - used - finishHeld - auditHeld);
+	if (tier == "finish") return max(0, dailyLimit - used - auditHeld);
+	return tier == "audit" ? max(0, dailyLimit - used - finishHeld) : 0;
+}
+
+int smmPGAdmitRemainingNow(string tier) {
+	string day = smmPGDay();
+	return smmPGAdmitRemainingFrom(tier, max(smmPGProp(kSmmPGRequestsKey).to_int(), smmPGRequestsToday),
+		smmPGTierUsedToday(kSmmPGFinishUsedKey), smmPGTierUsedToday(kSmmPGAuditUsedKey),
+		smmPGFinishReserveFrom(smmPGProp(kSmmPGFinishReserveKey), day),
+		smmPGAuditReserveFrom(smmPGProp(kSmmPGAuditReserveSettingKey)),
+		smmPGFinishTerminalNow(), smmPGAuditTerminalNow(), kSmmPGDailyRequests);
+}
+
+boolean smmPGAdmitFrom(string tier, int totalUsed, int finishUsed, int auditUsed,
+		int finishReserve, int auditReserve, boolean finishTerminal, boolean auditTerminal, int dailyLimit) {
+	return smmPGAdmitRemainingFrom(tier, totalUsed, finishUsed, auditUsed,
+		finishReserve, auditReserve, finishTerminal, auditTerminal, dailyLimit) > 0;
 }
 
 boolean smmPGAdmitNow(string tier) {
