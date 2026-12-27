@@ -172,6 +172,39 @@ int smmDFCBaseTurns(string craftType, boolean haveChef, boolean haveBartender, b
 	return 1;
 }
 
+// Check whether the character has the skills/tools required by craft_type().
+// Checked BEFORE buying ingredients so we never spend Meat on an unusable recipe.
+boolean smmDFCHasRecipePrereqsFrom(string craftType, boolean [string] ownedSkills, boolean hasPliers) {
+	if (craftType == "") return false;
+	if (craftType.starts_with("Jewelry-making pliers") && !hasPliers) return false;
+	matcher tag = create_matcher("\\(([^()]+)\\)", craftType);
+	while (find(tag)) {
+		string req = group(tag, 1);
+		if (req == "fancy" || req == "not Innabox") continue;
+		if (req == "Pastamastery" || req == "Transcendental Noodlecraft"
+			|| req == "Advanced Saucecrafting" || req == "The Way of Sauce"
+			|| req == "Deep Saucery" || req == "Tempuramancy"
+			|| req == "Advanced Cocktailcrafting" || req == "Superhuman Cocktailcrafting"
+			|| req == "Salacious Cocktailcrafting" || req == "Armorcraftiness"
+			|| req == "Super-Advanced Meatsmithing" || req == "Really Expensive Jewelrycrafting") {
+			if (!(ownedSkills contains req) || !ownedSkills[req]) return false;
+			continue;
+		}
+		// Unknown or unmodeled restriction (e.g. gender-locked, special hammer): fail closed.
+		return false;
+	}
+	return true;
+}
+
+boolean smmDFCHasRecipePrereqsLive(string craftType) {
+	boolean [string] ownedSkills;
+	foreach name in $strings[Pastamastery, Transcendental Noodlecraft, Advanced Saucecrafting, The Way of Sauce, Deep Saucery, Tempuramancy, Advanced Cocktailcrafting, Superhuman Cocktailcrafting, Salacious Cocktailcrafting, Armorcraftiness, Super-Advanced Meatsmithing, Really Expensive Jewelrycrafting] {
+		skill sk = name.to_skill();
+		if (sk != $skill[none] && have_skill(sk)) ownedSkills[name] = true;
+	}
+	return smmDFCHasRecipePrereqsFrom(craftType, ownedSkills, available_amount($item[jewelry-making pliers]) > 0);
+}
+
 // Sauceror triple-potion yield (3 copies per craft as Sauceror, 1 otherwise).
 boolean smmDFCIsSaucerorTriplePotion(item result) {
 	switch (result) {
@@ -268,9 +301,36 @@ int smmDFCConsumableOwnedFrom(
 	return max(0, invAmount - protectedCopies);
 }
 
+// Project post-purchase inventory through the same protection rule BEFORE
+// authorizing any buy: prevents buying ingredients that would still sit below
+// the keep/Museum floor (or be fully protected under an unknown Museum ranking).
+boolean smmDFCPostBuyConsumableFrom(
+		int invAmount,
+		int toBuy,
+		int needed,
+		int keepItem,
+		int runReserve,
+		int museumKeep,
+		int museumMinFloor,
+		int museumHold,
+		boolean museumEnabled,
+		boolean displayable,
+		boolean museumGoalKnown,
+		int museumDisplay,
+		int museumTarget,
+		boolean museumPauseStopsDeposits) {
+	if (needed <= 0) return true;
+	int projectedInv = max(0, invAmount) + max(0, toBuy);
+	int consumableAfter = smmDFCConsumableOwnedFrom(
+		projectedInv, keepItem, runReserve, museumKeep, museumMinFloor, museumHold,
+		museumEnabled, displayable, museumGoalKnown, museumDisplay, museumTarget, museumPauseStopsDeposits);
+	return consumableAfter >= needed;
+}
+
 // Liquid + Museum-avoided value of crafting yieldQty copies of a product.
-// Uses smmDailyLiquidValue for resale copies so saturated/illiquid markets
-// never inflate profit above autosell.
+// Museum-retained copies are valued strictly at their avoided replacement cost;
+// surplus copies use smmDailyLiquidValue so saturated/illiquid markets never
+// inflate profit above autosell.
 float smmDFCOutputValueFrom(
 		int yieldQty,
 		boolean tradeable,
@@ -287,7 +347,7 @@ float smmDFCOutputValueFrom(
 	int direct = (museumMissing > 0 && replacementPrice > 0) ? min(yieldQty, museumMissing) : 0;
 	int surplus = yieldQty - direct;
 	int salePrice = (tradeable && marketValid && marketPrice > 0) ? marketPrice : 0;
-	float directVal = direct * max(to_float(replacementPrice), to_float(max(salePrice, max(0, autosell))));
+	float directVal = direct * to_float(max(0, replacementPrice));
 	float surplusVal = 0.0;
 	if (surplus > 0) {
 		if (!tradeable || salePrice <= 0) {
@@ -378,8 +438,8 @@ string smmDFCVerifyCraftDelta(
 	if (advAfter < advBefore)
 		return "craft spent paid adventures (" + advBefore + " -> " + advAfter + ")";
 	int gained = invAfter - invBefore;
-	if (gained < yieldExpected)
-		return "inventory delta short (expected +" + yieldExpected + ", got +" + gained + ")";
+	if (gained != yieldExpected)
+		return "inventory delta mismatch (expected +" + yieldExpected + ", got +" + gained + ")";
 
 	int cookDelta = smmDFCCookingOnlyRemaining(before) - smmDFCCookingOnlyRemaining(after);
 	int mixDelta = smmDFCMixingOnlyRemaining(before) - smmDFCMixingOnlyRemaining(after);
@@ -452,10 +512,8 @@ SmmDFCPools smmDFCReadPools() {
 		have_skill($skill[Holiday Multitasking]), smmDGet("_holidayMultitaskingUsed").to_int());
 }
 
-int smmDFCLiveProtectedCopies(item it) {
-	if (it == $item[none]) return 0;
-	int inv = item_amount(it);
-	if (inv <= 0) return 0;
+int smmDFCLiveProtectedCopiesFor(item it, int inv) {
+	if (it == $item[none] || inv <= 0) return 0;
 	int keepItem = max(0, get_property("smm.IR.keepItem." + it.to_int()).to_int());
 	int runReserve = smmRunReserve(it);
 	int museumKeep = smmMuseumKeep(it);
@@ -480,9 +538,22 @@ int smmDFCLiveProtectedCopies(item it) {
 		museumOn, disp, known, dispAmt, target, pauseStops);
 }
 
+int smmDFCLiveProtectedCopies(item it) {
+	if (it == $item[none]) return 0;
+	return smmDFCLiveProtectedCopiesFor(it, item_amount(it));
+}
+
 int smmDFCLiveConsumableOwned(item it) {
 	if (it == $item[none]) return 0;
-	return max(0, item_amount(it) - smmDFCLiveProtectedCopies(it));
+	int inv = item_amount(it);
+	return max(0, inv - smmDFCLiveProtectedCopiesFor(it, inv));
+}
+
+boolean smmDFCLivePostBuyConsumable(item it, int toBuy, int needed) {
+	if (needed <= 0) return true;
+	if (it == $item[none]) return false;
+	int projectedInv = max(0, item_amount(it)) + max(0, toBuy);
+	return (projectedInv - smmDFCLiveProtectedCopiesFor(it, projectedInv)) >= needed;
 }
 
 int smmDFCLiveResaleStock(item it) {
@@ -581,16 +652,15 @@ string smmDFCIo(string op, string arg1, string arg2) {
 // ---------------------------------------------------------------------------
 // Live candidate discovery & Pricegun-validated scoring
 
-int smmDFCQuickPrice(item it, int [item] mallCache) {
+// Local-only quick price for Stage 1 pre-filtering (0 live mall_price() calls).
+int smmDFCQuickPrice(item it) {
 	if (it == $item[none]) return 0;
 	int npc = npc_price(it);
 	if (!it.tradeable) return npc > 0 ? npc : max(0, autosell_price(it));
 	int hist = historical_age(it) <= 7.0 ? max(0, historical_price(it)) : 0;
 	if (npc > 0 && (hist <= 0 || npc <= hist)) return npc;
 	if (hist > 0) return hist;
-	if (!(mallCache contains it)) mallCache[it] = mall_price(it, 1.0);
-	int mp = max(0, mallCache[it]);
-	return (npc > 0 && (mp <= 0 || npc < mp)) ? npc : mp;
+	return max(0, autosell_price(it));
 }
 
 SmmDFCCandidate smmDFCEvaluateLive(
@@ -598,7 +668,6 @@ SmmDFCCandidate smmDFCEvaluateLive(
 		string mode,
 		int yieldQty,
 		int turnsPerCraft,
-		int [item] producedToday,
 		int spendBudget,
 		int myMeat,
 		int meatReserve,
@@ -626,12 +695,13 @@ SmmDFCCandidate smmDFCEvaluateLive(
 	SmmNRMarket market = smmNRMarketFrom(outResp, floor(outAvg), now_to_int() / 86400000);
 	if (market.volume < smmSpendMinSales()) market.valid = false;
 
+	// Live stock and Museum missing already reflect earlier crafts in this run.
 	int museumMissing = 0;
 	int replacementPrice = 0;
 	if (smmMuseumEnabled() && is_displayable(product)) {
 		SmmMuseumGoal g = smmMuseumGoal(product);
 		if (g.known) {
-			museumMissing = max(0, smmMuseumMissing(product, g) - producedToday[product]);
+			museumMissing = max(0, smmMuseumMissing(product, g));
 			if (museumMissing > 0 && product.tradeable) {
 				if (!(mallCache contains product)) mallCache[product] = mall_price(product, 1.0);
 				int mp = max(0, mallCache[product]);
@@ -642,7 +712,7 @@ SmmDFCCandidate smmDFCEvaluateLive(
 		}
 	}
 
-	int existingStock = smmDFCLiveResaleStock(product) + producedToday[product];
+	int existingStock = smmDFCLiveResaleStock(product);
 	cand.outputValue = smmDFCOutputValueFrom(
 		yieldQty, product.tradeable, autosell_price(product),
 		market.valid, market.price, market.volume, existingStock,
@@ -678,6 +748,10 @@ SmmDFCCandidate smmDFCEvaluateLive(
 			cand.reason = "cannot safely acquire ingredient " + ing;
 			return cand;
 		}
+		if (!smmDFCLivePostBuyConsumable(ing, ip.toBuy, qty)) {
+			cand.reason = "post-purchase inventory for " + ing + " would remain under protection floor";
+			return cand;
+		}
 		cand.ingredients[idx] = ip;
 		idx += 1;
 		cand.inputCost += ip.totalCost;
@@ -709,7 +783,6 @@ SmmDFCCandidate smmDFCEvaluateLive(
 SmmDFCCandidate smmDFCSelectBest(
 		string pass,
 		SmmDFCPools pools,
-		int [item] producedToday,
 		int spendBudget,
 		int myMeat,
 		int meatReserve,
@@ -739,7 +812,7 @@ SmmDFCCandidate smmDFCSelectBest(
 	boolean knoll = knoll_available();
 	class playerClass = my_class();
 
-	// Stage 1: fast local pre-filter (0 Pricegun requests).
+	// Stage 1: fast local pre-filter (0 live mall/Pricegun requests).
 	item [int] shortlist;
 	float [item] quickScore;
 	string [item] modes;
@@ -751,17 +824,18 @@ SmmDFCCandidate smmDFCSelectBest(
 		string ct = craft_type(it);
 		string mode = smmDFCCraftMode(ct, chef, bartender, knoll);
 		if (mode == "" || !smmDFCModeAllowedForPass(mode, pass)) continue;
+		if (!smmDFCHasRecipePrereqsLive(ct)) continue;
 		int turns = smmDFCBaseTurns(ct, chef, bartender, knoll);
 		if (turns <= 0 || smmDFCModeRemaining(pools, mode) < turns) continue;
 		int [item] recipe = get_ingredients(it);
 		if (count(recipe) == 0) continue;
 		int y = smmDFCRecipeYield(it, playerClass);
-		int outQuick = smmDFCQuickPrice(it, mallCache);
+		int outQuick = smmDFCQuickPrice(it);
 		if (outQuick <= 0) continue;
 		float inQuick = 0.0;
 		boolean ok = true;
 		foreach ing, qty in recipe {
-			int p = smmDFCQuickPrice(ing, mallCache);
+			int p = smmDFCQuickPrice(ing);
 			if (p <= 0 && smmDFCLiveConsumableOwned(ing) < qty) { ok = false; break; }
 			inQuick += qty * p;
 		}
@@ -785,7 +859,7 @@ SmmDFCCandidate smmDFCSelectBest(
 		int remLookups = max(0, lookupsLeft - (smmPGRequests - reqStart));
 		SmmDFCCandidate cand = smmDFCEvaluateLive(
 			product, modes[product], yields[product], turnsMap[product],
-			producedToday, spendBudget, myMeat, meatReserve, buyFenced,
+			spendBudget, myMeat, meatReserve, buyFenced,
 			minProfit, maxIngCost, mallCache, remLookups);
 		evaluated += 1;
 		if (!cand.valid) continue;
@@ -836,7 +910,6 @@ SmmDFCResult smmDFCExecute(string taskId) {
 	int maxLookups = max(0, smmDSettingInt("freeCraftsMaxLookups"));
 	int maxIngCost = max(1, smmDSettingInt("freeCraftsMaxIngredientCost"));
 	int meatReserve = smmDFCMeatReserve();
-	int [item] producedToday;
 	int [item] mallCache;
 	int reqStart = smmPGRequests;
 	boolean reportOnly = (modeSetting == "report");
@@ -859,7 +932,7 @@ SmmDFCResult smmDFCExecute(string taskId) {
 			int remLookups = max(0, maxLookups - (smmPGRequests - reqStart));
 
 			SmmDFCCandidate choice = smmDFCSelectBest(
-				pass, pools, producedToday, spendBudget, myMeat, meatReserve,
+				pass, pools, spendBudget, myMeat, meatReserve,
 				buyFenced, minProfit, maxIngCost, mallCache, remLookups);
 			if (!choice.valid) break;
 
@@ -871,17 +944,24 @@ SmmDFCResult smmDFCExecute(string taskId) {
 			}
 
 			// Acquire any missing ingredients cleanly within budget/reserve.
+			// Record actual observed Meat spend immediately so partial or
+			// aborted crafts are still reflected in totalCashSpent.
 			boolean acquired = true;
 			int cashThisCraft = 0;
 			foreach i, ip in choice.ingredients {
 				if (ip.toBuy <= 0) continue;
+				int meatBeforeBuy = smmDFCIo("meat", "", "").to_int();
 				int got = 0;
 				if (ip.useNpc) {
 					got = smmDFCIo("buy_npc", ip.it.to_string(), ip.toBuy.to_string()).to_int();
 				} else {
 					got = smmDFCIo("buy_mall", ip.it.to_string(), ip.toBuy + ":" + ip.buyLimit).to_int();
 				}
-				cashThisCraft += got * ip.buyLimit;
+				int meatAfterBuy = smmDFCIo("meat", "", "").to_int();
+				int paid = max(0, meatBeforeBuy - meatAfterBuy);
+				if (paid == 0 && got > 0) paid = got * ip.buyLimit;
+				cashThisCraft += paid;
+				res.totalCashSpent += paid;
 				if (got < ip.toBuy) {
 					smmDFCNote(taskId, "could only buy " + got + "/" + ip.toBuy + " " + ip.it + " for " + choice.product + "; stopping pass");
 					acquired = false;
@@ -937,9 +1017,7 @@ SmmDFCResult smmDFCExecute(string taskId) {
 			int gained = max(0, invAfter - invBefore);
 			res.crafted += 1;
 			res.totalItemsMade += gained;
-			res.totalCashSpent += cashThisCraft;
 			res.estimatedProfit += choice.netProfit;
-			producedToday[choice.product] += gained;
 			smmDFCNote(taskId, "crafted " + gained + " " + choice.product + " (" + choice.mode
 				+ ", cash " + cashThisCraft + ", est net +" + round(choice.netProfit) + " Meat)");
 		}

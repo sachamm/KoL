@@ -77,6 +77,19 @@ void testPoolsAndModes() {
 		&& smmDFCModeAllowedForPass(kSmmDFCModeGeneral, kSmmDFCModeGeneral),
 		"GENERAL pass allows all 3 modes once dedicated pools are spent");
 
+	// Recipe prerequisite checks (skills, tools, unmodeled tags)
+	boolean [string] noSkills;
+	boolean [string] someSkills;
+	someSkills["Advanced Saucecrafting"] = true;
+	someSkills["Super-Advanced Meatsmithing"] = true;
+	check(smmDFCHasRecipePrereqsFrom("Cooking (fancy)", noSkills, false), "plain fancy cooking needs no extra skill");
+	check(!smmDFCHasRecipePrereqsFrom("Cooking (fancy) (Advanced Saucecrafting)", noSkills, false), "missing Advanced Saucecrafting rejects recipe before buying");
+	check(smmDFCHasRecipePrereqsFrom("Cooking (fancy) (Advanced Saucecrafting)", someSkills, false), "owned Advanced Saucecrafting passes prereq check");
+	check(smmDFCHasRecipePrereqsFrom("Meatsmithing (not Innabox) (Super-Advanced Meatsmithing)", someSkills, false), "owned Super-Advanced Meatsmithing passes prereq check");
+	check(!smmDFCHasRecipePrereqsFrom("Jewelry-making pliers", noSkills, false), "missing jewelry-making pliers rejects recipe");
+	check(smmDFCHasRecipePrereqsFrom("Jewelry-making pliers", noSkills, true), "owned jewelry-making pliers passes prereq check");
+	check(!smmDFCHasRecipePrereqsFrom("Meatsmithing (females only)", someSkills, true), "unmodeled gender-locked tag fails closed");
+
 	// Sauceror triple-potion crafting
 	check(smmDFCRecipeYield($item[milk of magnesium], $class[Sauceror]) == 3, "Sauceror crafts 3x milk of magnesium");
 	check(smmDFCRecipeYield($item[potion of potency], $class[Sauceror]) == 3, "Sauceror crafts 3x potion of potency");
@@ -107,6 +120,18 @@ void testDemandCapsAndValuation() {
 	// Museum deficit: 2 copies needed for #1 (replacement 8000), 1 surplus copy in saturated market (autosell 50)
 	float museumMix = smmDFCOutputValueFrom(3, true, 50, true, 5000, 280, 25, 7, 0.15, 2, 8000);
 	check(round(museumMix) == 16050, "Museum deficit values direct copies at avoided replacement cost and surplus at demand-capped value: got " + round(museumMix));
+
+	// Museum replacement below market price: 1 copy needed at replacement 1000, market 5000 -> valued at 1000, NOT 5000
+	float museumCheapRepl = smmDFCOutputValueFrom(1, true, 50, true, 5000, 280, 0, 7, 0.15, 1, 1000);
+	check(round(museumCheapRepl) == 1000, "Museum retained copy is valued strictly at avoided replacement cost (1000), not market price (5000): got " + round(museumCheapRepl));
+
+	// Sequential demand-cap evaluation using live stock (no double-counting):
+	// volume14d = 28, horizon = 7, share = 0.15 -> capacity = floor(28/14 * 7 * 0.15) = 2
+	float seq1 = smmDFCOutputValueFrom(1, true, 50, true, 5000, 28, 0, 7, 0.15, 0, 0);
+	float seq2 = smmDFCOutputValueFrom(1, true, 50, true, 5000, 28, 1, 7, 0.15, 0, 0);
+	float seq3 = smmDFCOutputValueFrom(1, true, 50, true, 5000, 28, 2, 7, 0.15, 0, 0);
+	check(round(seq1) == 5000 && round(seq2) == 5000 && round(seq3) == 50,
+		"sequential live-stock evaluation fills capacity=2 across two crafts without double-counting: " + round(seq1) + "/" + round(seq2) + "/" + round(seq3));
 }
 
 // ---------------------------------------------------------------------------
@@ -136,6 +161,14 @@ void testIngredientProtectionAndBudget() {
 		"dynamic inventory floor protects copies");
 	check(smmDFCConsumableOwnedFrom(10, 0, 0, 0, 0, 6, true, true, true, 100, 100, false) == 4,
 		"museumHold protects copies");
+
+	// Projected post-purchase protection check: refuse buying when post-buy inventory still sits under floor
+	check(!smmDFCPostBuyConsumableFrom(2, 1, 1, 5, 0, 0, 0, 0, true, true, true, 100, 100, false),
+		"below-floor inventory (2 + buy 1 = 3 < keep 5) refuses purchase before spending Meat");
+	check(smmDFCPostBuyConsumableFrom(5, 1, 1, 5, 0, 0, 0, 0, true, true, true, 100, 100, false),
+		"at-floor inventory (5 + buy 1 = 6 >= keep 5 + need 1) allows purchase");
+	check(!smmDFCPostBuyConsumableFrom(0, 1, 1, 0, 0, 0, 0, 0, true, true, false, 0, 0, false),
+		"unknown Museum ranking refuses purchase because newly bought copies are also protected");
 
 	// Ingredient buying plans: price cap, buy fence, buy block, NPC preference
 	SmmDFCIngredientPlan overCap = smmDFCPlanIngredientFrom($item[seal tooth], 1, 0, true, 0, 1200, 1000.0, 10, false, "");
@@ -194,9 +227,11 @@ void testDeltaVerification() {
 	check(smmDFCVerifyCraftDelta(kSmmDFCModeCooking, 1, 1, before, afterCook, 0, 1, 100, 99).contains_text("paid adventures"),
 		"spending a paid adventure fails verification");
 
-	// Mismatch: inventory delta short!
-	check(smmDFCVerifyCraftDelta(kSmmDFCModeCooking, 1, 3, before, afterCook, 0, 2, 100, 100).contains_text("inventory delta short"),
+	// Mismatch: inventory delta short OR excess!
+	check(smmDFCVerifyCraftDelta(kSmmDFCModeCooking, 1, 3, before, afterCook, 0, 2, 100, 100).contains_text("inventory delta mismatch"),
 		"receiving fewer items than expected yield fails verification");
+	check(smmDFCVerifyCraftDelta(kSmmDFCModeCooking, 1, 1, before, afterCook, 0, 2, 100, 100).contains_text("inventory delta mismatch"),
+		"receiving more items than expected yield also fails exact verification");
 
 	// Mismatch: counter did not move!
 	check(smmDFCVerifyCraftDelta(kSmmDFCModeCooking, 1, 1, before, before, 0, 1, 100, 100).contains_text("counter delta mismatch"),
@@ -258,6 +293,7 @@ string fxIo(string op, string arg1, string arg2) {
 		fxCreateCalls += 1;
 		if (fxFailMode == "adv_spent") fxAdv -= 1;
 		if (fxFailMode == "short_inv") fxInv[prod] += max(0, qty - 1);
+		else if (fxFailMode == "excess_inv") fxInv[prod] += qty + 1;
 		else fxInv[prod] += qty;
 		if (fxFailMode != "counter_stall") {
 			if (prod == $item[milk of magnesium]) {
@@ -349,16 +385,26 @@ void testExecutionLoop() {
 	check(smmDFCTotalRemaining(smmDFCTestPools) == 0, "all pools reached 0");
 	check(smmDFCDone(), "free.crafts reports done once all pools reach 0");
 
-	// Case 2: Counter mismatch fails closed immediately without looping
+	// Case 2: Counter mismatch fails closed immediately without looping and still records cash spent
 	resetFixture();
 	smmDFCTestPools = smmDFCPoolsFrom(true, 0, false, 0, false, 0, false, 0, false, 0, false, 0);
 	smmDFCTestCandidates[0] = makeCand($item[milk of magnesium], kSmmDFCModeCooking, 3, 1000, 4000.0, $item[glass of goat's milk], 1, 1, 1000, false);
 	fxFailMode = "counter_stall";
 	SmmDFCResult r2 = smmDFCExecute("free.crafts");
-	check(r2.stoppedOnMismatch && r2.crafted == 0 && fxCreateCalls == 1,
-		"counter mismatch stops immediately after 1 craft without looping: calls=" + fxCreateCalls);
+	check(r2.stoppedOnMismatch && r2.crafted == 0 && fxCreateCalls == 1 && r2.totalCashSpent == 1000,
+		"counter mismatch stops immediately after 1 craft without looping and records actual cash spent: calls=" + fxCreateCalls + " cash=" + r2.totalCashSpent);
 	check(smmDGet(kSmmDFCMismatchKey) == smmDEpoch(), "mismatch records daily halt marker");
 	check(smmDFCReady() != "", "free.crafts refuses to rerun after mismatch");
+
+	// Case 2b: Excess inventory production triggers exact-delta mismatch halt
+	resetFixture();
+	smmDFCTestPools = smmDFCPoolsFrom(true, 0, false, 0, false, 0, false, 0, false, 0, false, 0);
+	smmDFCTestCandidates[0] = makeCand($item[milk of magnesium], kSmmDFCModeCooking, 1, 1000, 4000.0, $item[glass of goat's milk], 1, 1, 1000, false);
+	fxFailMode = "excess_inv";
+	SmmDFCResult r2b = smmDFCExecute("free.crafts");
+	check(r2b.stoppedOnMismatch && fxCreateCalls == 1 && r2b.problem.contains_text("inventory delta mismatch")
+		&& smmDGet(kSmmDFCMismatchKey) == smmDEpoch(),
+		"excess inventory production triggers mismatch halt and records daily halt marker");
 
 	// Case 3: Paid adventure spent fails closed immediately
 	resetFixture();
