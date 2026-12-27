@@ -82,6 +82,10 @@ float smmIRBaseballDisplacementLoss(SmmIRWork work, item oldAcc) {
 void smmIRBaseballPlanQueue(int [string] queue) {
 	smmIRBaseballQueuePriority = 0;
 	smmIRBaseballQueueOther = 0;
+	if (get_property("smm.IR.baseballRecruit") == "false") return;
+	if (!smmBaseballNeedsRecruit(get_property("baseballTeam"), get_property("_baseballInnings").to_int(),
+		smmWearableAmount($item[Baseball Diamond]), can_equip($item[Baseball Diamond])))
+		return;
 	foreach id, quantity in queue {
 		if (quantity < 1 || !(smmIRWorkers contains id)) continue;
 		SmmIRWork w = smmIRWorkers[id];
@@ -96,19 +100,25 @@ boolean smmIRBaseballPrepare(SmmIRWork work) {
 	if (!smmIRBaseballCarrier(work)) return false;
 	int innings = get_property("_baseballInnings").to_int();
 	string rawTeam = get_property("baseballTeam");
-	if (!smmBaseballNeedsRecruit(rawTeam, innings, smmWearableAmount($item[Baseball Diamond]), can_equip($item[Baseball Diamond])))
-		return false;
 	int teamCount = smmBaseballTeamCount(rawTeam);
-	boolean isPriority = smmIRBaseballWorkIsPriority(work);
-	int otherEligible = max(0, (smmIRBaseballQueuePriority + smmIRBaseballQueueOther) - 1);
-	if (!smmBaseballShouldRecruitSlot(teamCount, isPriority, smmIRBaseballQueuePriority, otherEligible))
-		return false;
 	item [slot] wornAcc;
-	float [slot] slotLoss;
-	foreach s in $slots[acc1, acc2, acc3] {
-		wornAcc[s] = equipped_item(s);
-		slotLoss[s] = smmIRBaseballDisplacementLoss(work, wornAcc[s]);
+	foreach s in $slots[acc1, acc2, acc3] wornAcc[s] = equipped_item(s);
+	slot wornAt = smmBaseballWornSlot(wornAcc);
+	boolean needsRecruit = smmBaseballNeedsRecruit(rawTeam, innings, smmWearableAmount($item[Baseball Diamond]), can_equip($item[Baseball Diamond]));
+	boolean isPriority = needsRecruit && smmIRBaseballWorkIsPriority(work);
+	int otherEligible = max(0, (smmIRBaseballQueuePriority + smmIRBaseballQueueOther) - 1);
+	boolean slotAllowed = needsRecruit && smmBaseballShouldRecruitSlot(teamCount, isPriority, smmIRBaseballQueuePriority, otherEligible);
+	if (!slotAllowed) {
+		// If Baseball Diamond was already worn entering this fight, temporarily
+		// unequip it so a declined filler cannot consume a reserved late slot
+		// or shift a ready 9-monster lineup; smmIRExecute restores gear after.
+		if (smmBaseballShouldUnequipForSkip(teamCount, innings, wornAt != $slot[none], false))
+			equip(wornAt, $item[none]);
+		return false;
 	}
+	float [slot] slotLoss;
+	foreach s in $slots[acc1, acc2, acc3]
+		slotLoss[s] = smmIRBaseballDisplacementLoss(work, wornAcc[s]);
 	float inningEV = max(0.0, smmIRSetting("baseballInningEV", kSmmBaseballDefaultInningEV));
 	float budget = smmBaseballSlotBudget(teamCount, innings, inningEV);
 	slot target = smmBaseballBestSlot(wornAcc, slotLoss, budget, smmIRBaseballRequiredAccessory(work));

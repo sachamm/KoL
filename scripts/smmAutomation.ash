@@ -1263,7 +1263,7 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 			get_property("_baseballInnings").to_int(),
 			smmWearableAmount($item[Baseball Diamond]),
 			can_equip($item[Baseball Diamond]),
-			smmBaseballZoneHasCurveballTarget(advLocation))) {
+			smmBaseballZoneHasPriorityTarget(advLocation, item_drop_modifier(), meat_drop_modifier(), smmBaseballTargetMinValue()))) {
 		maxString = maxStringAppend(maxString, "equip Baseball Diamond");
 	}
 

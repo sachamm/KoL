@@ -62,8 +62,14 @@ void main() {
 	check(lineup3[5] == "F" && lineup3[6] == "P" && lineup3[7] == "P" && lineup3[8] == "P",
 		"all 3 priority targets land in the final 3 slots (#7-#9)");
 
-	// Interleaved priority target early when plenty of other fights + 3 other priority targets remain:
-	// early priority target is skipped so fillers fill #1-#5 and priority targets land in #6-#9.
+	// Interleaved priority target early when plenty of other fights remain (even with < 4 priority targets):
+	// early priority target is skipped so fillers fill #1-#7 and priority targets land in #8-#9 without wasted displacement.
+	string [int] seqFewP = {"P", "F", "F", "F", "F", "F", "F", "F", "P", "P"};
+	string [int] lineupFewP = simulateLineup(seqFewP);
+	check(count(lineupFewP) == 9 && lineupFewP[0] == "F" && lineupFewP[6] == "F" && lineupFewP[7] == "P" && lineupFewP[8] == "P",
+		"early priority fight is skipped even with fewer than 4 priority targets when 9 subsequent fights remain");
+
+	// Interleaved priority target early with 4 remaining priority targets:
 	string [int] seqInter = {"P", "F", "F", "F", "F", "F", "F", "P", "P", "P", "P"};
 	string [int] lineupInter = simulateLineup(seqInter);
 	check(count(lineupInter) == 9 && lineupInter[0] == "F" && lineupInter[5] == "P" && lineupInter[8] == "P",
@@ -101,8 +107,15 @@ void main() {
 
 	worn[$slot[acc3]] = $item[Baseball Diamond];
 	check(smmBaseballBestSlot(worn, loss, 667, $item[none]) == $slot[acc3], "already-worn Baseball Diamond reuses its slot");
+	check(smmBaseballWornSlot(worn) == $slot[acc3], "smmBaseballWornSlot locates an already-equipped Baseball Diamond");
+	check(smmBaseballShouldUnequipForSkip(5, 0, true, false), "already-worn Diamond is unequipped on a declined filler so reserved slots stay protected");
+	check(smmBaseballShouldUnequipForSkip(9, 0, true, false), "already-worn Diamond is unequipped once lineup is full with unplayed innings");
+	check(!smmBaseballShouldUnequipForSkip(5, 0, true, true), "already-worn Diamond stays equipped when recruitment is accepted");
+	check(!smmBaseballShouldUnequipForSkip(5, 3, true, false), "no unequip needed after all 3 innings are already played");
+	check(!smmBaseballShouldUnequipForSkip(5, 0, false, false), "no unequip needed when Diamond is not worn");
 
 	worn[$slot[acc3]] = $item[lucky gold ring];
+	check(smmBaseballWornSlot(worn) == $slot[none], "smmBaseballWornSlot returns none when Diamond is not worn");
 	check(smmBaseballBestSlot(worn, loss, 667, $item[none]) == $slot[none], "all protected accessories block recruitment");
 
 	worn[$slot[acc3]] = $item[Mayor Ghost's sash]; loss[$slot[acc3]] = 1200;
@@ -130,6 +143,13 @@ void main() {
 		"final 4 slots refuse non-priority zones in dressup");
 	check(smmBaseballDressupAllowed("fight", "fight", $location[The Oasis], 5, 0, 1, true, true),
 		"final 4 slots allow Curveball-eligible zones in dressup");
+	// Shared priority value threshold: low-value zone falls below a high threshold.
+	check(!smmBaseballZoneHasPriorityTarget($location[Noob Cave], 0, 0, 500),
+		"Noob Cave falls below the default 500-Meat priority threshold for late slots");
+	check(!smmBaseballZoneHasPriorityTarget($location[The Dire Warren], 0, 0, 500),
+		"The Dire Warren (fluffy bunny) falls below the 500-Meat priority threshold");
+	check(smmBaseballZoneHasPriorityTarget($location[The Dire Warren], 0, 0, 1),
+		"The Dire Warren qualifies when threshold is lowered to 1 Meat");
 
 	// --- 4. Codpiece safety ---------------------------------------------------
 	item [slot] gems;

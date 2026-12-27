@@ -66,10 +66,11 @@ boolean smmBaseballShouldRecruitSlot(int teamCount, boolean isPriority, int prio
 	int reservedLate = min(slotsLeft, min(lateSlots, max(0, priorityRemaining)));
 	if (isPriority) {
 		if (teamCount >= kSmmBaseballLateSlotStart) return true;
-		// In early slots (#1-#5), skip a priority target only when enough other
-		// eligible combats exist to reach 9 AND at least 3 other priority
-		// targets remain to populate the final 3-4 slots.
-		if (otherEligibleRemaining >= slotsLeft && max(0, priorityRemaining - 1) >= 3) return false;
+		// In early slots (#1-#5), skip a priority target whenever enough other
+		// eligible combats remain to complete the 9-monster lineup, avoiding
+		// unnecessary displacement on a high-value fight that cannot land in
+		// the Curveball/Scorcher slots (#6-#9).
+		if (otherEligibleRemaining >= slotsLeft) return false;
 		return true;
 	}
 	// Non-priority filler: hold off once all remaining slots are reserved for
@@ -151,11 +152,48 @@ boolean smmBaseballDressupAllowed(string selector, string maxString, location ad
 	return true;
 }
 
-boolean smmBaseballZoneHasCurveballTarget(location advLocation) {
+// Return the accessory slot currently holding Baseball Diamond, or $slot[none].
+slot smmBaseballWornSlot(item [slot] wornAcc) {
+	foreach s in $slots[acc1, acc2, acc3]
+		if (wornAcc[s] == $item[Baseball Diamond]) return s;
+	return $slot[none];
+}
+
+// When Baseball Diamond is already worn in an accessory slot and innings are
+// still unplayed, unequip it for a fight where recruitment is declined so a
+// filler combat cannot consume a reserved late slot or shift a ready 9-monster
+// lineup before innings run.
+boolean smmBaseballShouldUnequipForSkip(int teamCount, int inningsPlayed, boolean diamondWorn, boolean recruitAllowed) {
+	return diamondWorn && inningsPlayed < kSmmBaseballMaxInnings && !recruitAllowed;
+}
+
+float smmBaseballTargetMinValue() {
+	string raw = get_property("smm.IR.baseballTargetMinValue");
+	float parsed = raw == "" ? kSmmBaseballDefaultTargetFloor : raw.to_float();
+	return max(1.0, parsed);
+}
+
+// Cache-only expected combat yield for Curveball/Scorcher priority scoring
+// shared with smmAutomation dressup (never issues live mall queries).
+float smmBaseballExpectedDropValue(monster foe, float itemBonus, float meatBonus) {
+	if (!smmBaseballIsCurveballEligible(foe)) return 0.0;
+	float total = meat_drop(foe) * max(0.0, 1.0 + meatBonus / 100.0);
+	foreach i, drop in item_drops_array(foe) {
+		if (drop.rate <= 0 || (drop.type != "" && drop.type != "n" && drop.type != "f")) continue;
+		float chance = min(1.0, drop.rate * (drop.type == "f" ? 1.0 : max(0.0, 1.0 + itemBonus / 100.0)) / 100.0);
+		int unit = autosell_price(drop.drop);
+		if (drop.drop.tradeable) unit = max(unit, historical_price(drop.drop));
+		total += chance * max(0, unit);
+	}
+	return total;
+}
+
+boolean smmBaseballZoneHasPriorityTarget(location advLocation, float itemBonus, float meatBonus, float floor) {
 	if (advLocation == $location[none] || advLocation.combat_percent <= 0) return false;
+	float threshold = max(1.0, floor);
 	foreach foe, rate in appearance_rates(advLocation)
-		if (foe != $monster[none] && rate > 0 && smmBaseballIsCurveballEligible(foe)
-			&& (meat_drop(foe) > 0 || count(item_drops_array(foe)) > 0))
+		if (foe != $monster[none] && rate > 0
+			&& smmBaseballExpectedDropValue(foe, itemBonus, meatBonus) >= threshold)
 			return true;
 	return false;
 }
