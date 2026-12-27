@@ -54,17 +54,17 @@ boolean smmDNBIsNoBarfNow() {
 string smmDNBPillKeeperChoice(boolean noBarf, boolean owned, boolean freeUsed, boolean canRiftForce,
 		float forceValue, boolean hasLuckyEffect, boolean canSpendLucky, float luckyNetValue,
 		boolean noncombatForcerPending, boolean plannerAllows) {
-	if (!noBarf || !owned || freeUsed || !plannerAllows) return "";
-	float ncScore = (canRiftForce && !noncombatForcerPending && forceValue > 0.0) ? forceValue : 0.0;
+	if (!noBarf || !owned || freeUsed || !plannerAllows || noncombatForcerPending) return "";
+	float ncScore = (canRiftForce && forceValue > 0.0) ? forceValue : 0.0;
 	float luckyScore = (!hasLuckyEffect && canSpendLucky && luckyNetValue > 0.0) ? luckyNetValue : 0.0;
 	if (ncScore <= 0.0 && luckyScore <= 0.0) return "";
 	return ncScore >= luckyScore ? "noncombat" : "semirare";
 }
 
 // Extra forced-noncombat charges available on nobarf days (tuba + free Pill Keeper).
-int smmDNBExtraForcedNoncombatsLeft(boolean noBarf, boolean hasTuba, int tubaUses,
+int smmDNBExtraForcedNoncombatsLeft(boolean noBarf, boolean hasPayPhone, boolean hasTuba, int tubaUses,
 		boolean hasPillKeeper, boolean freePillUsed) {
-	if (!noBarf) return 0;
+	if (!noBarf || !hasPayPhone) return 0;
 	int left = 0;
 	if (hasTuba) left += max(0, 3 - max(0, tubaUses));
 	if (hasPillKeeper && !freePillUsed) left += 1;
@@ -74,6 +74,7 @@ int smmDNBExtraForcedNoncombatsLeft(boolean noBarf, boolean hasTuba, int tubaUse
 int smmDNBExtraForcedNoncombatsLeft() {
 	return smmDNBExtraForcedNoncombatsLeft(
 		smmDNBIsNoBarfNow(),
+		available_amount($item[closed-circuit pay phone]) > 0,
 		available_amount($item[Apriling band tuba]) > 0,
 		get_property("_aprilBandTubaUses").to_int(),
 		available_amount($item[Eight Days a Week Pill Keeper]) > 0,
@@ -254,8 +255,8 @@ string smmDNBPhotoEffectChoice(boolean noBarf, boolean hasPhotoBooth, int effect
 	if (spaceTurns == 0) return "space";
 	if (wildTurns == 0 && towerTurns <= 0 && !more) return "wild";
 	if (spaceTurns < adventures) return "space";
-	if (wildTurns > 0 && towerTurns <= 0 && wildTurns < adventures) return "wild";
-	if (towerTurns > 0 && wildTurns <= 0 && towerTurns < adventures) return "tower";
+	if (wildTurns > 0 && towerTurns <= 0 && !more && wildTurns < adventures) return "wild";
+	if (towerTurns > 0 && wildTurns <= 0 && !less && towerTurns < adventures) return "tower";
 	return "";
 }
 

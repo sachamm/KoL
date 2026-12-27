@@ -57,17 +57,19 @@ void main() {
 		"Pill Keeper picks Sneakisol (noncombat) when forced NC beats Lucky! net value");
 	check(smmDNBPillKeeperChoice(true, true, false, true, 15000.0, false, true, 22000.0, false, true) == "semirare",
 		"Pill Keeper picks Surprise Me (semirare) when Lucky! net value beats forced NC");
-	check(smmDNBPillKeeperChoice(true, true, false, true, 15000.0, false, true, 8000.0, true, true) == "semirare",
-		"Pill Keeper falls back to semirare when a noncombat forcer is already pending");
+	check(smmDNBPillKeeperChoice(true, true, false, true, 15000.0, false, true, 22000.0, true, true) == "",
+		"Pill Keeper refuses to claim semirare or noncombat while a noncombat forcer is pending");
 	check(smmDNBPillKeeperChoice(true, true, false, true, 15000.0, true, true, 22000.0, false, true) == "noncombat",
 		"Pill Keeper picks noncombat when Lucky! effect is already active");
 
 	// Extra forced noncombat count gating
-	check(smmDNBExtraForcedNoncombatsLeft(false, true, 0, true, false) == 0,
+	check(smmDNBExtraForcedNoncombatsLeft(false, true, true, 0, true, false) == 0,
 		"extra forced NC count is 0 on normal Barf days");
-	check(smmDNBExtraForcedNoncombatsLeft(true, true, 0, true, false) == 4,
+	check(smmDNBExtraForcedNoncombatsLeft(true, false, true, 0, true, false) == 0,
+		"extra forced NC count is 0 without closed-circuit pay phone");
+	check(smmDNBExtraForcedNoncombatsLeft(true, true, true, 0, true, false) == 4,
 		"extra forced NC count includes 3 tuba + 1 free Pill Keeper on nobarf days");
-	check(smmDNBExtraForcedNoncombatsLeft(true, true, 2, true, true) == 1,
+	check(smmDNBExtraForcedNoncombatsLeft(true, true, true, 2, true, true) == 1,
 		"extra forced NC count reflects remaining tuba uses once Pill Keeper is spent");
 
 	// -----------------------------------------------------------------------
@@ -174,6 +176,10 @@ void main() {
 		"Photo Booth never counteracts Wild and Westy! with Towering Muscles");
 	check(smmDNBPhotoEffectChoice(true, true, 2, 120, true, "", "", 50, 0, 50) == "space",
 		"Photo Booth extends active space buff when remaining adventures exceed current duration");
+	check(smmDNBPhotoEffectChoice(true, true, 2, 100, true, "", "+combat", 10, 0, 100) == "",
+		"Photo Booth auto-selection never extends Wild and Westy! during a +combat mood");
+	check(smmDNBPhotoEffectChoice(true, true, 2, 100, true, "", "-combat", 0, 10, 100) == "",
+		"Photo Booth auto-selection never extends Towering Muscles during a -combat mood");
 
 	if (failures == 0) print("PASS smmDailyNoBarfTest: " + checks + " checks");
 	else print("FAILED smmDailyNoBarfTest: " + failures + " of " + checks);

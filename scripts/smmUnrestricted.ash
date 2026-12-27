@@ -6259,7 +6259,7 @@ void smmDNBReclaimForcedResourcesNow() {
 			&& my_adventures() > 0 && my_inebriety() <= inebriety_limit()
 			&& current_round() == 0 && !handling_choice()) {
 			if (!forcedNcEnsureNotBeatenUp("Apriling band tuba", "tuba")) return;
-			if (!forcedNcSpendPending()) break;
+			if (!forcedNcSpendPending()) return;
 			int before = get_property("_aprilBandTubaUses").to_int();
 			string forcers = smmDGet("noncombatForcers");
 			visit_url("inventory.php?pwd=" + my_hash() + "&iid=" + $item[Apriling band tuba].to_int() + "&action=aprilplay", false, false);
@@ -6269,6 +6269,9 @@ void smmDNBReclaimForcedResourcesNow() {
 			grindRufusAndTheShadowRiftsForFreeHelper();
 		}
 	}
+
+	// Do not acquire or spend Lucky! if a noncombat forcer is still pending.
+	if (get_property("noncombatForcers") != "" || current_round() > 0 || handling_choice()) return;
 
 	// Eight Days a Week Pill Keeper: free Sneakisol (forced NC) or Surprise Me (Lucky!), whichever scores higher.
 	float luckyNet = smmDNBBestLuckyNetValue();
@@ -6283,25 +6286,26 @@ void smmDNBReclaimForcedResourcesNow() {
 		canLucky,
 		luckyNet,
 		get_property("noncombatForcers") != "",
-		smmGateCommand("pillkeeper free noncombat"));
-	if (pkChoice == "noncombat") {
-		if (forcedNcEnsureNotBeatenUp("Pill Keeper Sneakisol", "pillkeeper") && forcedNcSpendPending()) {
-			string forcers = smmDGet("noncombatForcers");
-			cli_execute("pillkeeper free noncombat");
-			if (get_property("_freePillKeeperUsed").to_boolean()) {
-				forcedNcMarkPending(forcers);
-				grindRufusAndTheShadowRifts(1);
-				grindRufusAndTheShadowRiftsForFreeHelper();
-			}
+		true);
+	if (pkChoice == "noncombat" && smmGateCommand("pillkeeper free noncombat")) {
+		if (!forcedNcEnsureNotBeatenUp("Pill Keeper Sneakisol", "pillkeeper") || !forcedNcSpendPending()) return;
+		string forcers = smmDGet("noncombatForcers");
+		cli_execute("pillkeeper free noncombat");
+		if (get_property("_freePillKeeperUsed").to_boolean()) {
+			forcedNcMarkPending(forcers);
+			grindRufusAndTheShadowRifts(1);
+			grindRufusAndTheShadowRiftsForFreeHelper();
 		}
-	} else if (pkChoice == "semirare") {
+	} else if (pkChoice == "semirare" && smmGateCommand("pillkeeper free semirare")) {
+		if (get_property("noncombatForcers") != "") return;
 		cli_execute("pillkeeper free semirare");
 		if (have_effect($effect[Lucky!]) > 0) smmDNBSpendLuckyOnce("pillkeeper");
 	}
 
 	// Apriling band saxophone: if already owned on a nobarf day and Lucky! is net-positive, spend charges.
-	if (available_amount($item[Apriling band saxophone]) > 0 && smmDNBBestLuckyNetValue() > 0.0) {
+	if (available_amount($item[Apriling band saxophone]) > 0 && get_property("noncombatForcers") == "" && smmDNBBestLuckyNetValue() > 0.0) {
 		while (get_property("_aprilBandSaxophoneUses").to_int() < 3 && have_effect($effect[Lucky!]) == 0
+			&& get_property("noncombatForcers") == ""
 			&& my_adventures() > 0 && my_inebriety() <= inebriety_limit()
 			&& current_round() == 0 && !handling_choice()) {
 			int before = get_property("_aprilBandSaxophoneUses").to_int();
