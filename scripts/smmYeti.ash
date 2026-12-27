@@ -22,14 +22,453 @@ int smmYetiOption(string page,string mode) {
     return selected;
 }
 
+record SmmYetiState {
+    boolean owned;
+    boolean enabled;
+    int xp;
+    int reserve;
+    int spendableXp;
+    boolean adventuresUsed;
+    string activeMode;
+    int lookingCoolTurns;
+    int adventuresRemaining;
+    float turnValue;
+    float drinkExtraAdv;
+    float lookingCoolMeatPerTurn;
+
+    boolean mayamOwned;
+    boolean mayamFurReady;
+    float mayamFurOppCost;
+
+    boolean aprilingHelmetOwned;
+    boolean piccoloOwned;
+    int aprilingInstrumentsUsed;
+    int piccoloUsesUsed;
+    float piccoloSlotOppCost;
+    float piccoloPlayOppCost;
+
+    boolean heartstoneWearable;
+    boolean heartstonePalsUnlocked;
+    int heartstonePalsSpendable;
+    int bestPalsTurns;
+    int heartstonePalsMpCost;
+    int availableMp;
+    float mpValue;
+
+    int compatibleFreeFights;
+    int freeFightBaseFxp;
+    float freeFightDisplacedMeat;
+};
+
+record SmmYetiSource {
+    string id;
+    int fxp;
+    float cost;
+    float costPerFxp;
+    int units;
+    boolean needAcquire;
+    int priority;
+    string reason;
+};
+
+record SmmYetiPlan {
+    string mode;
+    int targetXp;
+    int deficit;
+    float targetValue;
+    float valuePerFxp;
+    int plannedFxp;
+    float plannedCost;
+    float netValue;
+    SmmYetiSource [int] picked;
+    string [string] skipped;
+    boolean admitAdventures;
+    boolean admitEffect;
+    string reason;
+};
+
+float smmYetiSettingFloat(string key,float fallback) {
+    string raw=get_property(key);
+    return raw=="" ? fallback : raw.to_float();
+}
+
+int smmYetiReserveNow() {
+    string raw=get_property("smm.IR.yetiXpReserve");
+    return max(400,raw=="" ? 400 : raw.to_int());
+}
+
+float smmYetiDefaultDrinkAdv() {
+    return max(0.0,smmYetiSettingFloat("smm.yeti.defaultDrinkAdv",25.0));
+}
+
+float smmYetiAdventuresValue(float drinkExtraAdv,float turnValue) {
+    return (drinkExtraAdv>0.0 && turnValue>0.0) ? drinkExtraAdv*turnValue : 0.0;
+}
+
+float smmYetiEffectValue(int lookingCoolTurns,int adventuresRemaining,float meatPerTurn) {
+    if (lookingCoolTurns>=50 || adventuresRemaining<25 || meatPerTurn<=0.0) return 0.0;
+    return min(100,adventuresRemaining)*meatPerTurn;
+}
+
+void smmYetiSortSources(SmmYetiSource [int] items) {
+    int n=count(items);
+    for i from 1 upto n-1 {
+        SmmYetiSource cur=items[i];
+        int j=i-1;
+        while (j>=0 && (items[j].costPerFxp>cur.costPerFxp
+            || (items[j].costPerFxp==cur.costPerFxp && items[j].priority>cur.priority))) {
+            items[j+1]=items[j];
+            j-=1;
+        }
+        items[j+1]=cur;
+    }
+}
+
+SmmYetiPlan smmYetiPlan(SmmYetiState s) {
+    SmmYetiPlan plan;
+    plan.mode="skip";
+    if (!s.owned) { plan.reason="Cooler Yeti not owned"; return plan; }
+    if (!s.enabled) { plan.reason="Cooler Yeti disabled (smm.IR.yeti=false)"; return plan; }
+    if (s.activeMode!="") { plan.reason="Cooler Yeti already prepared ("+s.activeMode+")"; return plan; }
+
+    int reserve=max(400,s.reserve);
+    int effectiveXp=max(0,min(s.xp,s.spendableXp));
+    float advVal=smmYetiAdventuresValue(s.drinkExtraAdv,s.turnValue);
+    float effVal=smmYetiEffectValue(s.lookingCoolTurns,s.adventuresRemaining,s.lookingCoolMeatPerTurn);
+    boolean advEligible=!s.adventuresUsed && advVal>0.0;
+    boolean effEligible=effVal>0.0;
+    float advPerFxp=advEligible ? advVal/400.0 : 0.0;
+    float effPerFxp=effEligible ? effVal/225.0 : 0.0;
+
+    string desiredMode="";
+    if (advEligible && advPerFxp>=effPerFxp) {
+        desiredMode="adventures";
+        plan.targetXp=400+reserve;
+        plan.targetValue=advVal;
+        plan.valuePerFxp=advPerFxp;
+    } else if (effEligible) {
+        desiredMode="effect";
+        plan.targetXp=225+reserve;
+        plan.targetValue=effVal;
+        plan.valuePerFxp=effPerFxp;
+    } else {
+        plan.reason=s.adventuresUsed ? "Cooler Yeti adventures already used and Looking Cool not eligible"
+            : "neither adventures nor Looking Cool is eligible";
+        return plan;
+    }
+
+    plan.deficit=max(0,plan.targetXp-effectiveXp);
+    if (plan.deficit==0) {
+        plan.mode=desiredMode;
+        plan.admitAdventures=(desiredMode=="adventures");
+        plan.admitEffect=(desiredMode=="effect");
+        plan.netValue=plan.targetValue;
+        plan.reason="sufficient spendable XP ("+effectiveXp+" >= "+plan.targetXp+")";
+        return plan;
+    }
+
+    // Build 0-turn candidate sources first (Mayam fur, Apriling piccolo) and sort cheapest cost/fxp first.
+    SmmYetiSource [int] zeroTurn;
+
+    if (!s.mayamOwned) {
+        plan.skipped["mayam.fur"]="Mayam Calendar not owned";
+    } else if (!s.mayamFurReady) {
+        plan.skipped["mayam.fur"]="Mayam fur/meat/wall/yam4 unavailable or reserved in planner";
+    } else {
+        float cost=max(0.0,s.mayamFurOppCost);
+        float cpf=cost/100.0;
+        if (cpf<plan.valuePerFxp) {
+            zeroTurn[count(zeroTurn)]=new SmmYetiSource("mayam.fur",100,cost,cpf,1,false,1,"");
+        } else {
+            plan.skipped["mayam.fur"]="opportunity cost exceeds marginal fxp value";
+        }
+    }
+
+    int playsLeft=max(0,3-s.piccoloUsesUsed);
+    if (playsLeft<=0) {
+        plan.skipped["apriling.piccolo"]="Apriling band piccolo uses exhausted today";
+    } else if (s.piccoloOwned) {
+        float perPlay=max(0.0,s.piccoloPlayOppCost);
+        float cpf=perPlay/40.0;
+        if (cpf<plan.valuePerFxp) {
+            zeroTurn[count(zeroTurn)]=new SmmYetiSource("apriling.piccolo",playsLeft*40,playsLeft*perPlay,cpf,playsLeft,false,2,"");
+        } else {
+            plan.skipped["apriling.piccolo"]="opportunity cost exceeds marginal fxp value";
+        }
+    } else if (!s.aprilingHelmetOwned) {
+        plan.skipped["apriling.piccolo"]="Apriling band helmet not owned";
+    } else if (s.aprilingInstrumentsUsed>=2) {
+        plan.skipped["apriling.piccolo"]="Apriling band instrument slots exhausted today";
+    } else {
+        float totalCost=max(0.0,s.piccoloSlotOppCost)+playsLeft*max(0.0,s.piccoloPlayOppCost);
+        int totalFxp=playsLeft*40;
+        float cpf=totalCost/totalFxp;
+        if (cpf<plan.valuePerFxp) {
+            zeroTurn[count(zeroTurn)]=new SmmYetiSource("apriling.piccolo",totalFxp,totalCost,cpf,playsLeft,true,2,"");
+        } else {
+            plan.skipped["apriling.piccolo"]="opportunity cost exceeds marginal fxp value";
+        }
+    }
+
+    smmYetiSortSources(zeroTurn);
+
+    int rem=plan.deficit;
+    foreach i, src in zeroTurn {
+        if (rem<=0) {
+            plan.skipped[src.id]="deficit already covered by cheaper sources";
+            continue;
+        }
+        SmmYetiSource chosen=src;
+        if (chosen.id=="apriling.piccolo" && !chosen.needAcquire) {
+            int needPlays=min(chosen.units,(rem+39)/40);
+            chosen.units=needPlays;
+            chosen.fxp=needPlays*40;
+            chosen.cost=needPlays*max(0.0,s.piccoloPlayOppCost);
+            chosen.costPerFxp=chosen.fxp>0 ? chosen.cost/chosen.fxp : 0.0;
+        }
+        plan.picked[count(plan.picked)]=chosen;
+        plan.plannedFxp+=chosen.fxp;
+        plan.plannedCost+=chosen.cost;
+        rem=max(0,rem-chosen.fxp);
+    }
+
+    // Combat-based sources: compatible free fights + Heartstone: BUDS (+1 fxp/fight for 25 fights).
+    if (rem<=0) {
+        plan.skipped["heartstone.buds"]="deficit already covered by 0-turn sources";
+        plan.skipped["free.fights"]="deficit already covered by 0-turn sources";
+    } else if (s.compatibleFreeFights<=0 || s.freeFightBaseFxp<=0) {
+        plan.skipped["free.fights"]="no compatible free fights available";
+        plan.skipped["heartstone.buds"]="no compatible free fights to pair with Best Pals";
+    } else {
+        boolean budsReady=s.heartstoneWearable && s.heartstonePalsUnlocked
+            && s.heartstonePalsSpendable>0 && s.bestPalsTurns==0 && s.availableMp>=s.heartstonePalsMpCost;
+        float ffOpp=max(0.0,s.freeFightDisplacedMeat);
+        float budsCost=max(0.0,s.heartstonePalsMpCost*max(0.0,s.mpValue));
+        int basePerFight=s.freeFightBaseFxp+(s.bestPalsTurns>0 ? 1 : 0);
+
+        if (budsReady) {
+            int boostedPerFight=s.freeFightBaseFxp+1;
+            int maxBoostedFights=min(25,s.compatibleFreeFights);
+            int fightsUsed;
+            int totalFxp;
+            if (rem<=maxBoostedFights*boostedPerFight) {
+                fightsUsed=(rem+boostedPerFight-1)/boostedPerFight;
+                totalFxp=fightsUsed*boostedPerFight;
+            } else {
+                int extraRem=rem-maxBoostedFights*boostedPerFight;
+                int extraFights=min(s.compatibleFreeFights-maxBoostedFights,(extraRem+s.freeFightBaseFxp-1)/s.freeFightBaseFxp);
+                fightsUsed=maxBoostedFights+extraFights;
+                totalFxp=maxBoostedFights*boostedPerFight+extraFights*s.freeFightBaseFxp;
+            }
+            int budsFxp=min(25,fightsUsed);
+            int baseFxpTotal=totalFxp-budsFxp;
+            float combinedCost=budsCost+fightsUsed*ffOpp;
+            float combinedCpf=totalFxp>0 ? combinedCost/totalFxp : 1000000000.0;
+            float budsOnlyCpf=budsFxp>0 ? budsCost/budsFxp : 1000000000.0;
+            float noBudsCpf=ffOpp/basePerFight;
+
+            if (combinedCpf<plan.valuePerFxp && budsOnlyCpf<plan.valuePerFxp) {
+                plan.picked[count(plan.picked)]=new SmmYetiSource("heartstone.buds",budsFxp,budsCost,budsOnlyCpf,1,false,3,"");
+                plan.picked[count(plan.picked)]=new SmmYetiSource("free.fights",baseFxpTotal,fightsUsed*ffOpp,baseFxpTotal>0 ? (fightsUsed*ffOpp)/baseFxpTotal : 0.0,fightsUsed,false,4,"");
+                plan.plannedFxp+=totalFxp;
+                plan.plannedCost+=combinedCost;
+                rem=max(0,rem-totalFxp);
+            } else if (noBudsCpf<plan.valuePerFxp) {
+                int noBudsFights=min(s.compatibleFreeFights,(rem+basePerFight-1)/basePerFight);
+                int noBudsFxp=noBudsFights*basePerFight;
+                plan.skipped["heartstone.buds"]="MP cost exceeds marginal fxp value";
+                plan.picked[count(plan.picked)]=new SmmYetiSource("free.fights",noBudsFxp,noBudsFights*ffOpp,noBudsCpf,noBudsFights,false,4,"");
+                plan.plannedFxp+=noBudsFxp;
+                plan.plannedCost+=noBudsFights*ffOpp;
+                rem=max(0,rem-noBudsFxp);
+            } else {
+                plan.skipped["heartstone.buds"]="no net-positive free fights to pair with Best Pals";
+                plan.skipped["free.fights"]="opportunity cost exceeds marginal fxp value";
+            }
+        } else {
+            if (!s.heartstoneWearable) plan.skipped["heartstone.buds"]="Heartstone not wearable";
+            else if (!s.heartstonePalsUnlocked) plan.skipped["heartstone.buds"]="Heartstone: BUDS not unlocked";
+            else if (s.bestPalsTurns>0) plan.skipped["heartstone.buds"]="Best Pals already active";
+            else if (s.heartstonePalsSpendable<=0) plan.skipped["heartstone.buds"]="heart.pals exhausted or reserved in planner";
+            else plan.skipped["heartstone.buds"]="insufficient MP for Heartstone: BUDS";
+
+            float noBudsCpf=ffOpp/basePerFight;
+            if (noBudsCpf<plan.valuePerFxp) {
+                int noBudsFights=min(s.compatibleFreeFights,(rem+basePerFight-1)/basePerFight);
+                int noBudsFxp=noBudsFights*basePerFight;
+                plan.picked[count(plan.picked)]=new SmmYetiSource("free.fights",noBudsFxp,noBudsFights*ffOpp,noBudsCpf,noBudsFights,false,4,"");
+                plan.plannedFxp+=noBudsFxp;
+                plan.plannedCost+=noBudsFights*ffOpp;
+                rem=max(0,rem-noBudsFxp);
+            } else {
+                plan.skipped["free.fights"]="opportunity cost exceeds marginal fxp value";
+            }
+        }
+    }
+
+    int projectedXp=effectiveXp+plan.plannedFxp;
+    plan.netValue=plan.plannedFxp*plan.valuePerFxp-plan.plannedCost;
+    if (smmYetiAffordable(projectedXp,reserve,desiredMode)) {
+        plan.mode=desiredMode;
+        plan.admitAdventures=(desiredMode=="adventures");
+        plan.admitEffect=(desiredMode=="effect");
+        plan.reason="admitted "+desiredMode+" (projected "+projectedXp+" >= "+plan.targetXp+", +"+plan.plannedFxp+" fxp)";
+    } else if (plan.plannedFxp>0) {
+        plan.mode="climb";
+        plan.admitAdventures=false;
+        plan.admitEffect=false;
+        plan.reason="climbing toward "+desiredMode+" ("+effectiveXp+" + "+plan.plannedFxp+" < "+plan.targetXp+")";
+    } else {
+        plan.mode="skip";
+        plan.admitAdventures=false;
+        plan.admitEffect=false;
+        plan.reason="insufficient spendable XP ("+effectiveXp+" < "+plan.targetXp+") and no net-positive sources available";
+    }
+    return plan;
+}
+
+boolean smmYetiMayamFurReady(SmmRPResource [string] pools,SmmRPReservation [int] holds,string owner) {
+    string used=","+get_property("_mayamSymbolsUsed")+",";
+    foreach i, sym in $strings[fur,meat,wall,yam4] {
+        if (used.contains_text(","+sym+",")) return false;
+        if (smmRPSpendable("mayam."+sym,owner,pools,holds)<1) return false;
+    }
+    return true;
+}
+
+SmmYetiState smmYetiLiveState(float drinkExtraAdv) {
+    SmmYetiState s;
+    if (my_id()<1) return s;
+    familiar yeti=$familiar[Cooler Yeti];
+    s.owned=have_familiar(yeti);
+    s.enabled=get_property("smm.IR.yeti")!="false";
+    s.xp=s.owned ? yeti.experience : 0;
+    s.reserve=smmYetiReserveNow();
+    SmmRPResource [string] pools=smmRPLiveResources();
+    SmmRPReservation [int] holds=smmRPReservations();
+    string owner=smmRPOwner();
+    s.spendableXp=smmRPSpendable("yeti.xp",owner,pools,holds);
+    s.adventuresUsed=get_property("_coolerYetiAdventures").to_boolean();
+    s.activeMode=get_property("coolerYetiMode");
+    s.lookingCoolTurns=have_effect($effect[Looking Cool]);
+    s.adventuresRemaining=my_adventures();
+    s.turnValue=max(0.0,smmYetiSettingFloat("smm.TurnValue",4500.0));
+    s.drinkExtraAdv=drinkExtraAdv;
+    s.lookingCoolMeatPerTurn=max(0.0,smmYetiSettingFloat("smm.yeti.lookingCoolMeatPerTurn",250.0));
+
+    s.mayamOwned=(item_amount($item[Mayam Calendar])+equipped_amount($item[Mayam Calendar]))>0;
+    s.mayamFurReady=s.mayamOwned && smmYetiMayamFurReady(pools,holds,owner);
+    s.mayamFurOppCost=max(0.0,smmYetiSettingFloat("smm.yeti.mayamOppCost",0.0));
+
+    s.aprilingHelmetOwned=available_amount($item[Apriling band helmet])>0;
+    s.piccoloOwned=available_amount($item[Apriling band piccolo])>0;
+    s.aprilingInstrumentsUsed=get_property("_aprilBandInstruments").to_int();
+    s.piccoloUsesUsed=get_property("_aprilBandPiccoloUses").to_int();
+    s.piccoloSlotOppCost=max(0.0,smmYetiSettingFloat("smm.yeti.piccoloSlotOppCost",20000.0));
+    s.piccoloPlayOppCost=max(0.0,smmYetiSettingFloat("smm.yeti.piccoloPlayOppCost",0.0));
+
+    s.heartstoneWearable=available_amount($item[Heartstone])>0 && can_equip($item[Heartstone]);
+    s.heartstonePalsUnlocked=get_property("heartstonePalsUnlocked").to_boolean();
+    s.heartstonePalsSpendable=smmRPSpendable("heart.pals",owner,pools,holds);
+    s.bestPalsTurns=have_effect($effect[Best Pals]);
+    s.heartstonePalsMpCost=mp_cost(to_skill(7590));
+    s.availableMp=my_mp();
+    s.mpValue=max(0.0,smmYetiSettingFloat("smm.IR.mpValue",1.0));
+
+    s.compatibleFreeFights=0;
+    s.freeFightBaseFxp=2;
+    s.freeFightDisplacedMeat=max(0.0,smmYetiSettingFloat("smm.yeti.freeFightDisplacedMeat",1200.0));
+    return s;
+}
+
+boolean smmYetiWantsAprilingPiccolo() {
+    if (my_id()<1) return false;
+    SmmYetiState s=smmYetiLiveState(smmYetiDefaultDrinkAdv());
+    if (!s.owned || !s.enabled || s.piccoloOwned || s.adventuresUsed) return false;
+    SmmYetiPlan plan=smmYetiPlan(s);
+    foreach i, src in plan.picked if (src.id=="apriling.piccolo" && src.needAcquire) return true;
+    return false;
+}
+
+boolean smmYetiWantsMayamFur() {
+    if (my_id()<1) return false;
+    SmmYetiState s=smmYetiLiveState(smmYetiDefaultDrinkAdv());
+    if (!s.owned || !s.enabled || !s.mayamOwned || !s.mayamFurReady) return false;
+    int target=400+max(400,s.reserve);
+    if (s.xp>=target) return false;
+    float advPerFxp=smmYetiAdventuresValue(s.drinkExtraAdv,s.turnValue)/400.0;
+    return advPerFxp>0.0 && (max(0.0,s.mayamFurOppCost)/100.0)<advPerFxp;
+}
+
+SmmYetiPlan smmYetiSupply(float drinkExtraAdv) {
+    SmmYetiState state=smmYetiLiveState(drinkExtraAdv);
+    SmmYetiPlan plan=smmYetiPlan(state);
+    if (my_id()<1 || current_round()>0 || handling_choice() || count(plan.picked)==0) return plan;
+
+    familiar yeti=$familiar[Cooler Yeti];
+    familiar previous=my_familiar();
+    item previousGear=equipped_item($slot[familiar]);
+    string script=get_property("familiarScript");
+    boolean ranAny;
+    SmmRPLease lease=smmRPBegin(smmRPOwner());
+    try {
+        set_property("familiarScript","");
+        foreach i, src in plan.picked {
+            if (current_round()>0 || handling_choice()) break;
+            if (src.id=="mayam.fur") {
+                SmmRPResource [string] pools=smmRPLiveResources();
+                SmmRPReservation [int] holds=smmRPReservations();
+                if (!smmYetiMayamFurReady(pools,holds,smmRPOwner())) continue;
+                if (use_familiar(yeti) && cli_execute("mayam rings fur meat wall yam")) {
+                    visit_url("familiar.php");
+                    ranAny=true;
+                }
+            } else if (src.id=="apriling.piccolo") {
+                if (src.needAcquire && !have_item($item[Apriling band piccolo]) && get_property("_aprilBandInstruments").to_int()<2) {
+                    cli_execute("apriling piccolo");
+                }
+                if (!have_item($item[Apriling band piccolo])) continue;
+                if (!use_familiar(yeti)) continue;
+                int playsWanted=src.units;
+                for p from 1 upto playsWanted {
+                    int beforeUses=get_property("_aprilBandPiccoloUses").to_int();
+                    if (beforeUses>=3 || current_round()>0 || handling_choice()) break;
+                    visit_url("inventory.php?pwd="+my_hash()+"&iid="+$item[Apriling band piccolo].to_int()+"&action=aprilplay",false,false);
+                    if (get_property("_aprilBandPiccoloUses").to_int()<=beforeUses) break;
+                    ranAny=true;
+                }
+                visit_url("familiar.php");
+            } else if (src.id=="heartstone.buds") {
+                if (available_amount($item[Heartstone])>0 && can_equip($item[Heartstone])
+                    && get_property("heartstonePalsUnlocked").to_boolean()
+                    && have_effect($effect[Best Pals])==0
+                    && smmRPSpendable("heart.pals",smmRPOwner(),smmRPLiveResources(),smmRPReservations())>0) {
+                    if (smmRPUseSkill(1,to_skill(7590))) ranAny=true;
+                }
+            }
+        }
+    } finally {
+        try {
+            if (current_round()==0 && !handling_choice()) {
+                if (!use_familiar(previous) || equipped_item($slot[familiar])!=previousGear)
+                    abort("Cooler Yeti: could not restore the previous familiar and gear after XP supply.");
+            }
+        } finally {
+            set_property("familiarScript",script);
+            smmRPFinish(lease);
+        }
+    }
+    return ranAny ? smmYetiPlan(smmYetiLiveState(drinkExtraAdv)) : plan;
+}
+
 boolean smmYetiPrepare(string mode) {
     familiar yeti=$familiar[Cooler Yeti];
-    int reserve=max(400,get_property("smm.IR.yetiXpReserve")=="" ? 400 : get_property("smm.IR.yetiXpReserve").to_int());
+    int reserve=smmYetiReserveNow();
     if (my_id()<1 || get_property("smm.IR.yeti")=="false" || !have_familiar(yeti)
         || current_round()>0 || handling_choice() || get_property("coolerYetiMode")!=""
-        || (mode=="adventures" && get_property("_coolerYetiAdventures").to_boolean())
-        || !smmYetiAffordable(yeti.experience,reserve,mode)
-        || smmRPSpendable("yeti.xp",smmRPOwner(),smmRPLiveResources(),smmRPReservations())<smmYetiCost(mode)) return false;
+        || (mode=="adventures" && get_property("_coolerYetiAdventures").to_boolean())) return false;
+    int spendable=smmRPSpendable("yeti.xp",smmRPOwner(),smmRPLiveResources(),smmRPReservations());
+    if (!smmYetiAffordable(min(yeti.experience,spendable),reserve,mode)) return false;
     familiar previous=my_familiar(); item previousGear=equipped_item($slot[familiar]);
     string script=get_property("familiarScript");
     int turns=total_turns_played(); int adv=my_adventures(); int meat=my_meat(); int xp=yeti.experience;
@@ -39,8 +478,9 @@ boolean smmYetiPrepare(string mode) {
         if (use_familiar(yeti)) {
             string page=visit_url("main.php?talktoyeti=1");
             int option=smmYetiOption(page,mode);
+            int spendableNow=smmRPSpendable("yeti.xp",smmRPOwner(),smmRPLiveResources(),smmRPReservations());
             if (handling_choice() && last_choice()==1560 && option>0
-                && smmRPSpendable("yeti.xp",smmRPOwner(),smmRPLiveResources(),smmRPReservations())>=smmYetiCost(mode)) {
+                && smmYetiAffordable(min(yeti.experience,spendableNow),reserve,mode)) {
                 run_choice(option);
                 visit_url("familiar.php"); // refresh the XP spent, not just the mode flag
                 prepared=get_property("coolerYetiMode")==mode && yeti.experience==xp-smmYetiCost(mode)

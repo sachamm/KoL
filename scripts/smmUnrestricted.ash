@@ -13,6 +13,7 @@ import <smmForcedNcValues.ash>
 import <smmWorksheds.ash>
 import <smmChoir.ash>
 import <smmMayam.ash>
+import <smmYeti.ash>
 string __unrestricted_version = "0.9";
 
 /*
@@ -3478,8 +3479,19 @@ void burnMayamCalendar(boolean genTurns) {
         cli_execute("mayam resonance stuffed yam stinkbomb");
 
     if (mayamSymbolsAvailable("fur,meat,wall,yam4")) {
-        use_familiar($familiar[Pocket Professor]);
-        cli_execute("mayam rings fur meat wall yam");
+        familiar prevFam = my_familiar();
+        item prevGear = equipped_item($slot[familiar]);
+        familiar targetFam = smmYetiWantsMayamFur() ? $familiar[Cooler Yeti] : $familiar[Pocket Professor];
+        use_familiar(targetFam);
+        try {
+            cli_execute("mayam rings fur meat wall yam");
+            if (targetFam == $familiar[Cooler Yeti]) visit_url("familiar.php");
+        } finally {
+            if (targetFam == $familiar[Cooler Yeti] && current_round() == 0 && !handling_choice()) {
+                use_familiar(prevFam);
+                if (prevGear != $item[none] && equipped_item($slot[familiar]) != prevGear) equip($slot[familiar], prevGear);
+            }
+        }
     }
     } finally { smmRPFinish(lease); }
 }
@@ -3728,6 +3740,9 @@ void setupItems() {
     }
     if (!have_item($item[Apriling band saxophone]) && "_aprilBandInstruments".get_property().to_int() < 2) {
         cli_execute("apriling sax");
+    }
+    if (smmYetiWantsAprilingPiccolo() && !have_item($item[Apriling band piccolo]) && "_aprilBandInstruments".get_property().to_int() < 2) {
+        cli_execute("apriling piccolo");
     }
     if (!have_item($item[Apriling band quad tom]) && "_aprilBandInstruments".get_property().to_int() < 2) {
         cli_execute("apriling drum");

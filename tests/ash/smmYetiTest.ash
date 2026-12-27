@@ -1,0 +1,201 @@
+import <smmYeti.ash>
+
+int checks;
+int failures;
+
+void check(boolean ok, string why) {
+	checks += 1;
+	if (!ok) {
+		failures += 1;
+		print("FAIL: " + why);
+	}
+}
+
+SmmYetiState baseState() {
+	SmmYetiState s;
+	s.owned = true;
+	s.enabled = true;
+	s.xp = 0;
+	s.reserve = 400;
+	s.spendableXp = 0;
+	s.adventuresUsed = false;
+	s.activeMode = "";
+	s.lookingCoolTurns = 0;
+	s.adventuresRemaining = 100;
+	s.turnValue = 4500.0;
+	s.drinkExtraAdv = 30.0; // 135,000 Meat gross -> 337.5 Meat/fxp
+	s.lookingCoolMeatPerTurn = 250.0; // 25,000 Meat gross -> 111.11 Meat/fxp
+
+	s.mayamOwned = true;
+	s.mayamFurReady = true;
+	s.mayamFurOppCost = 0.0;
+
+	s.aprilingHelmetOwned = true;
+	s.piccoloOwned = false;
+	s.aprilingInstrumentsUsed = 1;
+	s.piccoloUsesUsed = 0;
+	s.piccoloSlotOppCost = 20000.0; // 166.67 Meat/fxp for 120 fxp
+	s.piccoloPlayOppCost = 0.0;
+
+	s.heartstoneWearable = true;
+	s.heartstonePalsUnlocked = true;
+	s.heartstonePalsSpendable = 5;
+	s.bestPalsTurns = 0;
+	s.heartstonePalsMpCost = 25;
+	s.availableMp = 500;
+	s.mpValue = 1.0;
+
+	s.compatibleFreeFights = 30;
+	s.freeFightBaseFxp = 2;
+	s.freeFightDisplacedMeat = 900.0; // with BUDS (3 fxp/fight) -> 300 Meat/fxp < 337.5
+	return s;
+}
+
+void main() {
+	// 1. Initial climb from 0 XP: picks cheapest net-positive sources in order and holds (no Looking Cool bleed).
+	SmmYetiState s1 = baseState();
+	SmmYetiPlan p1 = smmYetiPlan(s1);
+	check(p1.mode == "climb" && !p1.admitAdventures && !p1.admitEffect,
+		"initial climb from 0 XP enters climb mode without prematurely admitting adventures or Looking Cool");
+	check(p1.targetXp == 800 && p1.deficit == 800, "initial climb targets 800 XP (400 cost + 400 reserve)");
+	check(count(p1.picked) == 4 && p1.picked[0].id == "mayam.fur" && p1.picked[1].id == "apriling.piccolo"
+		&& p1.picked[2].id == "heartstone.buds" && p1.picked[3].id == "free.fights",
+		"initial climb picks sources in cheapest cost/fxp order: mayam.fur, apriling.piccolo, heartstone.buds, free.fights");
+	check(p1.picked[1].needAcquire && p1.picked[1].units == 3 && p1.picked[1].fxp == 120,
+		"unowned piccolo is acquired for all 3 plays (+120 fxp) when slot opp cost beats marginal fxp value");
+	check(p1.picked[2].fxp == 25 && p1.picked[3].units == 30 && p1.picked[3].fxp == 60,
+		"Heartstone BUDS adds +25 fxp across 25 fights and free fights add 60 base fxp without double-counting");
+	check(p1.plannedFxp == 305 && p1.netValue > 0.0, "initial climb totals +305 fxp with positive net value");
+
+	// 2. Sustaining 400 fxp/day reaches 800 XP and admits adventures.
+	SmmYetiState s2 = baseState();
+	s2.xp = 400;
+	s2.spendableXp = 400;
+	s2.compatibleFreeFights = 60;
+	s2.freeFightBaseFxp = 3; // 4 fxp/fight with BUDS (first 25 = 100 fxp), 3 fxp/fight after (27 fights = 81 fxp)
+	SmmYetiPlan p2 = smmYetiPlan(s2);
+	check(p2.mode == "adventures" && p2.admitAdventures && !p2.admitEffect,
+		"sustaining 400 fxp/day from 400 XP admits adventures once projected XP reaches 800");
+	check(p2.plannedFxp == 401 && p2.netValue > 0.0,
+		"sustain plan supplies 100 (mayam) + 120 (piccolo) + 25 (buds) + 156 (52 free fights) = 401 fxp");
+
+	// 3. Cheapest-source selection: owned piccolo (0/fxp) beats costly Mayam fur (50/fxp) and stops once deficit is met.
+	SmmYetiState s3 = baseState();
+	s3.xp = 720;
+	s3.spendableXp = 720;
+	s3.mayamFurOppCost = 5000.0; // 50 Meat/fxp
+	s3.piccoloOwned = true;
+	s3.piccoloPlayOppCost = 0.0; // 0 Meat/fxp
+	SmmYetiPlan p3 = smmYetiPlan(s3);
+	check(p3.mode == "adventures" && p3.admitAdventures, "720 XP + 2 owned piccolo plays reaches 800 XP and admits adventures");
+	check(count(p3.picked) == 1 && p3.picked[0].id == "apriling.piccolo" && p3.picked[0].units == 2 && p3.picked[0].fxp == 80,
+		"owned piccolo (0/fxp) beats Mayam fur (50/fxp) and only uses the 2 plays needed for the 80 fxp deficit");
+	check(p3.skipped["mayam.fur"] == "deficit already covered by cheaper sources",
+		"more expensive Mayam fur is skipped once cheaper source covers the deficit");
+	check(p3.skipped["free.fights"] == "deficit already covered by 0-turn sources",
+		"combat sources are skipped when 0-turn sources already cover the deficit");
+
+	// 4. Opportunity-cost rejection: overpriced free fights and overpriced piccolo slot are skipped.
+	SmmYetiState s4 = baseState();
+	s4.xp = 400;
+	s4.spendableXp = 400;
+	s4.piccoloSlotOppCost = 50000.0; // 416.7/fxp > 337.5
+	s4.freeFightDisplacedMeat = 2000.0; // 666.7/fxp > 337.5
+	SmmYetiPlan p4 = smmYetiPlan(s4);
+	check(p4.mode == "climb" && count(p4.picked) == 1 && p4.picked[0].id == "mayam.fur",
+		"overpriced piccolo slot and free fights are skipped while cheap Mayam fur is still selected");
+	check(p4.skipped["apriling.piccolo"] == "opportunity cost exceeds marginal fxp value",
+		"overpriced piccolo records opportunity-cost skip reason");
+	check(p4.skipped["free.fights"] == "opportunity cost exceeds marginal fxp value",
+		"overpriced free fights record opportunity-cost skip reason");
+
+	// 5. Reserve compliance (smm.IR.yetiXpReserve > 400).
+	SmmYetiState s5 = baseState();
+	s5.xp = 900;
+	s5.spendableXp = 900;
+	s5.reserve = 600; // target 1000
+	s5.mayamOwned = false;
+	s5.aprilingHelmetOwned = false;
+	s5.compatibleFreeFights = 0;
+	SmmYetiPlan p5 = smmYetiPlan(s5);
+	check(p5.mode == "skip" && !p5.admitAdventures && p5.targetXp == 1000 && p5.deficit == 100,
+		"explicit reserve of 600 requires 1000 XP for adventures and refuses at 900 XP");
+	s5.xp = 1000;
+	s5.spendableXp = 1000;
+	SmmYetiPlan p5b = smmYetiPlan(s5);
+	check(p5b.mode == "adventures" && p5b.admitAdventures && p5b.deficit == 0,
+		"1000 XP meets explicit 600 reserve + 400 cost and admits adventures immediately");
+
+	// 6. Planner reservation compliance on yeti.xp, mayam.fur, and heart.pals.
+	SmmYetiState s6 = baseState();
+	s6.xp = 800;
+	s6.spendableXp = 700; // 100 yeti.xp reserved by another planner owner
+	s6.mayamFurReady = false; // mayam.fur reserved by another planner owner
+	s6.heartstonePalsSpendable = 0; // heart.pals reserved by another planner owner
+	s6.aprilingHelmetOwned = false;
+	s6.freeFightBaseFxp = 4; // 900/4 = 225 < 337.5, so free fights without BUDS still net-positive
+	SmmYetiPlan p6 = smmYetiPlan(s6);
+	check(p6.deficit == 100 && p6.skipped["mayam.fur"].contains_text("reserved in planner"),
+		"yeti.xp and mayam.fur planner reservations are respected");
+	check(p6.skipped["heartstone.buds"].contains_text("reserved in planner"),
+		"heart.pals planner reservation skips Heartstone: BUDS");
+	check(count(p6.picked) == 1 && p6.picked[0].id == "free.fights" && p6.picked[0].units == 25 && p6.admitAdventures,
+		"with mayam.fur and heart.pals reserved, Yeti uses 25 unboosted free fights (+100 fxp) to cover the 100 fxp gap");
+
+	// 7. Holding during climb vs Looking Cool fallback.
+	SmmYetiState s7 = baseState();
+	s7.xp = 650;
+	s7.spendableXp = 650;
+	s7.mayamOwned = false;
+	s7.aprilingHelmetOwned = false;
+	s7.compatibleFreeFights = 0;
+	SmmYetiPlan p7 = smmYetiPlan(s7);
+	check(p7.mode == "skip" && !p7.admitAdventures && !p7.admitEffect,
+		"at 650 XP with adventures still eligible and no sources left today, holds XP instead of bleeding 225 on Looking Cool");
+
+	// 7b. Looking Cool fallback when adventures already used today.
+	s7.adventuresUsed = true;
+	SmmYetiPlan p7b = smmYetiPlan(s7);
+	check(p7b.mode == "effect" && !p7b.admitAdventures && p7b.admitEffect && p7b.targetXp == 625,
+		"falls back to Looking Cool (625 XP) when adventures is already used today");
+
+	// 7c. Looking Cool fallback when no sober drink exists in diet.
+	s7.adventuresUsed = false;
+	s7.drinkExtraAdv = 0.0;
+	SmmYetiPlan p7c = smmYetiPlan(s7);
+	check(p7c.mode == "effect" && !p7c.admitAdventures && p7c.admitEffect,
+		"falls back to Looking Cool when diet has no eligible sober drink");
+
+	// 7d. Looking Cool beats tiny drink (2 adv -> 22.5/fxp < 111.1/fxp).
+	s7.drinkExtraAdv = 2.0;
+	SmmYetiPlan p7d = smmYetiPlan(s7);
+	check(p7d.mode == "effect" && p7d.admitEffect,
+		"prefers Looking Cool when doubling a small drink has lower value per fxp");
+
+	// 7e. Looking Cool refuses overpriced unowned piccolo (166.7/fxp > 111.1/fxp).
+	SmmYetiState s7e = baseState();
+	s7e.xp = 500;
+	s7e.spendableXp = 500;
+	s7e.adventuresUsed = true;
+	s7e.mayamOwned = false;
+	s7e.compatibleFreeFights = 0;
+	SmmYetiPlan p7e = smmYetiPlan(s7e);
+	check(p7e.mode == "skip" && !p7e.admitEffect && p7e.skipped["apriling.piccolo"] == "opportunity cost exceeds marginal fxp value",
+		"Looking Cool does not pay 20k Apriling slot opportunity cost (166.7/fxp > 111.1/fxp)");
+
+	// 8. Guard conditions and logged-out safety.
+	SmmYetiState s8 = baseState();
+	s8.enabled = false;
+	check(smmYetiPlan(s8).mode == "skip", "disabled Yeti (smm.IR.yeti=false) skips");
+	s8.enabled = true;
+	s8.owned = false;
+	check(smmYetiPlan(s8).mode == "skip", "unowned Yeti skips");
+	s8.owned = true;
+	s8.activeMode = "adventures";
+	check(smmYetiPlan(s8).mode == "skip", "already-prepared Yeti skips");
+	check(!smmYetiWantsAprilingPiccolo() && !smmYetiWantsMayamFur() && smmYetiSupply(30.0).mode == "skip",
+		"logged-out live wrappers refuse cleanly without acting");
+
+	if (failures == 0) print("PASS smmYetiTest: " + checks + " checks");
+	else print("FAILED smmYetiTest: " + failures + " of " + checks);
+}
