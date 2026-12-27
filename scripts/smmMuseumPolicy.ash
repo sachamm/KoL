@@ -2,7 +2,6 @@ import <smmUtils.ash>
 import <smmRunReserve.ash>
 import <smmResourcePlanner.ash>
 import <smmDailyCrimboCloseRules.ash>
-import <smmPickaxeLedger.ash>
 
 // Museum rank #1 is preferred; top ten is an intermediate acceptable result.
 // Rankings come from the Museum ranking store in smmUtils.ash (kept across days,

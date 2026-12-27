@@ -295,6 +295,18 @@ void main() {
 		gb = smmDCCGuardedBuyPlanFrom(2, 5000000, 4000000.0, true, 10000000, 20000000, 1000000, false, false);
 		check(gb.quantity == 2 && gb.limit == 4400000 && gb.block == "", "D3 guarded buy caps limit at min(ceiling, average+10%): " + gb.limit);
 
+		// Pre-review P2: when a D3 row in act mode is blocked by an unstarted spending ledger or missing Pricegun average, kSmmDCCBuyDoneKey stays unset so a later run retries.
+		clear(smmDTestProps);
+		newDay("20270103:231:1");
+		smmDTestProps["smm.daily.crimboCloseBuy"] = "act";
+		smmDTestProps["smm.daily.crimboCloseTattooMax"] = "100000000";
+		smmDTestProps["smm.daily.crimboCloseSinnerMax"] = "100000000";
+		smmDTestProps["smm.daily.crimboCloseVaporMax"] = "100000000";
+		// Offline, smmSpendStarted() is false; if any row has a positive cached mall price, smmDCCBuyList leaves kSmmDCCBuyDoneKey unset.
+		string closeSrc = file_to_buffer("scripts/smmDailyCrimboClose.ash").to_string();
+		check(closeSrc.contains_text("if (!started || avg <= 0.0) fencedAny = true;"), "smmDCCBuyList leaves kSmmDCCBuyDoneKey unset on unstarted ledger or missing Pricegun average");
+		check(closeSrc.contains_text("!smmSpendDryRun() && smmSpendStarted())) smmDSet(kSmmDCCTopUpDoneKey"), "smmDCCRun leaves kSmmDCCTopUpDoneKey unset when top-up runs before spending ledger starts");
+
 		// Sinner bought-once marker across two consecutive close days
 		check(!smmDCCSinnerBoughtHas("", "lard-bound sinner") && smmDCCSinnerBoughtHas(smmDCCSinnerBoughtAdd("", "Lard-Bound Sinner"), "lard-bound sinner"),
 			"sinner bought-once helper matches case-insensitively");

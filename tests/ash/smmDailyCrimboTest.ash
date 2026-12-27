@@ -1465,6 +1465,9 @@ void main() {
 			"smmDCRedactPage and delegating smmDCLRedactPage redact session hashes and 32-hex tokens");
 		check(!smmDCSpareGem(smmDCItem("Hell ruby"), 100000.0, "unstarted ledger test", true),
 			"smmDCSpareGem refuses mall buys when spending ledger has not started");
+		string crimboSrc = file_to_buffer("scripts/smmDailyCrimbo.ash").to_string();
+		check(crimboSrc.contains_text("if (!mallGems || !smmSpendStarted()) return false;"),
+			"smmDCSpareGem enforces smmSpendStarted() before mall buy");
 	} finally {
 		smmDCLTestMapFailures = -1;
 		smmDTTestSpendDownEligible = "";

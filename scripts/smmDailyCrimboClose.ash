@@ -442,9 +442,11 @@ void smmDCCBuyList(string task, SmmDCCPhase p) {
 		}
 		item it = smmDCItem(r.name);
 		float avg = smmSpendAveragePrice(it);
-		SmmDCCGuardedBuy plan = smmDCCGuardedBuyPlanFrom(r.buy, r.ceiling, avg, smmSpendStarted(), smmSpendBudget(),
+		boolean started = smmSpendStarted();
+		SmmDCCGuardedBuy plan = smmDCCGuardedBuyPlanFrom(r.buy, r.ceiling, avg, started, smmSpendBudget(),
 			my_meat(), max(smmDSettingInt("meatReserve"), smmSpendMeatReserve()), fenced, dryRun);
 		if (plan.quantity <= 0) {
+			if (!started || avg <= 0.0) fencedAny = true; // temporary block: retry on a later run today
 			smmDLog(task, "NOTE", line + ": not bought (" + plan.block + ")");
 			continue;
 		}
@@ -487,7 +489,7 @@ void smmDCCRun() {
 		if (!p.closeOn) smmDLog(task, "NOTE", "preview (the close starts on game day " + p.start + "; nothing is refreshed, made, bought, deposited or listed before it), from the stored rankings:");
 		else smmDCCRefreshRankings(task);
 		smmDCCTopUpAll(task, act); // re-planned from the case and inventory, so a rerun after an abort tops up only what is still missing
-		if (!act || (smmDGet("smm.daily.buyFence") == "" && !smmSpendDryRun())) smmDSet(kSmmDCCTopUpDoneKey, topUpDone); // fenced: a later run buys what was refused
+		if (!act || (smmDGet("smm.daily.buyFence") == "" && !smmSpendDryRun() && smmSpendStarted())) smmDSet(kSmmDCCTopUpDoneKey, topUpDone); // fenced or unstarted ledger: a later run retries
 	}
 	if (mode != "off" && !ended && p.closeOn) listed = smmDCCListAll(task, mode == "act"); // after the event only D3 rows remain
 	if (mode != "off" && !ended && p.afterFinal) {

@@ -173,11 +173,13 @@ void testWorkshedDefaults() {
  // #515, #705: guard tower drops are held for inventory, not cased.
  int tower = listedDefaults("all", "12529:demonhorn cap|12534:double-ended trumpet|12535:d3-99");
  // #703: Dec 23-26 Crimbo items paused in full (12532 is untradeable, 12522 may be absent from r29564).
+ string [int] dec23Names = { 12532: "demon cuticle", 12522: "infernal shaker", 12520: "encoded tattoo" };
  int dec23 = 0;
- foreach i, id in int [int] { 0: 12532, 1: 12522, 2: 12520 } {
-  check(smmMuseumPauseDefault(id) == "all", "item " + id + " defaults to pause all");
+ foreach id, wantName in dec23Names {
+  check(smmMuseumPauseDefault(id) == "all", "item " + id + " (" + wantName + ") defaults to pause all");
   item it = id.to_item();
   if (it != $item[none]) {
+   check(it.name == wantName, "item " + id + " is " + wantName + ", got " + it.name);
    check(smmMuseumPause(it) == "all", it + " is paused at all with no setting");
    smmMuseumTestPause[id] = "off";
    check(smmMuseumPause(it) == "", it + ": off lifts the default");
@@ -392,6 +394,7 @@ void main() {
  clear(smmMuseumTestSettings);
  item tattoo = to_item(12426); // Hellish tattoo
  if (tattoo != $item[none]) {
+  check(tattoo.name == "Hellish tattoo", "item 12426 is Hellish tattoo, got " + tattoo.name);
   SmmMuseumGoal tGoal; tGoal.known = true; tGoal.first = 10; tGoal.first_minimum = 5; tGoal.tenth = 3; tGoal.keep = 10;
   smmMuseumGoals[tattoo] = tGoal; smmMuseumKeeps[tattoo] = 0;
   smmMuseumTestDisplay[tattoo] = 0; smmMuseumTestHeld[tattoo] = 1;
@@ -406,19 +409,24 @@ void main() {
   remove smmMuseumTestDisplay[tattoo]; remove smmMuseumTestHeld[tattoo];
  }
  // 5 D3 sinners
+ string [int] sinnerNames = { 12431: "flame-broiled sinner", 12436: "flash-frozen sinner", 12441: "bile-drowned sinner", 12446: "oblivion-haunted sinner", 12451: "lard-bound sinner" };
  smmMuseumTestSettings["smm.daily.crimboCloseBuy"] = "act";
- foreach i, sid in int [int] { 0: 12431, 1: 12436, 2: 12441, 3: 12446, 4: 12451 } {
+ foreach sid, sName in sinnerNames {
   item sinner = to_item(sid);
-  if (sinner != $item[none]) check(smmMuseumMinInventoryFloor(sinner) == 1, sinner + " has floor 1 while familiar unowned and crimboCloseBuy != off");
+  if (sinner != $item[none]) {
+   check(sinner.name == sName, "item " + sid + " is " + sName + ", got " + sinner.name);
+   check(smmMuseumMinInventoryFloor(sinner) == 1, sinner + " has floor 1 while familiar unowned and crimboCloseBuy != off");
+  }
  }
  smmMuseumTestSettings["smm.daily.crimboCloseBuy"] = "off";
- foreach i, sid in int [int] { 0: 12431, 1: 12436, 2: 12441, 3: 12446, 4: 12451 } {
+ foreach sid, sName in sinnerNames {
   item sinner = to_item(sid);
   if (sinner != $item[none]) check(smmMuseumMinInventoryFloor(sinner) == 0, sinner + " has floor 0 when crimboCloseBuy=off");
  }
  // gift-wrapping scissors (12533) expiry rules
  item scissors = to_item(12533);
  if (scissors != $item[none]) {
+  check(scissors.name == "gift-wrapping scissors", "item 12533 is gift-wrapping scissors, got " + scissors.name);
   clear(smmMuseumTestSettings);
   smmMuseumTestSettings["_test.today"] = "20270108";
   check(smmMuseumMinInventoryFloor(scissors) == 1, "gift-wrapping scissors keep floor 1 before default end 20270109");
