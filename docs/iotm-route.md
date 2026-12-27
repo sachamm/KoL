@@ -924,3 +924,48 @@ Live in-game acceptance of the `more.*` workers (a fresh Photo Booth prop/effect
 claim, BCZ cast, duffel unpack, TakerSpace delivery/craft, Sept-Ember purchase,
 Kiwi trade, Burning Leaves fight/jump/craft, 2002 Catalog purchase and
 Lathe/Spacegate gear purchase) remains an open manual gate on the account.
+
+## Zero-action audit for Meat Shield Maiden and Legendary Acorndion (#731)
+
+Session logs from `2026-12-14` (Barf Mountain) and `2026-12-27` (Crimbo) plus
+Tquilla's runtime preferences (`tquilla_prefs.txt`) confirm why both 2026 IoTM
+workers produced zero actions under default aftercore settings:
+
+- **Meat Shield Maiden (`smmIRGenerateMaiden` / `smmIRGenerateMaidenCarrier`):**
+  1. **Free garden carriers (choice 1637):** Tquilla's installed garden is
+     `mushroom` (`smm.IR.gardenPlan=mushroom`). When no Black Rose Garden day
+     pass is open, there are no free garden monster nodes; when a day pass is
+     open, Maiden competes against the normal familiar/Sword loadout on the
+     same `route.garden.<id>` slot with zero blessing premium and positive HP
+     restoration cost (`hpValue * 2 * (base_attack + ML)`).
+  2. **Paid locket carriers (choice 1463):** Excluded from `smmDaily`'s free
+     `route` pass (`paid turns remaining 0`). In `route.paid`, each locket
+     carrier charges one paid turn (`4,500` Meat + `50` combat allowance) plus
+     restoration. All six `smm.IR.blessingValue.*` prefs and
+     `smm.IR.collectionBudget` are unset (`0`), and minimum-tier
+     `Blessing of the Tax Shield` (`blessingShieldSleazeTier=1`, `+5%` Meat
+     Drop for 50 turns ≈ `750` Meat at `smm.MeatDropValue=3.0`) cannot repay a
+     `4,550`+ Meat locket turn.
+  3. **+ML song (`extra.maiden.song`, skill 7598):** Requires Maiden already
+     active and `smm.IR.maidenSongValue > 50 * mpValue` (unset `0`); `+20%` ML
+     while Maiden is active is unwanted in Barf/CyberRealm aftercore.
+  - **Fix & decision:** Keep `blessingValue.*` and `maidenSongValue` unset by
+    default (zero actions is EV-protective). Guarded `smmIRGoal()` in
+    `smmIRGenerateMaidenCarrier()` so an unset `blessingValue.<Type>` (`0`) no
+    longer overwrites an existing Museum collection goal with `0`.
+
+- **Legendary Acorndion (`smmIRGenerateAcorn` / `smmIRGenerateMoreAcorns`):**
+  1. Excluded from `smmDaily`'s free `route` pass (`smmIRPaidRemaining() < 3`).
+  2. In `route.paid`, `smm.IR.locations` is unset, so `smmIRZones` only checks
+     the six default aftercore zones (`The Oasis`, `The Skeleton Store`, and
+     four Haunted Manor rooms) plus `my_location()`. None of those zones meet
+     the self-funding gate (`smmIRZoneIncome(zone) > smmIRTurnValue() +
+     combatCost`, `4,550` Meat/turn).
+  3. All `smm.IR.acornValue.*`, `smm.IR.acornTarget.*`, and
+     `smm.IR.collectionBudget` prefs are unset (`0`).
+  - **Decision:** Keep `smm.IR.locations` and `acornValue.*` unset by default.
+    Adding `Barf Mountain` to `smm.IR.locations` would expose Barf turns to
+    `route.paid` (`2026-01.farm.*` / 10-turn `acorn.block` with 2H weapon
+    displacement) before garbo equips its Barf outfit and buffs. Live
+    acceptance for Maiden and Acorndion remains separate under `#173` / manual
+    configured runs.

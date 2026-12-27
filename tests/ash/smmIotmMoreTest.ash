@@ -137,6 +137,50 @@ void main() {
         && (livePools contains "route.kiwiBuys") && livePools["route.kiwiBuys"].remaining==5,
         "smmIRResources exposes default daily caps for leafCrafts and kiwiBuys");
 
+    // --- Legendary Acorndion & Meat Shield Maiden (#731) ---
+    check(smmIRPlantEffect("indoor",4)=="BRIDGE_PARTS" && smmIRPlantEffect("outdoor",5)=="ITEM_DROPS"
+        && smmIRPlantEffect("underground",3)=="SNIFF" && smmIRPlantEffect("underground",4)=="RESTORE"
+        && smmIRPlantEffect("underwater",3)=="BANISH" && smmIRPlantEffect("unknown",0)=="" && smmIRPlantEffect("indoor",6)=="",
+        "Acorndion terrain/column effect matrix maps all four terrains and rejects out-of-range inputs");
+    check(smmIRPlantSlots($location[The Oasis])==3,
+        "Acorndion zone with no plantings exposes all three persistent planting slots");
+    check(smmIRReweightGain(1000.0,3000.0,0.25,false)>0.0
+        && smmIRReweightGain(1000.0,200.0,0.25,true)>0.0
+        && smmIRReweightGain(1000.0,3000.0,0.0,false)==0.0
+        && smmIRReweightGain(1000.0,3000.0,1.0,true)==0.0,
+        "Acorndion sniff/banish reweight helper values beneficial reweights and guards boundary fractions");
+    clear(smmIRActions); clear(smmIRWorkers);
+    smmIRGenerateAcorn();
+    smmIRGenerateMoreAcorns();
+    smmIRGenerateMaiden();
+    check(count(smmIRActions)==0,
+        "logged-out Acorndion and Maiden generators create zero candidates");
+    SmmIRWork acornWork; acornWork.kind="extra.acorn"; acornWork.zone=$location[The Oasis];
+    acornWork.cast=$skill[Line of Zydeco]; acornWork.parameters="ITEM_DROPS"; acornWork.allowed_turns=3;
+    check(!smmIRExtraDispatch(acornWork),
+        "logged-out Acorndion extra.acorn dispatch refuses before equipping or adventuring");
+    // Unset blessingValue.<Type> (0) must not clobber a Museum goal on a Maiden carrier.
+    boolean priorPropMode=smmIRPropTestMode;
+    try {
+        smmIRPropTestMode=true;
+        clear(smmIRTestProps);
+        clear(smmIRActions); clear(smmIRWorkers);
+        string mId="2026-09.blessing.Physical.test";
+        smmIRActions[mId]=smmRPNewAction("Maiden test",1,100);
+        smmIRActions[mId].goal="museum."+mId; smmIRActions[mId].missing=1; smmIRActions[mId].collection_value=500.0;
+        smmIRApplyMaidenBlessingGoal(mId,"Physical");
+        check(smmIRActions[mId].goal=="museum."+mId && smmIRActions[mId].collection_value==500.0,
+            "unset Maiden blessingValue preserves an existing Museum collection goal");
+        smmIRTestProps["smm.IR.blessingValue.Physical"]="1200";
+        smmIRApplyMaidenBlessingGoal(mId,"Physical");
+        check(smmIRActions[mId].goal=="blessing.Physical" && smmIRActions[mId].collection_value==1200.0,
+            "explicit positive Maiden blessingValue sets the blessing goal");
+    } finally {
+        clear(smmIRTestProps);
+        smmIRPropTestMode=priorPropMode;
+        clear(smmIRActions); clear(smmIRWorkers);
+    }
+
     if (failures==0) print("PASS smmIotmMoreTest: "+checks+" checks");
     else print("FAILED smmIotmMoreTest: "+failures+" of "+checks);
 }

@@ -222,6 +222,11 @@ boolean smmIRMaidenSafe(monster foe, int attack, int hp) {
         && smmIRBlessingType(foe)!="" && hp>max(100,4*max(attack,foe.base_attack)+100);
 }
 
+void smmIRApplyMaidenBlessingGoal(string id, string type) {
+    float blessingPremium=max(0,smmIRSetting("blessingValue."+type,0));
+    if (blessingPremium>0) smmIRGoal(id,"blessing."+type,blessingPremium);
+}
+
 void smmIRGenerateMaidenCarrier(SmmIRWork carrier, string suffix) {
     monster foe=carrier.foe;
     string type=smmIRBlessingType(foe);
@@ -248,7 +253,7 @@ void smmIRGenerateMaidenCarrier(SmmIRWork carrier, string suffix) {
     if (smmIRActions contains id) {
         smmIRActions[id].costs["maiden."+type.to_lower_case()]=1;
         if (carrier.choice_id==1463) smmIRActions[id].costs["route.foe."+foe.to_int()]=1;
-        smmIRGoal(id,"blessing."+type,max(0,smmIRSetting("blessingValue."+type,0)));
+        smmIRApplyMaidenBlessingGoal(id,type);
     }
 }
 

@@ -952,6 +952,31 @@ costs a turn, or an attempt without a fight, stops the worker.
 
 No live CyberRealm fight has been taken for acceptance yet ([#156](https://github.com/sachamm/KoL/issues/156)).
 
+**`familiar-in-the-middle wrapper` (`FITMW`, item #10964) ROI (#731):**
+FITMW adds `+1` extra `1` (#11788) at the end of each CyberRealm fight.
+Because `1` is freely tradeable at the `100` Meat mall minimum (2026-12-27
+`mallprices.txt`), the marginal value of 10 extra `1`s across the 10 daily
+`OVERCLOCK(10)` free fights is at most `1,000` Meat/day gross (avoided buy
+price; `0–1,000` Meat/day net resale). Comparing acquisition costs:
+
+- **Buy finished wrapper (#10964):** `35,872` Meat mall price → **≥35.9 days**
+  gross payback. **Recommendation: skip buying.**
+- **Craft at The Dedigitizer (`ROW1565`):** `64 × 1` (`6,400` Meat) +
+  `16 × 0` (`1,600` Meat) + `dedigitizer schematic: familiar-in-the-middle`
+  (#11802, `3,433` Meat) = **`11,433` Meat** (~3.1× cheaper than buying) →
+  **≥11.4 days** gross payback when worn without displacing higher-value
+  familiar equipment, plus a tradeable/displayable collection copy.
+  **Recommendation:** if desired under `smm.daily` spending rules (≤50%
+  daily net, ≤110% average price), **craft** rather than buy, and do not
+  displace `tiny stillsuit` (which garbo equips on `Skeleton of Crimbo Past`
+  during Cyberzone 1 fights for `+1 familiarSweat`/fight).
+
+In `smmDailyCyber.ash`, `smmDCyberWithWrapper()` equips an already-owned,
+wearable `familiar-in-the-middle wrapper` only when `$slot[familiar]` would
+otherwise be empty (originally empty or cleared of `+ML`/wanderer gear), so
+it never buys/crafts anything and never displaces `tiny stillsuit` or `-ML`
+familiar gear.
+
 KoLUtils' Beaten Up helper explicitly preserves hot-tub soaks for Coated in
 Slime and other scarce cleanses. It now checks that Tongue of the Walrus is
 learned and its MP is already on hand, avoiding an unavailable cast or implicit

@@ -78,6 +78,16 @@ SmmDCyberGear smmDCyberGearFrom(int total,int device,item [slot] worn,int [slot]
 	}
 	return plan;
 }
+// Equip an already-owned familiar-in-the-middle wrapper (+1 extra `1` per
+// CyberRealm fight) only when the familiar slot would otherwise be empty, so
+// it never displaces a tiny stillsuit, -ML gear, or other kept equipment.
+SmmDCyberGear smmDCyberWithWrapper(SmmDCyberGear plan,item [slot] worn,boolean hasWrapper) {
+	if (!hasWrapper) return plan;
+	item current=(plan.change contains $slot[familiar]) ? plan.change[$slot[familiar]] : worn[$slot[familiar]];
+	if (current!=$item[none]) return plan;
+	plan.change[$slot[familiar]]=$item[familiar-in-the-middle wrapper];
+	return plan;
+}
 SmmDCyberGear smmDCyberGear() {
 	item [slot] worn;
 	int [slot] gearLevel;
@@ -88,7 +98,9 @@ SmmDCyberGear smmDCyberGear() {
 	int [item] owned;
 	foreach i,it in kSmmDCyberLowML
 		if (item_amount(it)>0 && can_equip(it)) owned[it]=numeric_modifier(it,"Monster Level").to_int();
-	return smmDCyberGearFrom(monster_level_adjustment(),current_mcd(),worn,gearLevel,owned,weapon_hands(worn[$slot[weapon]])>1);
+	SmmDCyberGear plan=smmDCyberGearFrom(monster_level_adjustment(),current_mcd(),worn,gearLevel,owned,weapon_hands(worn[$slot[weapon]])>1);
+	boolean hasWrapper=item_amount($item[familiar-in-the-middle wrapper])>0 && my_familiar()!=$familiar[none] && can_equip($item[familiar-in-the-middle wrapper]);
+	return smmDCyberWithWrapper(plan,worn,hasWrapper);
 }
 
 SmmDCyberState smmDCyberState() {
