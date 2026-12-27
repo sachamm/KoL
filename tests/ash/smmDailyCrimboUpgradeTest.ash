@@ -458,6 +458,18 @@ void testOverdrunkRouting() {
 		smmDSet("smm.daily.crimboZeroTurnCap", savedZCap);
 		smmDCLRunReset();
 	}
+	// 4c. Mixed-element competing POI calculation includes accessible piles of other elements
+	SmmDCLPile [int] mixedPiles;
+	mixedPiles[0] = new SmmDCLPile("-620,610", "stench", 870.0, false, 12000.0, 102.0);
+	mixedPiles[1] = new SmmDCLPile("100,200", "hot", 223.6, false, 8000.0, 40.0);
+	int [string] mixedNeeds = { "-620,610": 51, "100,200": 20 };
+	int [string] mixedRes = { "stench": 45, "hot": 25 };
+	boolean [string] noTried;
+	check(smmDCLOverdrunkAltPoiValFrom(mixedPiles, mixedNeeds, mixedRes, "-620,610", noTried, false, -1.0) == 8000.0,
+		"smmDCLOverdrunkAltPoiValFrom credits accessible hot piles (need 20 <= res 25) against a short stench pile");
+	boolean [string] hotTried = { "100,200": true };
+	check(smmDCLOverdrunkAltPoiValFrom(mixedPiles, mixedNeeds, mixedRes, "-620,610", hotTried, false, -1.0) == -1.0,
+		"once competing hot pile is tried, altPoiVal drops so the deferred 12k stench pile + tub becomes profitable");
 	smmDCLZeroConsec = 49;
 	smmDCLZeroRun = 149;
 	smmDCLRunReset();

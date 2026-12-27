@@ -6462,6 +6462,32 @@ OverdrunkSink [int] smmDCLOverdrunkSinksNow() {
 	return smmDCLOverdrunkSinksFrom(true, bestPoi, bestRoom, hasWineglass, altVal);
 }
 
+// Pure competing-POI value helper for overdrunk tub opportunity cost (#715):
+// evaluates every unvisited pile across ALL elements against that element's
+// available resistance, returning max(bestVeinVal, best accessible other pile).
+float smmDCLOverdrunkAltPoiValFrom(SmmDCLPile [int] livePiles, int [string] listNeeds, int [string] resByElem,
+		string excludePos, boolean [string] triedPos, boolean giantUsed, float bestVeinVal) {
+	float best = bestVeinVal;
+	foreach i, lp in livePiles {
+		if (lp.pos == excludePos || (triedPos contains lp.pos)) continue;
+		if (lp.giant && giantUsed) continue;
+		int lpNeed = lp.giant ? 0 : ((listNeeds contains lp.pos) ? listNeeds[lp.pos] : 0);
+		int haveEl = (resByElem contains lp.element) ? resByElem[lp.element] : 0;
+		if (lp.giant || lpNeed <= 0 || lpNeed <= haveEl) {
+			if (lp.value > best) best = lp.value;
+		}
+	}
+	return best;
+}
+
+boolean smmDCLOverdrunkCanContinue(int spentHere, int maxTurns) {
+	if (spentHere >= maxTurns || my_adventures() <= 0) return false;
+	if (smmDGet(kSmmDCLStopKey) != "") return false;
+	if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) return false;
+	if (smmDLastCallOn() && smmDSecondsToCutoff() < 0) return false;
+	return true;
+}
+
 // Unified overdrunk Crimbo runner (#715): on each step, dynamically compares
 // the best remaining POI (pile/Giant Vein/vein) vs best remaining Drunkula's
 // wineglass Hell combat room, executing whichever has higher EV >= minFloor.
@@ -6472,6 +6498,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 	if (maxTurns <= 0 || !smmDSettingBool("crimboOverdrunkExcess")) return false;
 	if (!smmDCLOverdrunkStopAllowsFrom(entryStop) || current_round() != 0 || handling_choice()) return false;
 	if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) return false;
+	if (smmDLastCallOn() && smmDSecondsToCutoff() < 0) return false;
 	familiar prevFam = my_familiar();
 	item prevFamEq = familiar_equipped_equipment(prevFam);
 	if (!cli_execute("checkpoint")) return false;
@@ -6487,16 +6514,14 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 	boolean prevWine = smmDCLOverdrunkWineglass;
 	int prevBudOv = smmDCLCombatBudgetOverride;
 	boolean [string] triedPos;
+	boolean [string] econDeferredPos; // temporarily skipped when a competing action beat the tub; cleared on progress
 	try {
 		if (entryStop != "") smmDSet(kSmmDCLStopKey, ""); // allow zero-turn ceiling & new safety stops to propagate
 		smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
 		smmDCLRunReset();
 		smmDCLPool();
-		while (spentHere < maxTurns && my_adventures() > 0) {
+		while (smmDCLOverdrunkCanContinue(spentHere, maxTurns)) {
 			smmDRequireEpoch(epoch);
-			if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) break;
-			if (smmDLastCallOn() && smmDSecondsToCutoff() < 0) break;
-			if (smmDGet(kSmmDCLStopKey) != "") break;
 			int remTurns = min(maxTurns - spentHere, my_adventures());
 			if (remTurns <= 0) break;
 			// 1. Best remaining POI (pile/Giant Vein or vein) and best competing accessible POI
@@ -6509,7 +6534,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 			if (smmDCLHasLiveMap()) {
 				livePiles = smmDCLExecutablePiles();
 				foreach i, p in livePiles {
-					if ((triedPos contains p.pos) || (p.giant && smmDGet(kSmmDCLGiantKey) == "true")) continue;
+					if ((triedPos contains p.pos) || (econDeferredPos contains p.pos) || (p.giant && smmDGet(kSmmDCLGiantKey) == "true")) continue;
 					if (p.value > bestPoiVal) { bestPoiVal = p.value; bestPile = p; bestPoiIsVein = false; }
 				}
 				string [int] veins = smmDCLExecutableVeins();
@@ -6541,42 +6566,53 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 			if (action == "poi") {
 				if (bestPoiIsVein) {
 					triedPos[bestVeinPos] = true;
+					clear(econDeferredPos);
+					if (!smmDCLOverdrunkCanContinue(spentHere, maxTurns)) break;
 					int advBefore = my_adventures();
 					smmDCLMine(bestVeinPos, bestPoiVal);
 					smmDCLInvalidatePos(bestVeinPos);
 					spentHere += max(0, advBefore - my_adventures());
 					if (smmDGet(kSmmDCLStopKey) != "" || current_round() != 0 || handling_choice()) break;
 				} else {
-					triedPos[bestPile.pos] = true;
 					if (!bestPile.giant && !smmDCLDress("pile", bestPile.element)) {
 						if (!smmDCLCheckNoRestSpent("overdrunk pile dress")) break;
 					}
 					if (!smmDCLCheckNoRestSpent("overdrunk pile dress")) break;
 					int listNeed = bestPile.giant ? 0 : smmDCPNeed(bestPile.pos);
 					int dressedRes = numeric_modifier(bestPile.element + " Resistance").to_int();
-					// Competing accessible POI value (veins or other piles not short on listed res)
-					float altPoiVal = bestVeinVal;
+					int [string] listNeedsAll;
+					int [string] resByElem;
 					SmmDCLPile [int] tubCands;
 					foreach pi, lp in livePiles {
 						if (lp.pos == bestPile.pos || !(triedPos contains lp.pos)) tubCands[count(tubCands)] = lp;
-						if (lp.pos != bestPile.pos && !(triedPos contains lp.pos) && !(lp.giant && smmDGet(kSmmDCLGiantKey) == "true")) {
-							int lpNeed = lp.giant ? 0 : smmDCPNeed(lp.pos);
-							if (lp.giant || lpNeed == 0 || (lp.element == bestPile.element && lpNeed <= dressedRes))
-								if (lp.value > altPoiVal) altPoiVal = lp.value;
+						if (!lp.giant) {
+							int ln = smmDCPNeed(lp.pos);
+							if (ln > 0) listNeedsAll[lp.pos] = ln;
 						}
+						if (lp.element != "" && !(resByElem contains lp.element))
+							resByElem[lp.element] = lp.element == bestPile.element ? dressedRes : numeric_modifier(lp.element + " Resistance").to_int();
 					}
+					float altPoiVal = smmDCLOverdrunkAltPoiValFrom(livePiles, listNeedsAll, resByElem, bestPile.pos, triedPos, smmDGet(kSmmDCLGiantKey) == "true", bestVeinVal);
 					float tubFloor = max(floorVal, max(wineglassOk ? bestRoomVal : 0.0, altPoiVal));
 					if (!bestPile.giant && smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) {
+						if (!smmDCLOverdrunkCanContinue(spentHere, maxTurns)) break;
 						int advBeforeTub = my_adventures();
 						boolean tubOk = smmDCLTryTubForShortPile(task, bestPile.element, bestPile.pos, listNeed, dressedRes, tubCands, tubFloor, remTurns, hpFloor);
 						spentHere += max(0, advBeforeTub - my_adventures());
-						if (smmDGet(kSmmDCLStopKey) != "" || spentHere >= maxTurns || my_adventures() <= 0) break;
+						if (!smmDCLOverdrunkCanContinue(spentHere, maxTurns)) break;
 						if (tubOk) dressedRes = numeric_modifier(bestPile.element + " Resistance").to_int();
 					}
-					if (smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) continue;
+					if (smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) {
+						// Temporarily defer if a competing higher-value action raised tubFloor; otherwise mark tried.
+						if (tubFloor > floorVal + 0.0001) econDeferredPos[bestPile.pos] = true;
+						else triedPos[bestPile.pos] = true;
+						continue;
+					}
+					triedPos[bestPile.pos] = true;
+					clear(econDeferredPos);
 					if (have_effect($effect[Beaten Up]) > 0 || my_maxhp() < hpFloor) continue;
 					if (my_hp() < min(my_maxhp(), hpFloor * 2) && !smmSpendRestoreOwnedHP(min(my_maxhp(), hpFloor * 2))) break;
-					if (!smmDCLCheckNoRestSpent("overdrunk pile HP")) break;
+					if (!smmDCLCheckNoRestSpent("overdrunk pile HP") || !smmDCLOverdrunkCanContinue(spentHere, maxTurns)) break;
 					int haveBeforePile = numeric_modifier(bestPile.element + " Resistance").to_int();
 					int preAttemptBudget = min(maxTurns - spentHere, my_adventures());
 					int advBefore = my_adventures();
@@ -6586,9 +6622,10 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 					if (smmDGet(kSmmDCLStopKey) != "" || !smmDCLCheckNoRestSpent("overdrunk pile pickup") || current_round() != 0 || handling_choice() || have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) break;
 					string defReason = (smmDCLDeferredMap() contains bestPile.pos) ? smmDCLDeferredMap()[bestPile.pos] : "";
 					boolean collectedNow = out == "collected";
-					if (smmDCLCanRetryWithFeelPeaceful(out, bestPile.giant, preAttemptBudget - pileTurnsUsed, my_adventures(), smmDCLDeferredNeed(defReason), haveBeforePile) && smmDCLFeelPeacefulReady()) {
+					if (smmDCLCanRetryWithFeelPeaceful(out, bestPile.giant, preAttemptBudget - pileTurnsUsed, my_adventures(), smmDCLDeferredNeed(defReason), haveBeforePile)
+							&& smmDCLFeelPeacefulReady() && smmDCLOverdrunkCanContinue(spentHere, maxTurns)) {
 						boolean castOk = smmDCLCastFeelPeaceful();
-						if (!smmDCLCheckNoRestSpent("overdrunk Feel Peaceful") || smmDGet(kSmmDCLStopKey) != "") break;
+						if (!smmDCLCheckNoRestSpent("overdrunk Feel Peaceful") || !smmDCLOverdrunkCanContinue(spentHere, maxTurns)) break;
 						int haveAfterFp = numeric_modifier(bestPile.element + " Resistance").to_int();
 						if (smmDCLFeelPeacefulIncreased(castOk, haveBeforePile, haveAfterFp)) {
 							smmDCLClearDeferred(bestPile.pos);
@@ -6599,7 +6636,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 							if (retryOut == "collected") collectedNow = true;
 						}
 					}
-					if (!collectedNow && out == "resistance_short" && !bestPile.giant) {
+					if (!collectedNow && out == "resistance_short" && !bestPile.giant && smmDCLOverdrunkCanContinue(spentHere, maxTurns)) {
 						int tubNeed = smmDCLDeferredNeed(defReason);
 						int tubHave = numeric_modifier(bestPile.element + " Resistance").to_int();
 						int remAfterPile = min(maxTurns - spentHere, my_adventures());
@@ -6607,7 +6644,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 							int advBeforeTub = my_adventures();
 							boolean tubOk = smmDCLTryTubForShortPile(task, bestPile.element, bestPile.pos, tubNeed, tubHave, tubCands, tubFloor, remAfterPile, hpFloor);
 							spentHere += max(0, advBeforeTub - my_adventures());
-							if (smmDGet(kSmmDCLStopKey) != "" || spentHere >= maxTurns || my_adventures() <= 0) break;
+							if (!smmDCLOverdrunkCanContinue(spentHere, maxTurns)) break;
 							if (tubOk && numeric_modifier(bestPile.element + " Resistance").to_int() >= tubNeed) {
 								smmDCLClearDeferred(bestPile.pos);
 								int advBeforeRetry = my_adventures();
@@ -6619,6 +6656,8 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 					}
 				}
 			} else {
+				clear(econDeferredPos);
+				if (!smmDCLOverdrunkCanContinue(spentHere, maxTurns)) break;
 				smmDCLOverdrunkWineglass = true;
 				smmDCLCombatBudgetOverride = remTurns;
 				if (!smmDCLDress(bestRoom.element) || !have_equipped($item[Drunkula's wineglass])) {
@@ -6627,6 +6666,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 					smmDCLOverdrunkWineglass = prevWine;
 					continue;
 				}
+				if (!smmDCLOverdrunkCanContinue(spentHere, maxTurns)) break;
 				int advBefore = my_adventures();
 				boolean okFight = smmDCLFight(bestRoom, macro);
 				spentHere += max(0, advBefore - my_adventures());
