@@ -229,6 +229,11 @@ SmmDCCTopUpBuyResult smmDCCTopUpExecuteBuy(item it, int wantBuy, int limitEach) 
 int smmDCCTopUpItem(string task, string name, boolean act, int ceilingLeft) {
 	item it = smmDCItem(name);
 	if (it == $item[none] || !is_displayable(it)) return 0;
+	string pending = smmDGet(kSmmPXGemPendingKey);
+	if (smmPXGemPendingBlocksItem(pending, name)) {
+		smmDLog(task, "NOTE", "top-up " + name + ": skipped (quarantined by pending gem-pickaxe craft)");
+		return 0;
+	}
 	int strongest = smmDCCStrongestNow(it);
 	if (strongest < 0) {
 		smmDLog(task, "NOTE", "top-up " + name + ": no Museum ranking, so no target");
@@ -240,7 +245,8 @@ int smmDCCTopUpItem(string task, string name, boolean act, int ceilingLeft) {
 	coinmaster store = "A Demonic Store".to_coinmaster();
 	int makeable = 0;
 	boolean makeFirst = false;
-	if (gem != $item[none] && gemCount > 0 && store != $coinmaster[none] && is_accessible(store) && sells_item(store, it)) {
+	if (gem != $item[none] && gemCount > 0 && !smmPXGemPendingBlocksItem(pending, gem.name)
+			&& store != $coinmaster[none] && is_accessible(store) && sells_item(store, it)) {
 		makeable = smmDCGemsForMarket(gem) / gemCount;
 		makeFirst = smmDCCraftBeatsMall(gemCount, max(smmDCValue(gem), mall_price(gem).to_float()), mall_price(it));
 	}
@@ -326,6 +332,7 @@ SmmDCCListing smmDCCListingNow(item it, string name) {
 boolean smmDCCListable(item it, string name, boolean [string] handSold) {
 	if (it == $item[none] || !it.tradeable || (handSold contains name)) return false;
 	if (smmSpendHeldKeepFrom(name)) return false; // D5 (#515): held for inventory, never listed at the close
+	if (smmPXGemPendingBlocksItem(smmDGet(kSmmPXGemPendingKey), name)) return false;
 	return !(name == "Crimbonium pickaxe" && smmPXLadderOwnsListing(smmDSetting("crimboPickaxeResale"), smmDGet(kSmmPXLotsKey)));
 }
 
@@ -367,6 +374,12 @@ string smmDCCUnconvertedNow() {
 		if (!smmDCCListable(it, name, handSold)) continue;
 		int spare = smmDCCListingNow(it, name).spare;
 		if (spare > 0) held[name] = spare;
+	}
+	int pxHeld = max(0, smmDGet(kSmmPXHeldKey).to_int());
+	if (pxHeld > 0) held["Crimbonium pickaxe (ledger held)"] = pxHeld;
+	if (smmDGet(kSmmPXGemPendingKey) != "") {
+		item pickaxe = smmDCItem("Crimbonium pickaxe");
+		held["Crimbonium pickaxe (pending quarantine)"] = max(1, pickaxe != $item[none] ? item_amount(pickaxe) : 0);
 	}
 	return smmDCCUnconvertedFrom(held);
 }

@@ -48,14 +48,39 @@ void testWiring() {
 
 	string tasks = file_to_buffer("scripts/smmDailyTasks.ash").to_string();
 	string run = bodyOf(tasks, "void smmDTStoreAfterLab()");
-	check(run.contains_text("smmDCShopRows(task, false)") && run.contains_text("smmDCStoreAs(task)")
-		&& run.index_of("smmDCShopRows(") < run.index_of("smmDCStoreAs("), "it converts (owned spare gems only) before it lists, as 3.2 asks at both store runs");
+	check(run.contains_text("smmDCShopRows(task, false)") && run.contains_text("smmDCStoreAs(task, snap)")
+		&& run.index_of("smmDCShopRows(") < run.last_index_of("smmDCStoreAs("), "it converts (owned spare gems only) before it lists, as 3.2 asks at both store runs");
+	check(run.contains_text("smmDCShopMuseumRows(task, false)") && run.contains_text("smmDCPGemPickaxeRun(task, shopWhy, snap)")
+		&& run.contains_text("smmDCShopResaleRows(task, gRun.plan.rowCopies)") && run.contains_text("smmDCPListManagedPickaxes(task, false)")
+		&& run.contains_text("if (gRun.haltedPending) smmDCShopRows(task, false);")
+		&& run.contains_text("smmDCShopRows(task, false, \"Hell diamond\")")
+		&& run.index_of("smmDCShopMuseumRows(") < run.index_of("smmDCPGemPickaxeRun(")
+		&& run.index_of("smmDCPGemPickaxeRun(") < run.index_of("smmDCShopResaleRows(")
+		&& run.index_of("smmDCShopResaleRows(") < run.index_of("smmDCShopRows(task, false, \"Hell diamond\")")
+		&& run.index_of("smmDCShopResaleRows(") < run.last_index_of("smmDCPListManagedPickaxes("),
+		"in act mode smmDTStoreAfterLab runs Museum -> gem-pickaxe -> resale + Hell diamond resale (falling back to smmDCShopRows on haltedPending) -> managed pickaxe listing -> store");
+	string closeShop = bodyOf(tasks, "void smmDTCrimboShopClose()");
+	check(closeShop.contains_text("smmDCShopMuseumRows(task, true)") && closeShop.contains_text("smmDCPGemPickaxeRun(task, shopWhy, snap)")
+		&& closeShop.contains_text("if (gRun.haltedPending) smmDCShopRows(task, true);")
+		&& closeShop.contains_text("smmDCShopResaleRows(task, gRun.plan.rowCopies)")
+		&& closeShop.index_of("smmDCShopResaleRows(task, gRun.plan.rowCopies)") < closeShop.last_index_of("smmDCShopRows(task, true)")
+		&& closeShop.contains_text("if (smmSpendSpent() == spentBefore)")
+		&& closeShop.contains_text("smmDSet(kSmmDCShopKey, smmDEpoch())"),
+		"crimbo.shop.close wrapper runs Museum -> gem-pickaxe -> resale -> smmDCShopRows(task, true) for Hell diamond + mall-funded 1-gem resale allowance");
+	string closeStore = bodyOf(tasks, "void smmDTCrimboStore()");
+	check(closeStore.contains_text("smmDCPListManagedPickaxes(task, false)") && closeStore.contains_text("smmDCStoreAs(task, snap)")
+		&& closeStore.index_of("smmDCPListManagedPickaxes(") < closeStore.index_of("smmDCStoreAs("),
+		"crimbo.store wrapper lists managed pickaxes before running smmDCStoreAs");
 	string crimbo = file_to_buffer("scripts/smmDailyCrimbo.ash").to_string();
-	string rows = bodyOf(crimbo, "void smmDCShopRows(string task, boolean mallGems)");
-	check(rows != "" && !rows.contains_text("kSmmDCShopKey") && rows.contains_text("smmDCSpareGem(gem, worth, name + \" at A Demonic Store\", mallGems)"),
-		"the shared conversion does not mark crimbo.shop.close done and passes the mall switch on");
+	string rows = bodyOf(crimbo, "void smmDCShopRows(string task, boolean mallGems, string onlyGem)");
+	check(rows != "" && !rows.contains_text("kSmmDCShopKey") && rows.contains_text("smmDCSpareGem(gem, worth, name + \" at A Demonic Store\", mallGems)")
+		&& rows.contains_text("if (onlyGem != \"\" && gemName != onlyGem) continue;"),
+		"the shared conversion does not mark crimbo.shop.close done, passes mallGems, and supports onlyGem filtering for Hell diamond");
+	string snapFn = bodyOf(crimbo, "SmmDCStoreSnapshot smmDCStoreSnapshotNow(string task)");
+	check(snapFn.contains_text("gemAskOn ? smmDCGemAskSearchNow(gem) : smmDCStoreRollingGemAskNow(gem)"),
+		"SmmDCStoreSnapshot honors crimboGemAskMall=false by using rolling asks instead of bulk mall searches");
 	check(bodyOf(crimbo, "void smmDCShop()").contains_text("smmDCShopRows(\"crimbo.shop.close\", true)")
-		&& bodyOf(crimbo, "void smmDCShop()").contains_text("smmDSet(kSmmDCShopKey, smmDEpoch())"), "crimbo.shop.close still runs it with mall gems and marks itself done");
+		&& bodyOf(crimbo, "void smmDCShop()").contains_text("smmDSet(kSmmDCShopKey, smmDEpoch())"), "crimbo.shop.close fallback still runs with mall gems and marks itself done");
 	check(bodyOf(crimbo, "void smmDCStore()").contains_text("smmDCStoreAs(\"crimbo.store\")"), "crimbo.store is the same run under its own name");
 	// logged out there are no spare gems: without mall gems nothing is bought
 	item ruby = smmDCItem("Hell ruby");

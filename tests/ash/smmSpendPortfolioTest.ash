@@ -445,9 +445,44 @@ void testConcurrentSaleSpend() {
 	check(portfolio.contains_text("smmSpendLastBuyEstimated ? 0 : smmSpendPlacePrice("), "portfolio skips recording c* when spend was estimated");
 }
 
+// K5-B1 (PR 4b): pending gem-pickaxe craft blocks portfolio buying of both pending gem and pickaxe.
+void testPendingGemBuyBlock() {
+	check(smmSpendBuyBlockFrom("", 12420, false, true) != "", "smmSpendBuyBlockFrom returns block reason when pendingBlocked is true");
+	check(smmSpendBuyBlockFrom("", 12420, false, false) == "", "smmSpendBuyBlockFrom allows unblocked item");
+	item ame = "Hell amethyst".to_item();
+	item eme = "Hell emerald".to_item();
+	if (ame != $item[none] && ame.name == "Hell amethyst") {
+		string savedPending = get_property(kSmmPXGemPendingKey);
+		smmMuseumTestMode = true;
+		try {
+			SmmMuseumGoal goal; goal.known = true; goal.first = 50; goal.first_minimum = 40; goal.tenth = 10; goal.keep = 50;
+			smmMuseumGoals[ame] = goal; smmMuseumKeeps[ame] = 0;
+			smmMuseumTestDisplay[ame] = 0; smmMuseumTestHeld[ame] = 1000;
+			string pend = smmPXGemPendingFormat("20261228:1:1", 1798, "Hell amethyst", "amethyst", 660000, 0, 1000, 500000, "", 0, 0, "");
+			set_property(kSmmPXGemPendingKey, pend);
+			smmMuseumTestSettings[kSmmPXGemPendingKey] = pend;
+			check(smmMuseumStock(ame) == 0, "pending gem full inventory floor sets smmMuseumStock to 0");
+			check(smmSpendBuyBlock(ame) != "", "smmSpendBuyBlock blocks pending Hell amethyst");
+			check(smmSpendWanted(ame, goal).gap == 0, "pending gem + case short of target => gap 0, no portfolio buys");
+			if (eme != $item[none] && eme.name == "Hell emerald") {
+				smmMuseumGoals[eme] = goal; smmMuseumKeeps[eme] = 0;
+				smmMuseumTestDisplay[eme] = 0; smmMuseumTestHeld[eme] = 0;
+				check(smmSpendBuyBlock(eme) == "" && smmSpendWanted(eme, goal).gap == 10, "unrelated Hell emerald remains buyable (gap to top-10 == 10)");
+				remove smmMuseumGoals[eme]; remove smmMuseumKeeps[eme];
+			}
+		} finally {
+			set_property(kSmmPXGemPendingKey, savedPending);
+			clear(smmMuseumTestSettings); clear(smmMuseumTestDisplay); clear(smmMuseumTestHeld);
+			remove smmMuseumGoals[ame]; remove smmMuseumKeeps[ame];
+			smmMuseumTestMode = false;
+		}
+	}
+}
+
 void main() {
 	testKeepOrSell();
 	testBuyBlock();
+	testPendingGemBuyBlock();
 	testQueues();
 	testCeilings();
 	testSaleChecks();

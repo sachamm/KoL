@@ -2,6 +2,7 @@ import <smmUtils.ash>
 import <smmRunReserve.ash>
 import <smmResourcePlanner.ash>
 import <smmDailyCrimboCloseRules.ash>
+import <smmPickaxeLedger.ash>
 
 // Museum rank #1 is preferred; top ten is an intermediate acceptable result.
 // Rankings come from the Museum ranking store in smmUtils.ash (kept across days,
@@ -431,7 +432,12 @@ boolean smmMuseumPauseHolds(item it, SmmMuseumGoal goal) {
 // short-circuits by item ID before any $familiars[] scan.
 int smmMuseumMinInventoryFloor(item it) {
     if (it==$item[none]) return 0;
+    string pending=smmMuseumTestedSetting(kSmmPXGemPendingKey);
+    if (smmPXGemPendingBlocksItem(pending,it.name)) return smmMuseumTestMode ? smmMuseumTestHeld[it] : item_amount(it);
     int id=it.to_int();
+    if (id==12415) { // Crimbonium pickaxe: keep ledger-held copies in inventory
+        return max(0,smmMuseumTestedSetting(kSmmPXHeldKey).to_int());
+    }
     if (id==12426) { // Hellish tattoo: keep 1 while D3 close list is not off (regardless of closeTattooSeen)
         return smmDCCModeFrom(smmMuseumTestedSetting("smm.daily.crimboCloseBuy"))!="off" ? 1 : 0;
     }
@@ -450,6 +456,7 @@ int smmMuseumMinInventoryFloor(item it) {
 }
 
 int smmMuseumDepositKeep(item it) {
+    if (it.to_int()==12415) return smmMuseumKeep(it)+smmMuseumMinInventoryFloor(it);
     return max(smmMuseumKeep(it),smmMuseumMinInventoryFloor(it));
 }
 

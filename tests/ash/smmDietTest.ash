@@ -2536,6 +2536,30 @@ void main() {
 	int [string] shU={"toast":2,"martini":2};gA[gM]=30;boolean ssc=smmDietResolveSharedStoreShortageFrom(shU,shC,"spareNone",gG,gP,gA)&&shC[0].limit==2&&shC[1].limit==1;
 	smmDietParseStorePrices("");
 	check(smmDietStoreWantFrom(3,5,2,false)==2&&smmDietStoreWantFrom(3,5,2,true)==0&&smmDietStoreWantFrom(2,5,2,true)==2&&sg0&&sg1&&ssc&&count(smmDietStorePrice)==0&&count(smmDietStoreOnly)==0,"sw");
+	// E5-B2 + K6-N2 (PR 4b): pending gem quarantine keeps ok=true and sets avail=0 in smmDietStoreGemInfoNow
+	{
+		item drink = "virgin sex on the beach".to_item();
+		item ame = "Hell amethyst".to_item();
+		item sap = "Hell sapphire".to_item();
+		if (drink != $item[none] && drink.name == "virgin sex on the beach" && ame != $item[none] && ame.name == "Hell amethyst") {
+			smmMuseumTestMode = true;
+			try {
+				smmMuseumTestSettings[kSmmPXGemPendingKey] = smmPXGemPendingFormat("20261228:1:1", 1798, "Hell amethyst", "amethyst", 660000, 0, 1000, 500000, "", 0, 0, "");
+				SmmDietStoreGem blockedInfo = smmDietStoreGemInfoNow(drink, false);
+				check(blockedInfo.ok && blockedInfo.gem == ame && blockedInfo.avail == 0,
+					"pending Hell amethyst keeps ok=true and sets avail=0 for virgin sex on the beach: ok=" + blockedInfo.ok + " gem=" + blockedInfo.gem + " avail=" + blockedInfo.avail);
+				check(smmDietStoreBuyableNow(drink) == 0, "pending Hell amethyst yields 0 buyable virgin sex on the beach");
+				smmMuseumTestSettings[kSmmPXGemPendingKey] = smmPXGemPendingFormat("20261228:1:1", 1794, "Hell sapphire", "sapphire", 872000, 0, 1000, 500000, "", 0, 0, "");
+				SmmDietStoreGem otherInfo = smmDietStoreGemInfoNow(drink, false);
+				check(otherInfo.ok && otherInfo.gem == ame && !smmPXGemPendingBlocksItem(smmMuseumTestedSetting(kSmmPXGemPendingKey), ame.name),
+					"pending Hell sapphire does not block Hell amethyst diet items");
+				if (sap != $item[none]) check(smmPXGemPendingBlocksItem(smmMuseumTestedSetting(kSmmPXGemPendingKey), sap.name), "pending Hell sapphire blocks Hell sapphire");
+			} finally {
+				clear(smmMuseumTestSettings);
+				smmMuseumTestMode = false;
+			}
+		}
+	}
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");
 }

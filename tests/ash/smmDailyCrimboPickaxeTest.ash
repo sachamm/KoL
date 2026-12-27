@@ -156,6 +156,7 @@ string fxIo(string op, string arg) {
 		case "meat": return fxMeat.to_string();
 		case "have": return fxHave.to_string();
 		case "inshop": return fxInShop.to_string();
+		case "shoplimit": return "0";
 		case "shopprice": return fxShopPrice.to_string();
 		case "mallcached": return fxCached.to_string();
 		case "mallsearch": return fxSearch != "" ? fxSearch : "  16,777,215 @ 900,000 meat\n  20 @ " + to_string(fxMall, "%,d") + " meat\n";
@@ -261,6 +262,415 @@ boolean fxCalled(string op) {
 boolean fxNoted(string part) {
 	foreach i, n in smmDCPTestNotes if (n.contains_text(part)) return true;
 	return false;
+}
+
+// ---------------------------------------------------------------------------
+// PR 4b: Gem-pickaxe runner, unified listing, close sync, pending quarantine, P&L
+
+string [int] fxGemCalls;
+string fxGemShopHtml;
+boolean fxGemRefreshOk;
+int fxGemHavePick;
+int [string] fxGemHave;
+int [string] fxGemSpare;
+int fxGemMeat;
+int fxGemInShop;
+int fxGemShopPrice;
+int fxGemShopLimit;
+string fxGemMallSearch;
+int fxGemWeekVol;
+string fxGemWeekVolStr;
+int [string] fxGemMuseumNeed;
+int fxGemBuyPickDelta;
+int fxGemBuyGemDelta;
+int fxGemBuyMeatDelta;
+string fxGemBuyLastRow;
+
+string fxGemShopRowHtml(int rowId, string gemName, string descId, string cost, boolean disabled) {
+	return "<tr><td><a onClick=\"descitem('99912415')\"><b>Crimbonium pickaxe</b></a></td>"
+		+ "<td><img onClick=\"descitem('" + descId + "')\" alt=\"" + gemName + "\"><b>" + cost + "</b></td>"
+		+ "<td><input type=button " + (disabled ? "disabled " : "") + "rel='shop.php?whichshop=crimbo26&action=buyitem&quantity=1&whichrow=" + rowId + "' value='Buy'></td></tr>";
+}
+
+string fxAllGemShopHtml() {
+	return "<table>"
+		+ fxGemShopRowHtml(1794, "Hell sapphire", "101", "1,000", false)
+		+ fxGemShopRowHtml(1795, "Hell emerald", "102", "1,000", false)
+		+ fxGemShopRowHtml(1796, "Hell ruby", "103", "1,000", false)
+		+ fxGemShopRowHtml(1797, "Hell hematite", "104", "1,000", false)
+		+ fxGemShopRowHtml(1798, "Hell amethyst", "105", "1,000", false)
+		+ "</table>";
+}
+
+string fxGemIo(string op, string arg) {
+	fxGemCalls[count(fxGemCalls)] = op + (arg != "" ? " " + arg : "");
+	switch (op) {
+		case "today": return "20261228";
+		case "epoch": return "20261228:1:1";
+		case "shop": return fxGemShopHtml;
+		case "buy": {
+			fxGemBuyLastRow = arg;
+			fxGemHavePick += fxGemBuyPickDelta;
+			if (arg == "1798") { fxGemHave["Hell amethyst"] += fxGemBuyGemDelta; fxGemSpare["Hell amethyst"] += fxGemBuyGemDelta; }
+			else if (arg == "1795") { fxGemHave["Hell emerald"] += fxGemBuyGemDelta; fxGemSpare["Hell emerald"] += fxGemBuyGemDelta; }
+			fxGemMeat += fxGemBuyMeatDelta;
+			return "You acquire an item: Crimbonium pickaxe";
+		}
+		case "refreshinv": return fxGemRefreshOk.to_string();
+		case "havepickaxe": return fxGemHavePick.to_string();
+		case "havegem": return fxGemHave[arg].to_string();
+		case "sparegem": return fxGemSpare[arg].to_string();
+		case "gemdescid": {
+			switch (arg) {
+				case "Hell sapphire": return "101";
+				case "Hell emerald": return "102";
+				case "Hell ruby": return "103";
+				case "Hell hematite": return "104";
+				case "Hell amethyst": return "105";
+			}
+			return "";
+		}
+		case "meat": return fxGemMeat.to_string();
+		case "inshop": return fxGemInShop.to_string();
+		case "shoplimit": return fxGemShopLimit.to_string();
+		case "shopprice": return fxGemShopPrice.to_string();
+		case "mallsearch": return fxGemMallSearch;
+		case "weekvol": return fxGemWeekVolStr != "" ? fxGemWeekVolStr : fxGemWeekVol.to_string();
+		case "museumgems": return fxGemMuseumNeed[arg].to_string();
+		case "savepage": return "true";
+	}
+	abort("fxGemIo: unknown op " + op);
+	return "";
+}
+
+boolean fxGemCalled(string prefix) {
+	foreach i, c in fxGemCalls if (c == prefix || c.starts_with(prefix + " ")) return true;
+	return false;
+}
+
+SmmDCStoreSnapshot fxGemSnap(boolean refreshed, boolean parkAme) {
+	SmmDCStoreSnapshot snap;
+	snap.ready = true;
+	snap.shopRefreshed = refreshed;
+	snap.today = 20261228;
+	snap.pickaxeTrend = smmPXTrendFrom(pricegunJson("2026-12-24=1650000.0,2026-12-25=1640000.0,2026-12-26=1620000.0,2026-12-27=1610000.0"), 20261228);
+	snap.pickaxeDayAvg = snap.pickaxeTrend.yesterday;
+	snap.pickaxePrevDayAvg = snap.pickaxeTrend.prevDay;
+	int [string] askPrices = {"Hell amethyst": 660, "Hell emerald": 849, "Hell hematite": 870, "Hell sapphire": 872, "Hell ruby": 1280};
+	foreach gemName, ap in askPrices {
+		item g = smmDCItem(gemName);
+		if (g == $item[none]) continue;
+		SmmDCGemAsk ga;
+		ga.ask = parkAme && gemName == "Hell amethyst" ? 0 : ap;
+		ga.parked = parkAme && gemName == "Hell amethyst";
+		snap.gemAsks[g] = ga;
+		snap.gemYesterdayAvg[g] = ap;
+	}
+	return snap;
+}
+
+void fxGemReset(string ladderMode, string gemMode) {
+	fxNewDay(ladderMode);
+	clear(fxGemCalls);
+	smmDTestProps["smm.daily.crimboGemPickaxe"] = gemMode;
+	smmDTestProps["smm.daily.crimboGemPickaxeMaxPerDay"] = "2";
+	smmDTestProps["smm.daily.crimboGemPickaxeMaxStock"] = "10";
+	smmDTestProps["smm.daily.crimboEventEnd"] = "20270109";
+	fxGemShopHtml = fxAllGemShopHtml();
+	fxGemRefreshOk = true;
+	fxGemHavePick = 0;
+	clear(fxGemHave); clear(fxGemSpare);
+	fxGemHave["Hell amethyst"] = 1500;
+	fxGemSpare["Hell amethyst"] = 1500;
+	fxGemHave["Hell emerald"] = 1500;
+	fxGemSpare["Hell emerald"] = 1500;
+	fxGemMeat = 1000000;
+	fxGemInShop = 0;
+	fxGemShopPrice = 0;
+	fxGemShopLimit = 0;
+	fxGemMallSearch = "  16,777,215 @ 900,000 meat\n  10 @ 1,610,000 meat\n";
+	fxGemWeekVol = 40;
+	fxGemWeekVolStr = "";
+	clear(fxGemMuseumNeed);
+	fxGemBuyPickDelta = 1;
+	fxGemBuyGemDelta = -1000;
+	fxGemBuyMeatDelta = 0;
+	fxGemBuyLastRow = "";
+}
+
+void testGemPickaxePR4b() {
+	smmDCPGemTestIo = "fxGemIo";
+	try {
+		SmmPXCompeteRow [int] noCompete;
+
+		// 1. off mode: zero gem-pickaxe requests, zero shop HTML fetches
+		fxGemReset("act", "off");
+		SmmDCPGemRun gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+		check(gr.ended == "off" && count(fxGemCalls) == 0 && gr.crafted == 0, "off mode makes zero gem-pickaxe requests: " + count(fxGemCalls));
+
+		// 2. report mode: verifies rows, plans, crafts 0, writes 0 make-target prefs
+		fxGemReset("act", "report");
+		gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+		check(gr.planned == 2 && gr.crafted == 0 && !fxGemCalled("buy") && smmDGet(kSmmPXGemMadeKey) == "",
+			"report mode plans 2 (amethyst + emerald), crafts 0, sends 0 buys: planned=" + gr.planned + " crafted=" + gr.crafted);
+		check(smmDGet(kSmmPXGemReportKey).contains_text("ROW1798(amethyst)=ok"), "report records verified ROW1798: " + smmDGet(kSmmPXGemReportKey));
+
+		// 3. act mode happy path: crafts 1 amethyst + 1 emerald, records g:h lots, then unified listing marks g:l
+		fxGemReset("act", "act");
+		gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+		check(gr.crafted == 2 && !gr.haltedPending && smmDGet(kSmmPXGemPendingKey) == "", "act mode crafts 2 pickaxes and clears pending: " + gr.crafted);
+		check(smmDGet(kSmmPXLotsKey) == "20261228:0:g:h:amethyst:660000|20261228:0:g:h:emerald:849000",
+			"gem lots recorded as g:h with forgone basis: " + smmDGet(kSmmPXLotsKey));
+		check(smmDGet(kSmmPXHeldKey) == "2" && smmDGet(kSmmDCPUnlistedKey) == "2"
+			&& smmDGet(kSmmPXGemMadeKey) == "2|sapphire:0,emerald:1,ruby:0,hematite:0,amethyst:1",
+			"held, unlisted, and canonical made counter updated: " + smmDGet(kSmmPXGemMadeKey));
+		// Unified listing via smmDCPListManagedPickaxes (with self-undercut guard: shopPrice == mall, ask == mall - 1 -> lists at mall)
+		fxHave = 2; fxInShop = 1; fxShopPrice = 1610000;
+		int listed = smmDCPListManagedPickaxes("crimbo.store.lab", false, 1609999, 1610000);
+		check(listed == 2 && fxShopPrice == 1610000 && smmDGet(kSmmPXHeldKey) == "0" && smmDGet(kSmmDCPUnlistedKey) == "",
+			"unified listing lists 2 at 1610000 (self-undercut guard) and clears held/unlisted: " + listed + "@" + fxShopPrice);
+		check(smmDGet(kSmmPXLotsKey) == "20261228:0:g:l:amethyst:660000|20261228:0:g:l:emerald:849000",
+			"listed gem lots transitioned to g:l: " + smmDGet(kSmmPXLotsKey));
+
+		// 4. Fail-closed checks: rowVerified=false, malformed lots, parked gem -> zero buys
+		fxGemReset("act", "act");
+		fxGemShopHtml = "<table>" + fxGemShopRowHtml(1798, "Hell amethyst", "105", "1,000", true) + "</table>"; // disabled
+		gr = smmDCPGemPickaxeRun("crimbo.shop.close", "", fxGemSnap(true, false), noCompete, true);
+		check(gr.crafted == 0 && !fxGemCalled("buy"), "disabled/missing rows produce zero buy requests");
+
+		fxGemReset("act", "act");
+		smmDTestProps[kSmmPXLotsKey] = "bad:token:here";
+		gr = smmDCPGemPickaxeRun("crimbo.shop.close", "", fxGemSnap(true, false), noCompete, true);
+		check(gr.crafted == 0 && !fxGemCalled("buy") && gr.ended.contains_text("malformed"), "malformed lots fail closed with zero buys: " + gr.ended);
+
+		fxGemReset("act", "act");
+		fxGemSpare["Hell emerald"] = 0; // only amethyst has 1500, and amethyst is parked
+		gr = smmDCPGemPickaxeRun("crimbo.shop.close", "", fxGemSnap(true, true), noCompete, true);
+		check(gr.crafted == 0 && !fxGemCalled("buy"), "parked gem quote yields zero buy requests");
+
+		// 5. refreshinv=false -> leaves pending set, halts, alerts without $dailyFailures words
+		fxGemReset("act", "act");
+		fxGemRefreshOk = false;
+		gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+		check(gr.haltedPending && smmDGet(kSmmPXGemPendingKey) != "" && smmDGet(kSmmPXGemStopKey) != ""
+			&& fxNoted("ALERT: inventory refresh incomplete after row 1798 craft; reconcile smm.crimbo.gemPickaxePending"),
+			"refreshinv=false leaves pending open, sets stop, and alerts cleanly");
+		// While pending is open, smmDCPLadder pauses buys/repricing/listing with one daily alert
+		SmmDCPRun lr = smmDCPLadder("act");
+		check(lr.bought == 0 && lr.ended.contains_text("pending gem-pickaxe craft open"), "ladder pauses while gem pending quarantine is open: " + lr.ended);
+
+		// 6. Confirmed no-op (+0 pick, +0 gem) -> clears pending, sets stop, alerts
+		fxGemReset("act", "act");
+		fxGemBuyPickDelta = 0; fxGemBuyGemDelta = 0;
+		gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+		check(gr.stoppedNoop && !gr.haltedPending && smmDGet(kSmmPXGemPendingKey) == ""
+			&& fxNoted("ALERT: row 1798 returned no pickaxe (confirmed no-op); crafting stopped for today"),
+			"confirmed no-op clears pending and stops crafting for today");
+
+		// 7. Unexpected delta (+2 pick, -1000 gem) -> leaves pending set, alerts
+		fxGemReset("act", "act");
+		fxGemBuyPickDelta = 2; fxGemBuyGemDelta = -1000;
+		gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+		check(gr.haltedPending && smmDGet(kSmmPXGemPendingKey) != ""
+			&& fxNoted("ALERT: unexpected delta on row 1798 (pick +2, gem -1000, meat +0); reconcile smm.crimbo.gemPickaxePending"),
+			"unexpected +2 pickaxe delta quarantines pending and alerts");
+
+		// 8. Pending quarantine across smmDCSpareGemsAboveReserve, smmDCAdditionalRubiesNeededNow, smmMuseumPolicy
+		smmDTestProps[kSmmPXGemPendingKey] = smmPXGemPendingFormat("20261228:1:1", 1796, "Hell ruby", "ruby", 1280000, 0, 1000, 500000, "", 0, 0, "");
+		item ruby = smmDCItem("Hell ruby");
+		if (ruby != $item[none]) {
+			check(smmDCSpareGemsAboveReserve(ruby) == 0, "pending Hell ruby returns 0 spare gems");
+			check(smmDCAdditionalRubiesNeededNow(ruby) == 1000000, "pending Hell ruby returns 1000000 sentinel from smmDCAdditionalRubiesNeededNow");
+		}
+		smmMuseumTestMode = true;
+		try {
+			item px = smmDCItem("Crimbonium pickaxe");
+			if (px != $item[none]) {
+				smmMuseumKeeps[px] = 3;
+				smmMuseumTestHeld[px] = 5;
+				smmMuseumTestSettings[kSmmPXHeldKey] = "2";
+				smmMuseumTestSettings[kSmmPXGemPendingKey] = "";
+				check(smmMuseumMinInventoryFloor(px) == 2 && smmMuseumDepositKeep(px) == 5,
+					"12415 deposit keep is additive (3 + 2 = 5): floor=" + smmMuseumMinInventoryFloor(px) + " keep=" + smmMuseumDepositKeep(px));
+				smmMuseumTestSettings[kSmmPXGemPendingKey] = smmDTestProps[kSmmPXGemPendingKey];
+				check(smmMuseumMinInventoryFloor(px) == 5, "pending quarantine floors full held 12415 amount");
+				if (ruby != $item[none]) {
+					smmMuseumTestHeld[ruby] = 1200;
+					check(smmMuseumMinInventoryFloor(ruby) == 1200 && smmMuseumStock(ruby) == 0, "pending quarantine floors full held pending gem amount");
+				}
+				remove smmMuseumKeeps[px];
+			}
+		} finally {
+			clear(smmMuseumTestSettings); clear(smmMuseumTestHeld);
+			smmMuseumTestMode = false;
+		}
+		smmDTestProps[kSmmPXGemPendingKey] = "";
+
+		// 9. Two-day close sync + failed shop-log + absent watermark + listed-only while pending
+		int [int] noCosts;
+		string [int] day1Log = {0: "1: 12/28/26 23:50:00 Buyer bought 1 (Crimbonium pickaxe) for 1,600,000 Meat."};
+		SmmSpendPXCloseSync sync1 = smmSpendPickaxeCloseSyncFrom("act", "", "20261228:0:g:l:amethyst:660000", "", noCosts,
+			0, 0, 0, 0, 20261228, 0, "", "0:0", 0, day1Log);
+		check(sync1.write && sync1.lots == "" && sync1.sold == "1:1600000:1:0:0:1:660000:0:0" && sync1.saleSeen == "261228235000:1" && sync1.lastSale == 1600000,
+			"Day 1 close sync folds gem sale into 9-field sold key and advances watermark: " + sync1.sold + " / " + sync1.saleSeen);
+		// Day 2 with same log: 0 duplicate sales
+		SmmSpendPXCloseSync sync2 = smmSpendPickaxeCloseSyncFrom("act", "", "", "", noCosts, 0, 0, 0, 0, 20261229, 0, "", sync1.saleSeen, sync1.lastSale, day1Log);
+		check(sync2.sold == "0:0:0:0:0:0:0:0:0" && sync2.saleSeen == sync1.saleSeen, "Day 2 sees zero duplicate sales: " + sync2.sold);
+		// Failed shop-log retrieval preserves watermark and flags uncertain=1
+		string [int] emptyLog;
+		SmmSpendPXCloseSync syncFail = smmSpendPickaxeCloseSyncFrom("act", "", "20261228:900000:p:l", "", noCosts, 0, 0, 0, 0, 20261228, 0, "", "261228120000:1", 1600000, emptyLog);
+		check(syncFail.saleSeen == "261228120000:1" && smmPXField(syncFail.sold, 8) == 1,
+			"failed shop-log retrieval preserves watermark and marks uncertain=1: " + syncFail.saleSeen + " / " + syncFail.sold);
+		// Absent initial watermark ("") does not count old sales, sets watermark, flags uncertain if departure occurred
+		SmmSpendPXCloseSync syncAbsent = smmSpendPickaxeCloseSyncFrom("act", "", "20261228:900000:p:l", "", noCosts, 0, 0, 0, 0, 20261228, 0, "", "", 0, day1Log);
+		check(smmPXField(syncAbsent.sold, 0) == 0 && syncAbsent.saleSeen == "261228235000:1" && smmPXField(syncAbsent.sold, 8) == 1,
+			"absent initial watermark sets watermark without miscounting old sales: " + syncAbsent.sold + " / " + syncAbsent.saleSeen);
+		// Paid shop sale during pending gem quarantine uses listed-only reconciliation
+		string pendRec = smmPXGemPendingFormat("20261228:1:1", 1798, "Hell amethyst", "amethyst", 660000, 1, 1500, 1000000, "20261227:900000:p:l|20261228:990000:p:h", 1, 1, "");
+		SmmSpendPXCloseSync syncPend = smmSpendPickaxeCloseSyncFrom("act", pendRec, "20261227:900000:p:l|20261228:990000:p:h", "990000", noCosts,
+			0, 0, 1, 1, 20261228, 0, "", "0:0", 0, day1Log);
+		check(syncPend.write && !syncPend.writeBought && !syncPend.writeUnlisted && syncPend.lots == "20261228:990000:p:h" && syncPend.held == 1 && syncPend.carriedSold == 900000,
+			"pending close sync reconciles listed paid sale without touching held/pending lots: " + syncPend.lots + " held=" + syncPend.held);
+
+		// 10. Separated P&L and paid float exclusion
+		string [int] gemPnl = smmDCPPnlLinesFrom("act", "", "0:0", "1:1600000:1:0:0:1:660000:0:0", "20261227:0:g:l:amethyst:660000|0:1000000:a:l", 20261228, 14000000, "", "act", "1|sapphire:0,emerald:0,ruby:0,hematite:0,amethyst:1", "");
+		check(gemPnl[1].contains_text("gem cash receipts 1600000, forgone basis 660000, realised economic uplift 940000"), "pure gem P&L reports economic uplift: " + gemPnl[1]);
+		check(gemPnl[2].contains_text("float used 0 of 14000000"), "verified paid float excludes gem lots and assumed day-0 exposure: " + gemPnl[2]);
+		string [int] mixedPnl = smmDCPPnlLinesFrom("act", "", "0:0", "2:3200000:2:900000:0:1:660000:0:0", "", 20261228, 14000000, "", "act", "", "");
+		check(mixedPnl[1].contains_text("mixed or uncertain pool"), "mixed paid+gem pool refuses fabricated per-origin split: " + mixedPnl[1]);
+
+		// 11. Static check: no ASH buy(store, ..., pickaxe) in smmDailyCrimboPickaxe.ash, and Demonic Store log ignored by smmPXLogCosts
+		string pxSrc = file_to_buffer("scripts/smmDailyCrimboPickaxe.ash").to_string();
+		check(!create_matcher("buy\\s*\\([^)]*store[^)]*pickaxe", pxSrc).find(), "smmDailyCrimboPickaxe.ash never uses ASH buy(store, ..., pickaxe)");
+		string demonicLog = "trade 1000 Hell amethyst for 1 Crimbonium pickaxe\nYou acquire an item: Crimbonium pickaxe\n";
+		check(count(smmPXLogCosts(demonicLog)) == 0, "A Demonic Store session-log trade is ignored by smmPXLogCosts");
+
+		// 12. Gem-pickaxe decisions lines are stored-state only
+		string [int] gDec = smmDCPGemDecisionLines();
+		check(count(gDec) == 3 && gDec[0].contains_text("smm.daily.crimboGemPickaxe"), "smmDCPGemDecisionLines returns stored-state summary");
+
+		// 13. Codex P2-2: crimboGemAskMall=false uses rolling ask in SmmDCStoreSnapshot (not bulk search)
+		SmmDCGemAsk rollOk = smmDCStoreRollingGemAskFrom(900, 950, 0, 0);
+		check(!rollOk.parked && rollOk.block == "" && rollOk.ask == smmMarketAsk(900, 950),
+			"rolling gem ask computes smmMarketAsk when unparked and unblocked: " + rollOk.ask);
+		SmmDCGemAsk rollPark = smmDCStoreRollingGemAskFrom(900, 950, 5, kSmmDCGemParkedPrice);
+		check(rollPark.parked && rollPark.ask == 0, "rolling gem ask respects parked shop lot");
+		SmmDCGemAsk rollBlk = smmDCStoreRollingGemAskFrom(0, 950, 0, 0);
+		check(rollBlk.block != "" && rollBlk.ask == 0, "rolling gem ask blocks when listPrice is 0");
+
+		// 14. Codex P2-3: 1-gem resale cap retains smmDCOldSalesShareFrom + smmDCArbitrageOk gate
+		boolean thinMarginOk = smmDCArbitrageOk(1100.0, 1100, 1, 1000.0, 1000);
+		check(!thinMarginOk, "gem=1000, output=1100 fails 15% smmDCArbitrageOk gate");
+		int capThin = smmDCOneGemResaleCapFrom(10, 0, 3, false, false, thinMarginOk);
+		check(capThin == 3, "with crimboArbitrage=false and thin margin, extra copies beyond legacy oldShare=3 are rejected: " + capThin);
+		check(smmDCOneGemResaleCapFrom(10, 3, 3, false, false, thinMarginOk) == 0, "once legacy 3 copies are made, 0 extra copies are admitted without 15% margin");
+		boolean wideMarginOk = smmDCArbitrageOk(2000.0, 2000, 1, 1000.0, 1000);
+		check(wideMarginOk && smmDCOneGemResaleCapFrom(10, 0, 3, false, false, wideMarginOk) == 10,
+			"with 15% margin satisfied, full resale allowance (10) is admitted");
+		// Verify allocator honors the capped maxCopies=3 even when 1045 net proceeds > 999 raw ask
+		int [string] avail1 = {"Hell amethyst": 10};
+		int [string] asks1 = {"Hell amethyst": 999};
+		SmmPXGemProfit [string] prof1;
+		boolean [string] rv1 = {"Hell amethyst": true};
+		SmmPXCompeteRow [int] comp1;
+		SmmPXCompeteRow r1; r1.name = "test-1gem"; r1.gem = "Hell amethyst"; r1.gemCost = 1; r1.netProceeds = 1045; r1.maxCopies = capThin;
+		comp1[0] = r1;
+		SmmPXGemPlan p1 = smmPXAllocateGemPlan(avail1, asks1, prof1, rv1, comp1, 0, 0, 10);
+		check(p1.rowCopies["test-1gem"] == 3 && p1.rawRemainder["Hell amethyst"] == 7,
+			"allocator caps thin-margin 1-gem resale at legacy 3 and leaves 7 raw: copies=" + p1.rowCopies["test-1gem"] + " raw=" + p1.rawRemainder["Hell amethyst"]);
+		string crimboSrc = file_to_buffer("scripts/smmDailyCrimbo.ash").to_string();
+		check(crimboSrc.contains_text("!smmDCArbitrageOn() && smmDGet(madeSalesKey).to_int() >= oldShare")
+			&& pxSrc.contains_text("smmDCOneGemResaleCapFrom("),
+			"both smmDCPGemCompeteRowsNow and smmDCShopResaleRows enforce the oldShare + smmDCArbitrageOk gate");
+
+		// 15. agent-review P2-1: floor(weekDailyVolume) before dividing by 4 (never round)
+		check(smmDCPGemWeekVolFloorFrom(3.71) == 3 && smmPXGemEffectiveDailyCapFrom(2, smmDCPGemWeekVolFloorFrom(3.71)) == 0,
+			"fractional weekDailyVolume 3.71 floors to 3 -> cap 0");
+		check(smmDCPGemWeekVolFloorFrom(4.0) == 4 && smmPXGemEffectiveDailyCapFrom(2, smmDCPGemWeekVolFloorFrom(4.0)) == 1,
+			"weekDailyVolume 4.0 -> cap 1");
+		check(smmDCPGemWeekVolFloorFrom(7.99) == 7 && smmPXGemEffectiveDailyCapFrom(2, smmDCPGemWeekVolFloorFrom(7.99)) == 1,
+			"fractional weekDailyVolume 7.99 floors to 7 -> cap 1");
+		check(smmDCPGemWeekVolFloorFrom(8.0) == 8 && smmPXGemEffectiveDailyCapFrom(2, smmDCPGemWeekVolFloorFrom(8.0)) == 2,
+			"weekDailyVolume 8.0 -> cap 2");
+		fxGemReset("act", "act");
+		fxGemWeekVolStr = "3.71";
+		gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+		check(gr.planned == 0 && gr.crafted == 0 && !fxGemCalled("buy"),
+			"end-to-end act run with weekDailyVolume 3.71 crafts 0 pickaxes: planned=" + gr.planned + " crafted=" + gr.crafted);
+
+		// 16. agent-review P2-2: report mode subtracts simulated Museum gem consumption to match act mode
+		fxGemReset("act", "report");
+		fxGemHave["Hell amethyst"] = 1000; fxGemSpare["Hell amethyst"] = 1000;
+		fxGemHave["Hell emerald"] = 0; fxGemSpare["Hell emerald"] = 0;
+		fxGemMuseumNeed["Hell amethyst"] = 10;
+		SmmDCPGemRun grRep = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+		fxGemReset("act", "act");
+		fxGemHave["Hell amethyst"] = 990; fxGemSpare["Hell amethyst"] = 990; // after smmDCShopMuseumRows spent 10
+		fxGemHave["Hell emerald"] = 0; fxGemSpare["Hell emerald"] = 0;
+		SmmDCPGemRun grAct = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+		check(grRep.planned == 0 && grAct.planned == 0 && grAct.crafted == 0,
+			"1000 spare gems minus 10 Museum gems yields 0 pickaxes in both report (" + grRep.planned + ") and act (" + grAct.planned + ")");
+		// With 1010 spare gems and 10 Museum gems, both report and act plan 1 pickaxe
+		fxGemReset("act", "report");
+		fxGemHave["Hell amethyst"] = 1010; fxGemSpare["Hell amethyst"] = 1010;
+		fxGemHave["Hell emerald"] = 0; fxGemSpare["Hell emerald"] = 0;
+		fxGemMuseumNeed["Hell amethyst"] = 10;
+		grRep = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+		fxGemReset("act", "act");
+		fxGemHave["Hell amethyst"] = 1000; fxGemSpare["Hell amethyst"] = 1000;
+		fxGemHave["Hell emerald"] = 0; fxGemSpare["Hell emerald"] = 0;
+		grAct = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+		check(grRep.planned == 1 && grAct.planned == 1 && grAct.crafted == 1,
+			"1010 spare gems minus 10 Museum gems yields 1 pickaxe in both report (" + grRep.planned + ") and act (" + grAct.planned + ")");
+
+		// 17. agent-review P3: ladder reconciliation journal uses forgone-basis / paid-vs-gem attribution
+		fxNewDay("act");
+		smmDTestProps["smm.daily.crimboPickaxeFloat"] = "1"; // prevent new buys so only reconciliation runs
+		smmDTestProps[kSmmPXLotsKey] = "20261227:0:g:l:amethyst:660000";
+		smmDTestProps[kSmmDCPSaleSeenKey] = "0:0";
+		fxInShop = 0;
+		fxShopLog = "1: 12/28/26 10:00:00 Buyer bought 1 (Crimbonium pickaxe) for 1,600,000 Meat.";
+		smmDCPLadder("act");
+		check(fxNoted("gem cash receipts 1600000, forgone basis 660000, realised economic uplift 940000") && !fxNoted("realised margin 1600000"),
+			"reconciliation journal reports gem forgone-basis uplift instead of full proceeds as margin");
+		string mixNote = smmDCPSalesMarginTextFrom(2, 3200000, 2, 900000, 0, 1, 660000, 0, false);
+		check(mixNote.contains_text("mixed or uncertain pool") && !mixNote.contains_text("realised margin"),
+			"mixed paid+gem reconciliation journal refuses misleading single margin: " + mixNote);
+
+		// 18. Codex P2-4: crimbo.store.lab's own nobuy fence allows crafting; external buyFence blocks it
+		fxGemReset("act", "act");
+		smmDTestProps[kSmmDBuyFenceKey] = "true|true|true|1000|";
+		string savedFenceTask = smmDBuyFenceTask;
+		try {
+			smmDBuyFenceTask = "crimbo.store.lab";
+			gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+			check(gr.crafted == 2, "task-owned nobuy fence on crimbo.store.lab does not block gem-pickaxe crafting: " + gr.crafted + " / " + gr.ended);
+			fxGemReset("act", "act");
+			smmDTestProps[kSmmDBuyFenceKey] = "true|true|true|1000|";
+			smmDBuyFenceTask = ""; // external fence
+			gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+			check(gr.crafted == 0 && !fxGemCalled("buy") && gr.ended.contains_text("external buy fence"),
+				"external buy fence still blocks gem-pickaxe crafting: " + gr.ended);
+		} finally {
+			smmDBuyFenceTask = savedFenceTask;
+		}
+
+		// 19. Codex P2-5: smmDCPListManagedPickaxes uses own-lot-excluded market price (never anchored to own 1M lot)
+		fxNewDay("act");
+		smmDTestProps[kSmmPXLotsKey] = "20261228:0:g:h:amethyst:660000";
+		smmDTestProps[kSmmPXHeldKey] = "1";
+		smmDTestProps[kSmmDCPUnlistedKey] = "1";
+		fxHave = 1;
+		fxInShop = 5;
+		fxShopPrice = 1000000;
+		fxSearch = "  16,777,215 @ 900,000 meat\n  5 @ 1,000,000 meat\n  10 @ 1,600,000 meat\n";
+		fxPricegun = pricegunJson("2026-12-24=2200000.0,2026-12-25=2000000.0,2026-12-26=1800000.0,2026-12-27=1600000.0"); // falling -> steady=false
+		int listedExcl = smmDCPListManagedPickaxes("crimbo.store.lab", false);
+		check(listedExcl == 1 && fxShopPrice == 1599999,
+			"own-lot-excluded listing ignores 5 own copies at 1,000,000 and lists at 1,599,999: listed=" + listedExcl + " price=" + fxShopPrice);
+	} finally {
+		smmDCPGemTestIo = "";
+	}
 }
 
 void main() {
@@ -706,7 +1116,7 @@ void main() {
 			check(r.bought == 9 && r.outlay == 10710000 && r.ended.contains_text("0.87 x") && smmDGet(kSmmDCPStopKey) == "" && !fxNoted("ALERT"),
 				"a sale of " + sale + " during a purchase does not stop the ladder: " + r.bought + "/" + r.outlay + " " + r.ended);
 			check(fxMeat == 50000000 - 10710000 + sale, "the stand-in's Meat holds the sale of " + sale + ": " + fxMeat);
-			check(smmDGet(kSmmPXBoughtKey) == cheapRungs && smmDGet(kSmmPXLotsKey) == "20261228:" + cheapRungs.replace_string(",", "|20261228:"),
+			check(smmDGet(kSmmPXBoughtKey) == cheapRungs && smmDGet(kSmmPXLotsKey) == "20261228:" + cheapRungs.replace_string(",", ":p:l|20261228:") + ":p:l",
 				"each pickaxe is on record at the price paid: " + smmDGet(kSmmPXBoughtKey) + " / " + smmDGet(kSmmPXLotsKey));
 			check(fxNoted("confirmed 850000 Meat paid, but Meat on hand fell by only " + (850000 - sale)), "the smaller fall in Meat is logged");
 			// the session log has the same purchases: the close, a later run and a sale count none twice
@@ -893,6 +1303,8 @@ void main() {
 		// smmdaily decisions prints the stored state, read only
 		string [int] lines = smmDCPDecisionLines();
 		check(lines[0].contains_text("crimboPickaxeResale = act") && lines[1].contains_text("pickaxe ladder [act]") && lines[2].contains_text("stopped today: no"), "decisions shows the setting, the last run and any stop: " + lines[0] + " | " + lines[1]);
+
+		testGemPickaxePR4b();
 	} finally {
 		smmDTestMode = oldTest;
 		smmDCPTestIo = "";

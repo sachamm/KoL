@@ -1608,6 +1608,19 @@ void smmDCLPeSearchNow(string task) {
 		b.append(elem + " " + round(s ? asks[elem] : smmDCLGemTodayAskNow(elem)) + " " + smmDCLPeSourceFrom(on, asks, elem, (blocks contains elem) ? blocks[elem] : ""));
 	}
 	smmDLog(task, "NOTE", "P(e) (a) for veins and the Giant Vein: " + b.to_string());
+	int pickaxeMall = smmDGet(kSmmDCPickaxeMallKey).to_int();
+	if (pickaxeMall > 1) {
+		buffer spread;
+		foreach elem in $strings[sleaze, stench, spooky, cold, hot] {
+			int gAsk = round(smmDCLPeSearchedFrom(on, asks, elem) ? asks[elem] : smmDCLGemTodayAskNow(elem));
+			if (gAsk <= 0) continue;
+			float ratio = (0.95 * (pickaxeMall - 1).to_float()) / (1000.0 * gAsk.to_float());
+			if (length(spread) > 0) spread.append(", ");
+			spread.append(elem + " " + (round(ratio * 100.0) / 100.0) + "x");
+		}
+		if (length(spread) > 0)
+			smmDLog(task, "NOTE", "P(e) note (read-only; cached pickaxe mall " + pickaxeMall + "): hypothetical 1000-gem pickaxe spread " + spread.to_string());
+	}
 }
 // Plan v5 Definitions, vein value (#471): the turns file's mean gems a mined vein, kept separately with
 // and without a vein tool. A row's tool column is "" for a vein mined without one, and for every row

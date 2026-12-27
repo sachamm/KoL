@@ -380,6 +380,22 @@ void main() {
 			item catIt = smmDCItem(nm);
 			if (catIt != $item[none]) check(!smmDCCListable(catIt, nm, handSold), nm + " is never auto-listed by crimbo.close");
 		}
+
+		// PR 4b: pending quarantine blocks listable & top-up, and unconverted surfaces held/pending pickaxes
+		smmDTestProps[kSmmPXGemPendingKey] = smmPXGemPendingFormat("20270102:1:1", 1798, "Hell amethyst", "amethyst", 660000, 0, 1500, 1000000, "", 0, 0, "");
+		smmDTestProps[kSmmPXHeldKey] = "2";
+		item ame = smmDCItem("Hell amethyst");
+		item sap = smmDCItem("Hell sapphire");
+		item px = smmDCItem("Crimbonium pickaxe");
+		if (ame != $item[none]) check(!smmDCCListable(ame, "Hell amethyst", handSold), "pending amethyst is blocked from crimbo.close listing");
+		if (px != $item[none]) check(!smmDCCListable(px, "Crimbonium pickaxe", handSold), "pickaxe is blocked from crimbo.close listing while pending");
+		if (sap != $item[none]) check(smmDCCListable(sap, "Hell sapphire", handSold), "unrelated sapphire remains listable while amethyst is pending");
+		string unconv = smmDCCUnconvertedNow();
+		check(unconv.contains_text("Crimbonium pickaxe (ledger held)") && unconv.contains_text("Crimbonium pickaxe (pending quarantine)"),
+			"smmDCCUnconvertedNow surfaces held and pending ledger pickaxes: " + unconv);
+		check(smmDCCTopUpItem("crimbo.close", "Hell amethyst", false, 1000000) == 0, "smmDCCTopUpItem skips quarantined pending gem");
+		smmDTestProps[kSmmPXGemPendingKey] = "";
+		smmDTestProps[kSmmPXHeldKey] = "";
 	} finally {
 		smmDCCTestTopUpBuy = "";
 		smmDCCTestMeat = -1;

@@ -87,8 +87,10 @@ $repo = Join-Path $PSScriptRoot '..'
 $towerSrc = Get-Content (Join-Path $repo 'scripts\smmDailyCrimboTower.ash') -Raw
 $labSrc = Get-Content (Join-Path $repo 'scripts\smmDailyCrimboLabyrinth.ash') -Raw
 $closeSrc = Get-Content (Join-Path $repo 'scripts\smmDailyCrimboClose.ash') -Raw
+$pickaxeSrc = Get-Content (Join-Path $repo 'scripts\smmDailyCrimboPickaxe.ash') -Raw
 $mapSrc = Get-Content (Join-Path $repo 'scripts\smmCrimboMap.js') -Raw
 Assert-Alert ($closeSrc.Contains('SMM_DAILY_ALERT crimbo.notice: Crimbo Island has new action(s): ')) 'crimbo.notice prints SMM_DAILY_ALERT crimbo.notice: lines'
+Assert-Alert ($pickaxeSrc.Contains('string line = "SMM_DAILY_ALERT crimbo.gemPickaxe: " + text;') -and $pickaxeSrc.Contains('inventory refresh incomplete after row ') -and $pickaxeSrc.Contains('returned no pickaxe (confirmed no-op); crafting stopped for today') -and $pickaxeSrc.Contains('unexpected delta on row ') -and $pickaxeSrc.Contains('pending gem-pickaxe craft open; reconcile smm.crimbo.gemPickaxePending before crafting')) 'crimbo.gemPickaxe prints SMM_DAILY_ALERT crimbo.gemPickaxe: lines with non-error templates'
 Assert-Alert ($towerSrc.Contains('print("SMM_DAILY_ALERT " + task + ": " + text, "red");') -and $towerSrc.Contains('string task = "crimbo.tower";')) 'crimbo.tower prints SMM_DAILY_ALERT crimbo.tower: lines'
 Assert-Alert ($towerSrc.Contains('b.append("guard towers [" + mode + "]: ");') -and $towerSrc.Contains('b.append("none standing");') -and $towerSrc.Contains('parts[0] = "no live map today: nothing checked";') -and $towerSrc.Contains('print("smmDaily: " + line, "blue");')) 'crimbo.tower prints its run line, none standing and no live map as the patterns expect'
 Assert-Alert ($labSrc.Contains('print("smmDaily: guard tower standing: " + t + ')) 'The labyrinth prints the standing towers'

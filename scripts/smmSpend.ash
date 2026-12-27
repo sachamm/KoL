@@ -233,6 +233,58 @@ int smmSpendPickaxeAdjust() {
  return smmPXNetAdjustFrom(lots, get_property(kSmmPXBoughtKey), smmSpendPickaxeLogCosts, shop_amount(pickaxe), item_amount(pickaxe),
   get_property(kSmmPXHeldKey).to_int(), smmGameDate().to_int(), carriedSold);
 }
+record SmmSpendPXCloseSync {
+ boolean write;
+ boolean writeBought;
+ boolean writeUnlisted;
+ string lots;
+ int held;
+ string bought;
+ int carriedSold;
+ int unlisted;
+ string sold;
+ string saleSeen;
+ int lastSale;
+};
+SmmSpendPXCloseSync smmSpendPickaxeCloseSyncFrom(string mode, string pending, string lots, string boughtToday, int [int] logCosts,
+  int inShop, int have, int heldRecorded, int unlistedRecorded, int today, int carriedSoldRecorded,
+  string soldBefore, string saleSeenBefore, int lastSaleBefore, string [int] shopLogEntries) {
+ SmmSpendPXCloseSync out;
+ if (mode.to_lower_case() != "act" && lots == "") return out;
+ SmmPXShopSales sales = smmPXShopSalesFrom(shopLogEntries, saleSeenBefore);
+ boolean shopLogUncertain = false;
+ if (pending != "") {
+  SmmPXBook book = smmPXReconcileListedOnly(smmPXParseLots(lots), inShop, heldRecorded, today);
+  shopLogUncertain = (book.gone > 0 && (!sales.read || saleSeenBefore == ""));
+  out.write = true;
+  out.writeBought = false;
+  out.writeUnlisted = false;
+  out.lots = smmPXFormatLots(book.lots);
+  out.held = book.held;
+  out.bought = boughtToday;
+  out.carriedSold = max(0, carriedSoldRecorded) + book.goneCarriedCost;
+  out.unlisted = unlistedRecorded;
+  out.sold = smmPXSoldFoldFrom(soldBefore, sales.units, sales.meat, book, shopLogUncertain);
+  out.saleSeen = smmPXShopSeenFrom(sales, saleSeenBefore);
+  out.lastSale = sales.lastUnit > 0 ? sales.lastUnit : lastSaleBefore;
+  return out;
+ }
+ SmmPXClose close = smmPXCloseFrom(mode, lots, boughtToday, logCosts, inShop, have, heldRecorded, today, carriedSoldRecorded);
+ if (!close.write) return out;
+ shopLogUncertain = (close.book.gone > 0 && (!sales.read || saleSeenBefore == ""));
+ out.write = true;
+ out.writeBought = true;
+ out.writeUnlisted = true;
+ out.lots = close.lots;
+ out.held = close.held;
+ out.bought = close.bought;
+ out.carriedSold = close.carriedSold;
+ out.unlisted = min(max(0, unlistedRecorded), max(0, close.held - close.book.imported));
+ out.sold = smmPXSoldFoldFrom(soldBefore, sales.units, sales.meat, close.book, shopLogUncertain);
+ out.saleSeen = smmPXShopSeenFrom(sales, saleSeenBefore);
+ out.lastSale = sales.lastUnit > 0 ? sales.lastUnit : lastSaleBefore;
+ return out;
+}
 void smmSpendPickaxeClose() {
  if (smmSpendOperatingTestMode || smmSpendReadOnly) return;
  item pickaxe = "Crimbonium pickaxe".to_item();
@@ -241,13 +293,21 @@ void smmSpendPickaxeClose() {
  if (mode.to_lower_case() != "act" && get_property(kSmmPXLotsKey) == "") return;
  // KoLmafia loads the shop once a session and does not see sales to other players
  if (!refresh_shop()) { print("Spending: the shop did not refresh; the pickaxe ledger is left for its next look.", "orange"); return; }
- SmmPXClose close = smmPXCloseFrom(mode, get_property(kSmmPXLotsKey), get_property(kSmmPXBoughtKey), smmSpendPickaxeLogCosts,
-  shop_amount(pickaxe), item_amount(pickaxe), get_property(kSmmPXHeldKey).to_int(), smmGameDate().to_int(), get_property(kSmmPXCarriedSoldKey).to_int());
- if (!close.write) return;
- set_property(kSmmPXLotsKey, close.lots);
- set_property(kSmmPXHeldKey, close.held.to_string());
- set_property(kSmmPXBoughtKey, close.bought);
- set_property(kSmmPXCarriedSoldKey, close.carriedSold > 0 ? close.carriedSold.to_string() : "");
+ string [int] shopLog = get_shop_log();
+ SmmSpendPXCloseSync sync = smmSpendPickaxeCloseSyncFrom(mode, get_property(kSmmPXGemPendingKey), get_property(kSmmPXLotsKey),
+  get_property(kSmmPXBoughtKey), smmSpendPickaxeLogCosts, shop_amount(pickaxe), item_amount(pickaxe),
+  get_property(kSmmPXHeldKey).to_int(), get_property(kSmmPXUnlistedKey).to_int(), smmGameDate().to_int(),
+  get_property(kSmmPXCarriedSoldKey).to_int(), get_property(kSmmPXSoldKey), get_property(kSmmPXSaleSeenKey),
+  get_property(kSmmPXLastSaleKey).to_int(), shopLog);
+ if (!sync.write) return;
+ set_property(kSmmPXLotsKey, sync.lots);
+ set_property(kSmmPXHeldKey, sync.held.to_string());
+ if (sync.writeBought) set_property(kSmmPXBoughtKey, sync.bought);
+ set_property(kSmmPXCarriedSoldKey, sync.carriedSold > 0 ? sync.carriedSold.to_string() : "");
+ if (sync.writeUnlisted) set_property(kSmmPXUnlistedKey, sync.unlisted > 0 ? sync.unlisted.to_string() : "");
+ set_property(kSmmPXSoldKey, sync.sold);
+ set_property(kSmmPXSaleSeenKey, sync.saleSeen);
+ if (sync.lastSale > 0) set_property(kSmmPXLastSaleKey, sync.lastSale.to_string());
 }
 void smmSpendRefreshOperating() {
  // Purchases change Meat, so unchanged Meat (and an unchanged day start)
@@ -412,14 +472,19 @@ float smmSpendDailyRate(item it) {
 //     books them as the ladder's stock. The ladder sends its own request, so
 //     it is not affected. The block ends when KoLmafia drops the offer.
 int kSmmSpendPickaxe = 12415;
-string smmSpendBuyBlockFrom(string pause, int id, boolean npcOffer) {
+string smmSpendBuyBlockFrom(string pause, int id, boolean npcOffer, boolean pendingBlocked) {
+	if (pendingBlocked) return "pending gem-pickaxe craft quarantine";
 	if (smmMuseumPauseBlocksBuy(pause)) return "Museum pause " + pause;
 	if (id == kSmmSpendPickaxe && npcOffer) return "Uncle P sells it at a rising price";
 	return "";
 }
+string smmSpendBuyBlockFrom(string pause, int id, boolean npcOffer) {
+	return smmSpendBuyBlockFrom(pause, id, npcOffer, false);
+}
 string smmSpendBuyBlock(item it) {
 	int id = it.to_int();
-	return smmSpendBuyBlockFrom(smmMuseumPause(it), id, id == kSmmSpendPickaxe && (is_npc_item(it) || npc_price(it) > 0));
+	return smmSpendBuyBlockFrom(smmMuseumPause(it), id, id == kSmmSpendPickaxe && (is_npc_item(it) || npc_price(it) > 0),
+		smmPXGemPendingBlocksItem(smmMuseumTestedSetting(kSmmPXGemPendingKey), it.name));
 }
 // Missing copies smmSpend may buy: none of a blocked item.
 int smmSpendBuyableGap(int missing, string block) { return block == "" ? missing : 0; }
