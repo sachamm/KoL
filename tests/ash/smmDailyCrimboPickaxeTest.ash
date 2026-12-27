@@ -542,6 +542,40 @@ void testGemPickaxePR4b() {
 		// 12. Gem-pickaxe decisions lines are stored-state only
 		string [int] gDec = smmDCPGemDecisionLines();
 		check(count(gDec) == 3 && gDec[0].contains_text("smm.daily.crimboGemPickaxe"), "smmDCPGemDecisionLines returns stored-state summary");
+
+		// 13. Codex P2-2: crimboGemAskMall=false uses rolling ask in SmmDCStoreSnapshot (not bulk search)
+		SmmDCGemAsk rollOk = smmDCStoreRollingGemAskFrom(900, 950, 0, 0);
+		check(!rollOk.parked && rollOk.block == "" && rollOk.ask == smmMarketAsk(900, 950),
+			"rolling gem ask computes smmMarketAsk when unparked and unblocked: " + rollOk.ask);
+		SmmDCGemAsk rollPark = smmDCStoreRollingGemAskFrom(900, 950, 5, kSmmDCGemParkedPrice);
+		check(rollPark.parked && rollPark.ask == 0, "rolling gem ask respects parked shop lot");
+		SmmDCGemAsk rollBlk = smmDCStoreRollingGemAskFrom(0, 950, 0, 0);
+		check(rollBlk.block != "" && rollBlk.ask == 0, "rolling gem ask blocks when listPrice is 0");
+
+		// 14. Codex P2-3: 1-gem resale cap retains smmDCOldSalesShareFrom + smmDCArbitrageOk gate
+		boolean thinMarginOk = smmDCArbitrageOk(1100.0, 1100, 1, 1000.0, 1000);
+		check(!thinMarginOk, "gem=1000, output=1100 fails 15% smmDCArbitrageOk gate");
+		int capThin = smmDCOneGemResaleCapFrom(10, 0, 3, false, false, thinMarginOk);
+		check(capThin == 3, "with crimboArbitrage=false and thin margin, extra copies beyond legacy oldShare=3 are rejected: " + capThin);
+		check(smmDCOneGemResaleCapFrom(10, 3, 3, false, false, thinMarginOk) == 0, "once legacy 3 copies are made, 0 extra copies are admitted without 15% margin");
+		boolean wideMarginOk = smmDCArbitrageOk(2000.0, 2000, 1, 1000.0, 1000);
+		check(wideMarginOk && smmDCOneGemResaleCapFrom(10, 0, 3, false, false, wideMarginOk) == 10,
+			"with 15% margin satisfied, full resale allowance (10) is admitted");
+		// Verify allocator honors the capped maxCopies=3 even when 1045 net proceeds > 999 raw ask
+		int [string] avail1 = {"Hell amethyst": 10};
+		int [string] asks1 = {"Hell amethyst": 999};
+		SmmPXGemProfit [string] prof1;
+		boolean [string] rv1 = {"Hell amethyst": true};
+		SmmPXCompeteRow [int] comp1;
+		SmmPXCompeteRow r1; r1.name = "test-1gem"; r1.gem = "Hell amethyst"; r1.gemCost = 1; r1.netProceeds = 1045; r1.maxCopies = capThin;
+		comp1[0] = r1;
+		SmmPXGemPlan p1 = smmPXAllocateGemPlan(avail1, asks1, prof1, rv1, comp1, 0, 0, 10);
+		check(p1.rowCopies["test-1gem"] == 3 && p1.rawRemainder["Hell amethyst"] == 7,
+			"allocator caps thin-margin 1-gem resale at legacy 3 and leaves 7 raw: copies=" + p1.rowCopies["test-1gem"] + " raw=" + p1.rawRemainder["Hell amethyst"]);
+		string crimboSrc = file_to_buffer("scripts/smmDailyCrimbo.ash").to_string();
+		check(crimboSrc.contains_text("!smmDCArbitrageOn() && smmDGet(madeSalesKey).to_int() >= oldShare")
+			&& pxSrc.contains_text("smmDCOneGemResaleCapFrom("),
+			"both smmDCPGemCompeteRowsNow and smmDCShopResaleRows enforce the oldShare + smmDCArbitrageOk gate");
 	} finally {
 		smmDCPGemTestIo = "";
 	}

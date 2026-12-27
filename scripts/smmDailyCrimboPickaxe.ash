@@ -920,13 +920,22 @@ SmmPXCompeteRow [int] smmDCPGemCompeteRowsNow(boolean reportOnly) {
 		int want = reportOnly ? smmDCMakeWantPreview(it, "_smm.daily.crimboMade." + it.to_int(), 1)
 			: smmDCMakeWant(it, "_smm.daily.crimboMade." + it.to_int(), 1);
 		int gap = max(0, smmDCMuseumGap(it));
-		int resaleCap = max(0, want - gap);
-		if (resaleCap <= 0) continue;
+		int rawResaleCap = max(0, want - gap);
+		if (rawResaleCap <= 0) continue;
+		float worth = smmDCValue(it);
+		float gemVal = smmDCValue(gem);
+		if (gemVal <= 0.0 || gemVal >= worth) continue;
 		int itemMall = mall_price(it);
 		if (itemMall <= 0) continue;
 		int listPrice = smmDCListPrice(smmDCMarket(it), 0);
 		if (listPrice <= 0) continue;
-		if (smmDCArbitrageOn() && !smmDCArbitrageAtShadowOk(it, gem, 1)) continue;
+		int madeSales = max(0, smmDGet("_smm.daily.crimboMadeSales." + it.to_int()).to_int());
+		int oldShare = smmDCOldSalesShareFrom(smmDCCap(it, true), shop_amount(it) + max(0, min(item_amount(it), smmMuseumSpareCopies(it))), madeSales);
+		boolean arbOn = smmDCArbitrageOn();
+		int resaleCap = smmDCOneGemResaleCapFrom(rawResaleCap, madeSales, oldShare, arbOn,
+			arbOn ? smmDCArbitrageAtShadowOk(it, gem, 1) : false,
+			!arbOn ? smmDCArbitrageOk(worth, itemMall, 1, gemVal, mall_price(gem)) : false);
+		if (resaleCap <= 0) continue;
 		int ask = min(itemMall, smmMarketAsk(listPrice, itemMall));
 		int net = (95 * ask) / 100;
 		if (net <= 0) continue;

@@ -1344,10 +1344,13 @@ boolean smmDCSpareGem(item gem, float worth, string why) { return smmDCSpareGem(
 // after the labyrinth from owned spare gems only (mallGems false). The day's
 // make target is fixed at its first computation and every made copy is
 // counted, so the second pass makes only what the day's cap still allows.
-void smmDCShopRows(string task, boolean mallGems) {
+// When onlyGem is non-empty (e.g. "Hell diamond" during gem-pickaxe act mode),
+// only rows paid in that gem are processed.
+void smmDCShopRows(string task, boolean mallGems, string onlyGem) {
 	coinmaster store = "A Demonic Store".to_coinmaster();
 	string [string] rows = smmDCOneGemRows();
 	foreach name, gemName in rows {
+		if (onlyGem != "" && gemName != onlyGem) continue;
 		item it = smmDCItem(name);
 		item gem = smmDCItem(gemName);
 		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue; // not on sale today
@@ -1379,6 +1382,7 @@ void smmDCShopRows(string task, boolean mallGems) {
 	// 10-gem rows (including chicken vapor): 10 spare gems above reserve with
 	// 15% live-quoted arbitrage margin (or Museum gap when craft beats mall).
 	foreach name, gemName in smmDCTenGemRows() {
+		if (onlyGem != "" && gemName != onlyGem) continue;
 		item it = smmDCItem(name);
 		item gem = smmDCItem(gemName);
 		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
@@ -1412,6 +1416,7 @@ void smmDCShopRows(string task, boolean mallGems) {
 	// most 1 unsold arbitrage copy (shop + spare inventory) using owned spare
 	// gems only with 15% live-quoted margin.
 	foreach name, gemName in smmDCHundredGemRows() {
+		if (onlyGem != "" && gemName != onlyGem) continue;
 		if (name == "familiar shackle" && !smmDSettingBool("crimboFamiliarShackleSafe")) continue;
 		item it = smmDCItem(name);
 		item gem = smmDCItem(gemName);
@@ -1440,6 +1445,22 @@ void smmDCShopRows(string task, boolean mallGems) {
 		}
 	}
 }
+void smmDCShopRows(string task, boolean mallGems) {
+	smmDCShopRows(task, mallGems, "");
+}
+
+// Bounded resale cap for a 1-gem row:
+// - when crimboArbitrage is on, requires shadowOk (P(e) 15% gate) for all resale copies;
+// - when crimboArbitrage is off, copies up to oldShare (legacy <= 3) need only worth > gemVal,
+//   while copies beyond oldShare require arbOk (15% live-quoted margin, plan v5 3.2).
+int smmDCOneGemResaleCapFrom(int wantResale, int madeSales, int oldShare, boolean arbitrageOn, boolean shadowOk, boolean arbOk) {
+	int cap = max(0, wantResale);
+	if (cap <= 0) return 0;
+	if (arbitrageOn) return shadowOk ? cap : 0;
+	int legacyLeft = max(0, max(0, oldShare) - max(0, madeSales));
+	return arbOk ? cap : min(cap, legacyLeft);
+}
+
 void smmDCShopMuseumRows(string task, boolean mallGems) {
 	coinmaster store = "A Demonic Store".to_coinmaster();
 	string pending = smmDGet(kSmmPXGemPendingKey);
@@ -1512,10 +1533,15 @@ void smmDCShopResaleRows(string task, int [string] rowCopies) {
 		string madeSalesKey = "_smm.daily.crimboMadeSales." + it.to_int();
 		float worth = smmDCValue(it);
 		int want = min(cap, smmDCMakeWant(it, madeKey, 1));
+		int oldShare = smmDCOldSalesShareFrom(smmDCCap(it, true), shop_amount(it) + max(0, min(item_amount(it), smmMuseumSpareCopies(it))),
+			smmDGet(madeSalesKey).to_int());
 		int made = 0;
 		while (made < want && smmDCGemsForMarket(gem) >= 1) {
 			float gemVal = smmDCValue(gem);
 			if (gemVal <= 0.0 || gemVal >= worth) break;
+			if (smmDCArbitrageOn() && !smmDCArbitrageAtShadowOk(it, gem, 1)) break;
+			if (!smmDCArbitrageOn() && smmDGet(madeSalesKey).to_int() >= oldShare
+					&& !smmDCArbitrageOk(worth, mall_price(it), 1, gemVal, mall_price(gem))) break;
 			int before = item_amount(it);
 			if (!buy(store, 1, it) || item_amount(it) <= before) {
 				smmDLog(task, "NOTE", "A Demonic Store did not sell " + name + " (not on sale today?)");
@@ -1935,6 +1961,41 @@ record SmmDCStoreSnapshot {
 	SmmPXTrend pickaxeTrend;
 };
 
+// Rolling gem ask used in SmmDCStoreSnapshot when crimboGemAskMall is false,
+// matching smmDCStoreAs's non-gemAsk pricing policy without sending bulk mall searches.
+SmmDCGemAsk smmDCStoreRollingGemAskFrom(int listPrice, int mallPrice, int inShop, int ownPrice) {
+	SmmDCGemAsk a;
+	a.lot = inShop;
+	a.ownPrice = ownPrice;
+	if (inShop > 0 && ownPrice >= kSmmDCGemParkedPrice) {
+		a.parked = true;
+		return a;
+	}
+	string block = listPrice > 0 ? smmDCPriceBlock(listPrice, mallPrice) : "no market price";
+	if (block != "") {
+		a.block = block;
+		return a;
+	}
+	a.ask = smmMarketAsk(listPrice, mallPrice);
+	return a;
+}
+
+SmmDCGemAsk smmDCStoreRollingGemAskNow(item gem) {
+	SmmDCMarket m = smmDCMarket(gem);
+	int listPrice = smmDCListPrice(m, 0);
+	int mallPrice = smmDCMallPrice(gem);
+	int inShop = shop_amount(gem);
+	int ownPrice = inShop > 0 ? shop_price(gem) : 0;
+	SmmDCGemAsk a = smmDCStoreRollingGemAskFrom(listPrice, mallPrice, inShop, ownPrice);
+	if (a.ask > 0 && smmDCStorePricingOn()) {
+		int ownSales = smmDCSOwnSalesFrom(smmDCSParseGemShopFrom(smmDGet(kSmmDCSGemShopKey)), gem.to_int());
+		int ask = smmDCSStoreAskFrom(m.lastDay > 0 ? m.lastDay : m.overall, mallPrice, inShop, ownSales, a.ask);
+		if (smmDCSStoreListOkFrom(ask, smmDCGemAskANow(gem))) a.ask = ask;
+		else { a.ask = 0; a.block = "rolling ask under P(e)"; }
+	}
+	return a;
+}
+
 SmmDCStoreSnapshot smmDCStoreSnapshotNow(string task) {
 	SmmDCStoreSnapshot snap;
 	snap.ready = true;
@@ -1948,7 +2009,7 @@ SmmDCStoreSnapshot smmDCStoreSnapshotNow(string task) {
 	foreach name in $strings[Hell ruby, Hell sapphire, Hell emerald, Hell hematite, Hell amethyst, Hell diamond] {
 		item gem = smmDCItem(name);
 		if (gem == $item[none] || !gem.tradeable) continue;
-		SmmDCGemAsk a = smmDCGemAskSearchNow(gem);
+		SmmDCGemAsk a = gemAskOn ? smmDCGemAskSearchNow(gem) : smmDCStoreRollingGemAskNow(gem);
 		snap.gemAsks[gem] = a;
 		snap.gemYesterdayAvg[gem] = smmPXDayAvgFrom(smmPricegunResponse(gem), yday);
 		if (gemAskOn) {

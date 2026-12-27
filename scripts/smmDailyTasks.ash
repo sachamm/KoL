@@ -1497,7 +1497,10 @@ void smmDTStoreAfterLab() {
 		smmDCShopMuseumRows(task, false);
 		SmmDCPGemRun gRun = smmDCPGemPickaxeRun(task, shopWhy, snap);
 		if (gRun.haltedPending) smmDCShopRows(task, false); // unrelated gems still convert; pending gem stays quarantined
-		else smmDCShopResaleRows(task, gRun.plan.rowCopies);
+		else {
+			smmDCShopResaleRows(task, gRun.plan.rowCopies);
+			smmDCShopRows(task, false, "Hell diamond"); // preserve non-elemental Hell diamond resale rows
+		}
 	} else {
 		smmDCPGemPickaxeRun(task, shopWhy, snap);
 		smmDCShopRows(task, false);
@@ -1524,7 +1527,10 @@ void smmDTCrimboShopClose() {
 		smmDCShopMuseumRows(task, true);
 		SmmDCPGemRun gRun = smmDCPGemPickaxeRun(task, shopWhy, snap);
 		if (gRun.haltedPending) smmDCShopRows(task, true); // unrelated gems still convert; pending gem stays quarantined
-		else smmDCShopResaleRows(task, gRun.plan.rowCopies);
+		else {
+			smmDCShopResaleRows(task, gRun.plan.rowCopies);
+			smmDCShopRows(task, true, "Hell diamond"); // preserve non-elemental Hell diamond resale rows
+		}
 	} else {
 		smmDCPGemPickaxeRun(task, shopWhy, snap);
 		smmDCShopRows(task, true);
