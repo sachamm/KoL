@@ -272,6 +272,22 @@ void skeletonRestTests() {
   check(!forcedNcReadyCinch(60), "forcedNcReadyCinch propagates false");
   check(smmSkeletonRestTestCurrentFam == $familiar[Robortender] && smmSkeletonRestTestCurrentGear == $item[tiny stillsuit] && smmSkeletonRestGetFamScript() == "fixtureFamScript",
    "forcedNcReadyCinch restores familiar, gear, and familiarScript on failure");
+
+  // starting with no active familiar restores $familiar[none] without equipping gear
+  resetSkeletonFixtures();
+  smmSkeletonRestTestCurrentFam = $familiar[none];
+  smmSkeletonRestTestCurrentGear = $item[none];
+  check(smmCampRestWithSkeleton(), "camp rest succeeds starting with no familiar");
+  check(skelEvents == "fam:Skeleton of Crimbo Past,run:camp rest,fam:none" && smmSkeletonRestTestCurrentFam == $familiar[none] && smmSkeletonRestTestCurrentGear == $item[none],
+   "camp rest restores $familiar[none] without gear equip: " + skelEvents);
+
+  resetSkeletonFixtures();
+  smmSkeletonRestTestCurrentFam = $familiar[none];
+  smmSkeletonRestTestCurrentGear = $item[none];
+  smmCinchRecoveryTestState.cinch = 30;
+  check(forcedNcReadyCinch(60), "forcedNcReadyCinch succeeds starting with no familiar");
+  check(skelEvents == "fam:Skeleton of Crimbo Past,run:readyCinch:60,fam:none" && smmSkeletonRestTestCurrentFam == $familiar[none] && smmSkeletonRestTestCurrentGear == $item[none],
+   "forcedNcReadyCinch restores $familiar[none] without gear equip: " + skelEvents);
  } finally {
   smmSkeletonRestTestMode = false;
   smmSkeletonRestTestCurrentFam = $familiar[none];
