@@ -100,21 +100,24 @@ void testTubsAndHelletype() {
 	check(smmDCLHelletypeCmdFor("sleaze") == "BOO" && smmDCLHelletypeEffectFor("BOO") == "Enigmaphobia" && smmDCLHelletypeCmdFor("hot") == "",
 		"Helletype command mapping for sleaze vs unsupported hot");
 
-	// 8. Positive choice/page matchers reject unexpected choices and leave-worded tub options
+	// 8. Positive choice/page matchers reject unexpected choices, unrelated terminal pages, and non-entry tub labels
 	string [int] tubOpts = { 1: "Soak in the waters", 2: "Leave the tub" };
 	string [int] leaveTubOpts = { 1: "Leave the tub", 2: "Walk away from the waters" };
+	string [int] nonEntryTubOpts = { 1: "Inspect the tub", 2: "Stare at the waters" };
 	string [int] oddOpts = { 1: "Pull the mysterious lever", 2: "Walk away" };
-	check(smmDCLTubChoiceOptionFrom(tubOpts) == 1 && smmDCLTubChoiceOptionFrom(leaveTubOpts) == 0 && smmDCLTubChoiceOptionFrom(oddOpts) == 0,
-		"smmDCLTubChoiceOptionFrom requires positive tub wording and rejects leave/cancel or unrelated choices");
+	check(smmDCLTubChoiceOptionFrom(tubOpts) == 1 && smmDCLTubChoiceOptionFrom(leaveTubOpts) == 0
+		&& smmDCLTubChoiceOptionFrom(nonEntryTubOpts) == 0 && smmDCLTubChoiceOptionFrom(oddOpts) == 0,
+		"smmDCLTubChoiceOptionFrom requires affirmative entry wording and rejects leave/non-entry/unrelated choices");
 	check(smmDCLHelletypePageOk("<b>The Helletype Terminal</b><input name=\"word\">")
+		&& !smmDCLHelletypePageOk("<b>Source Terminal</b><input name=\"word\">")
 		&& !smmDCLHelletypePageOk("<b>An Unrelated Encounter</b>"),
-		"smmDCLHelletypePageOk verifies Helletype Terminal page before submitting");
+		"smmDCLHelletypePageOk requires distinctive Helletype encounter identity");
 
-	// 9. Overdrunk 2-turn opportunity cost: 12k pile + tub vs 8k/turn wineglass combat -> rejects tub (12k < 2*8k)
+	// 9. Overdrunk 2-turn opportunity cost: 12k short pile + tub vs 8k/turn combat or accessible 8k piles -> rejects tub
 	SmmDCLPile [int] single12k;
 	single12k[0] = new SmmDCLPile("-620,610", "stench", 870.0, false, 12000.0, 102.0);
 	check(smmDCLChooseTubFrom(rows, single12k, listNeeds, "stench", 45, 51, 8000.0, 2, noneInv, noneEff, false).pos == "",
-		"rejects tub for single 12k pile when competing wineglass combat yields 8k/turn (12k < 16k over 2 turns)");
+		"rejects tub for single 12k pile when competing 8k/turn combat or accessible POIs yield 16k over 2 turns");
 }
 
 void testRoomEvPityAndBanish() {
@@ -189,6 +192,8 @@ void testRoomEvPityAndBanish() {
 		"skips pamphlet of banishing when price >= expectedGain");
 	check(smmDCLNextBanisher(true, 0, true, 0, true, 0, 5, 1000, 12000.0, 5, 5) == "",
 		"daily banish cap stops further banishes");
+	check(smmDCLNextBanisher(true, 0, true, 0, true, 0, 5, 0, 0.0, 0, 5) == "",
+		"never spends a free banisher when expectedGain <= 0");
 
 	// 5. Pamphlet horizon bounded by remaining room cap, authorized budget, and banish duration
 	check(smmDCLBanishHorizon(3, 50, 20) == 3 && smmDCLBanishHorizon(50, 4, 20) == 4
@@ -417,9 +422,15 @@ void testOverdrunkRouting() {
 		gOverdrunkTestAdventures = savedAdv;
 	}
 
-	// 4. Verify production callback wiring, per-run reset, and ask-based overdrunk vein valuation
+	// 4. Verify production callback wiring, stop-state gate, per-run reset, and ask-based overdrunk vein valuation
 	check(gOverdrunkSinkRunner == "smmDTOverdrunkSinkRun" && gOverdrunkExtraSinksFn == "smmDTOverdrunkExtraSinks",
 		"smmDailyTasks registers both gOverdrunkSinkRunner and gOverdrunkExtraSinksFn callbacks");
+	check(smmDCLOverdrunkStopAllowsFrom("")
+		&& smmDCLOverdrunkStopAllowsFrom("the best room (The A B C) is worth 3000 a fight, under 5175")
+		&& smmDCLOverdrunkStopAllowsFrom("no vein is left at or above the turn value; the turns left go to garbo.final")
+		&& !smmDCLOverdrunkStopAllowsFrom("HP recovery used a free rest")
+		&& !smmDCLOverdrunkStopAllowsFrom("within rollover buffer"),
+		"overdrunk routing reconsiders daytime economic stops while preserving safety/rollover stops");
 	smmDCLZeroConsec = 49;
 	smmDCLZeroRun = 149;
 	smmDCLRunReset();
