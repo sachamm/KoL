@@ -75,7 +75,14 @@ void testTubsAndHelletype() {
 	check(altPlan.pos == "100,100" && altPlan.tubElement == "cold" && altPlan.effectName == "Waters of Lethe",
 		"skips already-active Waters of Cocytus and picks Cold Tub (+6 covers 45->51)");
 
-	// 6. Helletype Terminal fallback when no tub available for cold/spooky/sleaze
+	// 6. Invalid piles are excluded from tub valuation
+	boolean [string] invBoth;
+	invBoth["-620,610"] = true;
+	invBoth["-610,605"] = true;
+	check(smmDCLChooseTubFrom(rows, piles, listNeeds, "stench", 45, 51, 5000.0, 10, invBoth, noneEff, false).pos == "",
+		"skips tub when all candidate unlocked piles are already invalid/spent");
+
+	// 7. Helletype Terminal fallback when no tub available for cold/spooky/sleaze
 	SmmDCLMapRow [string] noTubs;
 	SmmDCLPile [int] coldPiles;
 	int [string] coldNeeds;
@@ -141,13 +148,26 @@ void testRoomEvPityAndBanish() {
 	check(smmDCLNextBanisher(true, 0, true, 0, true, 0, 5, 1000, 12000.0, 5, 5) == "",
 		"daily banish cap stops further banishes");
 
-	// 5. Pamphlet horizon bounded by remaining room cap, adventure budget, and banish duration
+	// 5. Pamphlet horizon bounded by remaining room cap, authorized budget, and banish duration
 	check(smmDCLBanishHorizon(3, 50, 20) == 3 && smmDCLBanishHorizon(50, 4, 20) == 4
 		&& smmDCLBanishHorizon(50, 50, 20) == 20 && smmDCLBanishHorizon(0, 50, 20) == 0,
 		"smmDCLBanishHorizon bounds amortization by min(roomRemCap, budgetLeft, banishDuration)");
 	float smallHorizonGain = (1.0 / 3.0) * smmDCLGemDropRate(800.0) * 2000.0 * smmDCLBanishHorizon(3, 50, 20);
 	check(smmDCLNextBanisher(false, 0, false, 0, false, 0, 2, 5000, smallHorizonGain, 0, 5) == "",
 		"skips pamphlet when remaining 3-fight horizon gain (" + round(smallHorizonGain) + ") < 5,000 pamphlet price");
+	// Authorized combat budget override bounds horizon even when room has >= 20 fights left
+	int savedBudOv = smmDCLCombatBudgetOverride;
+	string savedCapProp = smmDGet("_smm.daily.crimboRoomCap.Windmill");
+	try {
+		smmDSet("_smm.daily.crimboRoomCap.Windmill", "25");
+		smmDCLCombatBudgetOverride = 2;
+		SmmDCLRoom windRm = new SmmDCLRoom("-570,555", "The Tortured Quiet Windmill", "physical");
+		check(smmDCLBanishHorizonNow(windRm) == 2,
+			"authorized combat budget override (2) bounds banish horizon even with 25 room cap");
+	} finally {
+		smmDCLCombatBudgetOverride = savedBudOv;
+		smmDSet("_smm.daily.crimboRoomCap.Windmill", savedCapProp);
+	}
 }
 
 void testPassiveOutfitAndFreeKills() {
@@ -198,14 +218,15 @@ void testPassiveOutfitAndFreeKills() {
 	check(wineSpec.contains_text("+equip Drunkula's wineglass"),
 		"overdrunk combat spec equips Drunkula's wineglass");
 
-	// 5b. Reflex Hammer banisher reserves Lil' Doctor bag in paid combat spec
+	// 5b. Reflex Hammer banisher reserves Lil' Doctor bag and lockGnomeKgnee locks kgnee in paid combat spec
 	string reflexSpec = smmDCLCombatMaxSpec("physical", false, false, "Reflex Hammer", true,
-		true, true, false, true, true, true, true, true, true, true, false);
+		true, true, false, true, true, true, true, true, true, true, false, true);
 	check(reflexSpec.contains_text("+equip Lil' Doctor&trade; bag")
+		&& reflexSpec.contains_text("+equip gnomish housemaid's kgnee")
 		&& reflexSpec.contains_text("+equip mafia thumb ring")
 		&& reflexSpec.contains_text("+equip Everfull Dart Holster")
 		&& !reflexSpec.contains_text("+equip Lucky Gold Ring"),
-		"Reflex Hammer reserves an accessory slot for Lil' Doctor bag within the 3-slot cap");
+		"Reflex Hammer reserves Lil' Doctor bag and lockGnomeKgnee locks kgnee against familiar-weight replacement");
 
 	// 6. Bullseye free-kill macro validation
 	string bMacro = smmDCLFreeKillMacro("Darts: Aim for the Bullseye");
@@ -214,29 +235,41 @@ void testPassiveOutfitAndFreeKills() {
 }
 
 void testOverdrunkRouting() {
-	// 1. Tiered sink generation & priority sorting against garbo (4,500) and Beach Comb (1,000):
-	// high POIs (>=8.5k) -> Hell combat (>=4.5k) -> garbo (4.5k) -> fallback POIs/combat (>=1,001) -> Beach Comb (1k).
+	// 1. Unified tiered sink generation & priority sorting against garbo (4,500) and Beach Comb (1,000):
+	// high Crimbo (>=4.5k) -> garbo (4.5k) -> fallback Crimbo (>=1,001) -> Beach Comb (1k).
 	OverdrunkSink [int] base;
 	base[0] = new OverdrunkSink("Drunkula's wineglass (garbo)", 4500, "garbo nodiet turns=%d");
 	base[1] = new OverdrunkSink("Beach Comb", 1000, "combo %d");
 	OverdrunkSink [int] crimbo = smmDCLOverdrunkSinksFrom(true, 18000, 8500, true, 4500);
 	OverdrunkSink [int] merged = smmMergeOverdrunkSinks(base, crimbo);
-	check(count(merged) == 7
-		&& merged[0].name == "Crimbo 2026 POIs" && merged[0].how == "smm_crimbo_overdrunk_poi %d 8500"
-		&& merged[1].name == "Crimbo 2026 Hell combat (Drunkula's wineglass)" && merged[1].how == "smm_crimbo_overdrunk_combat %d 4500"
-		&& merged[2].name == "Crimbo 2026 POIs (mid)" && merged[2].how == "smm_crimbo_overdrunk_poi %d 4500"
-		&& merged[3].name == "Drunkula's wineglass (garbo)"
-		&& merged[4].name == "Crimbo 2026 POIs (fallback)" && merged[4].how == "smm_crimbo_overdrunk_poi %d 1001"
-		&& merged[5].name == "Crimbo 2026 Hell combat (fallback)" && merged[5].how == "smm_crimbo_overdrunk_combat %d 1001"
-		&& merged[6].name == "Beach Comb",
-		"tiered Crimbo sinks yield to higher-value combat/garbo before spending lower-value POIs, and still beat Beach Comb");
+	check(count(merged) == 4
+		&& merged[0].name == "Crimbo 2026 Labyrinth" && merged[0].value == 18000 && merged[0].how == "smm_crimbo_overdrunk %d 4500"
+		&& merged[1].name == "Drunkula's wineglass (garbo)"
+		&& merged[2].name == "Crimbo 2026 Labyrinth (fallback)" && merged[2].value == 4499 && merged[2].how == "smm_crimbo_overdrunk %d 1001"
+		&& merged[3].name == "Beach Comb",
+		"unified Crimbo sink partitions at garbo (4.5k) and falls back above Beach Comb (1k)");
+
+	// 1b. roomVal (8.5k) > bestPoi (7k) > altVal (4.5k): still partitioned at 4.5k so 1.5k POIs never precede garbo
+	OverdrunkSink [int] roomHigh = smmMergeOverdrunkSinks(base, smmDCLOverdrunkSinksFrom(true, 7000, 8500, true, 4500));
+	check(roomHigh[0].name == "Crimbo 2026 Labyrinth" && roomHigh[0].value == 8500 && roomHigh[0].how == "smm_crimbo_overdrunk %d 4500"
+		&& roomHigh[1].name == "Drunkula's wineglass (garbo)"
+		&& roomHigh[2].name == "Crimbo 2026 Labyrinth (fallback)" && roomHigh[2].how == "smm_crimbo_overdrunk %d 1001",
+		"roomVal > bestPoi > altVal still yields to garbo before spending <4.5k POIs");
+
+	// 1c. Dynamic per-step selector: switches from combat to 8k POI when combat room caps out and drops to 5k
+	check(smmDCLOverdrunkNextActionFrom(18000.0, 8500.0, true, 4500.0) == "poi"
+		&& smmDCLOverdrunkNextActionFrom(8000.0, 8500.0, true, 4500.0) == "combat"
+		&& smmDCLOverdrunkNextActionFrom(8000.0, 5000.0, true, 4500.0) == "poi"
+		&& smmDCLOverdrunkNextActionFrom(1500.0, 3000.0, true, 4500.0) == ""
+		&& smmDCLOverdrunkNextActionFrom(1500.0, 3000.0, false, 1001.0) == "poi",
+		"dynamic overdrunk selector picks higher of POI vs combat on each step and stops below minFloor");
 
 	// 2. Inactive or no wineglass gating
 	check(count(smmDCLOverdrunkSinksFrom(false, 18000, 8500, true, 4500)) == 0,
 		"inactive Crimbo emits no overdrunk sinks");
-	OverdrunkSink [int] noWine = smmDCLOverdrunkSinksFrom(true, 18000, 8500, false, 0);
-	check(count(noWine) == 1 && noWine[0].name == "Crimbo 2026 POIs",
-		"without Drunkula's wineglass or alt sink only Crimbo POIs sink is offered");
+	OverdrunkSink [int] noWine = smmDCLOverdrunkSinksFrom(true, 0, 8500, false, 0);
+	check(count(noWine) == 0,
+		"without Drunkula's wineglass and no POIs no Crimbo sink is offered");
 
 	// 3. End-to-end burnOverdrunkExcessFrom execution order & cutoff preservation
 	string savedRunner = gOverdrunkSinkRunner;
@@ -246,44 +279,32 @@ void testOverdrunkRouting() {
 		clear(fxSinkBurn);
 		gOverdrunkSinkRunner = "fxSinkRunner";
 		gOverdrunkTestAdventures = 30;
-		// High POIs take 4 turns, wineglass combat takes 4 turns, mid POIs 0, garbo skipped, fallback POIs take 2, fallback combat 0, Beach Comb takes 2
-		fxSinkBurn["Crimbo 2026 POIs"] = 4;
-		fxSinkBurn["Crimbo 2026 Hell combat (Drunkula's wineglass)"] = 4;
-		fxSinkBurn["Crimbo 2026 POIs (fallback)"] = 2;
+		// High Crimbo takes 8 turns, garbo skipped (ticket guard), fallback Crimbo takes 2, Beach Comb takes 2
+		fxSinkBurn["Crimbo 2026 Labyrinth"] = 8;
+		fxSinkBurn["Crimbo 2026 Labyrinth (fallback)"] = 2;
 		fxSinkBurn["Beach Comb"] = 2;
 		int left = burnOverdrunkExcessFrom(12, merged, -1, 0);
-		check(left == 0 && count(fxSinkCalls) == 7
-			&& fxSinkCalls[0] == "Crimbo 2026 POIs|smm_crimbo_overdrunk_poi 12 8500"
-			&& fxSinkCalls[1] == "Crimbo 2026 Hell combat (Drunkula's wineglass)|smm_crimbo_overdrunk_combat 8 4500"
-			&& fxSinkCalls[3].starts_with("Drunkula's wineglass (garbo)|")
-			&& fxSinkCalls[4] == "Crimbo 2026 POIs (fallback)|smm_crimbo_overdrunk_poi 4 1001"
-			&& fxSinkCalls[6] == "Beach Comb|combo 2",
-			"excess turns route through tiered Crimbo POIs -> wineglass combat -> skipped garbo -> fallback POIs -> Beach Comb");
+		check(left == 0 && count(fxSinkCalls) == 4
+			&& fxSinkCalls[0] == "Crimbo 2026 Labyrinth|smm_crimbo_overdrunk 12 4500"
+			&& fxSinkCalls[1].starts_with("Drunkula's wineglass (garbo)|")
+			&& fxSinkCalls[2] == "Crimbo 2026 Labyrinth (fallback)|smm_crimbo_overdrunk 4 1001"
+			&& fxSinkCalls[3] == "Beach Comb|combo 2",
+			"excess turns route through Crimbo (>=4.5k) -> skipped garbo -> Crimbo fallback (>=1,001) -> Beach Comb");
 
 		// Cutoff cap preserved
 		clear(fxSinkCalls);
 		clear(fxSinkBurn);
 		gOverdrunkTestAdventures = 30;
-		fxSinkBurn["Crimbo 2026 POIs"] = 3;
-		fxSinkBurn["Crimbo 2026 Hell combat (Drunkula's wineglass)"] = 2;
+		fxSinkBurn["Crimbo 2026 Labyrinth"] = 3;
+		fxSinkBurn["Crimbo 2026 Labyrinth (fallback)"] = 2;
 		int cutLeft = burnOverdrunkExcessFrom(12, merged, 5, 0);
-		check(cutLeft == 7 && fxSinkCalls[0] == "Crimbo 2026 POIs|smm_crimbo_overdrunk_poi 5 8500"
-			&& fxSinkCalls[1] == "Crimbo 2026 Hell combat (Drunkula's wineglass)|smm_crimbo_overdrunk_combat 2 4500",
+		check(cutLeft == 7 && fxSinkCalls[0] == "Crimbo 2026 Labyrinth|smm_crimbo_overdrunk 5 4500"
+			&& fxSinkCalls[2] == "Crimbo 2026 Labyrinth (fallback)|smm_crimbo_overdrunk 2 1001",
 			"burnMax cutoff cap limits Crimbo overdrunk sinks and reports lapsed turns");
 	} finally {
 		gOverdrunkSinkRunner = savedRunner;
 		gOverdrunkTestAdventures = savedAdv;
 	}
-
-	// 4. Regression guards on production source invariants (#715 pre-review P2s)
-	string labSrc = file_to_buffer("scripts/smmDailyCrimboLabyrinth.ash").to_string();
-	check(labSrc.contains_text("boolean autoWon = current_round() == 0 && smmDCLWon(page);")
-		&& labSrc.contains_text("if (!autoWon && smmDSettingBool(\"crimboBanishRooms\")")
-		&& labSrc.contains_text("fightMacro = banMacro + macro;"),
-		"smmDCLFight handles auto-attack victories before banishing and appends fallback combat macro");
-	check(labSrc.contains_text("boolean tubOk = smmDCLTryTubForShortPile(task, pile.element, pile.pos, listNeed, dressedRes, piles, poiFloor, remBud, hpFloor);")
-		&& labSrc.contains_text("spentHere += max(0, advBeforeTub - my_adventures());\n\t\t\t\tif (smmDGet(kSmmDCLStopKey) != \"\" || spentHere >= maxTurns || my_adventures() <= 0) break;"),
-		"overdrunk POI runner accounts for tub adventure delta and checks stop key unconditionally");
 }
 
 void main() {

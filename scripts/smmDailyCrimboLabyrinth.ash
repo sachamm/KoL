@@ -474,7 +474,8 @@ string smmDCLPickCombatFamiliar(boolean hasGnome, boolean hasKgnee, boolean hasR
 string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, string fkSource,
 		boolean shackleSafe, boolean hasThumbRing, boolean hasPantsgiving, boolean hasDesignerSweatpants,
 		boolean hasDartHolster, boolean redReady, boolean hasLuckyGoldRing, boolean hasCheengs,
-		boolean hasScreeges, boolean hasBuddyBjorn, boolean hasCrownOfThrones, boolean overdrunkWineglass) {
+		boolean hasScreeges, boolean hasBuddyBjorn, boolean hasCrownOfThrones, boolean overdrunkWineglass,
+		boolean lockGnomeKgnee) {
 	buffer spec;
 	spec.append("familiar weight");
 	if (elem != "" && elem.to_lower_case() != "physical")
@@ -483,6 +484,8 @@ string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, 
 		spec.append(", -equip Kramco Sausage-o-Matic&trade;, -equip cursed magnifying glass, -equip \"I Voted!\" sticker, -equip June cleaver");
 	if (!shackleSafe)
 		spec.append(", -equip familiar shackle");
+	if (lockGnomeKgnee)
+		spec.append(", +equip gnomish housemaid's kgnee");
 	// Mandatory accessory/weapon/off-hand requirements first.
 	int accSlots = 0;
 	if (forLocket) { spec.append(", +equip combat lover's locket"); accSlots += 1; }
@@ -503,6 +506,14 @@ string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, 
 	if (accSlots < 3 && hasScreeges) { spec.append(", +equip Mr. Screege's spectacles"); accSlots += 1; }
 	spec.append(", -tie");
 	return spec.to_string();
+}
+string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, string fkSource,
+		boolean shackleSafe, boolean hasThumbRing, boolean hasPantsgiving, boolean hasDesignerSweatpants,
+		boolean hasDartHolster, boolean redReady, boolean hasLuckyGoldRing, boolean hasCheengs,
+		boolean hasScreeges, boolean hasBuddyBjorn, boolean hasCrownOfThrones, boolean overdrunkWineglass) {
+	return smmDCLCombatMaxSpec(elem, forFreeKill, forLocket, fkSource, shackleSafe, hasThumbRing, hasPantsgiving,
+		hasDesignerSweatpants, hasDartHolster, redReady, hasLuckyGoldRing, hasCheengs, hasScreeges,
+		hasBuddyBjorn, hasCrownOfThrones, overdrunkWineglass, false);
 }
 
 // Expected probability of meeting a missing locket monster in a 3-letter room
@@ -1596,7 +1607,7 @@ SmmDCLTubPlan smmDCLChooseTubFrom(SmmDCLMapRow [string] rows, SmmDCLPile [int] p
 		if (haveRes + estBonus < needRes) continue;
 		float [int] unlockedVals;
 		foreach i, p in piles {
-			if (p.giant || p.element.to_lower_case() != low || p.value < turnFloor) continue;
+			if (p.giant || p.element.to_lower_case() != low || p.value < turnFloor || (invalid contains p.pos)) continue;
 			int pNeed = (listNeeds contains p.pos) && listNeeds[p.pos] > 0 ? listNeeds[p.pos] : smmDCLPileRequiredRes(p.distance, 0);
 			if (pNeed <= haveRes || pNeed > haveRes + estBonus) continue;
 			unlockedVals[count(unlockedVals)] = p.value;
@@ -1620,7 +1631,7 @@ SmmDCLTubPlan smmDCLChooseTubFrom(SmmDCLMapRow [string] rows, SmmDCLPile [int] p
 		if (cmd != "" && effName != "" && !(activeEffects contains effName) && haveRes + 10 >= needRes) {
 			float [int] unlockedVals;
 			foreach i, p in piles {
-				if (p.giant || p.element.to_lower_case() != low || p.value < turnFloor) continue;
+				if (p.giant || p.element.to_lower_case() != low || p.value < turnFloor || (invalid contains p.pos)) continue;
 				int pNeed = (listNeeds contains p.pos) && listNeeds[p.pos] > 0 ? listNeeds[p.pos] : smmDCLPileRequiredRes(p.distance, 0);
 				if (pNeed <= haveRes || pNeed > haveRes + 10) continue;
 				unlockedVals[count(unlockedVals)] = p.value;
@@ -2867,10 +2878,12 @@ int smmDCLBanishHorizon(int roomRemCap, int budgetLeft, int banishDuration) {
 }
 
 int smmDCLRoomCapOf(SmmDCLRoom room);
+int smmDCLOtherBudgetNow();
+int smmDCLCombatBudgetOverride = -1; // authorized combat budget for banish amortization (#715)
 int smmDCLBanishHorizonNow(SmmDCLRoom room) {
 	string pl = smmDCLPlaceKey(smmDCLPlace(room.name));
 	int remCap = pl == "" ? 0 : max(0, smmDCLRoomCapOf(room) - smmDGet("_smm.daily.crimboFights." + pl).to_int());
-	int bud = smmDTestMode ? remCap : max(0, my_adventures());
+	int bud = smmDCLCombatBudgetOverride >= 0 ? smmDCLCombatBudgetOverride : (smmDTestMode ? remCap : smmDCLOtherBudgetNow());
 	return smmDCLBanishHorizon(remCap, bud, 20);
 }
 
@@ -4107,6 +4120,7 @@ void smmDCLPrepCombatFamiliar(string task) {
 
 string smmDCLCombatMaxSpecNow(string elem, boolean forFreeKill, boolean forLocket, string fkSource, boolean overdrunkWineglass) {
 	boolean shackleSafe = smmDSettingBool("crimboFamiliarShackleSafe") || smmDCItem("familiar shackle") == $item[none];
+	boolean lockKgnee = my_familiar() == $familiar[Reagnimated Gnome] && available_amount($item[gnomish housemaid's kgnee]) > 0;
 	return smmDCLCombatMaxSpec(elem, forFreeKill, forLocket, fkSource, shackleSafe,
 		available_amount($item[mafia thumb ring]) > 0,
 		available_amount($item[Pantsgiving]) > 0,
@@ -4118,7 +4132,8 @@ string smmDCLCombatMaxSpecNow(string elem, boolean forFreeKill, boolean forLocke
 		available_amount($item[Mr. Screege's spectacles]) > 0,
 		available_amount($item[Buddy Bjorn]) > 0,
 		available_amount($item[Crown of Thrones]) > 0,
-		overdrunkWineglass);
+		overdrunkWineglass,
+		lockKgnee);
 }
 
 boolean smmDCLDress(string mode, string elem) {
@@ -5634,7 +5649,6 @@ boolean smmDCLVisitTub(string task, SmmDCLTubPlan plan, int hpFloor) {
 	turn.expectedEV = plan.netGain;
 	string page = visit_url("crimbo26.php?action=poi&pos=" + plan.pos, false);
 	if (plan.isHelletype) {
-		smmDSet(kSmmDCLHelletypeKey, smmDEpoch());
 		if (handling_choice()) {
 			int ch = last_choice();
 			page += visit_url("choice.php?whichchoice=" + ch + "&option=1&word=" + url_encode(plan.helletypeCmd) + "&pwd", true);
@@ -5655,13 +5669,18 @@ boolean smmDCLVisitTub(string task, SmmDCLTubPlan plan, int hpFloor) {
 	}
 	smmDCLLeave();
 	smmDCLCount(before);
-	if (!plan.isHelletype) {
+	effect ef = plan.effectName.to_effect();
+	boolean hasEff = ef != $effect[none] && have_effect(ef) > 0;
+	if (plan.isHelletype) {
+		if (hasEff || my_turncount() > before || create_matcher("(?i)already used|come back tomorrow", page).find())
+			smmDSet(kSmmDCLHelletypeKey, smmDEpoch());
+	} else {
 		if (smmDCLMapCache contains plan.pos) smmDCLMapCache[plan.pos].spent = true;
 		smmDCLInvalidatePos(plan.pos);
 	}
 	turn.meat = my_meat() - meat;
 	turn.hpAfter = my_hp();
-	turn.outcome = my_turncount() > before ? "collected" : "unknown";
+	turn.outcome = (hasEff || my_turncount() > before) ? "collected" : "unknown";
 	smmDCLWriteFree(smmDEpoch() + "|" + my_turncount() + "|" + plan.pos, turn);
 	if (!smmDCLCheckNoRestSpent("tub visit")) return false;
 	if (current_round() != 0 || handling_choice()) {
@@ -5672,8 +5691,7 @@ boolean smmDCLVisitTub(string task, SmmDCLTubPlan plan, int hpFloor) {
 		smmDCLStop("visiting " + plan.pos + " left " + my_hp() + " HP", true);
 		return false;
 	}
-	effect ef = plan.effectName.to_effect();
-	boolean gotEff = (ef != $effect[none] && have_effect(ef) > 0) || my_turncount() > before;
+	boolean gotEff = plan.isHelletype ? (hasEff || (ef == $effect[none] && my_turncount() > before && page.contains_text("You acquire an effect"))) : (hasEff || my_turncount() > before);
 	smmDLog(task, "NOTE", "visited " + (plan.isHelletype ? ("The Helletype Terminal (" + plan.helletypeCmd + ")") : (plan.tubElement + " tub at " + plan.pos + " (dist " + plan.distance.to_int() + ")"))
 		+ " for " + plan.effectName + " (+" + plan.estBonus + " est res, " + plan.unlockedPiles + " piles, net +" + round(plan.netGain) + ")");
 	return gotEff;
@@ -6243,29 +6261,33 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			return;
 		}
 		float [int] values;
-		foreach i, room in rooms values[i] = smmDCLValueOf(room);
-		int pick = smmDCLPickRoomNow(rooms, values, smmDCLActiveOtherBudget(bounded, stopAt), stopFloor.to_float());
-		if (pick < 0) {
-			if (!vaporRetried && !bounded) { vaporRetried = true; if (smmDCLVaporExhaustRestart(epoch, bounded, stopAt)) { restartFromPiles = true; break; } }
-			if (!bounded) smmDCLStop("no room left under its daily cap that this character can fight in", false);
-			return;
-		}
-		if (values[pick] < stopFloor) {
-			if (!vaporRetried && !bounded) { vaporRetried = true; if (smmDCLVaporExhaustRestart(epoch, bounded, stopAt)) { restartFromPiles = true; break; } }
-			if (!bounded) smmDCLStop("the best room (" + rooms[pick].name + ") is worth " + values[pick].to_int() + " a fight, under " + stopFloor, false);
-			return;
-		}
-		float v0=values[pick];int n0=smmDCLSplitOn()?smmDCLMuseumNeedNow(rooms[pick].element):0;boolean nh0=smmDCLNoHot;int iv0=smmDCLSplitOn()?count(smmDCLInvalidSet()):0;
-		if (!smmDCLFight(rooms[pick], macro)) return;
-		smmDCLPool();
-		if (smmDCLSplitOn()){
-			string rPl=smmDCLPlaceKey(smmDCLPlace(rooms[pick].name));
-			boolean capH=rPl!=""&&smmDGet("_smm.daily.crimboFights."+rPl).to_int()>=smmDCLRoomCapOf(rooms[pick]);
-			if (smmDCLRoomRefreshAfterFightFrom(smmDCLNoHot!=nh0,count(smmDCLInvalidSet())!=iv0,smmDCLMuseumNeedNow(rooms[pick].element)<n0,v0,smmDCLValueOf(rooms[pick]),capH,smmDCLActiveOtherBudget(bounded,stopAt)<=0)){
-				stopAt=smmDCLRefreshSplitNow(task,bounded,stopAt,0);stopFloor=smmDCLFloorIntNow();
-				if (smmDCLActiveStepBudget(bounded,stopAt)>0&&smmDCLHasPilesOrVeinsNow(failedVeins)){restartFromPiles=true;break;}
+		int prevBudOv = smmDCLCombatBudgetOverride;
+		smmDCLCombatBudgetOverride = smmDCLActiveOtherBudget(bounded, stopAt);
+		try {
+			foreach i, room in rooms values[i] = smmDCLValueOf(room);
+			int pick = smmDCLPickRoomNow(rooms, values, smmDCLActiveOtherBudget(bounded, stopAt), stopFloor.to_float());
+			if (pick < 0) {
+				if (!vaporRetried && !bounded) { vaporRetried = true; if (smmDCLVaporExhaustRestart(epoch, bounded, stopAt)) { restartFromPiles = true; break; } }
+				if (!bounded) smmDCLStop("no room left under its daily cap that this character can fight in", false);
+				return;
 			}
-		}
+			if (values[pick] < stopFloor) {
+				if (!vaporRetried && !bounded) { vaporRetried = true; if (smmDCLVaporExhaustRestart(epoch, bounded, stopAt)) { restartFromPiles = true; break; } }
+				if (!bounded) smmDCLStop("the best room (" + rooms[pick].name + ") is worth " + values[pick].to_int() + " a fight, under " + stopFloor, false);
+				return;
+			}
+			float v0=values[pick];int n0=smmDCLSplitOn()?smmDCLMuseumNeedNow(rooms[pick].element):0;boolean nh0=smmDCLNoHot;int iv0=smmDCLSplitOn()?count(smmDCLInvalidSet()):0;
+			if (!smmDCLFight(rooms[pick], macro)) return;
+			smmDCLPool();
+			if (smmDCLSplitOn()){
+				string rPl=smmDCLPlaceKey(smmDCLPlace(rooms[pick].name));
+				boolean capH=rPl!=""&&smmDGet("_smm.daily.crimboFights."+rPl).to_int()>=smmDCLRoomCapOf(rooms[pick]);
+				if (smmDCLRoomRefreshAfterFightFrom(smmDCLNoHot!=nh0,count(smmDCLInvalidSet())!=iv0,smmDCLMuseumNeedNow(rooms[pick].element)<n0,v0,smmDCLValueOf(rooms[pick]),capH,smmDCLActiveOtherBudget(bounded,stopAt)<=0)){
+					stopAt=smmDCLRefreshSplitNow(task,bounded,stopAt,0);stopFloor=smmDCLFloorIntNow();
+					if (smmDCLActiveStepBudget(bounded,stopAt)>0&&smmDCLHasPilesOrVeinsNow(failedVeins)){restartFromPiles=true;break;}
+				}
+			}
+		} finally { smmDCLCombatBudgetOverride = prevBudOv; }
 	}
 	if (restartFromPiles){noProg=smmDCSNoProgressNextFrom(noProg,smmDCLSpent()>spentPass||my_turncount()>turnsPass);continue;}
 	break;
@@ -6324,45 +6346,40 @@ boolean smmDCLSpendDown(string task, int stopAt, int baseStop) {
 // POIs (Giant Vein, gem piles + Elemental Tubs, veins) or Drunkula's wineglass
 // Hell combat rooms ahead of 1,000-Meat Beach Comb.
 
-// Tiered overdrunk Crimbo sinks (#715): prevents a high-value POI (18k) from
-// consuming lower-value POIs (1.5k) ahead of higher-value Hell combat (8.5k) or
-// garbo (4.5k), while still offering remaining >1,000-Meat POIs/combat ahead of
-// 1,000-Meat Beach Comb if garbo is skipped by the ticket guard.
+// Unified tiered overdrunk Crimbo sinks (#715):
+// Emits a single unified runner partitioned at altSinkValue (e.g., garbo 4,500),
+// so each turn dynamically chooses the highest-value remaining Crimbo action
+// (POI or Drunkula's wineglass Hell combat) >= floor, yields to altSinkValue
+// before spending lower-value turns, and falls back to remaining >1,000-Meat
+// Crimbo actions ahead of 1,000-Meat Beach Comb if altSinkValue is skipped.
 OverdrunkSink [int] smmDCLOverdrunkSinksFrom(boolean active, int bestPoiValue, int bestRoomValue, boolean hasWineglass, int altSinkValue) {
 	OverdrunkSink [int] sinks;
 	if (!active) return sinks;
 	int beachFloor = 1001;
 	int roomVal = hasWineglass ? max(0, bestRoomValue) : 0;
+	int bestCrimbo = max(max(0, bestPoiValue), roomVal);
+	if (bestCrimbo < beachFloor) return sinks;
 	int altVal = max(0, altSinkValue);
-	if (bestPoiValue >= beachFloor) {
-		int highFloor = max(beachFloor, max(roomVal, altVal));
-		if (bestPoiValue > highFloor && highFloor > beachFloor) {
-			sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 POIs", bestPoiValue, "smm_crimbo_overdrunk_poi %d " + highFloor);
-			if (altVal > beachFloor && roomVal > altVal)
-				sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 POIs (mid)", roomVal - 1, "smm_crimbo_overdrunk_poi %d " + altVal);
-			int lowVal = min(bestPoiValue, (altVal > beachFloor ? altVal : roomVal) - 1);
-			if (lowVal >= beachFloor)
-				sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 POIs (fallback)", lowVal, "smm_crimbo_overdrunk_poi %d " + beachFloor);
-		} else {
-			sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 POIs", bestPoiValue, "smm_crimbo_overdrunk_poi %d " + beachFloor);
-		}
-	}
-	if (roomVal >= beachFloor) {
-		int highFloor = max(beachFloor, altVal);
-		if (roomVal > highFloor && highFloor > beachFloor) {
-			sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 Hell combat (Drunkula's wineglass)", roomVal, "smm_crimbo_overdrunk_combat %d " + highFloor);
-			int lowVal = min(roomVal, highFloor - 1);
-			if (lowVal >= beachFloor)
-				sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 Hell combat (fallback)", lowVal, "smm_crimbo_overdrunk_combat %d " + beachFloor);
-		} else {
-			sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 Hell combat (Drunkula's wineglass)", roomVal, "smm_crimbo_overdrunk_combat %d " + beachFloor);
-		}
+	if (altVal > beachFloor && bestCrimbo > altVal) {
+		sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 Labyrinth", bestCrimbo, "smm_crimbo_overdrunk %d " + altVal);
+		sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 Labyrinth (fallback)", altVal - 1, "smm_crimbo_overdrunk %d " + beachFloor);
+	} else {
+		sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 Labyrinth", bestCrimbo, "smm_crimbo_overdrunk %d " + beachFloor);
 	}
 	sort sinks by -value.value;
 	return sinks;
 }
 OverdrunkSink [int] smmDCLOverdrunkSinksFrom(boolean active, int bestPoiValue, int bestRoomValue, boolean hasWineglass) {
 	return smmDCLOverdrunkSinksFrom(active, bestPoiValue, bestRoomValue, hasWineglass, 0);
+}
+
+// Pure step selector for unified overdrunk Crimbo routing (#715): compares the
+// best remaining POI value against the best remaining wineglass combat room
+// value on every step, returning "poi", "combat", or "" when neither beats minFloor.
+string smmDCLOverdrunkNextActionFrom(float bestPoiVal, float bestRoomVal, boolean hasWineglass, float minFloor) {
+	float rVal = hasWineglass ? bestRoomVal : -1.0;
+	if (bestPoiVal < minFloor && rVal < minFloor) return "";
+	return bestPoiVal >= rVal ? "poi" : "combat";
 }
 
 OverdrunkSink [int] smmDCLOverdrunkSinksNow() {
@@ -6392,24 +6409,30 @@ OverdrunkSink [int] smmDCLOverdrunkSinksNow() {
 	int bestRoom = 0;
 	if (hasWineglass) {
 		smmDCLPool();
-		foreach i, r in smmDCLExecutableRooms() {
-			if (r.element != "physical" && smmDCLNoHot) continue;
-			string pl = smmDCLPlaceKey(smmDCLPlace(r.name));
-			if (pl == "" || smmDGet("_smm.daily.crimboFights." + pl).to_int() >= smmDCLRoomCapOf(r)) continue;
-			int rv = smmDCLValueOf(r).to_int();
-			if (rv > bestRoom) bestRoom = rv;
-		}
+		int prevBudOv = smmDCLCombatBudgetOverride;
+		smmDCLCombatBudgetOverride = max(0, gOverdrunkBurnMax >= 0 ? gOverdrunkBurnMax : my_adventures());
+		try {
+			foreach i, r in smmDCLExecutableRooms() {
+				if (r.element != "physical" && smmDCLNoHot) continue;
+				string pl = smmDCLPlaceKey(smmDCLPlace(r.name));
+				if (pl == "" || smmDGet("_smm.daily.crimboFights." + pl).to_int() >= smmDCLRoomCapOf(r)) continue;
+				int rv = smmDCLValueOf(r).to_int();
+				if (rv > bestRoom) bestRoom = rv;
+			}
+		} finally { smmDCLCombatBudgetOverride = prevBudOv; }
 	}
 	int altVal = 0;
 	foreach i, s in overdrunkSinks() if (s.name != "Beach Comb" && s.value > altVal) altVal = s.value;
 	return smmDCLOverdrunkSinksFrom(true, bestPoi, bestRoom, hasWineglass, altVal);
 }
 
-// Spend up to maxTurns overdrunk excess adventures on unspent Crimbo POIs
-// worth at least minFloor (Giant Vein, gem piles with Elemental Tubs, veins).
-// Preserves rollover buffer, last-call cutoff, HP safety, and no-rest guards (#715).
-boolean smmDCLRunOverdrunkPois(string task, int maxTurns, int minFloor) {
-	if (maxTurns <= 0 || !smmDSettingBool("crimboOverdrunkExcess") || !smmDCLHasLiveMap()) return false;
+// Unified overdrunk Crimbo runner (#715): on each step, dynamically compares
+// the best remaining POI (pile/Giant Vein/vein) vs best remaining Drunkula's
+// wineglass Hell combat room, executing whichever has higher EV >= minFloor.
+// Preserves rollover buffer, last-call cutoff, authorized budget, drift breaker,
+// HP safety, and no-rest guards.
+boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
+	if (maxTurns <= 0 || !smmDSettingBool("crimboOverdrunkExcess")) return false;
 	if (smmDGet(kSmmDCLStopKey) != "" || current_round() != 0 || handling_choice()) return false;
 	if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) return false;
 	familiar prevFam = my_familiar();
@@ -6419,92 +6442,14 @@ boolean smmDCLRunOverdrunkPois(string task, int maxTurns, int minFloor) {
 	int spentHere = 0;
 	string epoch = smmDEpoch();
 	int hpFloor = smmDSettingInt("crimboHpFloor");
-	float poiFloor = max(1001, minFloor).to_float(); // must beat competing higher-value sinks & Beach Comb
-	try {
-		smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
-		SmmDCLPile [int] piles = smmDCLExecutablePiles();
-		foreach i, pile in piles {
-			if (spentHere >= maxTurns || my_adventures() <= 0) break;
-			smmDRequireEpoch(epoch);
-			if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) break;
-			if (smmDLastCallOn() && smmDSecondsToCutoff() < 0) break;
-			if (smmDGet(kSmmDCLStopKey) != "") break;
-			if (pile.value < poiFloor) break;
-			if (pile.giant && smmDGet(kSmmDCLGiantKey) == "true") continue;
-			if (!pile.giant && !smmDCLDress("pile", pile.element)) {
-				if (!smmDCLCheckNoRestSpent("overdrunk pile dress")) break;
-			}
-			if (!smmDCLCheckNoRestSpent("overdrunk pile dress")) break;
-			int listNeed = pile.giant ? 0 : smmDCPNeed(pile.pos);
-			int dressedRes = numeric_modifier(pile.element + " Resistance").to_int();
-			if (!pile.giant && smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) {
-				int remBud = min(maxTurns - spentHere, my_adventures());
-				int advBeforeTub = my_adventures();
-				boolean tubOk = smmDCLTryTubForShortPile(task, pile.element, pile.pos, listNeed, dressedRes, piles, poiFloor, remBud, hpFloor);
-				spentHere += max(0, advBeforeTub - my_adventures());
-				if (smmDGet(kSmmDCLStopKey) != "" || spentHere >= maxTurns || my_adventures() <= 0) break;
-				if (tubOk) dressedRes = numeric_modifier(pile.element + " Resistance").to_int();
-			}
-			if (smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) continue;
-			if (have_effect($effect[Beaten Up]) > 0 || my_maxhp() < hpFloor) continue;
-			if (my_hp() < min(my_maxhp(), hpFloor * 2) && !smmSpendRestoreOwnedHP(min(my_maxhp(), hpFloor * 2))) break;
-			if (!smmDCLCheckNoRestSpent("overdrunk pile HP")) break;
-			int advBefore = my_adventures();
-			string out = smmDCLPickPileOutcome(pile, hpFloor);
-			spentHere += max(0, advBefore - my_adventures());
-			if (smmDGet(kSmmDCLStopKey) != "" || !smmDCLCheckNoRestSpent("overdrunk pile pickup") || current_round() != 0 || handling_choice() || have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) break;
-		}
-		if (spentHere < maxTurns && my_adventures() > 0 && smmDGet(kSmmDCLStopKey) == "") {
-			string [int] veins = smmDCLExecutableVeins();
-			string [int] vEl = smmDCLVeinElemsFrom(veins);
-			float [string] vAsk;
-			foreach vi, e in vEl if (e != "" && !(vAsk contains e)) vAsk[e] = smmDCLGemRawAskNow(e);
-			float [string] vVals;
-			veins = smmDCLVeinsByValueFrom(veins, vEl, vAsk, poiFloor, vVals);
-			foreach i, pos in veins {
-				if (spentHere >= maxTurns || my_adventures() <= 0) break;
-				smmDRequireEpoch(epoch);
-				if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) break;
-				if (smmDLastCallOn() && smmDSecondsToCutoff() < 0) break;
-				if (smmDGet(kSmmDCLStopKey) != "" || current_round() != 0 || handling_choice()) break;
-				int advBefore = my_adventures();
-				smmDCLMine(pos, (vVals contains pos) ? vVals[pos] : -1.0);
-				smmDCLInvalidatePos(pos);
-				spentHere += max(0, advBefore - my_adventures());
-				if (smmDGet(kSmmDCLStopKey) != "" || current_round() != 0 || handling_choice()) break;
-			}
-		}
-	} finally {
-		smmDCLOutfitDone = "";
-		if (current_round() == 0 && !handling_choice()) {
-			boolean okOut = outfit("checkpoint");
-			smmDCLRestoreFamiliar(prevFam, prevFamEq);
-		}
-	}
-	return advStart > my_adventures();
-}
-boolean smmDCLRunOverdrunkPois(string task, int maxTurns) { return smmDCLRunOverdrunkPois(task, maxTurns, 1001); }
-
-// Spend up to maxTurns overdrunk excess adventures in Hell combat rooms worth
-// at least minFloor with Drunkula's wineglass equipped. Preserves rollover
-// buffer, last-call cutoff, HP safety, drift breaker, and no-rest guards (#715).
-boolean smmDCLRunOverdrunkCombat(string task, int maxTurns, int minFloor) {
-	if (maxTurns <= 0 || !smmDSettingBool("crimboOverdrunkExcess")) return false;
-	if (available_amount($item[Drunkula's wineglass]) <= 0) return false;
-	if (smmDGet(kSmmDCLStopKey) != "" || current_round() != 0 || handling_choice()) return false;
-	if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) return false;
+	float floorVal = max(1001, minFloor).to_float();
 	string macro = smmDCLMacro();
-	if (!smmDCLMacroOk(macro)) return false;
-	familiar prevFam = my_familiar();
-	item prevFamEq = familiar_equipped_equipment(prevFam);
-	if (!cli_execute("checkpoint")) return false;
-	int advStart = my_adventures();
-	int spentHere = 0;
-	string epoch = smmDEpoch();
-	float roomFloor = max(1001, minFloor).to_float();
+	boolean macroOk = smmDCLMacroOk(macro);
+	boolean hasWineglass = available_amount($item[Drunkula's wineglass]) > 0;
+	boolean wineglassOk = hasWineglass && macroOk;
 	boolean prevWine = smmDCLOverdrunkWineglass;
-	smmDCLOverdrunkWineglass = true;
-	smmDCLOutfitDone = "";
+	int prevBudOv = smmDCLCombatBudgetOverride;
+	boolean [string] triedPos;
 	try {
 		smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
 		smmDCLPool();
@@ -6512,24 +6457,98 @@ boolean smmDCLRunOverdrunkCombat(string task, int maxTurns, int minFloor) {
 			smmDRequireEpoch(epoch);
 			if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) break;
 			if (smmDLastCallOn() && smmDSecondsToCutoff() < 0) break;
-			if (smmDGet(kSmmDCLStopKey) != "" || smmDCLDriftNow(epoch)) break;
-			SmmDCLRoom [int] rooms = smmDCLExecutableRooms();
-			if (count(rooms) == 0) break;
-			float [int] values;
-			foreach i, r in rooms values[i] = smmDCLValueOf(r);
-			int pick = smmDCLPick(rooms, values);
-			if (pick < 0 || values[pick] < roomFloor) break;
-			if (!smmDCLDress(rooms[pick].element) || !have_equipped($item[Drunkula's wineglass])) {
-				smmDLog(task, "NOTE", "overdrunk Hell combat: could not equip Drunkula's wineglass; stopping");
-				break;
+			if (smmDGet(kSmmDCLStopKey) != "") break;
+			int remTurns = min(maxTurns - spentHere, my_adventures());
+			if (remTurns <= 0) break;
+			// 1. Best remaining POI (pile/Giant Vein or vein)
+			float bestPoiVal = -1.0;
+			boolean bestPoiIsVein = false;
+			SmmDCLPile bestPile;
+			string bestVeinPos = "";
+			SmmDCLPile [int] livePiles;
+			if (smmDCLHasLiveMap()) {
+				livePiles = smmDCLExecutablePiles();
+				foreach i, p in livePiles {
+					if ((triedPos contains p.pos) || (p.giant && smmDGet(kSmmDCLGiantKey) == "true")) continue;
+					if (p.value > bestPoiVal) { bestPoiVal = p.value; bestPile = p; bestPoiIsVein = false; }
+				}
+				string [int] veins = smmDCLExecutableVeins();
+				string [int] vEl = smmDCLVeinElemsFrom(veins);
+				float [string] vAsk;
+				foreach vi, e in vEl if (e != "" && !(vAsk contains e)) vAsk[e] = smmDCLGemRawAskNow(e);
+				float [string] vVals;
+				veins = smmDCLVeinsByValueFrom(veins, vEl, vAsk, floorVal, vVals);
+				foreach i, vpos in veins {
+					if (triedPos contains vpos) continue;
+					float vv = (vVals contains vpos) ? vVals[vpos] : -1.0;
+					if (vv > bestPoiVal) { bestPoiVal = vv; bestVeinPos = vpos; bestPoiIsVein = true; }
+				}
 			}
-			int advBefore = my_adventures();
-			if (!smmDCLFight(rooms[pick], macro)) break;
-			spentHere += max(0, advBefore - my_adventures());
-			smmDCLPool();
+			// 2. Best remaining Drunkula's wineglass Hell combat room
+			float bestRoomVal = -1.0;
+			SmmDCLRoom bestRoom;
+			if (wineglassOk && !smmDCLDriftNow(epoch)) {
+				smmDCLCombatBudgetOverride = remTurns;
+				SmmDCLRoom [int] rooms = smmDCLExecutableRooms();
+				float [int] rVals;
+				foreach i, r in rooms rVals[i] = smmDCLValueOf(r);
+				int pick = smmDCLPick(rooms, rVals);
+				if (pick >= 0) { bestRoomVal = rVals[pick]; bestRoom = rooms[pick]; }
+			}
+			string action = smmDCLOverdrunkNextActionFrom(bestPoiVal, bestRoomVal, wineglassOk, floorVal);
+			if (action == "") break;
+			if (action == "poi") {
+				if (bestPoiIsVein) {
+					triedPos[bestVeinPos] = true;
+					int advBefore = my_adventures();
+					smmDCLMine(bestVeinPos, bestPoiVal);
+					smmDCLInvalidatePos(bestVeinPos);
+					spentHere += max(0, advBefore - my_adventures());
+					if (smmDGet(kSmmDCLStopKey) != "" || current_round() != 0 || handling_choice()) break;
+				} else {
+					triedPos[bestPile.pos] = true;
+					if (!bestPile.giant && !smmDCLDress("pile", bestPile.element)) {
+						if (!smmDCLCheckNoRestSpent("overdrunk pile dress")) break;
+					}
+					if (!smmDCLCheckNoRestSpent("overdrunk pile dress")) break;
+					int listNeed = bestPile.giant ? 0 : smmDCPNeed(bestPile.pos);
+					int dressedRes = numeric_modifier(bestPile.element + " Resistance").to_int();
+					if (!bestPile.giant && smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) {
+						int advBeforeTub = my_adventures();
+						boolean tubOk = smmDCLTryTubForShortPile(task, bestPile.element, bestPile.pos, listNeed, dressedRes, livePiles, floorVal, remTurns, hpFloor);
+						spentHere += max(0, advBeforeTub - my_adventures());
+						if (smmDGet(kSmmDCLStopKey) != "" || spentHere >= maxTurns || my_adventures() <= 0) break;
+						if (tubOk) dressedRes = numeric_modifier(bestPile.element + " Resistance").to_int();
+					}
+					if (smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) continue;
+					if (have_effect($effect[Beaten Up]) > 0 || my_maxhp() < hpFloor) continue;
+					if (my_hp() < min(my_maxhp(), hpFloor * 2) && !smmSpendRestoreOwnedHP(min(my_maxhp(), hpFloor * 2))) break;
+					if (!smmDCLCheckNoRestSpent("overdrunk pile HP")) break;
+					int advBefore = my_adventures();
+					smmDCLPickPileOutcome(bestPile, hpFloor);
+					spentHere += max(0, advBefore - my_adventures());
+					if (smmDGet(kSmmDCLStopKey) != "" || !smmDCLCheckNoRestSpent("overdrunk pile pickup") || current_round() != 0 || handling_choice() || have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) break;
+				}
+			} else {
+				smmDCLOverdrunkWineglass = true;
+				smmDCLCombatBudgetOverride = remTurns;
+				if (!smmDCLDress(bestRoom.element) || !have_equipped($item[Drunkula's wineglass])) {
+					smmDLog(task, "NOTE", "overdrunk Hell combat: could not equip Drunkula's wineglass; disabling combat for this burn");
+					wineglassOk = false;
+					smmDCLOverdrunkWineglass = prevWine;
+					continue;
+				}
+				int advBefore = my_adventures();
+				boolean okFight = smmDCLFight(bestRoom, macro);
+				spentHere += max(0, advBefore - my_adventures());
+				smmDCLOverdrunkWineglass = prevWine;
+				smmDCLPool();
+				if (!okFight) break;
+			}
 		}
 	} finally {
 		smmDCLOverdrunkWineglass = prevWine;
+		smmDCLCombatBudgetOverride = prevBudOv;
 		smmDCLOutfitDone = "";
 		if (current_round() == 0 && !handling_choice()) {
 			boolean okOut = outfit("checkpoint");
@@ -6538,4 +6557,4 @@ boolean smmDCLRunOverdrunkCombat(string task, int maxTurns, int minFloor) {
 	}
 	return advStart > my_adventures();
 }
-boolean smmDCLRunOverdrunkCombat(string task, int maxTurns) { return smmDCLRunOverdrunkCombat(task, maxTurns, 1001); }
+boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns) { return smmDCLRunOverdrunkLabyrinth(task, maxTurns, 1001); }
