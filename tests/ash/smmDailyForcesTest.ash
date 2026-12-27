@@ -155,6 +155,135 @@ void rufusQuestTests() {
  SmmDTask quest = smmDTasks[smmDTaskIndex["rufus.quest"]];
  check(quest.mode_plan == "on" && quest.mode_legacy == "off" && smmDTaskIndex["rufus.quest"] < smmDTaskIndex["breakfast.second"], "rufus.quest runs before the day's first adventure");
 }
+int skelFamCalls;
+int skelRestCalls;
+boolean skelSwitchOk;
+boolean skelRestOk;
+familiar skelLastSwitched;
+string skelScriptDuringAction;
+string skelEvents;
+
+boolean skelUseFamFixture(familiar f) {
+ skelFamCalls += 1;
+ skelLastSwitched = f;
+ skelScriptDuringAction = smmSkeletonRestGetFamScript();
+ skelEvents += (skelEvents == "" ? "" : ",") + "fam:" + f.to_string();
+ if (!skelSwitchOk) return false;
+ smmSkeletonRestTestCurrentFam = f;
+ smmSkeletonRestTestCurrentGear = $item[none];
+ return true;
+}
+
+boolean skelEquipGearFixture(item gear) {
+ skelEvents += (skelEvents == "" ? "" : ",") + "gear:" + gear.to_string();
+ smmSkeletonRestTestCurrentGear = gear;
+ return true;
+}
+
+boolean skelRunFixture(string cmd) {
+ skelRestCalls += 1;
+ skelEvents += (skelEvents == "" ? "" : ",") + "run:" + cmd;
+ return skelRestOk;
+}
+
+void resetSkeletonFixtures() {
+ skelFamCalls = 0; skelRestCalls = 0;
+ skelSwitchOk = true; skelRestOk = true;
+ skelLastSwitched = $familiar[none];
+ skelScriptDuringAction = "unset";
+ skelEvents = "";
+ smmSkeletonRestTestMode = true;
+ smmSkeletonRestTestHasSkeleton = true;
+ smmSkeletonRestTestRests = 0;
+ smmSkeletonRestTestCurrentFam = $familiar[Robortender];
+ smmSkeletonRestTestCurrentGear = $item[tiny stillsuit];
+ smmSkeletonRestTestFamScript = "fixtureFamScript";
+ smmSkeletonRestTestInEncounter = false;
+ smmSkeletonRestUseFamiliarAction = "skelUseFamFixture";
+ smmSkeletonRestEquipGearAction = "skelEquipGearFixture";
+ smmSkeletonRestRunAction = "skelRunFixture";
+ smmCinchRecoveryTestMode = true;
+ smmCinchRecoveryTestState = new SmmCinchRecoveryState(30, 5, 1, 0, true, true, 1000, 100, 100, "20261227:231");
+}
+
+void skeletonRestTests() {
+ check(smmShouldEquipSkeletonForRest(true, 0, $familiar[Robortender]), "equip Skeleton when owned, < 5 rests, different familiar");
+ check(smmShouldEquipSkeletonForRest(true, 4, $familiar[Robortender]), "equip Skeleton on the 5th rest");
+ check(!smmShouldEquipSkeletonForRest(true, 5, $familiar[Robortender]), "do not equip Skeleton once 5 rest knucklebones are claimed");
+ check(!smmShouldEquipSkeletonForRest(false, 0, $familiar[Robortender]), "do not equip Skeleton when unowned");
+ check(!smmShouldEquipSkeletonForRest(true, 0, $familiar[Skeleton of Crimbo Past]), "do not re-equip Skeleton when already active");
+
+ check(smmCinchNeedsFreeRest(30, 0, 60, 5), "cinch 30 needs free rest for 60");
+ check(!smmCinchNeedsFreeRest(60, 0, 60, 5), "cinch 60 does not need free rest for 60");
+ check(!smmCinchNeedsFreeRest(30, 0, 60, 0), "no free rests left means no rest swap");
+ check(!smmCinchNeedsFreeRest(30, 50, 60, 5), "held + minCinch > 100 cannot be satisfied by resting");
+
+ try {
+  // camp rest switches to Skeleton, clears familiarScript during switch/rest, restores familiar, gear, and script in finally
+  resetSkeletonFixtures();
+  check(smmCampRestWithSkeleton(), "camp rest succeeds with Skeleton switch");
+  check(skelEvents == "fam:Skeleton of Crimbo Past,run:camp rest,fam:Robortender,gear:tiny stillsuit", "camp rest event order: " + skelEvents);
+  check(skelScriptDuringAction == "" && smmSkeletonRestGetFamScript() == "fixtureFamScript", "familiarScript cleared during switch and restored after");
+  check(smmSkeletonRestTestCurrentFam == $familiar[Robortender] && smmSkeletonRestTestCurrentGear == $item[tiny stillsuit], "previous familiar and gear restored after camp rest");
+
+  // camp rest still restores familiar, gear, and script when rest returns false
+  resetSkeletonFixtures();
+  skelRestOk = false;
+  check(!smmCampRestWithSkeleton(), "camp rest returns false when rest fails");
+  check(smmSkeletonRestTestCurrentFam == $familiar[Robortender] && smmSkeletonRestTestCurrentGear == $item[tiny stillsuit] && smmSkeletonRestGetFamScript() == "fixtureFamScript",
+   "previous familiar, gear, and familiarScript restored even when rest fails");
+
+  // camp rest falls back gracefully if switching to Skeleton fails
+  resetSkeletonFixtures();
+  skelSwitchOk = false;
+  check(smmCampRestWithSkeleton(), "camp rest still runs when Skeleton switch fails");
+  check(skelEvents == "fam:Skeleton of Crimbo Past,run:camp rest", "failed switch still runs rest without bogus restore: " + skelEvents);
+  check(smmSkeletonRestTestCurrentGear == $item[tiny stillsuit] && smmSkeletonRestGetFamScript() == "fixtureFamScript", "gear and familiarScript restored after failed switch");
+
+  // no switch when 5 rest knucklebones already taken or inside encounter
+  resetSkeletonFixtures();
+  smmSkeletonRestTestRests = 5;
+  check(smmCampRestWithSkeleton() && skelFamCalls == 0 && skelRestCalls == 1, "no switch once _knuckleboneRests == 5");
+  resetSkeletonFixtures();
+  smmSkeletonRestTestInEncounter = true;
+  check(smmCampRestWithSkeleton() && skelFamCalls == 0 && skelRestCalls == 1, "no switch while in combat or choice");
+
+  // forcedNcReadyCinch skips switching when Cinch is already sufficient
+  resetSkeletonFixtures();
+  smmCinchRecoveryTestState.cinch = 80;
+  check(forcedNcReadyCinch(60) && skelFamCalls == 0 && skelRestCalls == 1, "forcedNcReadyCinch skips familiar swap when cinch >= 60");
+
+  // forcedNcReadyCinch switches to Skeleton and restores when a rest is needed
+  resetSkeletonFixtures();
+  smmCinchRecoveryTestState.cinch = 30;
+  check(forcedNcReadyCinch(60), "forcedNcReadyCinch succeeds when rest needed");
+  check(skelEvents == "fam:Skeleton of Crimbo Past,run:readyCinch:60,fam:Robortender,gear:tiny stillsuit", "forcedNcReadyCinch event order: " + skelEvents);
+  check(smmSkeletonRestTestCurrentFam == $familiar[Robortender] && smmSkeletonRestTestCurrentGear == $item[tiny stillsuit] && smmSkeletonRestGetFamScript() == "fixtureFamScript",
+   "forcedNcReadyCinch restores familiar, gear, and familiarScript");
+
+  // forcedNcReadyCinch skips switching when no free rests remain
+  resetSkeletonFixtures();
+  smmCinchRecoveryTestState.free = 0;
+  check(forcedNcReadyCinch(60) && skelFamCalls == 0 && skelRestCalls == 1, "forcedNcReadyCinch skips swap when no free rests remain");
+
+  // forcedNcReadyCinch restores familiar, gear, and script even when readyCinch fails
+  resetSkeletonFixtures();
+  skelRestOk = false;
+  check(!forcedNcReadyCinch(60), "forcedNcReadyCinch propagates false");
+  check(smmSkeletonRestTestCurrentFam == $familiar[Robortender] && smmSkeletonRestTestCurrentGear == $item[tiny stillsuit] && smmSkeletonRestGetFamScript() == "fixtureFamScript",
+   "forcedNcReadyCinch restores familiar, gear, and familiarScript on failure");
+ } finally {
+  smmSkeletonRestTestMode = false;
+  smmSkeletonRestTestCurrentFam = $familiar[none];
+  smmSkeletonRestTestCurrentGear = $item[none];
+  smmSkeletonRestTestFamScript = "";
+  smmSkeletonRestUseFamiliarAction = "";
+  smmSkeletonRestEquipGearAction = "";
+  smmSkeletonRestRunAction = "";
+  smmCinchRecoveryTestMode = false;
+ }
+}
+
 void main() {
  smmIRMarketTestMode=true;
  float normal=smmSkateboardLoot($monster[swarm of scarab beatles],10000,false,false);
@@ -537,6 +666,7 @@ void main() {
   "smmWorkshedCollectTakerSpace verifies !handling_choice() before returning true");
 
  rufusQuestTests();
+ skeletonRestTests();
 
  if (failures == 0) print("PASS smmDailyForcesTest: " + checks + " checks");
  else print("FAILED smmDailyForcesTest: " + failures + " of " + checks);

@@ -873,6 +873,28 @@ void testAuditTable() {
 	check(smmDTLatteThrown("Round 0: Tester casts SNOKEBOMB!\n") == 0, "other escapes are not latte throws");
 	check(smmDTLatteThrown("Round 0: Tester casts THROW LATTE ON OPPONENT!\nPreference _latteBanishUsed changed from true to false\nRound 2: Tester casts THROW LATTE ON OPPONENT!\n") == 2,
 		"each throw in the session log counts, across refills");
+	// Expanded TourGuide audit pools (#730) and owner mappings.
+	SmmDPool [string] byPref;
+	foreach i, line in smmDTPools {
+		SmmDPool parsed = smmDTParsePool(line);
+		byPref[parsed.pref] = parsed;
+	}
+	foreach p in $strings[_knuckleboneRests,_heartstoneKillUsed,_heartstoneLuckUsed,_heartstonePalsUsed,_heartstoneBanishUsed,_heartstoneBuffUsed,_baseballInnings,_coolerYetiAdventures,_batWingsFreeFights,_voidFreeFights,_clubEmTimeUsed,_clubEmNextWeekUsed,_muffinOrderedToday,_aprilBandInstruments,_aprilBandSaxophoneUses,_aprilBandTomUses,_aprilBandPiccoloUses,_augSkillsCast,_cyberFreeFights,_photoBoothEquipment,_photoBoothEffects,_assertYourAuthorityCast,_beretBuskingUses,_archSpadeDigs,_cargoPocketEmptied,_monstersMapped,_feelEnvyUsed,_feelNostalgicUsed,_timeCopsFoughtToday,_seadentWaveUsed,_seadentLightningUsed,_monsterHabitatsRecalled,_circadianRhythmsRecalled,_leafMonstersFought,_mimicEggsObtained,_meatifyMatterUsed,_cookbookbatCrafting,_rapidPrototypingUsed,_expertCornerCutterUsed,_holidayMultitaskingUsed,_elfGuardCookingUsed,_oldSchoolCocktailCraftingUsed]
+		check(byPref contains p, "TourGuide pool " + p + " is listed in smmDTPools");
+	check(byPref["_circadianRhythmsRecalled"].limit == 1, "Circadian Rhythms daily limit is 1");
+	check(byPref["_assertYourAuthorityCast"].kind == "item" && byPref["_assertYourAuthorityCast"].need == "Clan VIP Lounge key",
+		"Assert Your Authority is gated by Clan VIP Lounge key");
+	same(smmDTPoolOwner(smmDTParsePool("sk|_knuckleboneRests|5|familiar:Skeleton of Crimbo Past")), "forced.nc / mp.bootstrap / garbo / goodnight", "Skeleton rests owned by forced.nc / mp.bootstrap / garbo / goodnight");
+	same(smmDTPoolOwner(smmDTParsePool("cy|_cyberFreeFights|10|skill:OVERCLOCK(10)")), "cyber.free", "CyberRealm fights owned by cyber.free");
+	same(smmDTPoolOwner(smmDTParsePool("ye|_coolerYetiAdventures|1|familiar:Cooler Yeti")), "diet / diet.pregarbo / diet.finish", "Cooler Yeti owned by diet tasks");
+	same(smmDTPoolOwner(smmDTParsePool("as|_archSpadeDigs|11|item:Archaeologist's Spade")), "garden.open / route / garbo", "Archaeologist's Spade owned by garden.open / route / garbo");
+	same(smmDTPoolOwner(smmDTParsePool("hb|_heartstoneKillUsed|5|pref:heartstoneKillUnlocked=true")), "crimbo.freekills / forced.nc / garbo", "Heartstone BOOM mapped to free-kill owners");
+	same(smmDTPoolOwner(smmDTParsePool("aa|_assertYourAuthorityCast|3|item:Clan VIP Lounge key")), "crimbo.freekills / forced.nc / garbo", "Assert Your Authority mapped to free-kill owners");
+	same(smmDTPoolOwner(smmDTParsePool("ct|_clubEmTimeUsed|5|item:legendary seal-clubbing club")), "crimbo.freekills / forced.nc / garbo", "Club Back in Time mapped to free-kill owners");
+	same(smmDTPoolOwner(smmDTParsePool("bb|_beretBuskingUses|5|item:prismatic beret")), "route / garbo", "Prismatic Beret owned by route / garbo");
+	same(smmDTPoolOwner(smmDTParsePool("mf|_muffinOrderedToday|1|item:earthenware muffin tin")), "unassigned", "Monorail muffin marked unassigned");
+	same(smmDTPoolOwner(smmDTParsePool("cb|_cookbookbatCrafting|5|familiar:Cookbookbat")), "unassigned", "Cookbookbat free crafts marked unassigned");
+	same(smmDTPoolOwner(smmDTParsePool("bf|_batWingsFreeFights|5|item:bat wings")), "route / garbo / goodnight", "Bat Wings free flaps not mistaken for MP rests");
 }
 
 void testRegistry() {

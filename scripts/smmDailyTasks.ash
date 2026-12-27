@@ -1883,21 +1883,28 @@ void smmDTGardenClose() { smmDTGardenNotes("garden.close", smmGardenClose()); }
 // force (one forced noncombat at the Shadow Rift, smm.forcedNC.riftValue) or
 // force/N (that divided by N). Only measured or priced values are given;
 // the rest wait on the measurements tracked in KoL issue #177.
-// Limits are KoLmafia's dailylimits.txt (r29462) where it lists them. The
+// Limits are KoLmafia's dailylimits.txt (r29564) where it lists them. The
 // rest (Bastille, genie, monkey paw, NEP, God Lobster, Witchess, vote,
 // Speakeasy, Snojo, LOV, tentacle, fax, latte refills, Deck, Time-Spinner,
-// beach walks, pool, clovers, Allied Radio, Pill Keeper) come from the item
-// and skill descriptions or KoLmafia's own daily trackers; Sword of S Words
-// 100 kills is the count at which the route code (smmIRStateSignature)
-// treats the Sword as done. Recheck these when KoL changes the items.
+// beach walks, pool, clovers, Allied Radio, Pill Keeper, and the TourGuide
+// e8d4fd2 daily resource additions below) come from the item and skill
+// descriptions or KoLmafia's own daily trackers; Sword of S Words 100 kills
+// is the count at which the route code (smmIRStateSignature) treats the Sword
+// as done. Recheck these when KoL changes the items.
 string [int] smmDTPools = {
 	"bat-wing rests|_batWingsRestUsed|11|item:bat wings",
+	"Bat Wings free flaps|_batWingsFreeFights|5|item:bat wings",
 	"nuns visits|nunsVisits|3|pref:sidequestNunsCompleted=fratboy",
 	"free rests (each refills Cinch: keep them for Fiesta Exit)|timesRested|0|",
+	"Skeleton of Crimbo Past rest knucklebones|_knuckleboneRests|5|familiar:Skeleton of Crimbo Past",
 	"Cinch (Fiesta Exit costs 60 and forces a noncombat)|_cinchUsed|100|item:Cincho de Mayo|force/60",
 	"spikolodon spikes (force a noncombat)|_spikolodonSpikeUses|5|item:Jurassic Parka|force",
 	"McHugeLarge Avalanche (forces a noncombat)|_mcHugeLargeAvalancheUses|3|item:McHugeLarge left ski|force",
+	"Apriling band instruments|_aprilBandInstruments|2|item:Apriling band helmet",
+	"Apriling band saxophone (Lucky!)|_aprilBandSaxophoneUses|3|item:Apriling band saxophone",
+	"Apriling band quad tom (free fights)|_aprilBandTomUses|3|item:Apriling band quad tom",
 	"Apriling band tuba (forces a noncombat)|_aprilBandTubaUses|3|item:Apriling band tuba|force",
+	"Apriling band piccolo (familiar XP)|_aprilBandPiccoloUses|3|item:Apriling band piccolo",
 	"Allied Radio drops (sniper support forces a noncombat)|_alliedRadioDropsUsed|3|item:Allied Radio Backpack|force",
 	"Clara's bell (forces a noncombat)|_claraBellUsed|1|item:Clara's bell|force",
 	"free Sneakisol (forces a noncombat)|_freePillKeeperUsed|1|item:Eight Days a Week Pill Keeper|force",
@@ -1905,6 +1912,7 @@ string [int] smmDTPools = {
 	"eternal car battery|_eternalCarBatteryUsed|1|item:eternal car battery",
 	"Hermit clovers|_cloversPurchased|3||price:11-leaf clover",
 	"Neverending Party free fights|_neverendingPartyFreeTurns|10|pref:neverendingPartyAlways=true",
+	"CyberRealm free fights|_cyberFreeFights|10|skill:OVERCLOCK(10)",
 	"God Lobster fights|_godLobsterFights|3|familiar:God Lobster",
 	"Witchess fights|_witchessFights|5|camp:Witchess Set",
 	"voting booth free fights|_voteFreeFights|3|pref:voteAlways=true",
@@ -1915,12 +1923,25 @@ string [int] smmDTPools = {
 	"Evoke Eldritch Horror|_eldritchHorrorEvoked|1|skill:Evoke Eldritch Horror",
 	"Sword of S Words kills|_swordOfSWordsKills|100|familiar:Sword of S Words",
 	"backup camera|_backUpUses|11|item:backup camera",
+	"cursed magnifying glass void fights|_voidFreeFights|5|item:cursed magnifying glass",
 	"fax machine|_photocopyUsed|1|item:Clan VIP Lounge key",
+	"Photo Booth props|_photoBoothEquipment|3|item:Clan VIP Lounge key",
+	"Photo Booth effects|_photoBoothEffects|3|item:Clan VIP Lounge key",
+	"Assert Your Authority (free kill)|_assertYourAuthorityCast|3|item:Clan VIP Lounge key",
 	"Chest X-Ray|_chestXRayUsed|3|item:Lil' Doctor&trade; bag",
 	"Reflex Hammer|_reflexHammerUsed|3|item:Lil' Doctor&trade; bag",
 	"Shattering Punch|_shatteringPunchUsed|3|skill:Shattering Punch",
 	"Gingerbread Mob Hit|_gingerbreadMobHitUsed|1|skill:Gingerbread Mob Hit",
+	"Heartstone: BOOM (free kill)|_heartstoneKillUsed|5|pref:heartstoneKillUnlocked=true",
+	"Heartstone: LUCK (Lucky!)|_heartstoneLuckUsed|1|pref:heartstoneLuckUnlocked=true",
+	"Heartstone: BUDS (familiar weight)|_heartstonePalsUsed|5|pref:heartstonePalsUnlocked=true",
+	"Heartstone: GONE (banish)|_heartstoneBanishUsed|5|pref:heartstoneBanishUnlocked=true",
+	"Heartstone: BUFF (Ultraheart)|_heartstoneBuffUsed|5|pref:heartstoneBuffUnlocked=true",
+	"Club 'Em Back in Time (free kill)|_clubEmTimeUsed|5|item:legendary seal-clubbing club",
+	"Club 'Em Into Next Week|_clubEmNextWeekUsed|5|item:legendary seal-clubbing club",
 	"Feel Hatred|_feelHatredUsed|3|skill:Feel Hatred",
+	"Feel Envy|_feelEnvyUsed|3|skill:Feel Envy",
+	"Feel Nostalgic|_feelNostalgicUsed|3|skill:Feel Nostalgic",
 	"Snokebomb|_snokebombUsed|3|skill:Snokebomb",
 	"KGB tranquilizer darts|_kgbTranquilizerDartUses|3|item:Kremlin's Greatest Briefcase",
 	"saber Force|_saberForceUses|5|item:Fourth of May Cosplay Saber",
@@ -1936,6 +1957,28 @@ string [int] smmDTPools = {
 	"Bastille Battalion|_bastilleGames|5|item:Bastille Battalion control rig",
 	"molehill mountain|_molehillMountainUsed|1|item:molehill mountain",
 	"pool table|_poolGames|3|item:Clan VIP Lounge key",
+	"Baseball Diamond innings|_baseballInnings|3|item:Baseball Diamond",
+	"Cooler Yeti double booze|_coolerYetiAdventures|1|familiar:Cooler Yeti",
+	"Monorail breakfast muffin|_muffinOrderedToday|1|item:earthenware muffin tin",
+	"August Scepter casts|_augSkillsCast|5|item:august scepter",
+	"Prismatic Beret busks|_beretBuskingUses|5|item:prismatic beret",
+	"Archaeologist's Spade digs|_archSpadeDigs|11|item:Archaeologist's Spade",
+	"Cargo Cultist Shorts pocket|_cargoPocketEmptied|1|item:Cargo Cultist Shorts",
+	"Comprehensive Cartography maps|_monstersMapped|3|skill:Map the Monsters",
+	"Möbius ring free time cops|_timeCopsFoughtToday|11|item:M&ouml;bius ring",
+	"Monodent of the Sea wave|_seadentWaveUsed|1|item:Monodent of the Sea",
+	"Monodent of the Sea lightning|_seadentLightningUsed|11|item:Monodent of the Sea",
+	"Book of Facts Habitat recalls|_monsterHabitatsRecalled|3|skill:Just the Facts",
+	"Book of Facts Circadian Rhythms|_circadianRhythmsRecalled|1|skill:Just the Facts",
+	"Burning Leaves free fights|_leafMonstersFought|5|camp:A Guide to Burning Leaves",
+	"Chest Mimic eggs|_mimicEggsObtained|11|familiar:Chest Mimic",
+	"Grey Goose Meatify Matter|_meatifyMatterUsed|1|familiar:Grey Goose",
+	"Cookbookbat free cooks|_cookbookbatCrafting|5|familiar:Cookbookbat",
+	"Rapid Prototyping free crafts|_rapidPrototypingUsed|5|skill:Rapid Prototyping",
+	"Expert Corner-Cutter free crafts|_expertCornerCutterUsed|5|skill:Expert Corner-Cutter",
+	"Holiday Multitasking free crafts|_holidayMultitaskingUsed|3|skill:Holiday Multitasking",
+	"Elf Guard Cooking free cooks|_elfGuardCookingUsed|3|skill:Elf Guard Cooking",
+	"Old-School Cocktailcrafting free mixes|_oldSchoolCocktailCraftingUsed|3|skill:Old-School Cocktailcrafting",
 };
 
 record SmmDPool {
@@ -2049,14 +2092,26 @@ float smmDTPoolUnitValue(SmmDPool pool) {
 string smmDTPoolOwner(SmmDPool pool) {
  string pref = pool.pref.to_lower_case();
  if (pref == "timesrested" || pref.contains_text("cinch") || pref.contains_text("spikolodon") || pref.contains_text("avalanche")) return "forced.nc";
+ if (pref == "_knucklebonerests") return "forced.nc / mp.bootstrap / garbo / goodnight";
  if (pref.contains_text("restused") || pref == "nunsvisits" || pref == "_eternalcarbatteryused" || pref.contains_text("licensetochill")) return "mp.bootstrap / goodnight";
- if (pref == "_powerfulglovebatterypowerused") return "route / garbo";
+ if (pref == "_cyberfreefights") return "cyber.free";
+ if (pref == "_cooleryetiadventures") return "diet / diet.pregarbo / diet.finish";
+ if (pref == "_archspadedigs") return "garden.open / route / garbo";
+ if (pref == "_beretbuskinguses" || pref == "_baseballinnings"
+  || pref == "_seadentwaveused" || pref == "_seadentlightningused"
+  || pref == "_photoboothequipment" || pref == "_photobootheffects"
+  || pref == "_heartstonepalsused" || pref == "_heartstoneluckused"
+  || pref == "_powerfulglovebatterypowerused") return "route / garbo";
  if (pref.contains_text("hatred") || pref.contains_text("snoke") || pref.contains_text("tranquilizer") || pref.contains_text("saberforce")) return "grinds / garbo";
- if (pref.contains_text("chestxray") || pref.contains_text("shatteringpunch") || pref.contains_text("gingerbreadmobhit")) return "crimbo.freekills / forced.nc / garbo";
+ if (pref.contains_text("chestxray") || pref.contains_text("shatteringpunch") || pref.contains_text("gingerbreadmobhit")
+  || pref == "_clubemtimeused" || pref == "_heartstonekillused" || pref == "_assertyourauthoritycast") return "crimbo.freekills / forced.nc / garbo";
  if (pref.contains_text("neverendingparty")) return "nep";
  if (pref.contains_text("sweatout")) return "diet.pregarbo / diet.turngen / diet.finish";
  if (pref.contains_text("timespinner")) return "goodnight.adv.spinner";
  if (pref.contains_text("photocopy")) return "goodnight.adv.fax";
+ if (pref == "_muffinorderedtoday" || pref == "_cookbookbatcrafting" || pref == "_rapidprototypingused"
+  || pref == "_expertcornercutterused" || pref == "_holidaymultitaskingused"
+  || pref == "_elfguardcookingused" || pref == "_oldschoolcocktailcraftingused") return "unassigned";
  return "route / garbo / goodnight";
 }
 string smmDTPoolBlocked(SmmDPool pool) {

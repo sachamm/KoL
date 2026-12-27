@@ -221,7 +221,7 @@ GATE_RENAMED=()
 for fn in smmRPReservations smmRPOwner smmRPAllowedUses smmRPMayConsume smmRPAllowedSkillUses smmRPUseSkill smmCast burnMPHeldForOthers \
 	smmGateUses smmGateMay smmGateBuffTurns smmGateCommand smmGateMood smmGateMacro smmGateFightProblem smmGateRunCombat \
 	smmSpendMood smmSpendNPCQuote smmSpendNPCBuy startFight runTurn smmTryBuffCast sneakNextTurn smmBackupCopiesFree grindBackupCamera \
-	timespinner_prank burnTimeSpinnerWayBackInTime burnGenieWishes grindSeal burnNuns burnFreeRests burnFreeMP burnInstaKills \
+	timespinner_prank burnTimeSpinnerWayBackInTime burnGenieWishes grindSeal burnNuns smmCampRestWithSkeleton burnFreeRests burnFreeMP burnInstaKills \
 	prepForSlimeTube setupCrafting burnFreeUseItems smmDCLFreeKillHeld smmDCLMpWanted smmDCLFight smmDGTPrep; do
 	GATE_RENAMED+=("$fn=gt_$fn")
 done
@@ -248,7 +248,7 @@ done
     printf '}\n'
     unrestricted="$REPO/scripts/smmUnrestricted.ash"
     for fn in 'int smmBackupCopiesFree' 'void timespinner_prank' 'void burnTimeSpinnerWayBackInTime' \
-      'void burnGenieWishes' 'void grindSeal' 'void burnNuns' 'void burnFreeRests' 'void burnFreeMP' 'void burnInstaKills' \
+      'void burnGenieWishes' 'void grindSeal' 'void burnNuns' 'boolean smmCampRestWithSkeleton' 'void burnFreeRests' 'void burnFreeMP' 'void burnInstaKills' \
       'void prepForSlimeTube' 'void setupCrafting'; do
       gate_fn "$unrestricted" "$fn" | gate_end 'return;'
     done
