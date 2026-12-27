@@ -43,6 +43,7 @@ int kSmmDCPBase = 1000000;
 int kSmmDCPStep = 100000;
 int kSmmDCPCouponCap = 50000;
 int kSmmDCPCouponVilla = 10000000; // a coupon takes 10% off: the 'Villa' document falls by this much
+int kSmmDCPPantsVilla = 5000000;   // discount pants take 5% off: the 'Villa' document falls by this much
 int kSmmDCPMaxRungs = 60;
 
 string kSmmDCPStopKey = "_smm.crimbo.pickaxeStop";             // cleared at rollover: why the ladder stopped for the day
@@ -62,6 +63,30 @@ string kSmmDCPGemPendingAlertKey = "_smm.crimbo.gemPickaxePendingAlert"; // clea
 string smmDCPModeFrom(string setting) {
 	string mode = setting.to_lower_case();
 	return (mode == "report" || mode == "act") ? mode : "off";
+}
+
+boolean smmDCPIsDiscountPants(string name) {
+	string lower = name.to_lower_case();
+	return lower == "designer sweatpants" || lower == "replica designer sweatpants" || lower == "travoltan trousers";
+}
+
+boolean smmDCPHasGapSuperpower() {
+	foreach i, name in split_string("Super Skill,Super Structure,Super Vision,Super Speed,Super Accuracy", ",") {
+		effect ef = smmDCEffect(name);
+		if (ef != $effect[none] && have_effect(ef) > 0) return true;
+	}
+	return false;
+}
+
+// Choose owned, equippable NPC-store discount pants (-5%) when not already worn
+// and swapping would not strip a Greatest American Pants superpower.
+string smmDCPChooseDiscountPants(string equipped, boolean gapSuperpowerActive, boolean hasSweatpants, boolean hasReplica, boolean hasTravoltan) {
+	if (smmDCPIsDiscountPants(equipped)) return "";
+	if (equipped.to_lower_case() == "greatest american pants" && gapSuperpowerActive) return "";
+	if (hasSweatpants) return "designer sweatpants";
+	if (hasReplica) return "replica designer sweatpants";
+	if (hasTravoltan) return "Travoltan trousers";
+	return "";
 }
 
 record SmmDCPPage {
@@ -406,6 +431,26 @@ string smmDCPIo(string op, string arg) {
 			if (smmDCManagedShopSet() contains pickaxe.to_int().to_string()) smmDCSetManagedShop(pickaxe, false);
 			return "true";
 		case "meatreserve": return max(smmDSettingInt("meatReserve"), smmSpendMeatReserve()).to_string();
+		case "pants": {
+			item worn = equipped_item($slot[pants]);
+			return worn == $item[none] ? "" : worn.to_string();
+		}
+		case "discountpants": {
+			item worn = equipped_item($slot[pants]);
+			string equipped = worn == $item[none] ? "" : worn.to_string();
+			item sp = smmDCItem("designer sweatpants");
+			item rsp = smmDCItem("replica designer sweatpants");
+			item tt = smmDCItem("Travoltan trousers");
+			return smmDCPChooseDiscountPants(equipped, smmDCPHasGapSuperpower(),
+				sp != $item[none] && item_amount(sp) > 0 && can_equip(sp),
+				rsp != $item[none] && item_amount(rsp) > 0 && can_equip(rsp),
+				tt != $item[none] && item_amount(tt) > 0 && can_equip(tt));
+		}
+		case "equippants": {
+			if (arg == "") return equip($slot[pants], $item[none]).to_string();
+			item pants = smmDCItem(arg);
+			return (pants != $item[none] && equip($slot[pants], pants)).to_string();
+		}
 	}
 	abort("smmDCPIo: unknown operation " + op);
 	return "";
@@ -685,21 +730,43 @@ SmmDCPRun smmDCPLadder(string mode) {
 	run.ended = smmDCPDayBlock(smmDGet(kSmmDCPStopKey), smmDCSValidDateFrom(eventEnd), smmDCSDaysBetweenFrom(today.to_string(), eventEnd),
 		smmDCPClosingNoticeNow(), carried, run.reference);
 
-	// 5. The ladder: read, coupon, test, buy, check; one pickaxe at a time.
+	// 5. The ladder: equip discount pants (-5%, act) or model them (report), then
+	// read, coupon, test, buy, check; one pickaxe at a time. Always restore pants.
 	SmmDCPPage page;
+	string discountPants = "";
+	string prevPants = "";
+	boolean swappedPants = false;
 	if (run.ended == "") {
-		page = smmDCPParsePage(smmDCPIo("shop"));
-		if (!page.ok) {
-			smmDCPStop("Uncle P's page was not recognised (" + page.problem + ")");
-			run.ended = "page not recognised: " + page.problem;
-		} else {
-			run.rung = page.rung;
-			smmDCPNote("first read: price shown " + page.price + ", 'Villa' document " + page.villa + ", full price " + page.full + " = rung j " + page.rung
-				+ " (the ledger has " + count(boughtToday) + " bought today" + (page.rung != count(boughtToday) ? ": the two differ" : "") + "); "
-				+ carried + " unsold from earlier days, cost " + carriedCost);
+		discountPants = smmDCPIo("discountpants");
+		if (discountPants != "" && act) {
+			prevPants = smmDCPIo("pants");
+			if (smmDCPIo("equippants", discountPants) == "true") {
+				swappedPants = true;
+				smmDCPNote("equipped " + discountPants + " for -5% NPC store discount");
+			} else {
+				smmDCPNote("could not equip " + discountPants + "; continuing with current pants");
+			}
 		}
 	}
-	if (run.ended == "") {
+	try {
+		if (run.ended == "") {
+			page = smmDCPParsePage(smmDCPIo("shop"));
+			if (!page.ok) {
+				smmDCPStop("Uncle P's page was not recognised (" + page.problem + ")");
+				run.ended = "page not recognised: " + page.problem;
+			} else {
+				run.rung = page.rung;
+				smmDCPNote("first read: price shown " + page.price + ", 'Villa' document " + page.villa + ", full price " + page.full + " = rung j " + page.rung
+					+ " (the ledger has " + count(boughtToday) + " bought today" + (page.rung != count(boughtToday) ? ": the two differ" : "") + "); "
+					+ carried + " unsold from earlier days, cost " + carriedCost);
+				if (!act && discountPants != "" && page.villa > kSmmDCPPantsVilla) {
+					page.villa -= kSmmDCPPantsVilla;
+					page.price = smmDCPPriceAt(page.full, page.villa);
+					smmDCPNote("would equip " + discountPants + " for -5% NPC store discount (simulated 'Villa' document " + page.villa + ", price shown " + page.price + ")");
+				}
+			}
+		}
+		if (run.ended == "") {
 		int floatCap = max(0, smmDSettingInt("crimboPickaxeFloat"));
 		int reserve = smmDCPIoInt("meatreserve");
 		int reportMeat = act ? 0 : smmDCPIoInt("meat"); // report: Meat on hand less what it would have spent
@@ -854,6 +921,12 @@ SmmDCPRun smmDCPLadder(string mode) {
 				+ ": likely a sale in our own shop during the purchase; the ladder carries on");
 			smmDCPNote("bought 1 pickaxe for " + paid + " Meat (full price " + page.full + "); next full price " + after.full);
 			page = after;
+		}
+	}
+	} finally {
+		if (swappedPants) {
+			if (smmDCPIo("equippants", prevPants) == "true") smmDCPNote("restored pants to " + (prevPants == "" ? "none" : prevPants));
+			else smmDCPAlert("could not restore pants to " + (prevPants == "" ? "none" : prevPants));
 		}
 	}
 
