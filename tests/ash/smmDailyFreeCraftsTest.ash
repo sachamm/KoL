@@ -60,6 +60,16 @@ void testPoolsAndModes() {
 		"autoRepairBoxServants marks fancy cooking/mixing intrinsically turn-free");
 	check(!smmDFCFreeCookIntrinsic(false, false) && !smmDFCFreeMixIntrinsic(false, false, false),
 		"without servants, Cocktail Magic, or autoRepairBoxServants, fancy cooking/mixing uses free-craft pools");
+
+	// External free-craft interceptors (Inigo's >= 5 turns, Thor's Pliers equipped with < 10 uses)
+	check(smmDFCInigosIntercepts(5) && !smmDFCInigosIntercepts(4), "Inigo's intercepts at >= 5 turns only");
+	check(smmDFCThorsIntercepts(true, 9) && !smmDFCThorsIntercepts(true, 10) && !smmDFCThorsIntercepts(false, 0),
+		"Thor's Pliers intercepts smithing only when equipped and < 10 uses");
+	same(smmDFCCraftMode("Cooking (fancy)", false, false, false, true, false), "", "Inigo's excludes COOKING");
+	same(smmDFCCraftMode("Mixing (fancy)", false, false, false, true, false), "", "Inigo's excludes MIXING");
+	same(smmDFCCraftMode("Meatsmithing (not Innabox)", false, false, false, true, false), "", "Inigo's excludes GENERAL");
+	same(smmDFCCraftMode("Meatsmithing (not Innabox)", false, false, false, false, true), "", "Thor's Pliers excludes Meatsmithing");
+	same(smmDFCCraftMode("Jewelry-making pliers", false, false, false, false, true), kSmmDFCModeGeneral, "Thor's Pliers does not exclude Jewelry-making");
 	same(smmDFCCraftMode("Mixing", false, false, false), "", "non-fancy Mixing does not use free-craft pools");
 	same(smmDFCCraftMode("Meatsmithing", false, false, false), kSmmDFCModeGeneral, "plain Meatsmithing is GENERAL without Knoll");
 	same(smmDFCCraftMode("Meatsmithing", false, false, true), "", "plain Meatsmithing is intrinsically free with Knoll");
@@ -275,6 +285,14 @@ void testIngredientProtectionAndBudget() {
 	check(npcUntradeable.useNpc && npcUntradeable.buyLimit == 50 && npcUntradeable.cashCost == 100,
 		"untradeable NPC ingredient uses fixed NPC price");
 
+	// Stage 1 quick price: stale historical_price (>7d) kept as lower bound for tradeable ingredients
+	check(smmDFCQuickPriceFrom(true, 0, 2500, 14.0, 10, true) == 2500,
+		"stale historical_price (>7d) is used as Stage 1 lower bound for tradeable ingredients instead of autosell");
+	check(smmDFCQuickPriceFrom(true, 0, 0, 14.0, 10, true) == 0,
+		"unpriced tradeable ingredient returns 0 instead of underpricing at autosell");
+	check(smmDFCQuickPriceFrom(true, 0, 2500, 14.0, 10, false) == 10,
+		"stale historical_price (>7d) for product still falls back to autosell");
+
 	// Shared autoSatisfyWith* fence covers both creatable_free and create()
 	foreach prop in $strings[autoSatisfyWithMall, autoSatisfyWithNPCs, autoSatisfyWithCoinmasters, autoSatisfyWithCloset, autoSatisfyWithStorage, autoSatisfyWithStash, buyScript, autoBuyPriceLimit]
 		check(kSmmDFCFenceProps.contains_text(prop), "shared crafting fence includes " + prop);
@@ -343,13 +361,16 @@ void testDeltaVerification() {
 // 5. End-to-end execution loop via smmDFCTestIo stand-in
 
 int fxAdv;
+int fxInigos;
 int fxMeat;
 int fxBudget;
 int [item] fxInv;
 int [item] fxProtected;
+int [item] fxLiveMallPrice;
 int fxCreateCalls;
 int fxBuyMallCalls;
 int fxBuyNpcCalls;
+int fxMallPriceCalls;
 string fxFailMode; // "", "counter_stall", "short_inv", "adv_spent", "excess_inv"
 boolean [item] fxBuyFailItem;
 boolean [item] fxCreatableFailItem;
@@ -361,8 +382,16 @@ string fxIo(string op, string arg1, string arg2) {
 	case "fight": return "false";
 	case "choice": return "false";
 	case "adv": return fxAdv.to_string();
+	case "inigos": return fxInigos.to_string();
 	case "meat": return fxMeat.to_string();
 	case "spend_budget": return fxBudget.to_string();
+	case "mall_price": {
+		if (!arg1.is_integer()) fxSawNonIdArg = true;
+		item it = smmDFCParseItemArg(arg1);
+		fxMallPriceCalls += 1;
+		if (fxLiveMallPrice contains it) return fxLiveMallPrice[it].to_string();
+		return "0";
+	}
 	case "inv": {
 		if (!arg1.is_integer()) fxSawNonIdArg = true;
 		return fxInv[smmDFCParseItemArg(arg1)].to_string();
@@ -390,9 +419,11 @@ string fxIo(string op, string arg1, string arg2) {
 		int limit = p[1].to_int();
 		fxBuyMallCalls += 1;
 		if (fxBuyFailItem contains it) return "0";
+		int liveMp = (fxLiveMallPrice contains it) ? fxLiveMallPrice[it] : limit;
+		if (liveMp > limit) return "0";
 		fxInv[it] += qty;
-		fxMeat -= qty * limit;
-		fxBudget -= qty * limit;
+		fxMeat -= qty * liveMp;
+		fxBudget -= qty * liveMp;
 		return qty.to_string();
 	}
 	case "creatable_free": {
@@ -453,9 +484,11 @@ SmmDFCCandidate makeCand(item prod, string mode, int yieldQty, int cashCost, flo
 	ip.toBuy = ingToBuy;
 	ip.useNpc = useNpc;
 	ip.buyLimit = ingLimit;
+	ip.priceCap = useNpc ? 0 : floor(ingLimit * 1.1);
 	ip.cashCost = ingToBuy * ingLimit;
 	ip.totalCost = ip.cashCost;
 	c.ingredients[0] = ip;
+	if (!useNpc && ingToBuy > 0 && !(fxLiveMallPrice contains ing)) fxLiveMallPrice[ing] = ingLimit;
 	return c;
 }
 
@@ -466,15 +499,18 @@ void resetFixture() {
 	clear(smmDFCTestPassLookupLog);
 	clear(fxInv);
 	clear(fxProtected);
+	clear(fxLiveMallPrice);
 	clear(fxBuyFailItem);
 	clear(fxCreatableFailItem);
 	smmDTaskProblem = "";
 	fxAdv = 100;
+	fxInigos = 0;
 	fxMeat = 1000000;
 	fxBudget = 50000;
 	fxCreateCalls = 0;
 	fxBuyMallCalls = 0;
 	fxBuyNpcCalls = 0;
+	fxMallPriceCalls = 0;
 	fxFailMode = "";
 	fxSawNonIdArg = false;
 	fxLookupsPerCreate = 0;
@@ -555,6 +591,57 @@ void testExecutionLoop() {
 	same(smmDFCTestPassLookupLog[2], "MIXING:4", "MIXING pass preserves its 4 lookups");
 	same(smmDFCTestPassLookupLog[3], "GENERAL:4", "GENERAL pass preserves its 4 lookups after COOKING and MIXING");
 
+	// Case 1e: Pre-buy live mall_price refresh catches drifted ingredient 2 BEFORE buying ingredient 1 (0 Meat stranded)
+	resetFixture();
+	smmDFCTestPools = smmDFCPoolsFrom(true, 4, false, 0, false, 0, false, 0, false, 0, false, 0); // 1 COOKING
+	SmmDFCCandidate multi = makeCand($item[milk of magnesium], kSmmDFCModeCooking, 3, 2000, 6000.0, $item[glass of goat's milk], 1, 1, 1000, false);
+	SmmDFCIngredientPlan ing2;
+	ing2.it = $item[scrumptious reagent];
+	ing2.needed = 1;
+	ing2.useOwned = 0;
+	ing2.toBuy = 1;
+	ing2.useNpc = false;
+	ing2.buyLimit = 1000;
+	ing2.priceCap = 1100;
+	ing2.cashCost = 1000;
+	ing2.totalCost = 1000.0;
+	multi.ingredients[1] = ing2;
+	fxLiveMallPrice[$item[glass of goat's milk]] = 1000;
+	fxLiveMallPrice[$item[scrumptious reagent]] = 1500; // drifted over priceCap 1100!
+	smmDFCTestCandidates[0] = multi;
+	smmDFCTestCandidates[1] = makeCand($item[hot hi mein], kSmmDFCModeCooking, 1, 500, 3000.0, $item[dry noodles], 1, 1, 500, false);
+	SmmDFCResult r1e = smmDFCExecute("free.crafts");
+	check(r1e.crafted == 1 && fxInv[$item[hot hi mein]] == 1 && fxInv[$item[glass of goat's milk]] == 0
+		&& r1e.totalCashSpent == 500,
+		"pre-buy live refresh catches drifted ingredient 2 before buying ingredient 1 (0 stranded, fallback crafted): cash=" + r1e.totalCashSpent);
+
+	// Case 1f: Pre-buy live mall_price slight upward drift (+5 Meat, still under cap) updates buyLimit and crafts without blacklisting
+	resetFixture();
+	smmDFCTestPools = smmDFCPoolsFrom(true, 4, false, 0, false, 0, false, 0, false, 0, false, 0);
+	smmDFCTestCandidates[0] = makeCand($item[milk of magnesium], kSmmDFCModeCooking, 3, 1000, 4000.0, $item[glass of goat's milk], 1, 1, 1000, false);
+	fxLiveMallPrice[$item[glass of goat's milk]] = 1005; // +5 drift, still <= priceCap 1100
+	SmmDFCResult r1f = smmDFCExecute("free.crafts");
+	check(r1f.crafted == 1 && fxInv[$item[milk of magnesium]] == 3 && r1f.totalCashSpent == 1005,
+		"slight live mall_price drift (+5 under cap) re-selects and crafts at live quote 1005: crafted=" + r1f.crafted + " cash=" + r1f.totalCashSpent);
+
+	// Case 1g: Inigo's >= 5 turns defers free.crafts cleanly without setting skipped marker
+	resetFixture();
+	fxInigos = 5;
+	smmDFCTestPools = smmDFCPoolsFrom(true, 4, false, 0, false, 0, false, 0, false, 0, false, 0);
+	smmDFCTestCandidates[0] = makeCand($item[milk of magnesium], kSmmDFCModeCooking, 3, 0, 4000.0, $item[glass of goat's milk], 1, 0, 0, false);
+	SmmDFCResult r1g = smmDFCExecute("free.crafts");
+	check(r1g.crafted == 0 && fxCreateCalls == 0 && smmDGet(kSmmDFCSkippedKey) == "",
+		"Inigo's >= 5 turns defers free.crafts without crafting or setting daily skipped marker");
+
+	// Case 1h: Buy-fenced run does not set kSmmDFCSkippedKey so later unfenced run can still execute
+	resetFixture();
+	smmDSet(kSmmDBuyFenceKey, "active");
+	smmDFCTestPools = smmDFCPoolsFrom(true, 4, false, 0, false, 0, false, 0, false, 0, false, 0);
+	smmDFCTestCandidates[0] = makeCand($item[milk of magnesium], kSmmDFCModeCooking, 3, 1000, 4000.0, $item[glass of goat's milk], 1, 1, 1000, false);
+	SmmDFCResult r1h = smmDFCExecute("free.crafts");
+	check(r1h.crafted == 0 && smmDGet(kSmmDFCSkippedKey) == "",
+		"buy-fenced run does not set kSmmDFCSkippedKey");
+
 	// Case 2: Counter mismatch fails closed immediately without looping and still records cash spent
 	resetFixture();
 	smmDFCTestPools = smmDFCPoolsFrom(true, 0, false, 0, false, 0, false, 0, false, 0, false, 0);
@@ -626,6 +713,14 @@ void testExecutionLoop() {
 		&& r6.note.contains_text("report [MIXING]:")
 		&& r6.note.contains_text("report [GENERAL]:"),
 		"report mode joins all active passes into res.note without buying or crafting: got '" + r6.note + "'");
+
+	// Case 6b: report mode with 0 profitable candidates still logs a note
+	resetFixture();
+	smmDSet("smm.daily.freeCrafts", "report");
+	smmDFCTestPools = smmDFCPoolsFrom(true, 4, false, 0, false, 0, false, 0, false, 0, false, 0);
+	SmmDFCResult r6b = smmDFCExecute("free.crafts");
+	check(r6b.note.contains_text("report: no profitable") && count(smmDFCTestNotes) == 1,
+		"report mode with 0 candidates still logs a diagnostic note");
 
 	resetFixture();
 	smmDSet("smm.daily.freeCrafts", "off");

@@ -50,8 +50,17 @@ record SmmDFCIngredientPlan {
 	int toBuy;
 	boolean useNpc;
 	int buyLimit;      // per-unit max Meat to pay when toBuy > 0
+	int priceCap;      // verified average+10% ceiling (0 when NPC/unverified)
 	float totalCost;   // economic cost (owned opportunity cost + cash purchase)
 	int cashCost;      // cash Meat required (toBuy * buyLimit)
+};
+
+record SmmDFCPrereqs {
+	boolean [string] ownedSkills;
+	boolean hasRange;
+	boolean hasCocktailKit;
+	boolean hasHammer;
+	boolean hasPliers;
 };
 
 record SmmDFCCandidate {
@@ -157,10 +166,26 @@ boolean smmDFCFreeMixIntrinsic(boolean haveBartender, boolean hasCocktailMagic, 
 	return haveBartender || hasCocktailMagic || autoRepairBoxServants;
 }
 
+// External free-craft sources that intercept crafts ahead of the 6 tracked
+// daily pools and would otherwise trip exact-counter mismatch halting.
+boolean smmDFCInigosIntercepts(int inigosTurns) {
+	return inigosTurns >= 5;
+}
+
+boolean smmDFCThorsIntercepts(boolean thorsEquipped, int thorsUsed) {
+	return thorsEquipped && thorsUsed < 10;
+}
+
 // Classify KoLmafia's craft_type(item) string into one of the three free-craft
-// modes, or "" if the recipe does not consume a daily free-craft pool.
-string smmDFCCraftMode(string craftType, boolean freeCookIntrinsic, boolean freeMixIntrinsic, boolean knollAvailable) {
-	if (craftType == "") return "";
+// modes, or "" if the recipe does not consume one of the 6 daily pools.
+string smmDFCCraftMode(
+		string craftType,
+		boolean freeCookIntrinsic,
+		boolean freeMixIntrinsic,
+		boolean knollAvailable,
+		boolean inigosActive,
+		boolean thorsActive) {
+	if (craftType == "" || inigosActive) return "";
 	if (craftType.starts_with("Cooking (fancy)")) {
 		return freeCookIntrinsic ? "" : kSmmDFCModeCooking;
 	}
@@ -168,6 +193,7 @@ string smmDFCCraftMode(string craftType, boolean freeCookIntrinsic, boolean free
 		return freeMixIntrinsic ? "" : kSmmDFCModeMixing;
 	}
 	if (craftType.starts_with("Meatsmithing")) {
+		if (thorsActive) return "";
 		if (knollAvailable && !craftType.contains_text("(not Innabox)")) return "";
 		return kSmmDFCModeGeneral;
 	}
@@ -177,9 +203,13 @@ string smmDFCCraftMode(string craftType, boolean freeCookIntrinsic, boolean free
 	return "";
 }
 
+string smmDFCCraftMode(string craftType, boolean freeCookIntrinsic, boolean freeMixIntrinsic, boolean knollAvailable) {
+	return smmDFCCraftMode(craftType, freeCookIntrinsic, freeMixIntrinsic, knollAvailable, false, false);
+}
+
 // Base free-craft turns required per craft for a supported craft_type().
-int smmDFCBaseTurns(string craftType, boolean haveChef, boolean haveBartender, boolean knollAvailable) {
-	string mode = smmDFCCraftMode(craftType, haveChef, haveBartender, knollAvailable);
+int smmDFCBaseTurns(string craftType, boolean freeCookIntrinsic, boolean freeMixIntrinsic, boolean knollAvailable) {
+	string mode = smmDFCCraftMode(craftType, freeCookIntrinsic, freeMixIntrinsic, knollAvailable);
 	if (mode == "") return 0;
 	if (craftType.starts_with("Jewelry-making pliers")) return 3;
 	return 1;
@@ -219,19 +249,24 @@ boolean smmDFCHasRecipePrereqsFrom(
 	return true;
 }
 
-boolean smmDFCHasRecipePrereqsLive(string craftType) {
-	boolean [string] ownedSkills;
+SmmDFCPrereqs smmDFCSnapshotPrereqsLive() {
+	SmmDFCPrereqs p;
 	foreach name in $strings[Pastamastery, Transcendental Noodlecraft, Advanced Saucecrafting, The Way of Sauce, Deep Saucery, Tempuramancy, Advanced Cocktailcrafting, Superhuman Cocktailcrafting, Salacious Cocktailcrafting, Armorcraftiness, Super-Advanced Meatsmithing, Really Expensive Jewelrycrafting] {
 		skill sk = name.to_skill();
-		if (sk != $skill[none] && have_skill(sk)) ownedSkills[name] = true;
+		if (sk != $skill[none] && have_skill(sk)) p.ownedSkills[name] = true;
 	}
 	int [item] camp = get_campground();
-	boolean hasRange = (camp contains $item[Dramatic&trade; range]);
-	boolean hasCocktailKit = (camp contains $item[Queue Du Coq cocktailcrafting kit]);
+	p.hasRange = (camp contains $item[Dramatic&trade; range]);
+	p.hasCocktailKit = (camp contains $item[Queue Du Coq cocktailcrafting kit]);
 	// Inventory only: matches the autoSatisfyWith* fence used by create().
-	boolean hasHammer = item_amount($item[tenderizing hammer]) > 0;
-	boolean hasPliers = item_amount($item[jewelry-making pliers]) > 0;
-	return smmDFCHasRecipePrereqsFrom(craftType, ownedSkills, hasRange, hasCocktailKit, hasHammer, hasPliers);
+	p.hasHammer = item_amount($item[tenderizing hammer]) > 0;
+	p.hasPliers = item_amount($item[jewelry-making pliers]) > 0;
+	return p;
+}
+
+boolean smmDFCHasRecipePrereqsLive(string craftType) {
+	SmmDFCPrereqs p = smmDFCSnapshotPrereqsLive();
+	return smmDFCHasRecipePrereqsFrom(craftType, p.ownedSkills, p.hasRange, p.hasCocktailKit, p.hasHammer, p.hasPliers);
 }
 
 // Per-pass Pricegun lookup cap so an early pass (e.g. COOKING on a cold cache)
@@ -458,6 +493,7 @@ SmmDFCIngredientPlan smmDFCPlanIngredientFrom(
 			plan.buyLimit = npcPrice;
 		} else if (tradeable && mallPrice > 0 && avgPrice > 0.0) {
 			int cap = smmPriceCap(avgPrice);
+			plan.priceCap = cap;
 			if (cap < mallPrice || cap <= 0) {
 				plan.buyLimit = -1;
 				return plan;
@@ -691,8 +727,13 @@ string smmDFCIo(string op, string arg1, string arg2) {
 	case "fight": return (current_round() > 0).to_string();
 	case "choice": return handling_choice().to_string();
 	case "adv": return my_adventures().to_string();
+	case "inigos": return have_effect($effect[Inigo's Incantation of Inspiration]).to_string();
 	case "meat": return my_meat().to_string();
 	case "spend_budget": return smmSpendBudget().to_string();
+	case "mall_price": {
+		item it = smmDFCParseItemArg(arg1);
+		return (it == $item[none] ? 0 : max(0, mall_price(it))).to_string();
+	}
 	case "inv": {
 		item it = smmDFCParseItemArg(arg1);
 		return (it == $item[none] ? 0 : item_amount(it)).to_string();
@@ -745,14 +786,27 @@ string smmDFCIo(string op, string arg1, string arg2) {
 // Live candidate discovery & Pricegun-validated scoring
 
 // Local-only quick price for Stage 1 pre-filtering (0 live mall_price() calls).
-int smmDFCQuickPrice(item it) {
+// For tradeable non-NPC ingredients with stale (>7d) historical prices, retain
+// historical_price as a Stage 1 lower bound instead of falling back to autosell
+// (avoiding underpricing costly bought ingredients).
+int smmDFCQuickPriceFrom(boolean tradeable, int npcPrice, int histPrice, float histAge, int autosell, boolean isIngredient) {
+	int npc = max(0, npcPrice);
+	int hist = max(0, histPrice);
+	if (!tradeable) return npc > 0 ? npc : max(0, autosell);
+	boolean freshHist = hist > 0 && histAge <= 7.0;
+	if (npc > 0 && (!freshHist || npc <= hist)) return npc;
+	if (freshHist) return hist;
+	if (isIngredient) return hist > 0 ? hist : 0;
+	return max(0, autosell);
+}
+
+int smmDFCQuickPrice(item it, boolean isIngredient) {
 	if (it == $item[none]) return 0;
-	int npc = npc_price(it);
-	if (!it.tradeable) return npc > 0 ? npc : max(0, autosell_price(it));
-	int hist = historical_age(it) <= 7.0 ? max(0, historical_price(it)) : 0;
-	if (npc > 0 && (hist <= 0 || npc <= hist)) return npc;
-	if (hist > 0) return hist;
-	return max(0, autosell_price(it));
+	return smmDFCQuickPriceFrom(it.tradeable, npc_price(it), historical_price(it), historical_age(it), autosell_price(it), isIngredient);
+}
+
+int smmDFCQuickPrice(item it) {
+	return smmDFCQuickPrice(it, false);
 }
 
 SmmDFCCandidate smmDFCEvaluateLive(
@@ -891,11 +945,56 @@ SmmDFCCandidate smmDFCSelectBest(
 
 	if (smmDTestMode && smmDFCTestCandidatesOverride) {
 		smmDFCTestPassLookupLog[count(smmDFCTestPassLookupLog)] = pass + ":" + lookupsLeft;
-		foreach i, cand in smmDFCTestCandidates {
-			if (!cand.valid) continue;
-			if (failedProducts contains cand.product) continue;
-			if (!smmDFCModeAllowedForPass(cand.mode, pass)) continue;
-			if (smmDFCModeRemaining(pools, cand.mode) < cand.turnsPerCraft) continue;
+		foreach i, rawCand in smmDFCTestCandidates {
+			if (!rawCand.valid) continue;
+			if (failedProducts contains rawCand.product) continue;
+			if (!smmDFCModeAllowedForPass(rawCand.mode, pass)) continue;
+			if (smmDFCModeRemaining(pools, rawCand.mode) < rawCand.turnsPerCraft) continue;
+
+			// Re-price any buy_mall ingredient whose live quote was refreshed in mallCache.
+			SmmDFCCandidate cand;
+			cand.product = rawCand.product;
+			cand.mode = rawCand.mode;
+			cand.yieldQty = rawCand.yieldQty;
+			cand.turnsPerCraft = rawCand.turnsPerCraft;
+			cand.outputValue = rawCand.outputValue;
+			cand.museumDirect = rawCand.museumDirect;
+			cand.valid = true;
+			float newInputCost = rawCand.inputCost;
+			int newCashCost = rawCand.cashCost;
+			boolean priceOk = true;
+			foreach j, rawIp in rawCand.ingredients {
+				SmmDFCIngredientPlan ip;
+				ip.it = rawIp.it;
+				ip.needed = rawIp.needed;
+				ip.useOwned = rawIp.useOwned;
+				ip.toBuy = rawIp.toBuy;
+				ip.useNpc = rawIp.useNpc;
+				ip.buyLimit = rawIp.buyLimit;
+				ip.priceCap = rawIp.priceCap;
+				ip.totalCost = rawIp.totalCost;
+				ip.cashCost = rawIp.cashCost;
+				if (!ip.useNpc && ip.toBuy > 0 && (mallCache contains ip.it)) {
+					int liveMp = mallCache[ip.it];
+					if (liveMp <= 0 || (ip.priceCap > 0 && liveMp > ip.priceCap)) {
+						priceOk = false;
+						break;
+					}
+					int deltaCash = ip.toBuy * (liveMp - ip.buyLimit);
+					ip.buyLimit = liveMp;
+					ip.cashCost = ip.toBuy * liveMp;
+					ip.totalCost += deltaCash;
+					newCashCost += deltaCash;
+					newInputCost += deltaCash;
+				}
+				cand.ingredients[j] = ip;
+			}
+			if (!priceOk) continue;
+			cand.inputCost = newInputCost;
+			cand.cashCost = newCashCost;
+			cand.netProfit = cand.outputValue - cand.inputCost;
+			cand.profitPerCraft = cand.netProfit / max(1, cand.turnsPerCraft);
+
 			if (cand.inputCost > maxIngCost) continue;
 			if (!smmDFCCashAllowedFrom(cand.cashCost, spendBudget, myMeat, meatReserve, buyFenced)) continue;
 			if (cand.profitPerCraft < minProfit) continue;
@@ -907,8 +1006,11 @@ SmmDFCCandidate smmDFCSelectBest(
 	boolean autoRepair = to_boolean(get_property("autoRepairBoxServants"));
 	boolean freeCookIntrinsic = smmDFCFreeCookIntrinsic(have_chef(), autoRepair);
 	boolean freeMixIntrinsic = smmDFCFreeMixIntrinsic(have_bartender(), have_skill($skill[Cocktail Magic]), autoRepair);
+	boolean inigosActive = smmDFCInigosIntercepts(have_effect($effect[Inigo's Incantation of Inspiration]));
+	boolean thorsActive = smmDFCThorsIntercepts(have_equipped($item[Thor's Pliers]), smmDGet("_thorsPliersCrafting").to_int());
 	boolean knoll = knoll_available();
 	class playerClass = my_class();
+	SmmDFCPrereqs prereqs = smmDFCSnapshotPrereqsLive();
 
 	// Stage 1: fast local pre-filter (0 live mall/Pricegun requests).
 	item [int] shortlist;
@@ -921,20 +1023,20 @@ SmmDFCCandidate smmDFCSelectBest(
 		if (!it.tradeable) continue;
 		if (failedProducts contains it) continue;
 		string ct = craft_type(it);
-		string mode = smmDFCCraftMode(ct, freeCookIntrinsic, freeMixIntrinsic, knoll);
+		string mode = smmDFCCraftMode(ct, freeCookIntrinsic, freeMixIntrinsic, knoll, inigosActive, thorsActive);
 		if (mode == "" || !smmDFCModeAllowedForPass(mode, pass)) continue;
-		if (!smmDFCHasRecipePrereqsLive(ct)) continue;
+		if (!smmDFCHasRecipePrereqsFrom(ct, prereqs.ownedSkills, prereqs.hasRange, prereqs.hasCocktailKit, prereqs.hasHammer, prereqs.hasPliers)) continue;
 		int turns = smmDFCBaseTurns(ct, freeCookIntrinsic, freeMixIntrinsic, knoll);
 		if (turns <= 0 || smmDFCModeRemaining(pools, mode) < turns) continue;
 		int [item] recipe = get_ingredients(it);
 		if (count(recipe) == 0) continue;
 		int y = smmDFCRecipeYield(it, playerClass);
-		int outQuick = smmDFCQuickPrice(it);
+		int outQuick = smmDFCQuickPrice(it, false);
 		if (outQuick <= 0) continue;
 		float inQuick = 0.0;
 		boolean ok = true;
 		foreach ing, qty in recipe {
-			int p = smmDFCQuickPrice(ing);
+			int p = smmDFCQuickPrice(ing, true);
 			if (p <= 0 && smmDFCLiveConsumableOwned(ing) < qty) { ok = false; break; }
 			inQuick += qty * p;
 		}
@@ -1005,15 +1107,23 @@ SmmDFCResult smmDFCExecute(string taskId) {
 		return res;
 	}
 
+	if (smmDFCInigosIntercepts(smmDFCIo("inigos", "", "").to_int())) {
+		res.note = "Inigo's Incantation of Inspiration (>=5 turns) is active; deferring free.crafts";
+		smmDFCNote(taskId, res.note);
+		return res;
+	}
+
 	int minProfit = max(0, smmDSettingInt("freeCraftsMinProfit"));
 	int maxLookups = max(0, smmDSettingInt("freeCraftsMaxLookups"));
 	int maxIngCost = max(1, smmDSettingInt("freeCraftsMaxIngredientCost"));
 	int meatReserve = smmDFCMeatReserve();
 	int [item] mallCache;
+	boolean [item] mallLiveRefreshed;
 	boolean [item] failedProducts;
 	int reqStart = smmPGRequests;
 	boolean reportOnly = (modeSetting == "report");
 	boolean hadTransientFailure = false;
+	boolean sawBuyFence = false;
 	buffer reportBuf;
 
 	// Pass order: COOKING-only -> MIXING-only -> GENERAL (which can use any mode).
@@ -1031,7 +1141,7 @@ SmmDFCResult smmDFCExecute(string taskId) {
 		int passBudget = smmDFCPassLookupCap(pass, pools, max(0, maxLookups - (smmPGRequests - reqStart)));
 
 		int guard = 0;
-		while (guard < 30) {
+		while (guard < 60) {
 			guard += 1;
 			pools = smmDFCReadPools();
 			if (pass == kSmmDFCModeCooking && smmDFCCookingOnlyRemaining(pools) <= 0) break;
@@ -1040,7 +1150,8 @@ SmmDFCResult smmDFCExecute(string taskId) {
 
 			int spendBudget = smmDFCIo("spend_budget", "", "").to_int();
 			int myMeat = smmDFCIo("meat", "", "").to_int();
-			boolean buyFenced = smmDGet(kSmmDBuyFenceKey) != "";
+			boolean buyFenced = smmDGet(kSmmDBuyFenceKey) != "" || (!smmDTestMode && smmSpendDryRun());
+			if (buyFenced) sawBuyFence = true;
 			int passLookups = max(0, passBudget - (smmPGRequests - passStartReq));
 
 			SmmDFCCandidate choice = smmDFCSelectBest(
@@ -1057,6 +1168,21 @@ SmmDFCResult smmDFCExecute(string taskId) {
 				break;
 			}
 
+			// Pre-buy live mall_price refresh for any unrefreshed buy_mall ingredient
+			// so stale 24h quotes cannot strand earlier ingredients or falsely
+			// blacklist a still-profitable recipe.
+			boolean refreshedAny = false;
+			foreach i, ip in choice.ingredients {
+				if (ip.useNpc || ip.toBuy <= 0) continue;
+				if (mallLiveRefreshed contains ip.it) continue;
+				string ingId = ip.it.to_int().to_string();
+				int liveMp = smmDFCIo("mall_price", ingId, "").to_int();
+				mallCache[ip.it] = liveMp;
+				mallLiveRefreshed[ip.it] = true;
+				refreshedAny = true;
+			}
+			if (refreshedAny) continue;
+
 			// Acquire any missing ingredients cleanly within budget/reserve.
 			// Record actual observed Meat spend immediately so partial or
 			// aborted crafts are still reflected in totalCashSpent.
@@ -1071,9 +1197,11 @@ SmmDFCResult smmDFCExecute(string taskId) {
 					got = smmDFCIo("buy_npc", ingId, ip.toBuy.to_string()).to_int();
 				} else {
 					got = smmDFCIo("buy_mall", ingId, ip.toBuy + ":" + ip.buyLimit).to_int();
-					// Live-refresh mall price after any mall buy attempt so stale quotes do not linger.
-					if (!smmDTestMode) mallCache[ip.it] = mall_price(ip.it);
+					// Live-refresh mall price after any mall buy attempt so subsequent batches see live quotes.
+					int postMp = smmDFCIo("mall_price", ingId, "").to_int();
+					if (postMp > 0) mallCache[ip.it] = postMp;
 					else remove mallCache[ip.it];
+					mallLiveRefreshed[ip.it] = true;
 				}
 				int meatAfterBuy = smmDFCIo("meat", "", "").to_int();
 				int paid = max(0, meatBeforeBuy - meatAfterBuy);
@@ -1155,9 +1283,14 @@ SmmDFCResult smmDFCExecute(string taskId) {
 	}
 
 	if (reportOnly) {
-		res.note = reportBuf.length() > 0 ? reportBuf.to_string() : "report: no profitable Museum-safe free craft cleared threshold/budget";
+		if (reportBuf.length() > 0) {
+			res.note = reportBuf.to_string();
+		} else {
+			res.note = "report: no profitable Museum-safe free craft cleared threshold/budget";
+			smmDFCNote(taskId, res.note);
+		}
 	} else if (!res.stoppedOnMismatch) {
-		if (!hadTransientFailure && smmDFCTotalRemaining(smmDFCReadPools()) > 0) smmDSet(kSmmDFCSkippedKey, epoch);
+		if (!hadTransientFailure && !sawBuyFence && smmDFCTotalRemaining(smmDFCReadPools()) > 0) smmDSet(kSmmDFCSkippedKey, epoch);
 		if (res.crafted == 0) {
 			res.note = "no profitable Museum-safe free craft cleared threshold/budget";
 			smmDFCNote(taskId, res.note);
