@@ -11,6 +11,7 @@ import <smmGardenLedger.ash>
 import <smmCompletion.ash>
 import <smmDailyCyber.ash>
 import <smmDailyEudora.ash>
+import <smmDailyMuffin.ash>
 import <smmDailyWorkshed.ash>
 import <smmTargets.ash>
 import <smmAuditCalibration.ash>
@@ -2109,7 +2110,8 @@ string smmDTPoolOwner(SmmDPool pool) {
  if (pref.contains_text("sweatout")) return "diet.pregarbo / diet.turngen / diet.finish";
  if (pref.contains_text("timespinner")) return "goodnight.adv.spinner";
  if (pref.contains_text("photocopy")) return "goodnight.adv.fax";
- if (pref == "_muffinorderedtoday" || pref == "_cookbookbatcrafting" || pref == "_rapidprototypingused"
+ if (pref == "_muffinorderedtoday") return "monorail.muffin / monorail.muffin.order";
+ if (pref == "_cookbookbatcrafting" || pref == "_rapidprototypingused"
   || pref == "_expertcornercutterused" || pref == "_holidaymultitaskingused"
   || pref == "_elfguardcookingused" || pref == "_oldschoolcocktailcraftingused") return "unassigned";
  return "route / garbo / goodnight";
@@ -2594,9 +2596,11 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(1, "rufus.quest", "on a day garbo starts before forced.nc has beaten a Rufus boss, take an artifact quest instead of a boss quest", "smmDTRufusQuestReady", "", "smmDTRufusQuest", "", "nobuy", "off", "on");
 	smmDTAdd(1, "breakfast.second", "second breakfast: collections, mood, outfit, daily buffs", "", "smmDLSecondBreakfastDone", "smmDNSecondBreakfast", "smmDLSecondBreakfast", "", "legacy", "on");
 	smmDTAdd(1, "drip.prep", "drippy nugget and drippy wine, before the diet fills the organs", "smmDLDripPrepReady", "smmDNDripPrepDone", "smmDNDripPrep", "smmDLDripPrep", "", "legacy", "on");
+	smmDTAdd(1, "monorail.muffin", "Monorail Breakfast Counter: collect yesterday's muffin, pull an earthenware muffin tin from Hagnk's storage if needed (never Display Case), and order today's best muffin (100 Meat, 0 turns)", "smmDMMReady", "smmDMMDone", "smmDMMRun", "", "", "on", "on");
 	smmDTAdd(1, "crimbo.grimoires", "read approved Crimbo 2026 sin grimoire copy #1 for its skill before diet (Gluttony +1 fullness, Sloth +5 rests)", "smmDCGrimoiresReady", "smmDCGrimoiresDone", "smmDCReadGrimoires", "", "nobuy", "off", "on");
 	smmDTAdd(1, "diet", "diet.ash: buy and consume the first part of the day's diet", "smmDTDietReady", "", "smmDTDiet", "", "", "on", "on");
 	// 2 free
+	smmDTAdd(2, "monorail.muffin.order", "Monorail Breakfast Counter: order today's best muffin after diet if eating yesterday's muffin returned an earthenware muffin tin (100 Meat, 0 turns)", "smmDMMOrderReady", "smmDMMOrderDone", "smmDMMOrderRun", "", "", "on", "on");
 	smmDTAdd(2, "cyber.free", "remaining OVERCLOCK fights in Cyberzone 1, including its free halfway choice", "smmDCyberReady", "smmDCyberDone", "smmDCyber", "", "", "on", "on");
 	smmDTAdd(2, "garden.open", "the garden schedule (garden.md 5.1): held crop, rose census, rock harvest, mushroom visit and spade digs, then tall grass", "", "smmGardenOpenDone", "smmDTGardenOpen", "", "nobuy", "on", "on");
 	smmDTAdd(2, "route", "the IoTM route (legacy: all of it; on: free actions only)", "", "smmDLRouteDone", "smmDLRouteFree", "smmDLRouteAll", "turns on-free", "legacy", "on");

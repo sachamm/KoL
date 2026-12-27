@@ -1,0 +1,392 @@
+// Offline fixture tests for Monorail Breakfast Counter daily muffin automation (#724).
+import <smmDailyTasks.ash>
+
+int checks;
+int failures;
+void check(boolean ok, string why) {
+	checks += 1;
+	if (!ok) {
+		failures += 1;
+		print("FAIL: " + why);
+	}
+}
+void same(string got, string want, string why) {
+	check(got == want, why + " (got '" + got + "', want '" + want + "')");
+}
+
+// Stand-in game state for smmDMMTestIo
+boolean fxBadMoon;
+boolean fxCanInteract;
+boolean fxInFight;
+boolean fxInChoice;
+string fxStage; // "", "platform", "counter"
+int fxMeat;
+int [item] fxInv;
+int [item] fxStorage;
+int [item] fxDisplay;
+float [item] fxValue;
+int [item] fxMissing;
+boolean fxGiveMuffinOnEnter;
+boolean fxMafiaClearsOrderOnCollect;
+boolean fxPageNotReady;
+boolean fxOrderWorks;
+boolean fxMafiaUpdatesPrefOnOrder;
+int fxVisits;
+int fxPulls;
+int fxChoicesRun;
+int fxDisplayTouches;
+string [int] fxLog;
+
+void fxReset(string epoch) {
+	smmDTestMode = true;
+	smmDTestEpoch = epoch;
+	clear(smmDTestProps);
+	clear(smmDMMTestNotes);
+	smmDTaskProblem = "";
+	smmDMMTestIo = "fxMuffinIo";
+
+	fxBadMoon = false;
+	fxCanInteract = true;
+	fxInFight = false;
+	fxInChoice = false;
+	fxStage = "";
+	fxMeat = 5000;
+	clear(fxInv);
+	clear(fxStorage);
+	clear(fxDisplay);
+	clear(fxValue);
+	clear(fxMissing);
+
+	fxValue[$item[blueberry muffin]] = 2000.0;
+	fxValue[$item[chocolate chip muffin]] = 1800.0;
+	fxValue[$item[bran muffin]] = 1500.0;
+
+	fxGiveMuffinOnEnter = true;
+	fxMafiaClearsOrderOnCollect = true;
+	fxPageNotReady = false;
+	fxOrderWorks = true;
+	fxMafiaUpdatesPrefOnOrder = true;
+
+	fxVisits = 0;
+	fxPulls = 0;
+	fxChoicesRun = 0;
+	fxDisplayTouches = 0;
+	clear(fxLog);
+
+	smmDSet("muffinOnOrder", "none");
+	smmDSet("_muffinOrderedToday", "false");
+	smmDSet("smm.dcAllowRemoval", "false");
+}
+
+string fxMuffinIo(string op, string arg) {
+	fxLog[count(fxLog)] = op + ":" + arg;
+	switch (op) {
+	case "bad_moon": return fxBadMoon.to_string();
+	case "can_interact": return fxCanInteract.to_string();
+	case "fight": return fxInFight.to_string();
+	case "choice": return fxInChoice.to_string();
+	case "meat": return fxMeat.to_string();
+	case "inv": return fxInv[arg.to_item()].to_string();
+	case "storage": return fxStorage[arg.to_item()].to_string();
+	case "take_storage": {
+		item it = arg.to_item();
+		fxPulls += 1;
+		if (it != $item[earthenware muffin tin] || fxStorage[it] < 1) return "false";
+		fxStorage[it] -= 1;
+		fxInv[it] += 1;
+		return "true";
+	}
+	case "visit": {
+		fxVisits += 1;
+		fxInChoice = true;
+		fxStage = "platform";
+		return "<html>On a Downtown Train</html>";
+	}
+	case "choices": {
+		if (!fxInChoice) return "";
+		if (fxStage == "platform") return "7=Visit the Breakfast Counter|8=Nevermind";
+		if (fxStage == "counter") {
+			if (fxInv[$item[earthenware muffin tin]] > 0 && smmDGet("_muffinOrderedToday") != "true" && smmDMMOrderCleared(smmDGet("muffinOnOrder")))
+				return "1=Back to the Platform!|2=Order a bran muffin|3=Order a blueberry muffin|4=Order a chocolate chip muffin";
+			return "1=Back to the Platform!";
+		}
+		return "";
+	}
+	case "run_choice": {
+		int opt = arg.to_int();
+		fxChoicesRun += 1;
+		if (fxStage == "platform") {
+			if (opt == 7) {
+				fxStage = "counter";
+				if (fxPageNotReady)
+					return "<html>Looks like your order for a blueberry muffin is not yet ready!</html>";
+				item pending = smmDMMParseMuffin(smmDGet("muffinOnOrder"));
+				if (pending != $item[none] && smmDGet("_muffinOrderedToday") != "true") {
+					if (fxGiveMuffinOnEnter) fxInv[pending] += 1;
+					if (fxMafiaClearsOrderOnCollect) smmDSet("muffinOnOrder", "none");
+				}
+				return "<html>Breakfast Counter</html>";
+			}
+			if (opt == 8) {
+				fxStage = "";
+				fxInChoice = false;
+				return "<html>Downtown Station</html>";
+			}
+		} else if (fxStage == "counter") {
+			if (opt == 1) {
+				fxStage = "platform";
+				return "<html>On a Downtown Train</html>";
+			}
+			item ordered = $item[none];
+			if (opt == 2) ordered = $item[bran muffin];
+			else if (opt == 3) ordered = $item[blueberry muffin];
+			else if (opt == 4) ordered = $item[chocolate chip muffin];
+			if (ordered != $item[none] && fxOrderWorks && fxInv[$item[earthenware muffin tin]] > 0 && fxMeat >= 100) {
+				fxInv[$item[earthenware muffin tin]] -= 1;
+				fxMeat -= 100;
+				if (fxMafiaUpdatesPrefOnOrder) {
+					smmDSet("_muffinOrderedToday", "true");
+					smmDSet("muffinOnOrder", ordered.to_string());
+				}
+				return "<html>You order a " + ordered + " for tomorrow.</html>";
+			}
+		}
+		return "";
+	}
+	case "leave": {
+		fxInChoice = false;
+		fxStage = "";
+		return "true";
+	}
+	case "value": return fxValue[arg.to_item()].to_string();
+	case "museum_missing": return fxMissing[arg.to_item()].to_string();
+	}
+	abort("fxMuffinIo: unknown op " + op);
+	return "";
+}
+
+void testPureHelpers() {
+	check(smmDMMParseMuffin("blueberry muffin") == $item[blueberry muffin], "parse blueberry muffin");
+	check(smmDMMParseMuffin("  Bran Muffin ") == $item[bran muffin], "parse bran muffin case-insensitively");
+	check(smmDMMParseMuffin("chocolate chip muffin") == $item[chocolate chip muffin], "parse chocolate chip muffin");
+	check(smmDMMParseMuffin("none") == $item[none], "none is not a muffin");
+	check(smmDMMParseMuffin("earthenware muffin tin") == $item[none], "tin is not a collectible muffin");
+
+	check(smmDMMIsTinOnOrder("earthenware muffin tin"), "recognizes tin on order");
+	check(!smmDMMIsTinOnOrder("blueberry muffin"), "blueberry muffin is not tin on order");
+	check(smmDMMOrderCleared("none") && smmDMMOrderCleared(""), "none and empty count as cleared");
+	check(!smmDMMOrderCleared("bran muffin"), "bran muffin is not cleared");
+
+	check(smmDMMNeedsCollectFrom(false, "bran muffin", "", "20261228"), "collects yesterday's muffin");
+	check(!smmDMMNeedsCollectFrom(true, "bran muffin", "", "20261228"), "does not collect when already ordered today");
+	check(!smmDMMNeedsCollectFrom(false, "earthenware muffin tin", "", "20261228"), "does not treat tin as yesterday's muffin");
+	check(!smmDMMNeedsCollectFrom(false, "none", "", "20261228"), "does not collect when none on order");
+	check(!smmDMMNeedsCollectFrom(false, "bran muffin", "20261228", "20261228"), "does not double-collect in same epoch");
+
+	check(smmDMMShouldPullTinFrom(0, 1, true, false, "none", 500, 0, false), "pulls tin from storage when inv=0, storage=1");
+	check(!smmDMMShouldPullTinFrom(1, 1, true, false, "none", 500, 0, false), "no pull when inv already has tin");
+	check(!smmDMMShouldPullTinFrom(0, 0, true, false, "none", 500, 0, false), "no pull when storage is empty");
+	check(!smmDMMShouldPullTinFrom(0, 1, false, false, "none", 500, 0, false), "no pull when cannot interact");
+	check(!smmDMMShouldPullTinFrom(0, 1, true, true, "blueberry muffin", 500, 0, false), "no pull when already ordered today");
+	check(!smmDMMShouldPullTinFrom(0, 1, true, false, "earthenware muffin tin", 500, 0, false), "no pull when tin is on order");
+	check(!smmDMMShouldPullTinFrom(0, 1, true, false, "none", 50, 0, false), "no pull when Meat < 100");
+	check(!smmDMMShouldPullTinFrom(0, 1, true, false, "none", 150, 100, false), "no pull when Meat reserve blocks order");
+	check(!smmDMMShouldPullTinFrom(0, 1, true, false, "none", 500, 0, true), "no pull under buy fence");
+
+	float [item] vals;
+	int [item] miss;
+	vals[$item[blueberry muffin]] = 2000.0;
+	vals[$item[chocolate chip muffin]] = 2500.0;
+	vals[$item[bran muffin]] = 1800.0;
+	check(smmDMMChooseMuffinFrom("auto", vals, miss) == $item[chocolate chip muffin], "auto picks highest value muffin");
+	check(smmDMMChooseMuffinFrom("bran muffin", vals, miss) == $item[bran muffin], "explicit override picks requested muffin");
+	check(smmDMMChooseMuffinFrom("off", vals, miss) == $item[none], "off returns none");
+
+	clear(vals);
+	miss[$item[bran muffin]] = 5;
+	check(smmDMMChooseMuffinFrom("auto", vals, miss) == $item[bran muffin], "museum gap breaks ties when prices equal/unknown");
+	clear(miss);
+	check(smmDMMChooseMuffinFrom("auto", vals, miss) == $item[blueberry muffin], "default aftercore tie-break picks blueberry muffin");
+
+	check(smmDMMOrderWorthItFrom(200.0, 0), "200 Meat muffin clears 100 Meat cost");
+	check(!smmDMMOrderWorthItFrom(50.0, 0), "50 Meat muffin with no Museum need is skipped");
+	check(smmDMMOrderWorthItFrom(50.0, 3), "Museum need still justifies 100 Meat order");
+	check(smmDMMOrderWorthItFrom(0.0, 0), "unknown price still orders in aftercore");
+}
+
+void testPullFromStorageWithoutTouchingDC() {
+	fxReset("20261228");
+	// Tquilla's exact state: 0 in inventory, 1 in storage, 3 in Display Case.
+	fxInv[$item[earthenware muffin tin]] = 0;
+	fxStorage[$item[earthenware muffin tin]] = 1;
+	fxDisplay[$item[earthenware muffin tin]] = 3;
+	fxValue[$item[bran muffin]] = 3200.0;
+
+	same(smmDMMReady(), "", "ready when storage has a tin");
+	SmmDMMResult r = smmDMMExecute("monorail.muffin", true);
+	check(r.pulledTin, "pulled 1 tin from Hagnk's storage");
+	check(r.ordered && r.orderedItem == $item[bran muffin], "ordered highest-value bran muffin");
+	check(fxPulls == 1 && fxStorage[$item[earthenware muffin tin]] == 0, "exactly 1 storage pull");
+	check(fxDisplay[$item[earthenware muffin tin]] == 3, "Display Case copies untouched");
+	check(fxInv[$item[earthenware muffin tin]] == 0, "tin consumed by order");
+	check(fxMeat == 4900, "spent 100 Meat");
+	same(smmDGet("_muffinOrderedToday"), "true", "_muffinOrderedToday set to true");
+	same(smmDGet("muffinOnOrder"), "bran muffin", "muffinOnOrder set to bran muffin");
+	check(!fxInChoice, "exited Breakfast Counter choice cleanly");
+	check(smmDMMDone(), "monorail.muffin reports done");
+	check(smmDMMOrderReady() != "", "monorail.muffin.order skips when already ordered");
+
+	// Rerun idempotence: zero visits, zero pulls, zero Meat spent.
+	int prevVisits = fxVisits;
+	int prevPulls = fxPulls;
+	int prevMeat = fxMeat;
+	SmmDMMResult r2 = smmDMMExecute("monorail.muffin", true);
+	check(r2.alreadyOrdered && !r2.ordered && !r2.collected && !r2.pulledTin, "rerun reports already ordered");
+	check(fxVisits == prevVisits && fxPulls == prevPulls && fxMeat == prevMeat, "rerun performs zero visits/pulls/spend");
+}
+
+void testDisplayCaseOnlyNeverTouched() {
+	fxReset("20261228");
+	fxInv[$item[earthenware muffin tin]] = 0;
+	fxStorage[$item[earthenware muffin tin]] = 0;
+	fxDisplay[$item[earthenware muffin tin]] = 3;
+
+	check(smmDMMReady().contains_text("Display Case"), "ready refuses when tin is only in Display Case");
+	SmmDMMResult r = smmDMMExecute("monorail.muffin", true);
+	check(!r.pulledTin && !r.ordered && !r.collected, "does not pull or order from Display Case");
+	check(fxVisits == 0 && fxPulls == 0 && fxDisplay[$item[earthenware muffin tin]] == 3, "zero visits and Display Case untouched");
+}
+
+void testCollectThenOrderAfterDiet() {
+	fxReset("20261229");
+	// Day 2: yesterday's blueberry muffin is ready; single working tin is inside the muffin.
+	smmDSet("muffinOnOrder", "blueberry muffin");
+	smmDSet("_muffinOrderedToday", "false");
+	fxInv[$item[earthenware muffin tin]] = 0;
+	fxStorage[$item[earthenware muffin tin]] = 0;
+	fxDisplay[$item[earthenware muffin tin]] = 3;
+
+	same(smmDMMReady(), "", "monorail.muffin ready to collect yesterday's muffin");
+	SmmDMMResult r1 = smmDMMExecute("monorail.muffin", true);
+	check(r1.collected && r1.collectedItem == $item[blueberry muffin], "collected yesterday's blueberry muffin");
+	check(!r1.ordered && !r1.pulledTin, "did not order yet without tin");
+	check(fxInv[$item[blueberry muffin]] == 1, "blueberry muffin received in inventory");
+	same(smmDGet("muffinOnOrder"), "none", "muffinOnOrder cleared");
+	check(!fxInChoice, "exited choice cleanly after collect");
+	check(smmDMMDone(), "monorail.muffin marks done after collecting when waiting for diet to return tin");
+
+	// Before diet eats the muffin, monorail.muffin.order skips cleanly.
+	check(smmDMMOrderReady() != "", "monorail.muffin.order waits until tin is in inventory");
+
+	// Simulate diet eating the blueberry muffin and returning the earthenware muffin tin.
+	fxInv[$item[blueberry muffin]] -= 1;
+	fxInv[$item[earthenware muffin tin]] += 1;
+	same(smmDMMOrderReady(), "", "monorail.muffin.order ready once tin is returned");
+	SmmDMMResult r2 = smmDMMExecute("monorail.muffin.order", false);
+	check(r2.ordered && r2.orderedItem == $item[blueberry muffin], "ordered today's blueberry muffin after diet");
+	check(!r2.collected, "order pass does not double-collect");
+	check(fxInv[$item[earthenware muffin tin]] == 0 && fxMeat == 4900, "tin and 100 Meat consumed");
+	check(!fxInChoice && smmDMMOrderDone(), "exited choice and marked done");
+}
+
+void testStalePrefAndUnverifiedCollectSafety() {
+	// Case A: Mafia fails to clear muffinOnOrder even though inventory increased.
+	fxReset("20261230");
+	smmDSet("muffinOnOrder", "chocolate chip muffin");
+	fxMafiaClearsOrderOnCollect = false;
+	SmmDMMResult r1 = smmDMMExecute("monorail.muffin", true);
+	check(r1.collected && fxInv[$item[chocolate chip muffin]] == 1, "verified receipt via inventory delta");
+	same(smmDGet("muffinOnOrder"), "none", "cleared stale muffinOnOrder after verified receipt");
+
+	// Case B: Neither inventory increased nor muffinOnOrder cleared -> refuse to claim or order.
+	fxReset("20261231");
+	smmDSet("muffinOnOrder", "bran muffin");
+	fxInv[$item[earthenware muffin tin]] = 1;
+	fxGiveMuffinOnEnter = false;
+	fxMafiaClearsOrderOnCollect = false;
+	SmmDMMResult r2 = smmDMMExecute("monorail.muffin", true);
+	check(!r2.collected && !r2.ordered, "unverified receipt does not claim or order on top");
+	check(!fxInChoice, "exited choice cleanly on unverified receipt");
+
+	// Case C: Counter says 'not yet ready'.
+	fxReset("20270101");
+	smmDSet("muffinOnOrder", "blueberry muffin");
+	fxInv[$item[earthenware muffin tin]] = 1;
+	fxPageNotReady = true;
+	SmmDMMResult r3 = smmDMMExecute("monorail.muffin", true);
+	check(r3.alreadyOrdered && !r3.collected && !r3.ordered, "not-yet-ready response stops without ordering");
+	check(!fxInChoice, "exited choice cleanly on not-yet-ready");
+}
+
+void testMeatAndWrongStateSafety() {
+	// Insufficient Meat (< 100)
+	fxReset("20261228");
+	fxStorage[$item[earthenware muffin tin]] = 1;
+	fxMeat = 99;
+	check(smmDMMReady().contains_text("insufficient Meat"), "ready blocks when Meat < 100");
+	SmmDMMResult r1 = smmDMMExecute("monorail.muffin", true);
+	check(!r1.pulledTin && !r1.ordered && fxVisits == 0 && fxPulls == 0, "insufficient Meat performs zero pulls/visits");
+
+	// Meat reserve blocks 100 Meat order
+	fxReset("20261228");
+	fxInv[$item[earthenware muffin tin]] = 1;
+	fxMeat = 150;
+	smmDSet("smm.daily.meatReserve", "100");
+	check(smmDMMReady().contains_text("insufficient Meat"), "ready respects meatReserve");
+	SmmDMMResult r2 = smmDMMExecute("monorail.muffin", true);
+	check(!r2.ordered && fxVisits == 0, "meatReserve prevents order and visit");
+
+	// muffinOnOrder == earthenware muffin tin -> wrong-state skip
+	fxReset("20261228");
+	smmDSet("muffinOnOrder", "earthenware muffin tin");
+	fxInv[$item[earthenware muffin tin]] = 1;
+	check(smmDMMReady().contains_text("earthenware muffin tin"), "ready skips when muffinOnOrder is tin");
+	SmmDMMResult r3 = smmDMMExecute("monorail.muffin", true);
+	check(!r3.collected && !r3.ordered && fxVisits == 0, "tin-on-order skips with zero visits");
+
+	// Bad Moon
+	fxReset("20261228");
+	fxBadMoon = true;
+	fxInv[$item[earthenware muffin tin]] = 1;
+	check(smmDMMReady().contains_text("Bad Moon"), "ready skips in Bad Moon");
+	SmmDMMResult r4 = smmDMMExecute("monorail.muffin", true);
+	check(!r4.ordered && fxVisits == 0, "Bad Moon skips with zero visits");
+
+	// Active fight or choice
+	fxReset("20261228");
+	fxInFight = true;
+	fxInv[$item[earthenware muffin tin]] = 1;
+	SmmDMMResult r5 = smmDMMExecute("monorail.muffin", true);
+	check(r5.problem.contains_text("combat") && fxVisits == 0, "active combat blocks visit");
+
+	fxReset("20261228");
+	fxInChoice = true;
+	fxInv[$item[earthenware muffin tin]] = 1;
+	SmmDMMResult r6 = smmDMMExecute("monorail.muffin", true);
+	check(r6.problem.contains_text("choice") && fxVisits == 0, "open choice blocks visit");
+}
+
+void testRegistryWiring() {
+	check(smmDTaskIndex contains "monorail.muffin", "monorail.muffin is registered");
+	check(smmDTaskIndex contains "monorail.muffin.order", "monorail.muffin.order is registered");
+	SmmDTask early = smmDTasks[smmDTaskIndex["monorail.muffin"]];
+	SmmDTask late = smmDTasks[smmDTaskIndex["monorail.muffin.order"]];
+	check(early.phase == 1 && smmDTaskIndex["monorail.muffin"] < smmDTaskIndex["diet"], "monorail.muffin runs in breakfast before diet");
+	check(late.phase == 2 && smmDTaskIndex["monorail.muffin.order"] > smmDTaskIndex["diet"], "monorail.muffin.order runs in free phase after diet");
+	check(!early.spends_turns && !late.spends_turns, "monorail muffin tasks spend 0 turns");
+}
+
+void main() {
+	testPureHelpers();
+	testPullFromStorageWithoutTouchingDC();
+	testDisplayCaseOnlyNeverTouched();
+	testCollectThenOrderAfterDiet();
+	testStalePrefAndUnverifiedCollectSafety();
+	testMeatAndWrongStateSafety();
+	testRegistryWiring();
+
+	smmDTestMode = false;
+	smmDMMTestIo = "";
+	if (failures > 0) abort("FAILED smmDailyMuffinTest: " + failures + " of " + checks + " failed");
+	print("PASS smmDailyMuffinTest: " + checks + " checks");
+}
