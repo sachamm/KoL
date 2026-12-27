@@ -899,7 +899,7 @@ void testAuditTable() {
 	same(smmDTPoolOwner(byPref["_assertYourAuthorityCast"]), "crimbo.freekills / forced.nc / garbo", "Assert Your Authority mapped to free-kill owners");
 	same(smmDTPoolOwner(byPref["_clubEmTimeUsed"]), "crimbo.freekills / forced.nc / garbo", "Club Back in Time mapped to free-kill owners");
 	same(smmDTPoolOwner(byPref["_beretBuskingUses"]), "route / garbo", "Prismatic Beret owned by route / garbo");
-	same(smmDTPoolOwner(byPref["_muffinOrderedToday"]), "unassigned", "Monorail muffin marked unassigned");
+	same(smmDTPoolOwner(byPref["_muffinOrderedToday"]), "monorail.muffin / monorail.muffin.order", "Monorail muffin owned by monorail.muffin tasks");
 	same(smmDTPoolOwner(byPref["_cookbookbatCrafting"]), "unassigned", "Cookbookbat free crafts marked unassigned");
 	same(smmDTPoolOwner(byPref["_batWingsFreeFights"]), "route / garbo / goodnight", "Bat Wings free flaps not mistaken for MP rests");
 }
