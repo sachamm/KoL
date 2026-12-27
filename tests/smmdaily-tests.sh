@@ -11,7 +11,7 @@
 #   SMM_KOLUTILS       an existing KoLUtils checkout to use instead of cloning
 #   SMM_TEST_JOBS      max parallel KoLmafia workers (default: auto, capped at 8)
 #
-# Needs java 25+ (KoLmafia r29555 refuses to start on older), git, curl and unzip.
+# Needs java 25+ (KoLmafia r29564 refuses to start on older), git, curl and unzip.
 
 set -uo pipefail
 
@@ -20,7 +20,7 @@ RUNTIME="${SMM_TEST_RUNTIME:-$REPO/tests/.runtime}"
 mkdir -p "$RUNTIME" || { echo "Could not create runtime directory '$RUNTIME'."; exit 2; }
 RUNTIME="$(cd "$RUNTIME" && pwd)" || { echo "Could not resolve runtime directory '$RUNTIME'."; exit 2; }
 [ -n "$RUNTIME" ] || { echo "Could not resolve runtime directory."; exit 2; }
-REVISION=29555
+REVISION=29564
 JAR="$RUNTIME/KoLmafia-$REVISION.jar"
 failures=0
 
@@ -803,7 +803,7 @@ else pass "run scripts use encounter-specific HP targets"; fi
 # by hand (user_props) and older script-owned names (script_props).
 user_props="dressupGlobalTweakString freecandy_treatOutfit"
 script_props="gingerPhotoTaken gotSugarRaygun _fantasyRealmDone _floundryFishingSpots" # gbc.ash, fr.ash and smmUtils.ash keep these
-newer_props="" # KoLmafia's, newer than the pinned jar (none: r29555 has _chickenVaporUsed)
+newer_props="" # KoLmafia's, newer than the pinned jar (none: r29564 has _chickenVaporUsed)
 prop_sources=("$REPO"/scripts/*.ash "$REPO"/scripts/*.js "$KOLUTILS"/scripts/*.ash)
 prop_names() { # prop_names <regex>: the quoted name in each match
 	grep -hv '^[[:space:]]*//' "${prop_sources[@]}" | grep -oE "$1" | sed -E 's/^[^"]*"([^"]+)".*$/\1/' | sort -u
