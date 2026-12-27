@@ -2927,7 +2927,7 @@ void grindTotCostume(item costume) {
 		abort("unknown tot costume");
 	maxString = dressForPickpocket(advLocation, maxString);
 
-	PrioritySkillRecord instaKillSkill = chooseInstaKillSkill();
+	PrioritySkillRecord instaKillSkill = smmChooseInstaKillSkill();
     if (instaKillSkill.theItem != $item[none])
 	   maxString += ", equip " + instaKillSkill.theItem;
 
@@ -4947,14 +4947,14 @@ void burnInstaKill() {
 
 	// a drum machine fight without a free kill costs a turn and the drum machine, so make sure we
 	// actually have a free-kill skill before using one
-	PrioritySkillRecord instaKillSkill = chooseInstaKillSkill();
+	PrioritySkillRecord instaKillSkill = smmChooseInstaKillSkill();
 	assert(instaKillSkill.theSkill != $skill[none], "burnInstaKill: no free-kill skill available, not using a drum machine");
 
-	automate_dressup($location[none], "item", "item", "-equip \"i voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;, -equip Everfull Dart Holster, -equip mafia thumb ring");
+	automate_dressup($location[none], "item", "item", smmCodpieceExcludeHeld("-equip \"i voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;, -equip Everfull Dart Holster, -equip mafia thumb ring"));
 	if (instaKillSkill.theItem != $item[none]) {
 		fullAcquire(instaKillSkill.theItem);
 		dressup("equip " + instaKillSkill.theItem);
-		assert(equipped_amount(instaKillSkill.theItem) > 0, "burnInstaKill: couldn't equip " + instaKillSkill.theItem + " for " + instaKillSkill.theSkill + ", not using a drum machine");
+		assert(smmWornAmount(instaKillSkill.theItem) > 0, "burnInstaKill: couldn't equip " + instaKillSkill.theItem + " for " + instaKillSkill.theSkill + ", not using a drum machine");
 	}
 
 	if (!smmFightItemSpendReady($item[drum machine])) {
@@ -4989,7 +4989,7 @@ boolean smmInstaKillMadeProgress(skill skillBefore, int usesBefore, int killsBef
 
 void burnInstaKills() {
 	print("burnInstaKills", "green");
-	PrioritySkillRecord instaKillSkill = chooseInstaKillSkill();
+	PrioritySkillRecord instaKillSkill = smmChooseInstaKillSkill();
 
 	if (instaKillSkill.theSkill == $skill[none]) {
 		print("no insta-kill skills left", "blue");
@@ -4999,20 +4999,20 @@ void burnInstaKills() {
 		abort("we have insta-kills but we can't insta-kill without any turns!");
 
 	if (instaKillSkill.theSkill != $skill[none])
-		automate_dressup($location[none], "item", "item", "-equip \"i voted!\" sticker");
-	int maxPasses = smmInstaKillMaxPasses(instaKillsAvailable());
+		automate_dressup($location[none], "item", "item", smmCodpieceExcludeHeld("-equip \"i voted!\" sticker"));
+	int maxPasses = smmInstaKillMaxPasses(smmInstaKillsAvailable());
 	int tries = 3;
 	while (smmInstaKillCanContinue(instaKillSkill.theSkill, min(tries, maxPasses), my_adventures())) {
 		maxPasses -= 1;
 		if (instaKillSkill.theItem != $item[none]) {
 			fullAcquire(instaKillSkill.theItem);
 			dressup("equip " + instaKillSkill.theItem);
-			if (equipped_amount(instaKillSkill.theItem) == 0) {
+			if (smmWornAmount(instaKillSkill.theItem) == 0) {
 				print("burnInstaKills: could not equip " + instaKillSkill.theItem + " for " + instaKillSkill.theSkill + "; stopping.", "orange");
 				break;
 			}
 		}
-		int killsBefore = instaKillsAvailable();
+		int killsBefore = smmInstaKillsAvailable();
 		skill skillBefore = instaKillSkill.theSkill;
 		int usesBefore = instaKillSkill.usesAvailable;
 		if (!smmFightItemSpendReady($item[drum machine])) {
@@ -5022,7 +5022,7 @@ void burnInstaKills() {
 		preAdventureChecks();
 		logEquipment(true);
 		smmDPrepareMonster($monster[giant sandworm]);
-		string macro = "pickpocket; pickpocket; skill " + instaKillSkill.theSkill;
+		string macro = "pickpocket; pickpocket; skill " + smmHSkillMacroRef(instaKillSkill.theSkill);
 		string held = smmGateFightProblem(macro, 0);
 		if (held != "") {
 			print("burnInstaKills: " + held + "; stopping with " + killsBefore + " free kills unspent.", "orange");
@@ -5031,8 +5031,8 @@ void burnInstaKills() {
 		visit_url("/inv_use.php?pwd&which=3&whichitem=2328", true, false);
 		smmGateRunCombat(macro);
 		postAdventure();
-		instaKillSkill = chooseInstaKillSkill();
-		int killsAfter = instaKillsAvailable();
+		instaKillSkill = smmChooseInstaKillSkill();
+		int killsAfter = smmInstaKillsAvailable();
 		if (!smmInstaKillMadeProgress(skillBefore, usesBefore, killsBefore, instaKillSkill.theSkill, instaKillSkill.usesAvailable, killsAfter)) {
 			tries -= 1;
 			print("burnInstaKills: no free-kill progress for " + skillBefore + " (" + killsAfter + " free kills remaining); stopping.", "orange");
@@ -6040,7 +6040,7 @@ boolean forcedNcRiftForceComing() {
 	// Taking today's first quest grants Shadow Affinity, so the paid fights that
 	// follow are judged as if it had been granted.
 	return forcedNcRiftForceComing(my_adventures(), spikes, avalanches,
-		carried ? forcedNcFreeCount() : 0, carried ? instaKillsAvailable() : 0,
+		carried ? forcedNcFreeCount() : 0, carried ? smmInstaKillsAvailable() : 0,
 		spikes > 0 && forcedNcPaidFightAllowed("_spikolodonSpikeUses", true),
 		avalanches > 0 && forcedNcPaidFightAllowed("_mcHugeLargeAvalancheUses", true),
 		forcedNcFiestaExitsNow(), forcedNcTargetExits());
@@ -6087,7 +6087,7 @@ void grindRufusAndTheShadowRiftsForFree() {
 	}
 
 	// trigger any remaining spikes on instakills
-	while (ownParka && spikolodonSpikesUsed() < 5 && instaKillsAvailable() > 0 && questStage("questRufus") == 0) {
+	while (ownParka && spikolodonSpikesUsed() < 5 && smmInstaKillsAvailable() > 0 && questStage("questRufus") == 0) {
 		print("using instakill to trigger spikolodon spikes", "green");
 		AdventureRecord carrier;
 		if (!forcedNcTryLaunch(kSpikolodonNextCombatKey, "spikolodon spikes", "_spikolodonSpikeUses", "kill", carrier)) return;
@@ -6107,7 +6107,7 @@ void grindRufusAndTheShadowRiftsForFree() {
 
 	// McHUGELARGE AVALANCHE: 3 a day, cast in a fight like the spikes, forces the next noncombat
 	boolean haveSki = available_amount($item[McHugeLarge left ski]) > 0;
-	while (haveSki && avalanchesUsed() < 3 && (forcedNcFreeCount() > 0 || instaKillsAvailable() > 0) && questStage("questRufus") == 0) {
+	while (haveSki && avalanchesUsed() < 3 && (forcedNcFreeCount() > 0 || smmInstaKillsAvailable() > 0) && questStage("questRufus") == 0) {
 		AdventureRecord carrier;
 		string kind;
 		if (forcedNcFreeCount() > 0) {
@@ -6134,7 +6134,7 @@ void grindRufusAndTheShadowRiftsForFree() {
 	// running out of free combats and free kills before the spikes is normal; leftover spikes are a
 	// missed opportunity. This differs from an attempted but unconfirmed cast,
 	// which stops above before another carrier or target can consume resources.
-	cprint(ownParka && spikolodonSpikesUsed() < 5, "grindRufusAndTheShadowRiftsForFree: " + (5 - spikolodonSpikesUsed()) + " spikolodon spikes left unused: no free combats (" + freeCombatsAvailable() + ") or free kills (" + instaKillsAvailable() + ") left to trigger them, and no paid fight authorized (smm.forcedNC.paidTurns, net value, turns.paid budget, adventures, sobriety)", "orange");
+	cprint(ownParka && spikolodonSpikesUsed() < 5, "grindRufusAndTheShadowRiftsForFree: " + (5 - spikolodonSpikesUsed()) + " spikolodon spikes left unused: no free combats (" + freeCombatsAvailable() + ") or free kills (" + smmInstaKillsAvailable() + ") left to trigger them, and no paid fight authorized (smm.forcedNC.paidTurns, net value, turns.paid budget, adventures, sobriety)", "orange");
 
 
 	// CINCHO DE MAYO: first the day's chosen targets, then the Rift
@@ -8008,7 +8008,7 @@ void grindSeaLocation(location seaLocation, monster [] targetArray, boolean maxi
 	print("grinding sea location: " + seaLocation + ", targetting: " + targetArray[0] + " (total targets: " + count(targetArray) + ") max per turn cost: " + maxPerTurnCost, "green");
 
 	seaQuest(seaLocation, true);
-	int turnsToGrind = min(have_effect($effect[Fishy]), breatheWaterTurns()) + instaKillsAvailable();
+	int turnsToGrind = min(have_effect($effect[Fishy]), breatheWaterTurns()) + smmInstaKillsAvailable();
 
 	// do all this for the results of Harpoon! and Summon Leviatuga OR just wield the broken champagne bottle and the rest of the items and let the consult script do the rest
 	int tries = turnsToGrind + 5; // some extra tries for turtle finding
@@ -8027,9 +8027,9 @@ void grindSeaLocation(location seaLocation, monster [] targetArray, boolean maxi
 		if (maximizeItemDrop && equipped_amount($item[Lil' Doctor&trade; bag]) >= 1 && to_int(get_property("_otoscopeUsed")) < 3)
 			itemScript += "skill otoscope;";
 
-		PrioritySkillRecord instaKillSkill = chooseInstaKillSkill();
+		PrioritySkillRecord instaKillSkill = smmChooseInstaKillSkill();
 		if (instaKillSkill.theSkill != $skill[none]) {
-			itemScript += "skill " + instaKillSkill.theSkill + ";";
+			itemScript += "skill " + smmHSkillMacroRef(instaKillSkill.theSkill) + ";";
 			if (instaKillSkill.theItem != $item[none])
 				dressup("equip " + instaKillSkill.theItem);
 		}

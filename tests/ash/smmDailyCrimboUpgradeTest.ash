@@ -351,6 +351,29 @@ void testPassiveOutfitAndFreeKills() {
 	check(!fightSrc.contains_text("skipped contains \"Darts: Aim for the Bullseye\"")
 		&& fightSrc.contains_text("fightMacro = \"if hasskill \" + bullseye.to_int() + \";skill \" + bullseye.to_int() + \";endif;\" + fightMacro;"),
 		"Bullseye is restricted to paid combat with the normal killing macro as fallback");
+
+	// 7. Heartstone: BOOM free-kill routing, accessory handling, codpiece exclusion, and safe physical-only heart stealing (#727)
+	boolean [string] noSkip;
+	boolean [string] skipBoom; skipBoom["Heartstone: BOOM"] = true;
+	check(smmDCLHeartstoneBoomOk(noSkip, true, 0, 1) && smmDCLHeartstoneBoomOk(noSkip, true, 4, 1)
+		&& !smmDCLHeartstoneBoomOk(noSkip, true, 5, 1) && !smmDCLHeartstoneBoomOk(noSkip, false, 0, 1)
+		&& !smmDCLHeartstoneBoomOk(noSkip, true, 0, 0) && !smmDCLHeartstoneBoomOk(skipBoom, true, 0, 1),
+		"smmDCLHeartstoneBoomOk gates BOOM on unlock, limit 5, wearable copy outside codpiece, and skip set");
+	string boomSpec = smmDCLCombatMaxSpec("hot", true, true, "Heartstone: BOOM", false,
+		true, true, false, true, true, true, true, true, true, true, false);
+	check(boomSpec.contains_text("+equip Heartstone")
+		&& boomSpec.contains_text("+equip combat lover's locket")
+		&& boomSpec.contains_text("1000 hot resistance 3 max")
+		&& !boomSpec.contains_text("+equip Lil' Doctor&trade; bag"),
+		"Heartstone: BOOM combat spec hard-equips Heartstone alongside locket and elemental resistance");
+	string boomMacro = smmDCLFreeKillMacro("Heartstone: BOOM");
+	check(boomMacro == "if hasskill 7586;skill 7586;endif;" && smmDCLFreeKillMacroOk(boomMacro) && !boomMacro.contains_text("attack"),
+		"Heartstone: BOOM free-kill macro uses skill 7586 with no paid fallback");
+	string steal = "if hasskill 7585;skill 7585;endif;";
+	check(smmDCLFreeKillCombatMacro(boomMacro, steal, true) == steal + boomMacro
+		&& smmDCLFreeKillCombatMacro(boomMacro, steal, false) == boomMacro
+		&& smmDCLFreeKillCombatMacro(boomMacro, "", true) == boomMacro,
+		"crimbo.freekills prepends Steal Monster's Heart only in safe physical rooms");
 }
 
 void testOverdrunkRouting() {
