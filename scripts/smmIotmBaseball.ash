@@ -1,0 +1,118 @@
+// Baseball Diamond lineup recruitment riding on already-scheduled IoTM route
+// combats (#726). Mirrors smmIotmHead.ash and smmIotmBat.ash: never spends
+// extra turns, prioritizes Curveball/Scorcher targets in the final 3-4 lineup
+// slots, respects smmCodpiece.ash, and skips fights where accessory
+// displacement loses more than the amortized inning EV.
+import <smmIotmRouteCore.ash>
+
+int smmIRBaseballQueuePriority;
+int smmIRBaseballQueueOther;
+
+boolean smmIRBaseballCarrier(SmmIRWork work) {
+	boolean compatible = work.kind == "locket" || work.kind == "more.leaves.fight"
+		|| work.kind == "peridot.target" || work.kind == "farm"
+		|| work.kind == "collection.farm" || work.kind == "acorn.block"
+		|| work.kind == "cupid.collect" || work.kind == "sword.seed"
+		|| work.kind == "ember.hulk";
+	if (!compatible) return false;
+	if (work.foe != $monster[none]) return !work.foe.boss;
+	if (work.zone != $location[none]) return work.zone.combat_percent > 0;
+	return false;
+}
+
+float smmIRBaseballTargetScore(monster foe) {
+	if (!smmBaseballIsCurveballEligible(foe)) return 0.0;
+	return smmIRLoot(foe, item_drop_modifier(), false)
+		+ meat_drop(foe) * max(0.0, 1.0 + meat_drop_modifier() / 100.0);
+}
+
+float smmIRBaseballWorkTargetScore(SmmIRWork work) {
+	if (work.foe != $monster[none]) return smmIRBaseballTargetScore(work.foe);
+	if (work.zone == $location[none] || work.zone.combat_percent <= 0) return 0.0;
+	float score = 0.0;
+	foreach foe, rate in appearance_rates(work.zone)
+		if (foe != $monster[none] && rate > 0 && smmBaseballIsCurveballEligible(foe))
+			score += rate / 100.0 * smmIRBaseballTargetScore(foe);
+	return score;
+}
+
+boolean smmIRBaseballWorkIsPriority(SmmIRWork work) {
+	float floor = max(1.0, smmIRSetting("baseballTargetMinValue", kSmmBaseballDefaultTargetFloor));
+	if (work.foe != $monster[none])
+		return smmBaseballIsPriorityTarget(work.foe, smmIRBaseballTargetScore(work.foe), floor);
+	return smmIRBaseballWorkTargetScore(work) >= floor;
+}
+
+item smmIRBaseballRequiredAccessory(SmmIRWork work) {
+	if (work.kind == "heart.lucky") return $item[Heartstone];
+	if (work.kind == "peridot.target") return $item[Peridot of Peril];
+	if (work.product != $item[none] && to_slot(work.product) == $slot[acc1]) return work.product;
+	return $item[none];
+}
+
+// Expected Meat + Item Drop loss from replacing oldAcc with Baseball Diamond
+// for the duration of work.
+float smmIRBaseballDisplacementLoss(SmmIRWork work, item oldAcc) {
+	if (oldAcc == $item[none] || oldAcc == $item[Baseball Diamond]) return 0.0;
+	float lostMeatPct = max(0.0, numeric_modifier(oldAcc, "Meat Drop") - numeric_modifier($item[Baseball Diamond], "Meat Drop"));
+	float lostItemPct = max(0.0, numeric_modifier(oldAcc, "Item Drop") - numeric_modifier($item[Baseball Diamond], "Item Drop"));
+	if (lostMeatPct <= 0 && lostItemPct <= 0) return 0.0;
+	int turns = max(1, work.allowed_turns);
+	if (work.foe != $monster[none]) {
+		float meatLoss = meat_drop(work.foe) * lostMeatPct / 100.0;
+		float itemLoss = lostItemPct > 0
+			? max(0.0, smmIRLoot(work.foe, item_drop_modifier(), false) - smmIRLoot(work.foe, item_drop_modifier() - lostItemPct, false))
+			: 0.0;
+		return (meatLoss + itemLoss) * turns;
+	}
+	if (work.zone != $location[none]) {
+		float perTurn = 0.0;
+		foreach foe, rate in appearance_rates(work.zone) if (foe != $monster[none] && rate > 0) {
+			float meatLoss = meat_drop(foe) * lostMeatPct / 100.0;
+			float itemLoss = lostItemPct > 0
+				? max(0.0, smmIRLoot(foe, item_drop_modifier(), false) - smmIRLoot(foe, item_drop_modifier() - lostItemPct, false))
+				: 0.0;
+			perTurn += rate / 100.0 * (meatLoss + itemLoss);
+		}
+		return perTurn * turns;
+	}
+	return 0.0;
+}
+
+void smmIRBaseballPlanQueue(int [string] queue) {
+	smmIRBaseballQueuePriority = 0;
+	smmIRBaseballQueueOther = 0;
+	foreach id, quantity in queue {
+		if (quantity < 1 || !(smmIRWorkers contains id)) continue;
+		SmmIRWork w = smmIRWorkers[id];
+		if (!smmIRBaseballCarrier(w)) continue;
+		if (smmIRBaseballWorkIsPriority(w)) smmIRBaseballQueuePriority += quantity;
+		else smmIRBaseballQueueOther += quantity;
+	}
+}
+
+boolean smmIRBaseballPrepare(SmmIRWork work) {
+	if (my_id() < 1 || get_property("smm.IR.baseballRecruit") == "false") return false;
+	if (!smmIRBaseballCarrier(work)) return false;
+	int innings = get_property("_baseballInnings").to_int();
+	string rawTeam = get_property("baseballTeam");
+	if (!smmBaseballNeedsRecruit(rawTeam, innings, smmWearableAmount($item[Baseball Diamond]), can_equip($item[Baseball Diamond])))
+		return false;
+	int teamCount = smmBaseballTeamCount(rawTeam);
+	boolean isPriority = smmIRBaseballWorkIsPriority(work);
+	int otherEligible = max(0, (smmIRBaseballQueuePriority + smmIRBaseballQueueOther) - 1);
+	if (!smmBaseballShouldRecruitSlot(teamCount, isPriority, smmIRBaseballQueuePriority, otherEligible))
+		return false;
+	item [slot] wornAcc;
+	float [slot] slotLoss;
+	foreach s in $slots[acc1, acc2, acc3] {
+		wornAcc[s] = equipped_item(s);
+		slotLoss[s] = smmIRBaseballDisplacementLoss(work, wornAcc[s]);
+	}
+	float inningEV = max(0.0, smmIRSetting("baseballInningEV", kSmmBaseballDefaultInningEV));
+	float budget = smmBaseballSlotBudget(teamCount, innings, inningEV);
+	slot target = smmBaseballBestSlot(wornAcc, slotLoss, budget, smmIRBaseballRequiredAccessory(work));
+	if (target == $slot[none]) return false;
+	if (equipped_item(target) == $item[Baseball Diamond]) return true;
+	return smmIROwnedRetrieve(1, $item[Baseball Diamond]) && equip(target, $item[Baseball Diamond]);
+}

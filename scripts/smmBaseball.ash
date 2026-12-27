@@ -1,0 +1,161 @@
+// Baseball Diamond (2026-04 IoTM, #726): pure lineup parsing, Curveball /
+// Scorcher slot ordering, accessory displacement guards, and Eternity Codpiece
+// safety shared by the IoTM route and smmAutomation dressup.
+import <smmCodpiece.ash>
+
+int kSmmBaseballTeamSize = 9;
+// Slots 0..4 (batters #1-#5) accept filler combats; slots 5..8 (batters #6-#9,
+// the final 4 slots) are prioritized for Non-Euclidean Curveball and
+// Schenectady Scorcher targets.
+int kSmmBaseballLateSlotStart = 5;
+int kSmmBaseballMaxInnings = 3;
+int kSmmBaseballDefaultInningEV = 2000;
+int kSmmBaseballDefaultTargetFloor = 500;
+
+// Parse KoLmafia's comma-separated baseballTeam monster IDs, ignoring empty or
+// invalid entries (split_string("", ",") returns a single empty token).
+monster [int] smmBaseballParseTeam(string raw) {
+	monster [int] team;
+	if (raw == "") return team;
+	foreach i, token in split_string(raw, ",") {
+		string clean = replace_all(create_matcher("^\\s+|\\s+$", token), "");
+		if (clean == "") continue;
+		int id = clean.to_int();
+		if (id < 1) continue;
+		monster m = to_monster(id);
+		if (m != $monster[none]) team[count(team)] = m;
+	}
+	return team;
+}
+
+int smmBaseballTeamCount(string raw) {
+	return count(smmBaseballParseTeam(raw));
+}
+
+// True when the Baseball Diamond is outside The Eternity Codpiece and can be
+// worn as an accessory. Never pulls or conflicts with codpiece gem rules.
+boolean smmBaseballDiamondWearable() {
+	return smmWearableAmount($item[Baseball Diamond]) > 0 && can_equip($item[Baseball Diamond]);
+}
+
+boolean smmBaseballNeedsRecruit(string rawTeam, int inningsPlayed, int wearable, boolean canEquip) {
+	return inningsPlayed < kSmmBaseballMaxInnings
+		&& smmBaseballTeamCount(rawTeam) < kSmmBaseballTeamSize
+		&& wearable > 0
+		&& canEquip;
+}
+
+// Curveball (3 free copies) and Scorcher (all drops) only pay off on copyable
+// non-boss monsters.
+boolean smmBaseballIsCurveballEligible(monster foe) {
+	return foe != $monster[none] && !foe.boss && foe.copyable;
+}
+
+boolean smmBaseballIsPriorityTarget(monster foe, float score, float floor) {
+	return smmBaseballIsCurveballEligible(foe) && score >= max(1.0, floor);
+}
+
+// Decide whether to recruit the current combat into the Baseball Diamond
+// lineup. Reserves the final 3-4 slots (indices 5..8) for Curveball/Scorcher
+// priority targets when enough priority targets remain in the scheduled queue,
+// while falling back to available compatible combats rather than stalling < 9.
+boolean smmBaseballShouldRecruitSlot(int teamCount, boolean isPriority, int priorityRemaining, int otherEligibleRemaining) {
+	if (teamCount >= kSmmBaseballTeamSize) return false;
+	int slotsLeft = kSmmBaseballTeamSize - teamCount;
+	int lateSlots = kSmmBaseballTeamSize - kSmmBaseballLateSlotStart;
+	int reservedLate = min(slotsLeft, min(lateSlots, max(0, priorityRemaining)));
+	if (isPriority) {
+		if (teamCount >= kSmmBaseballLateSlotStart) return true;
+		// In early slots (#1-#5), skip a priority target only when enough other
+		// eligible combats exist to reach 9 AND at least 3 other priority
+		// targets remain to populate the final 3-4 slots.
+		if (otherEligibleRemaining >= slotsLeft && max(0, priorityRemaining - 1) >= 3) return false;
+		return true;
+	}
+	// Non-priority filler: hold off once all remaining slots are reserved for
+	// upcoming Curveball/Scorcher priority targets.
+	return slotsLeft > reservedLate;
+}
+
+// Accessories whose special procs, zone access, or gem slots must never be
+// displaced for Baseball Diamond recruitment.
+boolean smmBaseballProtectedAccessory(item acc) {
+	if (acc == $item[none]) return false;
+	boolean [item] protectedAcc = $items[
+		The Eternity Codpiece,
+		mafia thumb ring,
+		lucky gold ring,
+		Mr. Cheeng's spectacles,
+		Mr. Screege's spectacles,
+		Everfull Dart Holster,
+		&quot;I Voted!&quot; sticker,
+		Heartstone,
+		Peridot of Peril,
+		blood cubic zirconia,
+		combat lover's locket,
+		continuum transfunctioner,
+		Talisman o' Namsilat,
+		Lil' Doctor&trade; bag,
+		backup camera,
+		Spring Shoes,
+		McHugeLarge left ski
+	];
+	return protectedAcc contains acc;
+}
+
+// Amortized EV budget per remaining recruitment slot across remaining daily innings.
+float smmBaseballSlotBudget(int teamCount, int inningsPlayed, float inningEV) {
+	if (inningsPlayed >= kSmmBaseballMaxInnings || teamCount >= kSmmBaseballTeamSize || inningEV <= 0) return 0.0;
+	int remainingInnings = kSmmBaseballMaxInnings - inningsPlayed;
+	int remainingSlots = kSmmBaseballTeamSize - teamCount;
+	return (remainingInnings * inningEV) / remainingSlots;
+}
+
+// Pick the lowest-loss accessory slot to equip Baseball Diamond into, or
+// $slot[none] if every slot is protected or loses at least budget Meat.
+slot smmBaseballBestSlot(item [slot] wornAcc, float [slot] slotLoss, float budget, item requiredAcc) {
+	if (budget <= 0) return $slot[none];
+	foreach s in $slots[acc1, acc2, acc3]
+		if (wornAcc[s] == $item[Baseball Diamond]) return s;
+	foreach s in $slots[acc1, acc2, acc3]
+		if (wornAcc[s] == $item[none]) return s;
+	slot best = $slot[none];
+	float bestLoss = budget;
+	foreach s in $slots[acc1, acc2, acc3] {
+		item acc = wornAcc[s];
+		if (acc == requiredAcc || smmBaseballProtectedAccessory(acc)) continue;
+		float loss = max(0.0, slotLoss[s]);
+		if (loss < bestLoss) {
+			best = s;
+			bestLoss = loss;
+		}
+	}
+	return best;
+}
+
+// Guard for smmAutomation.ash maximizerStringForDressup: only ride on
+// compatible non-high-displacement combats with an open accessory slot, and
+// require a Curveball/Scorcher target once in the final 4 slots.
+boolean smmBaseballDressupAllowed(string selector, string maxString, location advLocation, int teamCount, int inningsPlayed,
+	int wearable, boolean canEquip, boolean zoneHasPriorityTarget) {
+	if (inningsPlayed >= kSmmBaseballMaxInnings || teamCount >= kSmmBaseballTeamSize || wearable < 1 || !canEquip) return false;
+	string lowSel = selector.to_lower_case();
+	string lowMax = maxString.to_lower_case();
+	if (lowSel.contains_text("-combat") || lowSel.contains_text("noncombat")
+		|| lowMax.contains_text("-combat") || lowMax.contains_text("clownosity")
+		|| lowMax.contains_text("equip baseball diamond")) return false;
+	if (advLocation != $location[none] && advLocation.combat_percent <= 0) return false;
+	// Avoid displacing high-EV meat/item farming accessories in dressup outfits.
+	if (lowSel.contains_text("meat") || lowSel.contains_text("item")) return false;
+	if (teamCount >= kSmmBaseballLateSlotStart && !zoneHasPriorityTarget) return false;
+	return true;
+}
+
+boolean smmBaseballZoneHasCurveballTarget(location advLocation) {
+	if (advLocation == $location[none] || advLocation.combat_percent <= 0) return false;
+	foreach foe, rate in appearance_rates(advLocation)
+		if (foe != $monster[none] && rate > 0 && smmBaseballIsCurveballEligible(foe)
+			&& (meat_drop(foe) > 0 || count(item_drops_array(foe)) > 0))
+			return true;
+	return false;
+}

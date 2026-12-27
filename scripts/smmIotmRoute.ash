@@ -5,6 +5,7 @@ import <smmIotmCupid.ash>
 import <smmIotmPeridot.ash>
 import <smmIotmTattoos.ash>
 import <smmIotmHead.ash>
+import <smmIotmBaseball.ash>
 import <smmIotmSea.ash>
 import <smmIotmBat.ash>
 import <smmIotmEmber.ash>
@@ -219,8 +220,9 @@ string smmIREnvyPrefix(monster foe) {
 
 int smmIRPitch(string [int] options) {
     if (options contains 6) return 6;
-    // No banishing, tracking, +ML, or unpriced farming commitments.
-    string [int] preference={"Schenectady","Garbageball","Snowball","Ghost Pitch","Some Smoke","Bring the Heat","Deep Freeze","Slurve","Slider","Skullball","Beanball"};
+    // Prefer major payoff pitches (Scorcher all-drops, Curveball free copies)
+    // and useful drops/recovery/buffs; avoid banishing, tracking, or +ML.
+    string [int] preference={"Schenectady","Non-Euclidean Curveball","Garbageball","Snowball","Ghost Pitch","Some Smoke","Bring the Heat","Deep Freeze","Slurve","Slider","Skullball","Beanball"};
     foreach i, wanted in preference foreach option, label in options
         if (label.to_lower_case().contains_text(wanted.to_lower_case())) return option;
     return 0;
@@ -236,6 +238,7 @@ boolean smmIRPrepare(SmmIRWork work) {
         if (equipped_item($slot[familiar])!=work.companion_equipment && !equip($slot[familiar],work.companion_equipment)) return false;
     }
     smmIRHeadPrepare(work);
+    smmIRBaseballPrepare(work);
     return true;
 }
 
@@ -251,6 +254,7 @@ boolean smmIRDispatch(SmmIRWork work) {
     if (work.kind=="tattoo.unlock") return smmIRTattooDispatch(work);
     if (work.kind=="collection.farm") {
         if (!smmIRCollectionFarmReady(work)) return false;
+        smmIRBaseballPrepare(work);
         int before=smmIRTurns();
         boolean adventured=smmIRAdventure(work.zone);
         return adventured && smmIRTurns()-before<=1 && current_round()==0 && !handling_choice();
@@ -259,7 +263,7 @@ boolean smmIRDispatch(SmmIRWork work) {
     // A queued summon can become unavailable after planning. Check before
     // equipping the wand so an exhausted skill causes no equipment churn.
     if (work.kind=="pasta.summon" && work.cast.dailylimit<1) return false;
-    if (work.kind=="peridot.target") return smmIRPeridotDispatch(work);
+    if (work.kind=="peridot.target") { smmIRBaseballPrepare(work); return smmIRPeridotDispatch(work); }
     if (!smmIRPrepare(work)) return false;
     if (work.kind=="ember.hulk") return smmIREmberDispatch(work);
     if (work.kind=="cupid.collect") return smmIRCupidDispatch(work);
@@ -322,6 +326,7 @@ boolean smmIRDispatch(SmmIRWork work) {
         return get_property("_archSpadeDigs").to_int()>before && current_round()==0;
     }
     if (work.kind=="baseball") {
+        if (smmWearableAmount($item[Baseball Diamond])<1) return false;
         int before=get_property("_baseballInnings").to_int();
         if (!smmIROpenItem($item[Baseball Diamond],1598)) return false;
         for pitch from 1 to 30 {
@@ -490,7 +495,8 @@ string smmIRStateSignature() {
         +"|"+floor(item_drop_modifier()/25)+"|"+floor(meat_drop_modifier()/25)+"|"+floor(weight_adjustment()/5.0)+"|"+floor(monster_level_adjustment()/10.0)+"|"+(monster_level_adjustment()>0)
         +"|"+my_familiar()+"|"+equipped_item($slot[familiar])
         +"|"+get_property("swordOfSWordsMonster")+"|"+(get_property("_swordOfSWordsKills").to_int()>=100)
-        +"|"+get_property("_seadentWaveZone")+"|"+my_garden_type();
+        +"|"+get_property("_seadentWaveZone")+"|"+my_garden_type()
+        +"|"+(smmBaseballTeamCount(get_property("baseballTeam"))>=kSmmBaseballTeamSize);
     // The spade candidates are tied to the last adventured zone.
     if (available_amount($item[Archaeologist's Spade])>0 && get_property("_archSpadeDigs").to_int()<11) value+="|"+get_property("lastAdventure");
     foreach id, point in smmIRGarden value+="|"+id+":"+point.done+":"+point.reachable;
@@ -744,7 +750,7 @@ SmmRPPlan smmIRPrepareRoute(boolean free_only, boolean execute) {
     smmIRNoPaidTurns=free_only;
     clear(smmIRBlocked); clear(smmIRNotes); clear(smmIRPrices); clear(smmIRReplacementPrices); clear(smmIRMarkets); clear(smmMuseumGoals); clear(smmMuseumKeeps); clear(smmIRZones); clear(smmIRGarden);
     smmIRShopStockLoaded=false;
-    smmIRQuotes=0; smmIRDiscovered=false;
+    smmIRQuotes=0; smmIRDiscovered=false; smmIRBaseballLinkRefreshed=false;
     clear(smmIROwnedFamiliars);
     smmIRDiscover(); smmIRMoreDiscover();
     if (handling_choice() || current_round()>0) abort("Route discovery reached an unexpected encounter. Resolve it before continuing.");
@@ -779,6 +785,7 @@ void smmIRRunPlan(SmmRPPlan plan) {
                 SmmIRWork work=smmIRCopyWork(smmIRWorkers[next]);
                 smmIRHeadPreferred=smmIRHeadPick(plan.quantity);
                 smmIRBatPreferred=smmIRBatPick(plan.quantity);
+                smmIRBaseballPlanQueue(plan.quantity);
                 // Batched actions run their whole planned quantity in one worker.
                 int units=1;
                 if (work.kind=="museum.deposit") { units=plan.quantity[next]; work.option=units; }

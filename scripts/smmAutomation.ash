@@ -5,6 +5,7 @@ import <smmConsult.ash>
 import <smmDailyGate.ash>
 import <smmLucky.ash>
 import <smmCodpiece.ash>
+import <smmBaseball.ash>
 
 string __smm_automation_version = "0.3";
 
@@ -1251,6 +1252,19 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 			&& !wantsToNotEquip(maxString, $item[Lil' Doctor&trade; bag])
 			&& questStage("questDoctorBag") <= -1) {
 		maxString = maxStringAppend(maxString, "equip Lil' Doctor&trade; bag");
+	}
+
+	// BASEBALL DIAMOND -- recruit a 9-monster lineup on compatible low-displacement combats (#726)
+	if (!inRonin() && get_property("smm.IR.baseballRecruit") != "false"
+		&& count_accessories(maxString) < 3
+		&& !wantsToNotEquip(maxString, $item[Baseball Diamond])
+		&& smmBaseballDressupAllowed(selector, maxString, advLocation,
+			smmBaseballTeamCount(get_property("baseballTeam")),
+			get_property("_baseballInnings").to_int(),
+			smmWearableAmount($item[Baseball Diamond]),
+			can_equip($item[Baseball Diamond]),
+			smmBaseballZoneHasCurveballTarget(advLocation))) {
+		maxString = maxStringAppend(maxString, "equip Baseball Diamond");
 	}
 
 	// FISHING
