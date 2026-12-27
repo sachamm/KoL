@@ -107,7 +107,8 @@ float smmYetiAdventuresValue(float drinkExtraAdv,float turnValue) {
 
 float smmYetiEffectValue(int lookingCoolTurns,int adventuresRemaining,float meatPerTurn) {
     if (lookingCoolTurns>=50 || adventuresRemaining<25 || meatPerTurn<=0.0) return 0.0;
-    return min(100,adventuresRemaining)*meatPerTurn;
+    int incrementalTurns=min(100,max(0,adventuresRemaining-lookingCoolTurns));
+    return incrementalTurns*meatPerTurn;
 }
 
 void smmYetiSortSources(SmmYetiSource [int] items) {
@@ -265,21 +266,23 @@ SmmYetiPlan smmYetiPlan(SmmYetiState s) {
             float combinedCost=budsCost+fightsUsed*ffOpp;
             float combinedCpf=totalFxp>0 ? combinedCost/totalFxp : 1000000000.0;
             float budsOnlyCpf=budsFxp>0 ? budsCost/budsFxp : 1000000000.0;
+            int noBudsFights=min(s.compatibleFreeFights,(rem+basePerFight-1)/basePerFight);
+            int noBudsFxp=noBudsFights*basePerFight;
+            float noBudsCost=noBudsFights*ffOpp;
             float noBudsCpf=ffOpp/basePerFight;
+            boolean unboostedCheaperForDeficit=(noBudsFxp>=rem && noBudsCost<=combinedCost);
 
-            if (combinedCpf<plan.valuePerFxp && budsOnlyCpf<plan.valuePerFxp) {
+            if (!unboostedCheaperForDeficit && combinedCpf<plan.valuePerFxp && budsOnlyCpf<plan.valuePerFxp) {
                 plan.picked[count(plan.picked)]=new SmmYetiSource("heartstone.buds",budsFxp,budsCost,budsOnlyCpf,1,false,3,"");
                 plan.picked[count(plan.picked)]=new SmmYetiSource("free.fights",baseFxpTotal,fightsUsed*ffOpp,baseFxpTotal>0 ? (fightsUsed*ffOpp)/baseFxpTotal : 0.0,fightsUsed,false,4,"");
                 plan.plannedFxp+=totalFxp;
                 plan.plannedCost+=combinedCost;
                 rem=max(0,rem-totalFxp);
             } else if (noBudsCpf<plan.valuePerFxp) {
-                int noBudsFights=min(s.compatibleFreeFights,(rem+basePerFight-1)/basePerFight);
-                int noBudsFxp=noBudsFights*basePerFight;
-                plan.skipped["heartstone.buds"]="MP cost exceeds marginal fxp value";
-                plan.picked[count(plan.picked)]=new SmmYetiSource("free.fights",noBudsFxp,noBudsFights*ffOpp,noBudsCpf,noBudsFights,false,4,"");
+                plan.skipped["heartstone.buds"]=unboostedCheaperForDeficit ? "unboosted free fights cover deficit at lower cost" : "MP cost exceeds marginal fxp value";
+                plan.picked[count(plan.picked)]=new SmmYetiSource("free.fights",noBudsFxp,noBudsCost,noBudsCpf,noBudsFights,false,4,"");
                 plan.plannedFxp+=noBudsFxp;
-                plan.plannedCost+=noBudsFights*ffOpp;
+                plan.plannedCost+=noBudsCost;
                 rem=max(0,rem-noBudsFxp);
             } else {
                 plan.skipped["heartstone.buds"]="no net-positive free fights to pair with Best Pals";
@@ -459,7 +462,9 @@ SmmYetiPlan smmYetiSupply(float drinkExtraAdv) {
     } finally {
         try {
             if (current_round()==0 && !handling_choice()) {
-                if (!use_familiar(previous) || equipped_item($slot[familiar])!=previousGear)
+                boolean restored=use_familiar(previous);
+                if (restored && equipped_item($slot[familiar])!=previousGear) equip($slot[familiar],previousGear);
+                if (!restored || equipped_item($slot[familiar])!=previousGear)
                     abort("Cooler Yeti: could not restore the previous familiar and gear after XP supply.");
             }
         } finally {

@@ -184,6 +184,34 @@ void main() {
 	check(p7e.mode == "skip" && !p7e.admitEffect && p7e.skipped["apriling.piccolo"] == "opportunity cost exceeds marginal fxp value",
 		"Looking Cool does not pay 20k Apriling slot opportunity cost (166.7/fxp > 111.1/fxp)");
 
+	// 7f. Looking Cool incremental duration valuation: existing duration covering remaining adventures yields 0 value.
+	check(smmYetiEffectValue(49, 25, 250.0) == 0.0,
+		"Looking Cool with 49 turns left and only 25 adventures remaining has zero incremental value");
+	check(smmYetiEffectValue(40, 100, 250.0) == 15000.0,
+		"Looking Cool with 40 turns left and 100 adventures remaining values only the 60 uncovered adventures");
+	SmmYetiState s7f = baseState();
+	s7f.xp = 625;
+	s7f.spendableXp = 625;
+	s7f.adventuresUsed = true;
+	s7f.lookingCoolTurns = 49;
+	s7f.adventuresRemaining = 25;
+	SmmYetiPlan p7f = smmYetiPlan(s7f);
+	check(p7f.mode == "skip" && !p7f.admitEffect,
+		"planner skips Looking Cool when existing duration already covers all remaining adventures");
+
+	// 7g. Tiny combat deficit: unboosted free fight beats BUDS when both take 1 fight and BUDS adds MP cost.
+	SmmYetiState s7g = baseState();
+	s7g.xp = 798;
+	s7g.spendableXp = 798;
+	s7g.mayamOwned = false;
+	s7g.aprilingHelmetOwned = false;
+	s7g.freeFightBaseFxp = 2;
+	s7g.freeFightDisplacedMeat = 500.0; // 250/fxp < 337.5
+	SmmYetiPlan p7g = smmYetiPlan(s7g);
+	check(p7g.mode == "adventures" && count(p7g.picked) == 1 && p7g.picked[0].id == "free.fights"
+		&& p7g.skipped["heartstone.buds"] == "unboosted free fights cover deficit at lower cost",
+		"skips Heartstone: BUDS when unboosted free fights satisfy the same deficit at lower total cost");
+
 	// 8. Mayam symbol availability helper (regression test for $strings[...] key iteration and planner holds).
 	SmmRPResource [string] mayamPools;
 	foreach sym in $strings[fur,meat,wall,yam4] mayamPools["mayam." + sym] = new SmmRPResource("Mayam " + sym, 1, true, "");

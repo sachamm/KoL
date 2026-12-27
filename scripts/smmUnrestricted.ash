@@ -3482,14 +3482,15 @@ void burnMayamCalendar(boolean genTurns) {
         familiar prevFam = my_familiar();
         item prevGear = equipped_item($slot[familiar]);
         familiar targetFam = smmYetiWantsMayamFur() ? $familiar[Cooler Yeti] : $familiar[Pocket Professor];
-        use_familiar(targetFam);
         try {
-            cli_execute("mayam rings fur meat wall yam");
-            if (targetFam == $familiar[Cooler Yeti]) visit_url("familiar.php");
+            if (use_familiar(targetFam) && my_familiar() == targetFam) {
+                cli_execute("mayam rings fur meat wall yam");
+                if (targetFam == $familiar[Cooler Yeti]) visit_url("familiar.php");
+            }
         } finally {
             if (targetFam == $familiar[Cooler Yeti] && current_round() == 0 && !handling_choice()) {
                 use_familiar(prevFam);
-                if (prevGear != $item[none] && equipped_item($slot[familiar]) != prevGear) equip($slot[familiar], prevGear);
+                if (equipped_item($slot[familiar]) != prevGear) equip($slot[familiar], prevGear);
             }
         }
     }
