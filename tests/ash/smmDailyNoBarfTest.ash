@@ -59,8 +59,10 @@ void main() {
 		"Pill Keeper picks Surprise Me (semirare) when Lucky! net value beats forced NC");
 	check(smmDNBPillKeeperChoice(true, true, false, true, 15000.0, false, true, 22000.0, true, true) == "",
 		"Pill Keeper refuses to claim semirare or noncombat while a noncombat forcer is pending");
-	check(smmDNBPillKeeperChoice(true, true, false, true, 15000.0, true, true, 22000.0, false, true) == "noncombat",
-		"Pill Keeper picks noncombat when Lucky! effect is already active");
+	check(smmDNBPillKeeperChoice(true, true, false, true, 15000.0, true, true, 22000.0, false, true) == "",
+		"Pill Keeper defers both noncombat and semirare while Lucky! effect is active");
+	check(smmDNBPillKeeperChoice(true, true, false, false, 15000.0, false, false, 22000.0, false, true) == "",
+		"Pill Keeper skips when adventures/eligibility are exhausted for both Rift and Lucky!");
 
 	// Extra forced noncombat count gating
 	check(smmDNBExtraForcedNoncombatsLeft(false, true, true, 0, true, false) == 0,

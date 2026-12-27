@@ -6253,9 +6253,10 @@ void smmDNBReclaimForcedResourcesNow() {
 	smmDNBClaimPhotoEffectsNow();
 	smmDNBClaimVoteFreeFightLive("nobarf");
 
-	// Apriling band tuba: up to 3 forced noncombats at the Shadow Rift.
+	// Apriling band tuba: up to 3 forced noncombats at the Shadow Rift (never while Lucky! is active).
 	if (available_amount($item[Apriling band tuba]) > 0 && available_amount($item[closed-circuit pay phone]) > 0) {
 		while (get_property("_aprilBandTubaUses").to_int() < 3 && questStage("questRufus") == 0
+			&& have_effect($effect[Lucky!]) == 0
 			&& my_adventures() > 0 && my_inebriety() <= inebriety_limit()
 			&& current_round() == 0 && !handling_choice()) {
 			if (!forcedNcEnsureNotBeatenUp("Apriling band tuba", "tuba")) return;
@@ -6270,17 +6271,20 @@ void smmDNBReclaimForcedResourcesNow() {
 		}
 	}
 
-	// Do not acquire or spend Lucky! if a noncombat forcer is still pending.
-	if (get_property("noncombatForcers") != "" || current_round() > 0 || handling_choice()) return;
+	// Recheck adventures, sobriety, and pending-forcer state after tuba loop before claiming Pill Keeper or Lucky!.
+	if (get_property("noncombatForcers") != "" || current_round() > 0 || handling_choice()
+		|| my_adventures() <= 0 || my_inebriety() > inebriety_limit()) return;
 
 	// Eight Days a Week Pill Keeper: free Sneakisol (forced NC) or Surprise Me (Lucky!), whichever scores higher.
 	float luckyNet = smmDNBBestLuckyNetValue();
 	boolean canLucky = !inRonin() && my_adventures() > 0 && my_inebriety() <= inebriety_limit() && luckyNet > 0.0;
+	boolean canRiftNow = my_adventures() > 0 && my_inebriety() <= inebriety_limit()
+		&& available_amount($item[closed-circuit pay phone]) > 0 && questStage("questRufus") == 0;
 	string pkChoice = smmDNBPillKeeperChoice(
 		true,
 		available_amount($item[Eight Days a Week Pill Keeper]) > 0,
 		get_property("_freePillKeeperUsed").to_boolean(),
-		available_amount($item[closed-circuit pay phone]) > 0 && questStage("questRufus") == 0,
+		canRiftNow,
 		forcedNcRiftValue(),
 		have_effect($effect[Lucky!]) > 0,
 		canLucky,

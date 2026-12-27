@@ -54,9 +54,9 @@ boolean smmDNBIsNoBarfNow() {
 string smmDNBPillKeeperChoice(boolean noBarf, boolean owned, boolean freeUsed, boolean canRiftForce,
 		float forceValue, boolean hasLuckyEffect, boolean canSpendLucky, float luckyNetValue,
 		boolean noncombatForcerPending, boolean plannerAllows) {
-	if (!noBarf || !owned || freeUsed || !plannerAllows || noncombatForcerPending) return "";
+	if (!noBarf || !owned || freeUsed || !plannerAllows || noncombatForcerPending || hasLuckyEffect) return "";
 	float ncScore = (canRiftForce && forceValue > 0.0) ? forceValue : 0.0;
-	float luckyScore = (!hasLuckyEffect && canSpendLucky && luckyNetValue > 0.0) ? luckyNetValue : 0.0;
+	float luckyScore = (canSpendLucky && luckyNetValue > 0.0) ? luckyNetValue : 0.0;
 	if (ncScore <= 0.0 && luckyScore <= 0.0) return "";
 	return ncScore >= luckyScore ? "noncombat" : "semirare";
 }
