@@ -110,7 +110,10 @@ void main() {
 	check(smmDSettings["crimboTowerCapCeiling"].fallback == "16000000" && smmDSettings["crimboTowerTrumpetCeiling"].fallback == "9000000", "D5's unit ceilings: 16,000,000 cap, 9,000,000 trumpet");
 	string defaultMap = smmDSettings["crimboTowerMonsters"].fallback;
 	check(smmDGTGuardNameFrom(defaultMap, "One More Tower") == "1-Horned Demon" && smmDGTGuardNameFrom(defaultMap, "one more tower") == "1-Horned Demon", "the default names the cap's guard (KoL wiki: 1-Horned Demon at One More Tower), any case");
-	check(smmDGTGuardNameFrom(defaultMap, "Twoer") == "", "a tower title not listed has no guard");
+	check(smmDGTGuardNameFrom(defaultMap, "Twoer") == "2-horned demon" && smmDGTGuardNameFrom(defaultMap, "TWOER") == "2-horned demon", "the default names the trumpet's guard (2-horned demon at Twoer), any case");
+	check(smmDGTGuardNameFrom(defaultMap, "Ranged Tower") == "3-99-horned demon" && smmDGTGuardNameFrom(defaultMap, "ranged tower") == "3-99-horned demon", "the default names the d3-99's guard (3-99-horned demon at Ranged Tower), any case");
+	check(count(smmDGTMonsterMapFrom(defaultMap)) == 3, "the default lists those three towers only");
+	check(smmDGTGuardNameFrom(defaultMap, "Threer") == "", "a tower title not listed has no guard");
 	check(smmDGTGuardNameFrom(" Twoer = 2-Horned Demon |One More Tower=1-Horned Demon", "twoer") == "2-Horned Demon", "title=monster pairs, | between them, spaces trimmed");
 	check(count(smmDGTMonsterMapFrom("junk|=x|y=")) == 0, "malformed pairs are ignored");
 
@@ -178,6 +181,11 @@ void main() {
 	check($item[demonhorn cap].tradeable && !smmDCCListable($item[demonhorn cap], "demonhorn cap", fxNoneHandSold), "crimbo.close never lists the tradeable demonhorn cap");
 	// r29555 knows the cap and its guard (data/items.txt 12529, data/monsters.txt 2580)
 	check(smmDCItem("demonhorn cap") != $item[none] && smmDGTMonster("1-Horned Demon") != $monster[none], "the pinned jar knows the demonhorn cap and the 1-Horned Demon");
+	// the other two default guards came later (r29556, r29562): an older KoLmafia must find no monster, never a similar one
+	foreach name, id in int [string] {"2-horned demon": 2582, "3-99-horned demon": 2583} {
+		monster m = smmDGTMonster(name);
+		check(m == $monster[none] || m.to_int() == id, name + " is that monster, or unknown to this KoLmafia: " + m);
+	}
 	check(smmDGTMonster("1-Horned") == $monster[none] && smmDGTMonster("") == $monster[none], "a guard name must match a monster exactly");
 
 	boolean oldTest = smmDTestMode;
@@ -211,6 +219,14 @@ void main() {
 		fxGuard = smmDGTFormatStats(unknownGuard); // KoLmafia does not know it
 		smmDGTFightRun();
 		check(!fxCalled("fight") && fxNoted("'2-Horned Demon' is unknown to KoLmafia"), "act: a guard unknown to KoLmafia is not fought");
+		// the default map on a KoLmafia older than r29562
+		fxReset();
+		clear(smmDCLMapCache);
+		smmDCLMapCache["444,-144"] = towerRow("Ranged Tower", "physical");
+		smmDTestProps["smm.daily.crimboTowerFight"] = "act";
+		fxGuard = smmDGTFormatStats(unknownGuard);
+		smmDGTFightRun();
+		check(!fxCalled("fight") && fxNoted("not fought: Ranged Tower at 444,-144: the guard monster '3-99-horned demon' is unknown to KoLmafia"), "act: the Ranged Tower's default guard is not fought while KoLmafia does not know it");
 
 		// not winnable: not fought, alert
 		fxReset();

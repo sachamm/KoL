@@ -29,7 +29,7 @@ import <smmDailyCrimboLabyrinth.ash>
 
 boolean smmDGTSettings =
 	smmDDeclare("crimboTowerFight", "report", "Crimbo 2026 guard towers (plan v5 2.6, D5): off, report (default: logs whether it would fight each standing tower; no fight) or act (fights a tower only when the winnability rule passes)")
-	&& smmDDeclare("crimboTowerMonsters", "One More Tower=1-Horned Demon", "guard towers: the guard monster of each tower title, title=monster pairs separated by |; a tower whose title is not listed, or whose monster KoLmafia does not know, is never fought")
+	&& smmDDeclare("crimboTowerMonsters", "One More Tower=1-Horned Demon|Twoer=2-horned demon|Ranged Tower=3-99-horned demon", "guard towers: the guard monster of each tower title, title=monster pairs separated by |; a tower whose title is not listed, or whose monster KoLmafia does not know, is never fought")
 	&& smmDDeclare("crimboTowerBuy", "report", "D5: one demonhorn cap and one double-ended trumpet for inventory: off, report (default: logs the price it would pay; no purchase) or act")
 	&& smmDDeclare("crimboTowerCapCeiling", "16000000", "D5: the most Meat paid for the demonhorn cap")
 	&& smmDDeclare("crimboTowerTrumpetCeiling", "9000000", "D5: the most Meat paid for the double-ended trumpet");
