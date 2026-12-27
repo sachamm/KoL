@@ -105,6 +105,12 @@ string smmDMMOrderBlockFrom(
 	return "";
 }
 
+boolean smmDMMOrderWorthItFrom(float value, int museumMissing) {
+	if (museumMissing > 0) return true;
+	if (value <= 0.0) return true; // unknown market quote: 1-fullness awesome food + 25t buff exceeds 100 Meat
+	return value >= kSmmDMMOrderCost;
+}
+
 item smmDMMChooseMuffinFrom(string setting, float [item] values, int [item] museumMissing) {
 	string s = smmDMMNormalize(setting);
 	if (s == "off") return $item[none];
@@ -118,6 +124,7 @@ item smmDMMChooseMuffinFrom(string setting, float [item] values, int [item] muse
 	foreach i, candidate in kSmmDMMMuffins {
 		float v = (values contains candidate) ? max(0.0, values[candidate]) : 0.0;
 		int miss = (museumMissing contains candidate) ? max(0, museumMissing[candidate]) : 0;
+		if (!smmDMMOrderWorthItFrom(v, miss)) continue;
 		boolean better = false;
 		if (best == $item[none]) better = true;
 		else if (v > bestVal + 0.0001) better = true;
@@ -129,12 +136,6 @@ item smmDMMChooseMuffinFrom(string setting, float [item] values, int [item] muse
 		}
 	}
 	return best;
-}
-
-boolean smmDMMOrderWorthItFrom(float value, int museumMissing) {
-	if (museumMissing > 0) return true;
-	if (value <= 0.0) return true; // unknown market quote: 1-fullness awesome food + 25t buff exceeds 100 Meat
-	return value >= kSmmDMMOrderCost;
 }
 
 int smmDMMFindChoiceOption(string [int] options, string needle) {
@@ -485,24 +486,6 @@ string smmDMMReady() {
 	return "";
 }
 
-boolean smmDMMDone() {
-	if (smmDGet("_muffinOrderedToday") == "true") return true;
-	// If yesterday's muffin was collected today and no tin is available yet
-	// (waiting for diet to eat the muffin), monorail.muffin is done and
-	// monorail.muffin.order handles ordering after diet.
-	if (smmDGet(kSmmDMMCollectedKey) == smmDEpoch() && smmDMMOrderCleared(smmDGet("muffinOnOrder"))) {
-		int invTin = smmDMMIo("inv", kSmmDMMTin.to_string()).to_int();
-		int storageTin = smmDMMIo("storage", kSmmDMMTin.to_string()).to_int();
-		boolean canInteract = smmDMMIo("can_interact", "") == "true";
-		if (invTin < 1 && !(canInteract && storageTin > 0)) return true;
-	}
-	return false;
-}
-
-void smmDMMRun() {
-	smmDMMExecute("monorail.muffin", true);
-}
-
 string smmDMMOrderReady() {
 	if (smmDMMNormalize(smmDSetting("muffin")) == "off") return "smm.daily.muffin is off";
 	if (smmDMMIo("bad_moon", "") == "true") return "no Breakfast Counter in Bad Moon";
@@ -520,6 +503,22 @@ string smmDMMOrderReady() {
 	if (!smmDMMAffordsOrderFrom(myMeat, reserve))
 		return "insufficient Meat for 100 Meat muffin order";
 	return "";
+}
+
+boolean smmDMMDone() {
+	if (smmDGet("_muffinOrderedToday") == "true") return true;
+	// Once yesterday's muffin has been collected today and ordering is currently
+	// blocked (no tin yet, Meat/reserve shortfall, buy fence, etc.), the
+	// breakfast task has completed its permitted work; monorail.muffin.order
+	// handles any later ordering opportunity after diet.
+	if (smmDGet(kSmmDMMCollectedKey) == smmDEpoch() && smmDMMOrderCleared(smmDGet("muffinOnOrder"))) {
+		if (smmDGet(kSmmDBuyFenceKey) != "" || smmDMMOrderReady() != "") return true;
+	}
+	return false;
+}
+
+void smmDMMRun() {
+	smmDMMExecute("monorail.muffin", true);
 }
 
 boolean smmDMMOrderDone() {

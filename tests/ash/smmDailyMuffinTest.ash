@@ -212,6 +212,18 @@ void testPureHelpers() {
 	check(!smmDMMOrderWorthItFrom(50.0, 0), "50 Meat muffin with no Museum need is skipped");
 	check(smmDMMOrderWorthItFrom(50.0, 3), "Museum need still justifies 100 Meat order");
 	check(smmDMMOrderWorthItFrom(0.0, 0), "unknown price still orders in aftercore");
+
+	// Mixed eligibility: 90 Meat without Museum deficit is ineligible, so auto picks 50 Meat Museum muffin.
+	clear(vals);
+	clear(miss);
+	vals[$item[blueberry muffin]] = 90.0;
+	vals[$item[chocolate chip muffin]] = 80.0;
+	vals[$item[bran muffin]] = 50.0;
+	miss[$item[bran muffin]] = 3;
+	check(smmDMMChooseMuffinFrom("auto", vals, miss) == $item[bran muffin], "auto filters ineligible sub-100 Meat muffins before picking eligible Museum muffin");
+	check(smmDMMChooseMuffinFrom("blueberry muffin", vals, miss) == $item[blueberry muffin], "explicit override still returns requested muffin for worth-it gate");
+	clear(miss);
+	check(smmDMMChooseMuffinFrom("auto", vals, miss) == $item[none], "auto returns none when all priced muffins are below 100 Meat with no Museum need");
 }
 
 void testPullFromStorageWithoutTouchingDC() {
@@ -335,6 +347,18 @@ void testMeatAndWrongStateSafety() {
 	check(smmDMMReady().contains_text("insufficient Meat"), "ready respects meatReserve");
 	SmmDMMResult r2 = smmDMMExecute("monorail.muffin", true);
 	check(!r2.ordered && fxVisits == 0, "meatReserve prevents order and visit");
+
+	// Collection with a spare tin when Meat reserve blocks ordering marks breakfast task done.
+	fxReset("20261228");
+	smmDSet("muffinOnOrder", "bran muffin");
+	fxInv[$item[earthenware muffin tin]] = 1;
+	fxMeat = 150;
+	smmDSet("smm.daily.meatReserve", "100");
+	same(smmDMMReady(), "", "ready allows collecting yesterday's muffin even when reserve blocks ordering");
+	SmmDMMResult r2b = smmDMMExecute("monorail.muffin", true);
+	check(r2b.collected && !r2b.ordered && fxInv[$item[bran muffin]] == 1, "collects muffin without ordering under Meat reserve");
+	check(smmDMMDone(), "breakfast task marks done after verified collection when ordering is blocked by Meat reserve");
+	check(smmDMMOrderReady().contains_text("insufficient Meat"), "follow-up order task stays gated until Meat is available");
 
 	// muffinOnOrder == earthenware muffin tin -> wrong-state skip
 	fxReset("20261228");
