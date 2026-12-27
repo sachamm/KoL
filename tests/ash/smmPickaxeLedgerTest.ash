@@ -257,6 +257,26 @@ void main() {
 	pr = smmPXGemPendingReconcileFrom(pend, "20261229:1:1", postLots, 1, 1, "", 2, 1500);
 	check(pr.valid && !pr.sameEpoch && pr.status == "partial-commit" && !pr.updateMade && pr.targetMade == "",
 		"K5-N1 rollover partial-commit finishes lots/held/unlisted without overwriting today's made counter");
+	// Pre-review P2: smmPXReconcileListedOnly removes a sold listed lot while pending;
+	// recovery MUST NOT resurrect the sold listed lot in either craft-succeeded or committed paths!
+	SmmPXBook listedClose = smmPXReconcileListedOnly(smmPXParseLots(prevLots), 0, 1, 20261228);
+	string afterCloseLots = smmPXFormatLots(listedClose.lots);
+	check(afterCloseLots == "20261228:900000:p:h" && listedClose.gone == 1, "listed-only close dropped sold 20261227 listed lot");
+	pr = smmPXGemPendingReconcileFrom(pend, "20261228:1:1", afterCloseLots, 1, 1, prevMade, 2, 1500);
+	check(pr.valid && pr.status == "craft-succeeded" && !pr.lotsApplied && pr.targetLots == "20261228:900000:p:h|20261228:0:g:h:amethyst:660000",
+		"recovery after listed-only close appends gem lot to curLots without resurrecting sold lot: " + pr.targetLots);
+	SmmPXBook listedCloseAfterWrite = smmPXReconcileListedOnly(smmPXParseLots(postLots), 0, 2, 20261228);
+	string afterClosePostLots = smmPXFormatLots(listedCloseAfterWrite.lots);
+	pr = smmPXGemPendingReconcileFrom(pend, "20261228:1:1", afterClosePostLots, 2, 2, postMade, 2, 1500);
+	check(pr.valid && pr.status == "committed" && pr.lotsApplied && pr.targetLots == "20261228:900000:p:h|20261228:0:g:h:amethyst:660000",
+		"committed recovery after listed-only close preserves curLots without resurrecting sold lot: " + pr.targetLots);
+	// Same-day duplicate gem lot token in prevLots does not falsely mark lotsApplied
+	string dupPrevLots = "20261228:0:g:h:amethyst:660000";
+	string dupPend = smmPXGemPendingFormat("20261228:1:1", 1798, "Hell amethyst", "amethyst", 660000, 1, 2500, 50000000, dupPrevLots, 1, 1, prevMade);
+	pr = smmPXGemPendingReconcileFrom(dupPend, "20261228:1:1", dupPrevLots, 1, 1, prevMade, 2, 1500);
+	check(pr.valid && pr.status == "craft-succeeded" && !pr.lotsApplied && pr.targetLots == dupPrevLots + "|20261228:0:g:h:amethyst:660000",
+		"duplicate same-day gem lot token requires count increase before marking lotsApplied");
+
 	check(!smmPXGemPendingReconcileFrom("bad|record", "20261228:1:1", "", 0, 0, "", 0, 0).valid, "malformed pending fails validation");
 
 	// -------------------------------------------------------------------------

@@ -193,6 +193,14 @@ record SmmPXGemPendingReconcile {
 	string summary;
 };
 
+int smmPXCountPipeToken(string text, string token) {
+	if (text == "" || token == "") return 0;
+	int n = 0;
+	foreach i, part in split_string(text, "\\|")
+		if (part == token) n += 1;
+	return n;
+}
+
 SmmPXGemPendingReconcile smmPXGemPendingReconcileFrom(string pending, string currentEpoch, string curLots, int curHeld, int curUnlisted, string curMade, int curPickInv, int curGemInv) {
 	SmmPXGemPendingReconcile rec;
 	if (pending == "") {
@@ -256,12 +264,17 @@ SmmPXGemPendingReconcile smmPXGemPendingReconcileFrom(string pending, string cur
 	rec.gemDelta = curGemInv - beforeGem;
 
 	string newLotToken = craftDay + ":0:g:h:" + elem + ":" + forgone;
-	string postLots = prevLots == "" ? newLotToken : prevLots + "|" + newLotToken;
+	int prevTokCount = smmPXCountPipeToken(prevLots, newLotToken);
+	int curTokCount = smmPXCountPipeToken(curLots, newLotToken);
 	int postHeld = prevHeld + 1;
 	int postUnlisted = prevUnlisted + 1;
 	string postMade = smmPXGemMadeIncrement(prevMade, elem);
 
-	rec.lotsApplied = (curLots == postLots);
+	// Detect lots application relative to curLots (not exact prevLots equality) so
+	// listed lots removed by smmPXReconcileListedOnly during pending quarantine
+	// are preserved and never resurrected on recovery.
+	rec.lotsApplied = (curTokCount > prevTokCount);
+	string postLots = rec.lotsApplied ? curLots : (curLots == "" ? newLotToken : curLots + "|" + newLotToken);
 	rec.heldApplied = (curHeld == postHeld);
 	rec.unlistedApplied = (curUnlisted == postUnlisted);
 	rec.madeApplied = rec.sameEpoch && postMade != "" && (curMade == postMade);
@@ -292,17 +305,17 @@ SmmPXGemPendingReconcile smmPXGemPendingReconcileFrom(string pending, string cur
 	}
 	if (rec.sameEpoch && rec.pickDelta == 0 && rec.gemDelta == 0) {
 		rec.status = "no-op";
-		rec.targetLots = prevLots;
-		rec.targetHeld = prevHeld;
-		rec.targetUnlisted = prevUnlisted;
+		rec.targetLots = curLots;
+		rec.targetHeld = curHeld;
+		rec.targetUnlisted = curUnlisted;
 		rec.updateMade = true;
 		rec.targetMade = prevMade;
-		rec.summary = "same-epoch no-op (0 pickaxe, 0 gem delta); keep pre-tx state and clear pending";
+		rec.summary = "same-epoch no-op (0 pickaxe, 0 gem delta); keep current lots/held/unlisted and clear pending";
 		return rec;
 	}
-	rec.targetLots = prevLots;
-	rec.targetHeld = prevHeld;
-	rec.targetUnlisted = prevUnlisted;
+	rec.targetLots = curLots;
+	rec.targetHeld = curHeld;
+	rec.targetUnlisted = curUnlisted;
 	rec.updateMade = false;
 	rec.targetMade = curMade; // never overwrite today's counter with yesterday's prevMade
 	if (!rec.sameEpoch) {
@@ -1064,13 +1077,14 @@ boolean smmPXGemRowOkFrom(string html, int rowId, string gemName, string gemDesc
 
 	// Verify exact 1 currency reference matching gemDescId (when provided) or alt/title gemName.
 	if (gemDescId != "") {
+		if (!create_matcher("^[0-9]+$", gemDescId).find()) return false;
 		int gemDescMatches = 0;
 		matcher gd = create_matcher("(?i)descitem\\(\\s*['\"]?" + gemDescId + "['\"]?\\s*\\)", matchedRow);
 		while (find(gd)) gemDescMatches += 1;
 		if (gemDescMatches != 1) return false;
 	} else {
 		int attrMatches = 0;
-		matcher am = create_matcher("(?i)(?:alt|title)\\s*=\\s*['\"]?" + gemName + "['\"]?", matchedRow);
+		matcher am = create_matcher("(?i)(?:alt|title)\\s*=\\s*['\"]?\\Q" + gemName + "\\E['\"]?", matchedRow);
 		while (find(am)) attrMatches += 1;
 		if (attrMatches < 1) return false;
 	}
@@ -1105,7 +1119,7 @@ SmmPXGemProfit smmPXGemProfitFrom(int gemAsk, int gemYesterdayAvg, int pickaxeMa
 	p.ask = a;
 	p.proceedsP = proceedsP;
 	if (proceedsP <= 0) { p.reason = "non-positive pickaxe proceeds P"; return p; }
-	p.netProceeds = floor(0.95 * proceedsP.to_float());
+	p.netProceeds = (95 * proceedsP) / 100;
 	p.ratio = (0.95 * proceedsP.to_float()) / (1000.0 * gemAsk.to_float());
 	p.adjRatio = p.ratio * (1.0 - trend.decline);
 	if (p.ratio < 1.25) {
