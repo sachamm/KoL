@@ -27,6 +27,62 @@ SmmIncomeSale smmIncomeSaleFrom(string entry) {
  return sale;
 }
 
+record SmmPXShopSales {
+ int units;       // pickaxes sold since the last look
+ int meat;        // what they sold for
+ int newestStamp; // the newest pickaxe sale in the shop log
+ int atNewest;    // how many sale lines carry that stamp
+ int lastUnit;    // Meat one pickaxe sold for in the newest sale, 0 when the log has none
+ boolean read;    // the log had at least one sale of anything (an empty or failed read moves no marker)
+};
+
+// Pickaxe sales in the shop log that are newer than the last look ("stamp:
+// count"; "" = never looked, so nothing is counted and only the marker and
+// the last sale price are taken). Shared by smmSpend.ash and
+// smmDailyCrimboPickaxe.ash (Crimbo v6 PR 4a, #708).
+SmmPXShopSales smmPXShopSalesFrom(string [int] entries, string seen) {
+ SmmPXShopSales sales;
+ matcher mark = create_matcher("^([0-9]+):([0-9]+)$", seen);
+ boolean counting = find(mark);
+ int seenStamp = counting ? group(mark, 1).to_int() : 0;
+ int seenAt = counting ? group(mark, 2).to_int() : 0;
+ string wanted = url_encode("Crimbonium pickaxe");
+ int totalAtSeen = 0;
+ if (counting) foreach i, entry in entries {
+  SmmIncomeSale sale = smmIncomeSaleFrom(entry);
+  if (!sale.valid || sale.stamp != seenStamp) continue;
+  string [int] fields = sale.key.split_string("\\|");
+  if (count(fields) == 4 && fields[2] == wanted) totalAtSeen += 1;
+ }
+ int atSeen = 0;
+ foreach i, entry in entries {
+  SmmIncomeSale sale = smmIncomeSaleFrom(entry);
+  if (!sale.valid) continue;
+  sales.read = true;
+  string [int] fields = sale.key.split_string("\\|");
+  if (count(fields) != 4 || fields[2] != wanted) continue;
+  if (sale.stamp > sales.newestStamp) {
+   sales.newestStamp = sale.stamp;
+   sales.atNewest = 0;
+   sales.lastUnit = sale.meat / sale.quantity;
+  }
+  if (sale.stamp == sales.newestStamp) sales.atNewest += 1;
+  if (!counting || sale.stamp < seenStamp) continue;
+  if (sale.stamp == seenStamp) {
+   atSeen += 1;
+   if (atSeen > totalAtSeen - seenAt) continue;
+  }
+  sales.units += sale.quantity;
+  sales.meat += sale.meat;
+ }
+ return sales;
+}
+
+string smmPXShopSeenFrom(SmmPXShopSales sales, string seen) {
+ if (sales.newestStamp <= 0) return (seen == "" && sales.read) ? "0:0" : seen;
+ return sales.newestStamp + ":" + sales.atNewest;
+}
+
 record SmmIncomeShopBook {
  int [string] copies;
  int rows;
