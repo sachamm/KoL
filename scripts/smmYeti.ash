@@ -327,13 +327,17 @@ SmmYetiPlan smmYetiPlan(SmmYetiState s) {
     return plan;
 }
 
-boolean smmYetiMayamFurReady(SmmRPResource [string] pools,SmmRPReservation [int] holds,string owner) {
-    string used=","+get_property("_mayamSymbolsUsed")+",";
-    foreach i, sym in $strings[fur,meat,wall,yam4] {
+boolean smmYetiMayamFurReady(string usedSymbols,SmmRPResource [string] pools,SmmRPReservation [int] holds,string owner) {
+    string used=","+usedSymbols+",";
+    foreach sym in $strings[fur,meat,wall,yam4] {
         if (used.contains_text(","+sym+",")) return false;
         if (smmRPSpendable("mayam."+sym,owner,pools,holds)<1) return false;
     }
     return true;
+}
+
+boolean smmYetiMayamFurReady(SmmRPResource [string] pools,SmmRPReservation [int] holds,string owner) {
+    return smmYetiMayamFurReady(get_property("_mayamSymbolsUsed"),pools,holds,owner);
 }
 
 SmmYetiState smmYetiLiveState(float drinkExtraAdv) {
@@ -375,6 +379,8 @@ SmmYetiState smmYetiLiveState(float drinkExtraAdv) {
     s.availableMp=my_mp();
     s.mpValue=max(0.0,smmYetiSettingFloat("smm.IR.mpValue",1.0));
 
+    // Diet-time live supply is strictly 0-turn (Mayam fur + Apriling piccolo, up to 220 fxp/day);
+    // combat-based free-fight + Heartstone: BUDS planning is modeled in smmYetiPlan() for combat callers.
     s.compatibleFreeFights=0;
     s.freeFightBaseFxp=2;
     s.freeFightDisplacedMeat=max(0.0,smmYetiSettingFloat("smm.yeti.freeFightDisplacedMeat",1200.0));
@@ -390,6 +396,9 @@ boolean smmYetiWantsAprilingPiccolo() {
     return false;
 }
 
+// Evening Mayam banking: even after today's booze is doubled (e.g., 800 -> 400 XP),
+// redirect fur (+100 fxp) to Cooler Yeti instead of a capped Pocket Professor whenever
+// Yeti is below its next-day 400 + reserve target and fur's opp cost is net-positive.
 boolean smmYetiWantsMayamFur() {
     if (my_id()<1) return false;
     SmmYetiState s=smmYetiLiveState(smmYetiDefaultDrinkAdv());

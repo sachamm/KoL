@@ -52,6 +52,7 @@ SmmYetiState baseState() {
 }
 
 void main() {
+	if (my_id() > 0) abort("smmYetiTest must run logged out.");
 	// 1. Initial climb from 0 XP: picks cheapest net-positive sources in order and holds (no Looking Cool bleed).
 	SmmYetiState s1 = baseState();
 	SmmYetiPlan p1 = smmYetiPlan(s1);
@@ -183,7 +184,24 @@ void main() {
 	check(p7e.mode == "skip" && !p7e.admitEffect && p7e.skipped["apriling.piccolo"] == "opportunity cost exceeds marginal fxp value",
 		"Looking Cool does not pay 20k Apriling slot opportunity cost (166.7/fxp > 111.1/fxp)");
 
-	// 8. Guard conditions and logged-out safety.
+	// 8. Mayam symbol availability helper (regression test for $strings[...] key iteration and planner holds).
+	SmmRPResource [string] mayamPools;
+	foreach sym in $strings[fur,meat,wall,yam4] mayamPools["mayam." + sym] = new SmmRPResource("Mayam " + sym, 1, true, "");
+	SmmRPReservation [int] noHolds;
+	check(smmYetiMayamFurReady("", mayamPools, noHolds, "yeti.test"),
+		"Mayam fur helper returns true when fur, meat, wall, and yam4 are unused and unreserved");
+	check(!smmYetiMayamFurReady("yam1,fur,clock", mayamPools, noHolds, "yeti.test"),
+		"Mayam fur helper returns false when fur is already used");
+	SmmRPReservation [int] otherHold;
+	otherHold[0] = new SmmRPReservation("mayam.yam4", "other.task", 1);
+	check(!smmYetiMayamFurReady("", mayamPools, otherHold, "yeti.test"),
+		"Mayam fur helper respects another owner's planner reservation on yam4");
+	SmmRPReservation [int] ownHold;
+	ownHold[0] = new SmmRPReservation("mayam.fur", "yeti.test", 1);
+	check(smmYetiMayamFurReady("", mayamPools, ownHold, "yeti.test"),
+		"Mayam fur helper allows the owner's own planner reservation");
+
+	// 9. Guard conditions and logged-out safety.
 	SmmYetiState s8 = baseState();
 	s8.enabled = false;
 	check(smmYetiPlan(s8).mode == "skip", "disabled Yeti (smm.IR.yeti=false) skips");
@@ -193,7 +211,7 @@ void main() {
 	s8.owned = true;
 	s8.activeMode = "adventures";
 	check(smmYetiPlan(s8).mode == "skip", "already-prepared Yeti skips");
-	check(!smmYetiWantsAprilingPiccolo() && !smmYetiWantsMayamFur() && smmYetiSupply(30.0).mode == "skip",
+	check(my_id() < 1 && !smmYetiWantsAprilingPiccolo() && !smmYetiWantsMayamFur() && smmYetiSupply(30.0).mode == "skip",
 		"logged-out live wrappers refuse cleanly without acting");
 
 	if (failures == 0) print("PASS smmYetiTest: " + checks + " checks");
