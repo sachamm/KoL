@@ -344,6 +344,23 @@ void testPassiveOutfitAndFreeKills() {
 		&& reflexSpec.contains_text("500 bonus mafia thumb ring"),
 		"Reflex Hammer hard-equips Lil' Doctor bag while kgnee and passives use weighted bonus < 1000");
 
+	// 5c. Bat Wings free flaps (#725): weighted 600 bonus on paid combats (above Buddy Bjorn 250, below elemental res 1000), excluded on free kills
+	string batPaidSpec = smmDCLCombatMaxSpec("hot", false, false, "", true,
+		true, true, true, true, true, true, true, true, true, true, false, true, true);
+	check(batPaidSpec.contains_text("600 bonus bat wings")
+		&& batPaidSpec.contains_text("1000 hot resistance 3 max")
+		&& batPaidSpec.contains_text("250 bonus Buddy Bjorn")
+		&& !batPaidSpec.contains_text("+equip bat wings"),
+		"paid Hell combat adds 600 bonus bat wings (beating Buddy Bjorn 250 while yielding to 1000 elemental resistance)");
+	string batDoneSpec = smmDCLCombatMaxSpec("physical", false, false, "", true,
+		true, true, true, true, true, true, true, true, true, true, false, false, false);
+	check(!batDoneSpec.contains_text("bat wings"),
+		"paid Hell combat omits bat wings once flaps are exhausted or wings unavailable");
+	string batFkSpec = smmDCLCombatMaxSpec("physical", true, true, "Chest X-Ray", false,
+		true, true, false, true, true, true, true, true, true, true, false, false, true);
+	check(!batFkSpec.contains_text("bat wings"),
+		"free-kill Hell combat never requests bat wings bonus");
+
 	// 6. Bullseye is excluded from crimbo.freekills (can miss -> stranded combat) and used only in paid combat with fallback macro
 	check(smmDCLNextFreeKill(false, 10000.0, 4592.0) != "Darts: Aim for the Bullseye",
 		"smmDCLNextFreeKill never selects Darts: Aim for the Bullseye");

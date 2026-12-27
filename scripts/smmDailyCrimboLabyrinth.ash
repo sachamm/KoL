@@ -476,7 +476,7 @@ string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, 
 		boolean shackleSafe, boolean hasThumbRing, boolean hasPantsgiving, boolean hasDesignerSweatpants,
 		boolean hasDartHolster, boolean redReady, boolean hasLuckyGoldRing, boolean hasCheengs,
 		boolean hasScreeges, boolean hasBuddyBjorn, boolean hasCrownOfThrones, boolean overdrunkWineglass,
-		boolean lockGnomeKgnee) {
+		boolean lockGnomeKgnee, boolean wantBatWings) {
 	buffer spec;
 	spec.append("familiar weight");
 	if (elem != "" && elem.to_lower_case() != "physical")
@@ -493,6 +493,7 @@ string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, 
 	if (overdrunkWineglass) spec.append(", +equip Drunkula's wineglass");
 	// Optional after-combat passives weighted strictly below 1000 so elemental
 	// resistance always takes precedence in elemental rooms.
+	if (!forFreeKill && wantBatWings) spec.append(", 600 bonus bat wings");
 	if (lockGnomeKgnee) spec.append(", 500 bonus gnomish housemaid's kgnee");
 	if (hasThumbRing) spec.append(", 500 bonus mafia thumb ring");
 	if (hasDartHolster && redReady) spec.append(", 450 bonus Everfull Dart Holster");
@@ -509,10 +510,19 @@ string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, 
 string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, string fkSource,
 		boolean shackleSafe, boolean hasThumbRing, boolean hasPantsgiving, boolean hasDesignerSweatpants,
 		boolean hasDartHolster, boolean redReady, boolean hasLuckyGoldRing, boolean hasCheengs,
+		boolean hasScreeges, boolean hasBuddyBjorn, boolean hasCrownOfThrones, boolean overdrunkWineglass,
+		boolean lockGnomeKgnee) {
+	return smmDCLCombatMaxSpec(elem, forFreeKill, forLocket, fkSource, shackleSafe, hasThumbRing, hasPantsgiving,
+		hasDesignerSweatpants, hasDartHolster, redReady, hasLuckyGoldRing, hasCheengs, hasScreeges,
+		hasBuddyBjorn, hasCrownOfThrones, overdrunkWineglass, lockGnomeKgnee, false);
+}
+string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, string fkSource,
+		boolean shackleSafe, boolean hasThumbRing, boolean hasPantsgiving, boolean hasDesignerSweatpants,
+		boolean hasDartHolster, boolean redReady, boolean hasLuckyGoldRing, boolean hasCheengs,
 		boolean hasScreeges, boolean hasBuddyBjorn, boolean hasCrownOfThrones, boolean overdrunkWineglass) {
 	return smmDCLCombatMaxSpec(elem, forFreeKill, forLocket, fkSource, shackleSafe, hasThumbRing, hasPantsgiving,
 		hasDesignerSweatpants, hasDartHolster, redReady, hasLuckyGoldRing, hasCheengs, hasScreeges,
-		hasBuddyBjorn, hasCrownOfThrones, overdrunkWineglass, false);
+		hasBuddyBjorn, hasCrownOfThrones, overdrunkWineglass, false, false);
 }
 
 // Expected probability of meeting a missing locket monster in a 3-letter room
@@ -4160,6 +4170,8 @@ void smmDCLPrepCombatFamiliar(string task) {
 string smmDCLCombatMaxSpecNow(string elem, boolean forFreeKill, boolean forLocket, string fkSource, boolean overdrunkWineglass) {
 	boolean shackleSafe = smmDSettingBool("crimboFamiliarShackleSafe") || smmDCItem("familiar shackle") == $item[none];
 	boolean lockKgnee = my_familiar() == $familiar[Reagnimated Gnome] && available_amount($item[gnomish housemaid's kgnee]) > 0;
+	boolean wantBatWings = !forFreeKill && available_amount($item[bat wings]) > 0
+		&& can_equip($item[bat wings]) && get_property("_batWingsFreeFights").to_int() < 5;
 	return smmCodpieceExcludeHeld(smmDCLCombatMaxSpec(elem, forFreeKill, forLocket, fkSource, shackleSafe,
 		available_amount($item[mafia thumb ring]) > 0,
 		available_amount($item[Pantsgiving]) > 0,
@@ -4172,7 +4184,8 @@ string smmDCLCombatMaxSpecNow(string elem, boolean forFreeKill, boolean forLocke
 		available_amount($item[Buddy Bjorn]) > 0,
 		available_amount($item[Crown of Thrones]) > 0,
 		overdrunkWineglass,
-		lockKgnee));
+		lockKgnee,
+		wantBatWings));
 }
 
 boolean smmDCLDress(string mode, string elem) {
@@ -4187,8 +4200,10 @@ boolean smmDCLDress(string mode, string elem) {
 		smmDCLPrepCombatFamiliar("crimbo.labyrinth");
 	}
 	boolean redReady = have_effect($effect[Everything Looks Red]) == 0;
+	boolean batFlapsReady = available_amount($item[bat wings]) > 0 && can_equip($item[bat wings])
+		&& get_property("_batWingsFreeFights").to_int() < 5;
 	string reflexSrc = smmDCLNeedReflexBag ? "Reflex Hammer" : "";
-	string key = mode + ":" + elem + (mode == "fight" ? (":" + redReady + ":" + smmDCLOverdrunkWineglass + ":" + smmDCLNeedReflexBag) : "");
+	string key = mode + ":" + elem + (mode == "fight" ? (":" + redReady + ":" + smmDCLOverdrunkWineglass + ":" + smmDCLNeedReflexBag + ":" + batFlapsReady) : "");
 	if (smmDCLOutfitDone == key) return true;
 	string spec = mode == "pile"
 		? ("1000 " + elem + " resistance, -tie" + (!smmDSettingBool("crimboFamiliarShackleSafe") && smmDCItem("familiar shackle") != $item[none] ? ", -equip familiar shackle" : ""))
