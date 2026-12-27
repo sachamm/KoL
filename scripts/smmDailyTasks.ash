@@ -649,6 +649,7 @@ int smmDTForcedNoncombatsLeft() {
 	if (available_amount($item[Cincho de Mayo]) > 0)
 		left += smmDTFiestaExitsLeft(get_property("_cinchUsed").to_int(), get_property("_cinchoRests").to_int(),
 			max(0, total_free_rests() - get_property("timesRested").to_int()));
+	if (smmDNBIsNoBarfNow()) left += smmDNBExtraForcedNoncombatsLeft();
 	return left;
 }
 
@@ -672,6 +673,15 @@ string smmDTYachtzeeNobarfWhy() {
 	return smmDCSHasNoBarfFrom(smmDSetting("garboArgs")) ? kSmmDLYachtzeeArgsWhy : "";
 }
 boolean smmDTYachtzeeNobarfHook = smmDLYachtzeeSetNobarfFn("smmDTYachtzeeNobarfWhy");
+
+string smmDTNoBarfWhy() {
+	boolean labyrinth = smmDTestMode ? smmDTTestYachtzeeLabyrinthDay : smmDCLabyrinthDay();
+	boolean mapHold = smmDTestMode ? smmDTTestYachtzeeMapHold : smmDCLMapHoldNow();
+	boolean argsNoBarf = smmDCSHasNoBarfFrom(smmDSetting("garboArgs"));
+	boolean halloween = !smmDTestMode && isHalloween() && smmDHDayOn() && smmDHBlock(smmDSettingInt("halloweenBlocks")) == "";
+	return smmDNBNoBarfReason(labyrinth, mapHold, argsNoBarf, halloween);
+}
+boolean smmDTNoBarfHook = smmDNBSetNoBarfFn("smmDTNoBarfWhy");
 
 // KoL starts no fight, free or not, with 0 adventures, and preAdventureChecks
 // aborts the run there (2026-12-17, after the day's turns were spent by hand

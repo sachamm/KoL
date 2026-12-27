@@ -14,6 +14,11 @@ import <smmWorksheds.ash>
 import <smmChoir.ash>
 import <smmMayam.ash>
 import <smmYeti.ash>
+import <smmDailyNoBarf.ash>
+
+float forcedNcRiftValue();
+float smmDNBBestLuckyNetValue();
+location smmDNBPlannedLuckyDestination();
 string __unrestricted_version = "0.9";
 
 /*
@@ -3739,14 +3744,32 @@ void setupItems() {
     if (have_effect($effect[Apriling Band Celebration Bop]) == 0) {
         cli_execute("apriling drop");
     }
-    if (!have_item($item[Apriling band saxophone]) && "_aprilBandInstruments".get_property().to_int() < 2) {
-        cli_execute("apriling sax");
-    }
-    if (smmYetiWantsAprilingPiccolo() && !have_item($item[Apriling band piccolo]) && "_aprilBandInstruments".get_property().to_int() < 2) {
-        cli_execute("apriling piccolo");
-    }
-    if (!have_item($item[Apriling band quad tom]) && "_aprilBandInstruments".get_property().to_int() < 2) {
-        cli_execute("apriling drum");
+    if (available_amount($item[Apriling band helmet]) > 0 && "_aprilBandInstruments".get_property().to_int() < 2) {
+        boolean noBarf = smmDNBIsNoBarfNow();
+        boolean yetiWants = smmYetiWantsAprilingPiccolo();
+        float yetiPiccoloVal = yetiWants
+            ? max(1.0, 120.0 * smmYetiAdventuresValue(smmYetiDefaultDrinkAdv(), max(0.0, smmYetiSettingFloat("smm.TurnValue", 4500.0))) / 400.0)
+            : 0.0;
+        boolean canRift = available_amount($item[closed-circuit pay phone]) > 0;
+        float forceVal = noBarf ? forcedNcRiftValue() : 0.0;
+        float luckyNet = noBarf ? smmDNBBestLuckyNetValue() : 0.0;
+        boolean canLucky = noBarf && !inRonin() && my_adventures() > 0 && my_inebriety() <= inebriety_limit() && luckyNet > 0.0;
+        string [int] aprilingPicks = smmDNBAprilingPicks(
+            noBarf,
+            true,
+            "_aprilBandInstruments".get_property().to_int(),
+            have_item($item[Apriling band saxophone]),
+            have_item($item[Apriling band piccolo]),
+            have_item($item[Apriling band tuba]),
+            have_item($item[Apriling band quad tom]),
+            yetiWants, yetiPiccoloVal,
+            canRift, forceVal,
+            18000.0,
+            canLucky, luckyNet);
+        foreach i, pick in aprilingPicks {
+            if ("_aprilBandInstruments".get_property().to_int() >= 2) break;
+            cli_execute("apriling " + pick);
+        }
     }
 
 	if (get_property("_birdOfTheDay") == "")
@@ -6037,11 +6060,18 @@ boolean forcedNcMeasuredTargetSet(string usesPref) {
 // them, and some Fiesta Exits go to better targets. When unsure this says no:
 // that costs a boss's two shadow items, not a stopped garbo.
 boolean forcedNcRiftForceComing(int adventures, int spikes, int avalanches, int freeFights, int freeKills,
-		boolean paidSpikes, boolean paidAvalanches, int fiestaExits, int targetExits) {
+		boolean paidSpikes, boolean paidAvalanches, int fiestaExits, int targetExits, int extraRiftForces) {
 	if (adventures <= 0) return false;
+	if (extraRiftForces > 0) return true;
 	if ((spikes > 0 || avalanches > 0) && (freeFights > 0 || freeKills > 0)) return true;
 	if ((spikes > 0 && paidSpikes) || (avalanches > 0 && paidAvalanches)) return true;
 	return fiestaExits > targetExits;
+}
+
+boolean forcedNcRiftForceComing(int adventures, int spikes, int avalanches, int freeFights, int freeKills,
+		boolean paidSpikes, boolean paidAvalanches, int fiestaExits, int targetExits) {
+	return forcedNcRiftForceComing(adventures, spikes, avalanches, freeFights, freeKills,
+		paidSpikes, paidAvalanches, fiestaExits, targetExits, 0);
 }
 
 string forcedNcTestRiftForce; // tests only: "true" or "false" stands in for the forces left
@@ -6053,13 +6083,40 @@ boolean forcedNcRiftForceComing() {
 	int avalanches = available_amount($item[McHugeLarge left ski]) > 0 && !forcedNcMeasuredTargetSet("_mcHugeLargeAvalancheUses")
 		? max(0, 3 - avalanchesUsed()) : 0;
 	boolean carried = spikes > 0 || avalanches > 0;
+	int extraRiftForces = 0;
+	if (smmDNBIsNoBarfNow()) {
+		boolean sober = my_inebriety() <= inebriety_limit();
+		boolean hasLucky = have_effect($effect[Lucky!]) > 0;
+		boolean hasPayPhone = available_amount($item[closed-circuit pay phone]) > 0;
+		float riftVal = forcedNcRiftValue();
+		float luckyNet = smmDNBBestLuckyNetValue();
+		location plannedLucky = smmDNBPlannedLuckyDestination();
+		boolean canLucky = !inRonin() && my_adventures() > 0 && sober && luckyNet > 0.0
+			&& plannedLucky != $location[none] && can_adventure(plannedLucky);
+		string pkChoice = smmDNBPillKeeperChoice(
+			true,
+			available_amount($item[Eight Days a Week Pill Keeper]) > 0,
+			get_property("_freePillKeeperUsed").to_boolean(),
+			my_adventures() > 0 && sober && hasPayPhone,
+			riftVal,
+			hasLucky,
+			canLucky,
+			luckyNet,
+			false,
+			smmGateCommand("pillkeeper free noncombat"));
+		extraRiftForces = smmDNBUsableRiftForces(
+			true, sober, hasLucky, hasPayPhone, riftVal,
+			available_amount($item[Apriling band tuba]) > 0,
+			get_property("_aprilBandTubaUses").to_int(),
+			pkChoice);
+	}
 	// Taking today's first quest grants Shadow Affinity, so the paid fights that
 	// follow are judged as if it had been granted.
 	return forcedNcRiftForceComing(my_adventures(), spikes, avalanches,
 		carried ? forcedNcFreeCount() : 0, carried ? smmInstaKillsAvailable() : 0,
 		spikes > 0 && forcedNcPaidFightAllowed("_spikolodonSpikeUses", true),
 		avalanches > 0 && forcedNcPaidFightAllowed("_mcHugeLargeAvalancheUses", true),
-		forcedNcFiestaExitsNow(), forcedNcTargetExits());
+		forcedNcFiestaExitsNow(), forcedNcTargetExits(), extraRiftForces);
 }
 
 void grindRufusAndTheShadowRiftsForFree() {
@@ -6171,6 +6228,151 @@ void grindRufusAndTheShadowRiftsForFree() {
 	}
 
 	cprint(cinchUsed() <= 40 || cinchRestsUsed() < 3, "exiting grindRufusAndTheShadowRiftsForFree with: " + cinchUsed() + " cinch and " + cinchRestsUsed() + " cinch rests used", "orange");
+}
+
+// ---------------------------------------------------------------------------
+// nobarf daily resource reclamation helpers (#729)
+
+float smmDNBBestLuckyNetValue() {
+	if (my_id() < 1 || inRonin()) return 0.0;
+	int voa = get_property("valueOfAdventure").to_int();
+	float turnVal = voa > 0 ? to_float(voa) : to_float(kTurnValue);
+	float best = 0.0;
+	foreach zone, prize in smmLuckyPrizes() {
+		if (!can_adventure(zone)) continue;
+		float net = smmIRRewardValue(prize, smmLuckyQuantity(zone)) - turnVal;
+		if (net > best) best = net;
+	}
+	return best;
+}
+
+location smmDNBPlannedLuckyDestination() {
+	if (my_id() < 1 || inRonin()) return $location[none];
+	boolean [location] reachable;
+	reachable[$location[The Oasis]] = can_adventure($location[The Oasis]);
+	float [location] values;
+	foreach zone, prize in smmLuckyPrizes() {
+		reachable[zone] = can_adventure(zone);
+		if (reachable[zone]) values[zone] = smmIRRewardValue(prize, smmLuckyQuantity(zone));
+	}
+	return smmLuckyPick(values, reachable, $location[none], have_effect($effect[Ultrahydrated]) > 0);
+}
+
+boolean smmDNBSpendLuckyOnce(string caller) {
+	if (my_id() < 1 || inRonin() || have_effect($effect[Lucky!]) <= 0 || my_adventures() <= 0
+		|| my_inebriety() > inebriety_limit() || current_round() > 0 || handling_choice()) return false;
+	location dest = smmLuckyDestination($location[none]);
+	if (dest == $location[none] || !can_adventure(dest)) return false;
+	int before = have_effect($effect[Lucky!]);
+	smmAdv1(dest, 1, default_sub());
+	return have_effect($effect[Lucky!]) < before;
+}
+
+boolean smmDNBClaimVoteFreeFightLive(string caller) {
+	if (my_id() < 1) return false;
+	if (!smmDNBShouldClaimVoteFreeFight(
+		smmDNBIsNoBarfNow(),
+		voteMonsterNext(),
+		get_property("_voteFreeFights").to_int(),
+		my_adventures(),
+		my_inebriety() > inebriety_limit(),
+		current_round() > 0,
+		handling_choice(),
+		have_effect($effect[Beaten Up]) > 0,
+		get_property("noncombatForcers") != "",
+		have_effect($effect[Lucky!]) > 0)) return false;
+	if (!wantVoteMonster()) return false;
+	location dest = redirectionDelayLocation();
+	if (dest == $location[none] || !can_adventure(dest)) return false;
+	string macro = default_sub();
+	if (smmGateFightProblem(macro, 0) != "") return false;
+	int before = get_property("_voteFreeFights").to_int();
+	smmAdv1(dest, 1, macro);
+	return get_property("_voteFreeFights").to_int() > before;
+}
+boolean smmDNBVoteFightHook = smmDNBSetVoteFightFn("smmDNBClaimVoteFreeFightLive");
+
+void smmDNBReclaimForcedResourcesNow() {
+	if (my_id() < 1 || !smmDNBIsNoBarfNow() || current_round() > 0 || handling_choice()
+		|| my_inebriety() > inebriety_limit() || my_adventures() <= 0) return;
+
+	smmDNBClaimSheriffPropsNow();
+	smmDNBClaimPhotoEffectsNow();
+	smmDNBClaimVoteFreeFightLive("nobarf");
+
+	// Apriling band tuba: up to 3 forced noncombats at the Shadow Rift (never while Lucky! is active).
+	if (available_amount($item[Apriling band tuba]) > 0 && available_amount($item[closed-circuit pay phone]) > 0
+		&& forcedNcRiftValue() > 0.0) {
+		while (get_property("_aprilBandTubaUses").to_int() < 3 && questStage("questRufus") == 0
+			&& have_effect($effect[Lucky!]) == 0
+			&& my_adventures() > 0 && my_inebriety() <= inebriety_limit()
+			&& current_round() == 0 && !handling_choice()) {
+			if (!forcedNcEnsureNotBeatenUp("Apriling band tuba", "tuba")) return;
+			if (!forcedNcSpendPending()) return;
+			if (!smmDNBUnequipToInventory($item[Apriling band tuba])) break;
+			int before = get_property("_aprilBandTubaUses").to_int();
+			string forcers = smmDGet("noncombatForcers");
+			visit_url("inventory.php?pwd=" + my_hash() + "&iid=" + $item[Apriling band tuba].to_int() + "&action=aprilplay", false, false);
+			if (get_property("_aprilBandTubaUses").to_int() <= before) break;
+			forcedNcMarkPending(forcers);
+			grindRufusAndTheShadowRifts(1);
+			grindRufusAndTheShadowRiftsForFreeHelper();
+		}
+	}
+
+	// Recheck adventures, sobriety, and pending-forcer state after tuba loop before claiming Pill Keeper or Lucky!.
+	if (get_property("noncombatForcers") != "" || current_round() > 0 || handling_choice()
+		|| my_adventures() <= 0 || my_inebriety() > inebriety_limit()) return;
+
+	// Eight Days a Week Pill Keeper: free Sneakisol (forced NC) or Surprise Me (Lucky!), whichever scores higher.
+	float luckyNet = smmDNBBestLuckyNetValue();
+	location plannedLucky = smmDNBPlannedLuckyDestination();
+	boolean canLucky = !inRonin() && my_adventures() > 0 && my_inebriety() <= inebriety_limit()
+		&& luckyNet > 0.0 && plannedLucky != $location[none] && can_adventure(plannedLucky);
+	boolean canRiftNow = my_adventures() > 0 && my_inebriety() <= inebriety_limit()
+		&& available_amount($item[closed-circuit pay phone]) > 0 && questStage("questRufus") == 0;
+	string pkChoice = smmDNBPillKeeperChoice(
+		true,
+		available_amount($item[Eight Days a Week Pill Keeper]) > 0,
+		get_property("_freePillKeeperUsed").to_boolean(),
+		canRiftNow,
+		forcedNcRiftValue(),
+		have_effect($effect[Lucky!]) > 0,
+		canLucky,
+		luckyNet,
+		get_property("noncombatForcers") != "",
+		true);
+	if (pkChoice == "noncombat" && smmGateCommand("pillkeeper free noncombat")) {
+		if (!forcedNcEnsureNotBeatenUp("Pill Keeper Sneakisol", "pillkeeper") || !forcedNcSpendPending()) return;
+		string forcers = smmDGet("noncombatForcers");
+		cli_execute("pillkeeper free noncombat");
+		if (get_property("_freePillKeeperUsed").to_boolean()) {
+			forcedNcMarkPending(forcers);
+			grindRufusAndTheShadowRifts(1);
+			grindRufusAndTheShadowRiftsForFreeHelper();
+		}
+	} else if (pkChoice == "semirare" && smmGateCommand("pillkeeper free semirare")) {
+		location luckyDest = smmDNBPlannedLuckyDestination();
+		if (get_property("noncombatForcers") != "" || luckyDest == $location[none] || !can_adventure(luckyDest)) return;
+		cli_execute("pillkeeper free semirare");
+		if (have_effect($effect[Lucky!]) > 0) smmDNBSpendLuckyOnce("pillkeeper");
+	}
+
+	// Apriling band saxophone: if already owned on a nobarf day and Lucky! is net-positive, spend charges.
+	if (available_amount($item[Apriling band saxophone]) > 0 && get_property("noncombatForcers") == "" && smmDNBBestLuckyNetValue() > 0.0) {
+		while (get_property("_aprilBandSaxophoneUses").to_int() < 3 && have_effect($effect[Lucky!]) == 0
+			&& get_property("noncombatForcers") == ""
+			&& my_adventures() > 0 && my_inebriety() <= inebriety_limit()
+			&& current_round() == 0 && !handling_choice()) {
+			location luckyDest = smmDNBPlannedLuckyDestination();
+			if (luckyDest == $location[none] || !can_adventure(luckyDest)) break;
+			if (!smmDNBUnequipToInventory($item[Apriling band saxophone])) break;
+			int before = get_property("_aprilBandSaxophoneUses").to_int();
+			visit_url("inventory.php?pwd=" + my_hash() + "&iid=" + $item[Apriling band saxophone].to_int() + "&action=aprilplay", false, false);
+			if (get_property("_aprilBandSaxophoneUses").to_int() <= before || have_effect($effect[Lucky!]) <= 0) break;
+			if (!smmDNBSpendLuckyOnce("apriling.sax")) break;
+		}
+	}
 }
 
 

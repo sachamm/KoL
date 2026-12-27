@@ -110,10 +110,15 @@ string kSmmDNGingerbreadKey = "_smm.daily.gingerbread";
 // ---------------------------------------------------------------------------
 // Phase 5 and 6: forced noncombats and the nightcap
 
-void smmDNForcedNoncombats() { smmDLForcedNoncombats(); }
+void smmDNForcedNoncombats() {
+	if (smmDNBIsNoBarfNow()) smmDNBClaimSheriffPropsNow();
+	smmDLForcedNoncombats();
+	if (smmDNBIsNoBarfNow() && forcedNcFailure == "") smmDNBReclaimForcedResourcesNow();
+}
 // A mushroom visit still owed is retried first, once the gate passes (garden.md 5.1).
 void smmDNBeforeOverdrunk() {
 	smmGardenRetryMushroom();
+	if (smmDNBIsNoBarfNow()) smmDNBReclaimForcedResourcesNow();
 	smmDLBeforeOverdrunk();
 }
 

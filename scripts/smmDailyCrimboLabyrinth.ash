@@ -48,6 +48,7 @@ import <smmCompletion.ash>
 import <smmDailyCrimbo.ash>
 import <smmDailyCrimboSplit.ash>
 import <smmDailyCrimboPiles.ash>
+import <smmDailyNoBarf.ash>
 
 boolean smmDCLSplitSettings =
 	smmDDeclare(kSmmDCSwitchTurnSplit, "false", "kill switch: turn split (k, O, X, P(e), veins)")
@@ -489,6 +490,7 @@ string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, 
 	if (forLocket) spec.append(", +equip combat lover's locket");
 	if (fkSource == "Chest X-Ray" || fkSource == "Reflex Hammer") spec.append(", +equip Lil' Doctor&trade; bag");
 	else if (fkSource == "Heartstone: BOOM") spec.append(", +equip Heartstone");
+	else if (fkSource == "Assert Your Authority") spec.append(", +equip Sheriff pistol, +equip Sheriff badge, +equip Sheriff moustache");
 	else if (fkSource == "Fire the Jokester's Gun") spec.append(", +equip The Jokester's gun");
 	if (overdrunkWineglass) spec.append(", +equip Drunkula's wineglass");
 	// Optional after-combat passives weighted strictly below 1000 so elemental
@@ -3634,6 +3636,10 @@ boolean smmDCLHeartstoneBoomOk(boolean [string] skipped, boolean unlocked, int u
 	return !(skipped contains "Heartstone: BOOM") && smmHBoomAvailable(unlocked, used, wearable);
 }
 
+boolean smmDCLAssertAuthorityOk(boolean [string] skipped, boolean hasPistol, boolean hasBadge, boolean hasMoustache, int castUsed) {
+	return !(skipped contains "Assert Your Authority") && smmDNBAssertAvailable(hasPistol, hasBadge, hasMoustache, castUsed);
+}
+
 // Next available 0-turn free-kill source in lowest slot/ray opportunity-cost
 // order (excludes Spit jurassic acid which is a turn-consuming Yellow Ray, #370).
 string smmDCLNextFreeKill(boolean locketNeeded, float crimboEv, float garboBaseline, boolean [string] skipped) {
@@ -3644,6 +3650,7 @@ string smmDCLNextFreeKill(boolean locketNeeded, float crimboEv, float garboBasel
 	if (!(skipped contains "Chest X-Ray") && available_amount($item[Lil' Doctor&trade; bag]) > 0 && get_property("_chestXRayUsed").to_int() < 3) return "Chest X-Ray";
 	if (!(skipped contains "replica bat-oomerang") && item_amount($item[replica bat-oomerang]) > 0 && get_property("_usedReplicaBatoomerang").to_int() < 3) return "replica bat-oomerang";
 	if (!(skipped contains "Fire the Jokester's Gun") && available_amount($item[The Jokester's gun]) > 0 && !get_property("_firedJokestersGun").to_boolean()) return "Fire the Jokester's Gun";
+	if (smmDCLAssertAuthorityOk(skipped, available_amount($item[Sheriff pistol]) > 0, available_amount($item[Sheriff badge]) > 0, available_amount($item[Sheriff moustache]) > 0, get_property("_assertYourAuthorityCast").to_int())) return "Assert Your Authority";
 	if (!(skipped contains "Free-For-All") && have_skill($skill[Free-For-All]) && have_effect($effect[Everything Looks Red]) == 0) return "Free-For-All";
 	skill wrath = smmDCSkill("Wrath Enthusiast");
 	if (!(skipped contains "Wrath Enthusiast") && wrath != $skill[none] && have_skill(wrath) && have_effect($effect[Everything Looks Red]) == 0) return "Wrath Enthusiast";
@@ -3670,6 +3677,14 @@ boolean smmDCLFreeKillReadyNow(string fk) {
 	}
 	if (fk == "Chest X-Ray") return have_equipped($item[Lil' Doctor&trade; bag]);
 	if (fk == "Fire the Jokester's Gun") return have_equipped($item[The Jokester's gun]);
+	if (fk == "Assert Your Authority") {
+		return smmDNBAssertReady(
+			have_equipped($item[Sheriff pistol]),
+			have_equipped($item[Sheriff badge]),
+			have_equipped($item[Sheriff moustache]),
+			get_property("_assertYourAuthorityCast").to_int(),
+			have_skill($skill[Assert Your Authority]));
+	}
 	skill sk = smmDCSkill(fk);
 	return sk != $skill[none] && have_skill(sk) && my_mp() >= mp_cost(sk);
 }
@@ -3774,6 +3789,7 @@ void smmDCFreeKills() {
 		fkBaseline = fromEv;
 	}
 	float garboBase = max(fkBaseline.to_float(), smmDCEffectiveTurnValue().to_float());
+	if (smmDNBIsNoBarfNow()) smmDNBClaimSheriffPropsNow();
 	smmDCLPool();
 	int prevAA = get_auto_attack();
 	familiar prevFam = my_familiar();
@@ -4497,6 +4513,7 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	int floor = smmDSettingInt("crimboHpFloor");
 	// dress and run the mood first: the outfit changes maximum HP, which the checks below are about
 	// #715: if this 2-letter room plans to use Reflex Hammer, reserve an acc slot for Lil' Doctor bag.
+	if (smmDNBIsNoBarfNow()) smmDNBMaybeClaimVoteFreeFight(task);
 	boolean prevReflex = smmDCLNeedReflexBag;
 	smmDCLNeedReflexBag = false;
 	if (smmDSettingBool("crimboBanishRooms") && smmDCLGemMonsters(room.name) == 2 && !smmDCLNonGemBanishedNow(room)) {
@@ -5845,6 +5862,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		foreach ai, act in actions {
 			smmDRequireEpoch(epoch);
 			if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) { smmDCLStop("within rollover buffer", false); return; }
+			if (smmDNBIsNoBarfNow()) smmDNBMaybeClaimVoteFreeFight(task);
 			if (act.value < uFloor) break;
 			if (taintedElem contains act.element) continue;
 			boolean atTie = pileTieLimit >= 0 && act.value < tieTop;
