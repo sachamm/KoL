@@ -1232,6 +1232,9 @@ int smmDTSinkTurnsFrom(string command) {
 	matcher m = create_matcher("turns=([0-9]+)", command);
 	return m.find() ? m.group(1).to_int() : 0;
 }
+OverdrunkSink [int] smmDTOverdrunkExtraSinks() {
+	return smmDCLOverdrunkSinksNow();
+}
 boolean smmDTOverdrunkSinkRun(string name, string command) {
 	if (smmDLExcessFenceBlocked()) {
 		print("smmDaily: " + name + " not started: fenced items remain unreconciled", "red");
@@ -1241,6 +1244,12 @@ boolean smmDTOverdrunkSinkRun(string name, string command) {
 	if (smmDLastCallOn() && smmDSecondsToCutoff() < 0) {
 		smmDLog(task, "NOTE", name + " not started: inside last call (" + smmDSecondsToRollover() + " seconds to rollover; plan v5 1.12 b)");
 		return false;
+	}
+	if (command.starts_with("smm_crimbo_overdrunk ")) {
+		string [int] parts = split_string(command.substring(length("smm_crimbo_overdrunk ")), " ");
+		int turns = count(parts) > 0 ? parts[0].to_int() : 0;
+		int minFloor = count(parts) > 1 ? parts[1].to_int() : 1001;
+		return smmDCLRunOverdrunkLabyrinth(task, turns, minFloor);
 	}
 	if (!smmDTIsGarboSinkCommand(command)) return cli_execute(command);
 	int turns = smmDTSinkTurnsFrom(command);
@@ -2629,6 +2638,7 @@ boolean smmDTRegisterAll() {
 	smmDHookDeferredAfter = "smmDTDeferredAfter";
 	smmDHookProtectedTurns = "smmDTDeferredProtectedTurns";
 	gOverdrunkSinkRunner = "smmDTOverdrunkSinkRun"; // #416: the excess burn's garbo sink
+	gOverdrunkExtraSinksFn = "smmDTOverdrunkExtraSinks"; // #715: Crimbo 2026 overdrunk POI & wineglass combat sinks
 	smmDHookFinishGoesOn = "smmDTFinishGoesOn"; // plan v5 1.12 (c), (e)
 	return true;
 }

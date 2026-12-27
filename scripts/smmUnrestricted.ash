@@ -6031,6 +6031,14 @@ void beforeOverdrunkGoodNight() {
 // through the fence, the chosen garbo worker and the purchase markers like every other garbo
 // start of the day (#416). Empty, as when run by hand: the command is run as it is.
 string gOverdrunkSinkRunner;
+string gOverdrunkExtraSinksFn;
+OverdrunkSink [int] smmMergeOverdrunkSinks(OverdrunkSink [int] base, OverdrunkSink [int] extra) {
+	OverdrunkSink [int] merged;
+	foreach i, s in base merged[count(merged)] = s;
+	foreach i, s in extra merged[count(merged)] = s;
+	sort merged by -value.value;
+	return merged;
+}
 boolean burnOverdrunkSinkRun(string name, string command) {
 	string choir = smmChoirProblem(); // #647: a sink may be garbo, which clears the between-battle script
 	if (choir != "") { print("not started: " + name + ": " + choir, "red"); return false; }
@@ -6086,7 +6094,12 @@ void burnOverdrunkExcess() {
 	int excess = burnOverdrunkAdventures() + adventureGainAtRollover(true) - 200;
 	print("burnOverdrunkExcess: " + max(0, excess) + " adventures would pass 200 at rollover"
 		+ (gOverdrunkBurnMax >= 0 ? " (at most " + gOverdrunkBurnMax + " fit before the cutoff)" : ""), "green");
-	gOverdrunkLapsed = burnOverdrunkExcessFrom(excess, overdrunkSinks(), gOverdrunkBurnMax, 11 - get_property("_freeBeachWalksUsed").to_int());
+	OverdrunkSink [int] sinks = overdrunkSinks();
+	if (gOverdrunkExtraSinksFn != "") {
+		OverdrunkSink [int] extra = call OverdrunkSink [int] gOverdrunkExtraSinksFn();
+		sinks = smmMergeOverdrunkSinks(sinks, extra);
+	}
+	gOverdrunkLapsed = burnOverdrunkExcessFrom(excess, sinks, gOverdrunkBurnMax, 11 - get_property("_freeBeachWalksUsed").to_int());
 	cprint(gOverdrunkLapsed > 0, gOverdrunkLapsed + " adventures will still pass 200 at rollover: " + gOverdrunkLapseWhy, "red");
 }
 
