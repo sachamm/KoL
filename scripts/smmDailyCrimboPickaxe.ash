@@ -370,6 +370,7 @@ string smmDCPIo(string op, string arg) {
 		case "meat": return my_meat().to_string();
 		case "have": return item_amount(pickaxe).to_string();
 		case "inshop": return shop_amount(pickaxe).to_string();
+		case "shoplimit": return shop_limit(pickaxe).to_string();
 		case "shopprice": return shop_price(pickaxe).to_string();
 		case "mallcached": return historical_price(pickaxe).to_string();
 		case "mallsearch":
@@ -502,6 +503,12 @@ int smmDCPListManagedPickaxes(string task, boolean doRefresh, int ask, int mall)
 	return 0;
 }
 
+// Pickaxe player-only mall price at depth 5, excluding Uncle P and our own shop lot.
+int smmDCPGemPickaxeMallExclOwn(string searchOut, int ownPrice, int ownQty) {
+	if (searchOut == "") return 0;
+	return smmSpendMallDepthPriceFrom(smmSpendPlayerTiers(smmSpendParseMallTiers(searchOut)), 5, max(0, ownPrice), max(0, ownQty));
+}
+
 int smmDCPListManagedPickaxes(string task, boolean doRefresh) {
 	SmmPXGemGate gate = smmPXGemGateFrom(smmDCPMode(), smmDCPGemMode(), smmDGet(kSmmPXLotsKey));
 	if (!gate.listManaged) return 0;
@@ -519,7 +526,10 @@ int smmDCPListManagedPickaxes(string task, boolean doRefresh) {
 		return 0;
 	}
 	int today = smmDCPIo("today").to_int();
-	int mall = smmDCPickaxeMallSeen(smmDCPIo("mallsearch"));
+	int inShop = smmDCPIoInt("inshop");
+	int shopPrice = inShop > 0 ? smmDCPIoInt("shopprice") : 0;
+	int ownQty = inShop > 0 ? smmDCGemOwnQtyFrom(inShop, smmDCPIoInt("shoplimit")) : 0;
+	int mall = smmDCPGemPickaxeMallExclOwn(smmDCPIo("mallsearch"), shopPrice, ownQty);
 	SmmPXTrend trend = smmPXTrendFrom(smmDCPIo("pricegun"), today);
 	int ask = smmPXAsk(mall, trend.yesterday, trend.steady);
 	return smmDCPListManagedPickaxes(task, false, ask, mall);
@@ -553,6 +563,22 @@ string smmDCPRunLine(SmmDCPRun run) {
 		+ (run.coupons > 0 ? " and " + run.coupons + (run.coupons == 1 ? " coupon" : " coupons") + (act ? " for " + run.couponMeat : "") : "")
 		+ ", " + (act ? "listed " : "would list ") + (act ? run.listed : run.bought) + " at " + run.ask
 		+ "; buy test 0.87 x " + run.reference + "; ended: " + run.ended;
+}
+
+string smmDCPSalesMarginTextFrom(int salesUnits, int saleMeat, int gone, int goneCost, int goneAssumed, int goneGem, int goneGemForgone, int heldLost, boolean uncertain) {
+	int gonePaid = max(0, gone - goneGem - goneAssumed);
+	boolean exact = (salesUnits == gone && goneAssumed == 0 && heldLost == 0 && !uncertain);
+	if (exact && goneGem == 0) {
+		return "; realised margin " + (saleMeat - goneCost);
+	}
+	if (exact && gonePaid == 0 && goneGem > 0) {
+		return "; gem cash receipts " + saleMeat + ", forgone basis " + goneGemForgone + ", realised economic uplift " + (saleMeat - goneGemForgone);
+	}
+	if (salesUnits != gone) {
+		return "; the counts differ, realised margin not exact: " + (saleMeat - goneCost);
+	}
+	return "; mixed or uncertain pool (attribution not exact; paid cost " + goneCost + ", gem forgone " + goneGemForgone
+		+ (heldLost > 0 ? ", held lost " + heldLost : "") + ")";
 }
 
 SmmDCPRun smmDCPLadder(string mode) {
@@ -598,7 +624,7 @@ SmmDCPRun smmDCPLadder(string mode) {
 		smmDCPNote("since the last look: " + sales.units + " sold for " + sales.meat + " Meat (shop log); " + book.gone + " left the stock, cost " + book.goneCost
 			+ (book.goneAssumed > 0 ? " (" + book.goneAssumed + " at an assumed cost)" : "")
 			+ (book.goneGem > 0 ? " (" + book.goneGem + " gem-crafted, forgone " + book.goneGemForgone + ")" : "")
-			+ (sales.units != book.gone ? "; the two counts differ, so the margin is not exact" : "; realised margin " + (sales.meat - book.goneCost)));
+			+ smmDCPSalesMarginTextFrom(sales.units, sales.meat, book.gone, book.goneCost, book.goneAssumed, book.goneGem, book.goneGemForgone, book.heldLost, book.uncertain || shopLogUncertain));
 	// The books are kept in act, and in any mode while the ledger holds stock: a sale it
 	// does not record would be taken off the day's net again at every later look.
 	if (act || smmDGet(kSmmPXLotsKey) != "") {
@@ -851,6 +877,73 @@ void smmDCPRun() {
 // ---------------------------------------------------------------------------
 // Gem-to-pickaxe crafting at A Demonic Store (ROW1794-1798, v6 PR 4b, #707)
 
+int smmDCPGemWeekVolFloorFrom(float vol) {
+	return vol > 0.0 ? floor(vol).to_int() : 0;
+}
+
+// Subtract simulated Museum-conversion gem consumption from spare gems so
+// report mode and act mode allocate from identical post-Museum spare gems.
+int [string] smmDCPGemApplyMuseumReserveFrom(int [string] spareGems, int [string] museumGemsNeeded) {
+	int [string] out;
+	foreach gemName, qty in spareGems {
+		int need = (museumGemsNeeded contains gemName) ? max(0, museumGemsNeeded[gemName]) : 0;
+		out[gemName] = max(0, max(0, qty) - need);
+	}
+	return out;
+}
+
+// Read-only estimate of elemental gems smmDCShopMuseumRows will consume from
+// spare gems (uses smmDCMakeWantPreview; writes zero preferences, sends zero buys).
+int [string] smmDCPGemMuseumNeededNow() {
+	int [string] needed;
+	coinmaster store = "A Demonic Store".to_coinmaster();
+	if (store == $coinmaster[none]) return needed;
+	string pending = smmDGet(kSmmPXGemPendingKey);
+	int [string] spareLeft;
+	foreach gemName in smmPXGemRowMap() {
+		item g = smmDCItem(gemName);
+		spareLeft[gemName] = g == $item[none] ? 0 : smmDCGemsForMarket(g);
+	}
+	foreach name, gemName in smmDCOneGemRows() {
+		if (!(spareLeft contains gemName)) continue;
+		if (smmPXGemPendingBlocksItem(pending, name) || smmPXGemPendingBlocksItem(pending, gemName)) continue;
+		item it = smmDCItem(name);
+		item gem = smmDCItem(gemName);
+		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
+		float worth = smmDCValue(it);
+		float gemVal = smmDCValue(gem);
+		if (gemVal <= 0.0 || gemVal >= worth) continue;
+		int want = min(smmDCMakeWantPreview(it, "_smm.daily.crimboMade." + it.to_int(), 1), max(0, smmDCMuseumGap(it)));
+		int useGems = min(want, spareLeft[gemName]);
+		if (useGems > 0) { needed[gemName] += useGems; spareLeft[gemName] -= useGems; }
+	}
+	foreach name, gemName in smmDCTenGemRows() {
+		if (!(spareLeft contains gemName)) continue;
+		if (smmPXGemPendingBlocksItem(pending, name) || smmPXGemPendingBlocksItem(pending, gemName)) continue;
+		item it = smmDCItem(name);
+		item gem = smmDCItem(gemName);
+		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
+		if (!smmDCCraftBeatsMall(10, max(smmDCValue(gem), mall_price(gem).to_float()), mall_price(it))) continue;
+		int want = min(smmDCMakeWantPreview(it, "_smm.daily.crimboMade." + it.to_int(), 10), max(0, smmDCMuseumGap(it)));
+		int copies = min(want, spareLeft[gemName] / 10);
+		if (copies > 0) { needed[gemName] += copies * 10; spareLeft[gemName] -= copies * 10; }
+	}
+	foreach name, gemName in smmDCHundredGemRows() {
+		if (!(spareLeft contains gemName)) continue;
+		if (name == "familiar shackle" && !smmDSettingBool("crimboFamiliarShackleSafe")) continue;
+		if (smmPXGemPendingBlocksItem(pending, name) || smmPXGemPendingBlocksItem(pending, gemName)) continue;
+		item it = smmDCItem(name);
+		item gem = smmDCItem(gemName);
+		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
+		float gemCost = max(smmDCValue(gem), mall_price(gem).to_float());
+		if (smmDCMuseumGap(it) > 0 && spareLeft[gemName] >= 100 && smmDCCraftBeatsMall(100, gemCost, mall_price(it))) {
+			needed[gemName] += 100;
+			spareLeft[gemName] -= 100;
+		}
+	}
+	return needed;
+}
+
 string smmDCPGemTestIo;
 
 string smmDCPGemIo(string op, string arg) {
@@ -883,7 +976,8 @@ string smmDCPGemIo(string op, string arg) {
 		case "shoplimit": return pickaxe == $item[none] ? "0" : shop_limit(pickaxe).to_string();
 		case "shopprice": return pickaxe == $item[none] ? "0" : shop_price(pickaxe).to_string();
 		case "mallsearch": return pickaxe == $item[none] ? "" : smmSpendSearchMallOutput(pickaxe);
-		case "weekvol": return pickaxe == $item[none] ? "0" : round(smmDCMarket(pickaxe).weekDailyVolume).to_string();
+		case "weekvol": return pickaxe == $item[none] ? "0" : smmDCPGemWeekVolFloorFrom(smmDCMarket(pickaxe).weekDailyVolume).to_string();
+		case "museumgems": return smmDCPGemMuseumNeededNow()[arg].to_string();
 		case "savepage": {
 			buffer b;
 			b.append("smmdaily " + smmDEpoch() + " crimbo26 shop (password hashes redacted)\n");
@@ -898,12 +992,6 @@ string smmDCPGemIo(string op, string arg) {
 string smmDCPGemIo(string op) { return smmDCPGemIo(op, ""); }
 int smmDCPGemIoInt(string op, string arg) { return smmDCPGemIo(op, arg).to_int(); }
 int smmDCPGemIoInt(string op) { return smmDCPGemIo(op, "").to_int(); }
-
-// Pickaxe player-only mall price at depth 5, excluding Uncle P and our own shop lot.
-int smmDCPGemPickaxeMallExclOwn(string searchOut, int ownPrice, int ownQty) {
-	if (searchOut == "") return 0;
-	return smmSpendMallDepthPriceFrom(smmSpendPlayerTiers(smmSpendParseMallTiers(searchOut)), 5, max(0, ownPrice), max(0, ownQty));
-}
 
 // Build bounded competing resale rows (1/10/100-gem rows) for the joint allocator.
 // In report mode uses read-only smmDCMakeWantPreview so zero daily target prefs are written.
@@ -1051,12 +1139,14 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 	int ownQty = smmDCGemOwnQtyFrom(inShop, shopLim);
 	int pickaxeMall = smmDCPGemPickaxeMallExclOwn(smmDCPGemIo("mallsearch"), shopPrice, ownQty);
 	int lastSale = smmDGet(kSmmDCPLastSaleKey).to_int();
-	int weekVol = smmDCPGemIoInt("weekvol");
+	int weekVol = smmDCPGemWeekVolFloorFrom(smmDCPGemIo("weekvol").to_float());
 	int maxPerDay = max(0, smmDSettingInt("crimboGemPickaxeMaxPerDay"));
 	int maxStock = max(0, smmDSettingInt("crimboGemPickaxeMaxStock"));
 	int effCap = smmPXGemEffectiveDailyCapFrom(maxPerDay, weekVol);
 
 	int [string] availGems;
+	int [string] museumNeed;
+	if (reportOnly && !smmDTestMode) museumNeed = smmDCPGemMuseumNeededNow();
 	int [string] gemAsks;
 	SmmPXGemProfit [string] profits;
 	boolean anyMarketOk = false;
@@ -1064,6 +1154,7 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 	foreach gemName, rowId in rowMap {
 		item g = smmDCItem(gemName);
 		availGems[gemName] = smmDCPGemIoInt("sparegem", gemName);
+		if (reportOnly && smmDTestMode) museumNeed[gemName] = smmDCPGemIoInt("museumgems", gemName);
 		int gAsk = 0;
 		int gYday = 0;
 		boolean parkedOrBlocked = false;
@@ -1085,6 +1176,7 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 		if (length(ratioSummary) > 0) ratioSummary.append("; ");
 		ratioSummary.append(smmPXGemElemFrom(gemName) + " " + (profits[gemName].ok ? (round(profits[gemName].ratio * 1000.0) / 1000.0) + "x" : profits[gemName].reason));
 	}
+	if (reportOnly) availGems = smmDCPGemApplyMuseumReserveFrom(availGems, museumNeed);
 
 	string lotsText = smmDGet(kSmmPXLotsKey);
 	boolean lotsValid = smmPXLotsValidFrom(lotsText);
@@ -1103,7 +1195,7 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 	elig.ladderMode = ladderMode;
 	elig.gemMode = gemMode;
 	elig.reportPreview = reportOnly;
-	elig.externalBuyFence = smmDGet("smm.daily.buyFence") != "";
+	elig.externalBuyFence = smmDBuyFenceExternalFor(task);
 	elig.dryRun = smmSpendDryRun();
 	elig.pending = smmDGet(kSmmPXGemPendingKey);
 	elig.stopWhy = smmDGet(kSmmPXGemStopKey);
@@ -1277,18 +1369,7 @@ string [int] smmDCPPnlLinesFrom(string mode, string boughtToday, string coupons,
 	lines[0] = "pickaxe ladder [" + mode + "]: bought " + count(costs) + " for " + smmPXSum(costs) + " Meat; coupons " + smmPXField(coupons, 0) + " for " + smmPXField(coupons, 1) + " Meat"
 		+ (gemMade.total > 0 || gemMode == "act" ? "; gem-crafted [" + gemMode + "] " + gemMade.total : "");
 
-	boolean exact = (sales == gone && goneAssumed == 0 && heldLost == 0 && uncertain == 0);
-	string marginText;
-	if (exact && goneGem == 0) {
-		marginText = "; realised margin " + (saleMeat - goneCost);
-	} else if (exact && gonePaid == 0 && goneGem > 0) {
-		marginText = "; gem cash receipts " + saleMeat + ", forgone basis " + goneGemForgone + ", realised economic uplift " + (saleMeat - goneGemForgone);
-	} else if (sales != gone) {
-		marginText = "; the counts differ, realised margin not exact: " + (saleMeat - goneCost);
-	} else {
-		marginText = "; mixed or uncertain pool (attribution not exact; paid cost " + goneCost + ", gem forgone " + goneGemForgone
-			+ (heldLost > 0 ? ", held lost " + heldLost : "") + ")";
-	}
+	string marginText = smmDCPSalesMarginTextFrom(sales, saleMeat, gone, goneCost, goneAssumed, goneGem, goneGemForgone, heldLost, uncertain != 0);
 	lines[1] = "pickaxe ladder sales: " + sales + " for " + saleMeat + " Meat; " + gone + " left the stock, cost " + goneCost
 		+ (goneAssumed > 0 ? " (" + goneAssumed + " at an assumed cost)" : "")
 		+ (goneGem > 0 ? " (" + goneGem + " gem-crafted, forgone " + goneGemForgone + ")" : "")

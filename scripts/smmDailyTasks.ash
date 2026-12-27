@@ -1529,7 +1529,7 @@ void smmDTCrimboShopClose() {
 		if (gRun.haltedPending) smmDCShopRows(task, true); // unrelated gems still convert; pending gem stays quarantined
 		else {
 			smmDCShopResaleRows(task, gRun.plan.rowCopies);
-			smmDCShopRows(task, true, "Hell diamond"); // preserve non-elemental Hell diamond resale rows
+			smmDCShopRows(task, true); // covers Hell diamond rows + any remaining mall-funded 1-gem resale allowance
 		}
 	} else {
 		smmDCPGemPickaxeRun(task, shopWhy, snap);

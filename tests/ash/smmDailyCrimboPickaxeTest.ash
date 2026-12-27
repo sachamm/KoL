@@ -156,6 +156,7 @@ string fxIo(string op, string arg) {
 		case "meat": return fxMeat.to_string();
 		case "have": return fxHave.to_string();
 		case "inshop": return fxInShop.to_string();
+		case "shoplimit": return "0";
 		case "shopprice": return fxShopPrice.to_string();
 		case "mallcached": return fxCached.to_string();
 		case "mallsearch": return fxSearch != "" ? fxSearch : "  16,777,215 @ 900,000 meat\n  20 @ " + to_string(fxMall, "%,d") + " meat\n";
@@ -278,6 +279,8 @@ int fxGemShopPrice;
 int fxGemShopLimit;
 string fxGemMallSearch;
 int fxGemWeekVol;
+string fxGemWeekVolStr;
+int [string] fxGemMuseumNeed;
 int fxGemBuyPickDelta;
 int fxGemBuyGemDelta;
 int fxGemBuyMeatDelta;
@@ -332,7 +335,8 @@ string fxGemIo(string op, string arg) {
 		case "shoplimit": return fxGemShopLimit.to_string();
 		case "shopprice": return fxGemShopPrice.to_string();
 		case "mallsearch": return fxGemMallSearch;
-		case "weekvol": return fxGemWeekVol.to_string();
+		case "weekvol": return fxGemWeekVolStr != "" ? fxGemWeekVolStr : fxGemWeekVol.to_string();
+		case "museumgems": return fxGemMuseumNeed[arg].to_string();
 		case "savepage": return "true";
 	}
 	abort("fxGemIo: unknown op " + op);
@@ -386,6 +390,8 @@ void fxGemReset(string ladderMode, string gemMode) {
 	fxGemShopLimit = 0;
 	fxGemMallSearch = "  16,777,215 @ 900,000 meat\n  10 @ 1,610,000 meat\n";
 	fxGemWeekVol = 40;
+	fxGemWeekVolStr = "";
+	clear(fxGemMuseumNeed);
 	fxGemBuyPickDelta = 1;
 	fxGemBuyGemDelta = -1000;
 	fxGemBuyMeatDelta = 0;
@@ -576,6 +582,92 @@ void testGemPickaxePR4b() {
 		check(crimboSrc.contains_text("!smmDCArbitrageOn() && smmDGet(madeSalesKey).to_int() >= oldShare")
 			&& pxSrc.contains_text("smmDCOneGemResaleCapFrom("),
 			"both smmDCPGemCompeteRowsNow and smmDCShopResaleRows enforce the oldShare + smmDCArbitrageOk gate");
+
+		// 15. agent-review P2-1: floor(weekDailyVolume) before dividing by 4 (never round)
+		check(smmDCPGemWeekVolFloorFrom(3.71) == 3 && smmPXGemEffectiveDailyCapFrom(2, smmDCPGemWeekVolFloorFrom(3.71)) == 0,
+			"fractional weekDailyVolume 3.71 floors to 3 -> cap 0");
+		check(smmDCPGemWeekVolFloorFrom(4.0) == 4 && smmPXGemEffectiveDailyCapFrom(2, smmDCPGemWeekVolFloorFrom(4.0)) == 1,
+			"weekDailyVolume 4.0 -> cap 1");
+		check(smmDCPGemWeekVolFloorFrom(7.99) == 7 && smmPXGemEffectiveDailyCapFrom(2, smmDCPGemWeekVolFloorFrom(7.99)) == 1,
+			"fractional weekDailyVolume 7.99 floors to 7 -> cap 1");
+		check(smmDCPGemWeekVolFloorFrom(8.0) == 8 && smmPXGemEffectiveDailyCapFrom(2, smmDCPGemWeekVolFloorFrom(8.0)) == 2,
+			"weekDailyVolume 8.0 -> cap 2");
+		fxGemReset("act", "act");
+		fxGemWeekVolStr = "3.71";
+		gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+		check(gr.planned == 0 && gr.crafted == 0 && !fxGemCalled("buy"),
+			"end-to-end act run with weekDailyVolume 3.71 crafts 0 pickaxes: planned=" + gr.planned + " crafted=" + gr.crafted);
+
+		// 16. agent-review P2-2: report mode subtracts simulated Museum gem consumption to match act mode
+		fxGemReset("act", "report");
+		fxGemHave["Hell amethyst"] = 1000; fxGemSpare["Hell amethyst"] = 1000;
+		fxGemHave["Hell emerald"] = 0; fxGemSpare["Hell emerald"] = 0;
+		fxGemMuseumNeed["Hell amethyst"] = 10;
+		SmmDCPGemRun grRep = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+		fxGemReset("act", "act");
+		fxGemHave["Hell amethyst"] = 990; fxGemSpare["Hell amethyst"] = 990; // after smmDCShopMuseumRows spent 10
+		fxGemHave["Hell emerald"] = 0; fxGemSpare["Hell emerald"] = 0;
+		SmmDCPGemRun grAct = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+		check(grRep.planned == 0 && grAct.planned == 0 && grAct.crafted == 0,
+			"1000 spare gems minus 10 Museum gems yields 0 pickaxes in both report (" + grRep.planned + ") and act (" + grAct.planned + ")");
+		// With 1010 spare gems and 10 Museum gems, both report and act plan 1 pickaxe
+		fxGemReset("act", "report");
+		fxGemHave["Hell amethyst"] = 1010; fxGemSpare["Hell amethyst"] = 1010;
+		fxGemHave["Hell emerald"] = 0; fxGemSpare["Hell emerald"] = 0;
+		fxGemMuseumNeed["Hell amethyst"] = 10;
+		grRep = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+		fxGemReset("act", "act");
+		fxGemHave["Hell amethyst"] = 1000; fxGemSpare["Hell amethyst"] = 1000;
+		fxGemHave["Hell emerald"] = 0; fxGemSpare["Hell emerald"] = 0;
+		grAct = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+		check(grRep.planned == 1 && grAct.planned == 1 && grAct.crafted == 1,
+			"1010 spare gems minus 10 Museum gems yields 1 pickaxe in both report (" + grRep.planned + ") and act (" + grAct.planned + ")");
+
+		// 17. agent-review P3: ladder reconciliation journal uses forgone-basis / paid-vs-gem attribution
+		fxNewDay("act");
+		smmDTestProps["smm.daily.crimboPickaxeFloat"] = "1"; // prevent new buys so only reconciliation runs
+		smmDTestProps[kSmmPXLotsKey] = "20261227:0:g:l:amethyst:660000";
+		smmDTestProps[kSmmDCPSaleSeenKey] = "0:0";
+		fxInShop = 0;
+		fxShopLog = "1: 12/28/26 10:00:00 Buyer bought 1 (Crimbonium pickaxe) for 1,600,000 Meat.";
+		smmDCPLadder("act");
+		check(fxNoted("gem cash receipts 1600000, forgone basis 660000, realised economic uplift 940000") && !fxNoted("realised margin 1600000"),
+			"reconciliation journal reports gem forgone-basis uplift instead of full proceeds as margin");
+		string mixNote = smmDCPSalesMarginTextFrom(2, 3200000, 2, 900000, 0, 1, 660000, 0, false);
+		check(mixNote.contains_text("mixed or uncertain pool") && !mixNote.contains_text("realised margin"),
+			"mixed paid+gem reconciliation journal refuses misleading single margin: " + mixNote);
+
+		// 18. Codex P2-4: crimbo.store.lab's own nobuy fence allows crafting; external buyFence blocks it
+		fxGemReset("act", "act");
+		smmDTestProps[kSmmDBuyFenceKey] = "true|true|true|1000|";
+		string savedFenceTask = smmDBuyFenceTask;
+		try {
+			smmDBuyFenceTask = "crimbo.store.lab";
+			gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+			check(gr.crafted == 2, "task-owned nobuy fence on crimbo.store.lab does not block gem-pickaxe crafting: " + gr.crafted + " / " + gr.ended);
+			fxGemReset("act", "act");
+			smmDTestProps[kSmmDBuyFenceKey] = "true|true|true|1000|";
+			smmDBuyFenceTask = ""; // external fence
+			gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+			check(gr.crafted == 0 && !fxGemCalled("buy") && gr.ended.contains_text("external buy fence"),
+				"external buy fence still blocks gem-pickaxe crafting: " + gr.ended);
+		} finally {
+			smmDBuyFenceTask = savedFenceTask;
+		}
+
+		// 19. Codex P2-5: smmDCPListManagedPickaxes uses own-lot-excluded market price (never anchored to own 1M lot)
+		fxNewDay("act");
+		smmDTestProps[kSmmPXLotsKey] = "20261228:0:g:h:amethyst:660000";
+		smmDTestProps[kSmmPXHeldKey] = "1";
+		smmDTestProps[kSmmDCPUnlistedKey] = "1";
+		fxHave = 1;
+		fxInShop = 5;
+		fxShopPrice = 1000000;
+		fxSearch = "  16,777,215 @ 900,000 meat\n  5 @ 1,000,000 meat\n  10 @ 1,600,000 meat\n";
+		fxPricegun = pricegunJson("2026-12-24=2200000.0,2026-12-25=2000000.0,2026-12-26=1800000.0,2026-12-27=1600000.0"); // falling -> steady=false
+		int listedExcl = smmDCPListManagedPickaxes("crimbo.store.lab", false);
+		check(listedExcl == 1 && fxShopPrice == 1599999,
+			"own-lot-excluded listing ignores 5 own copies at 1,000,000 and lists at 1,599,999: listed=" + listedExcl + " price=" + fxShopPrice);
 	} finally {
 		smmDCPGemTestIo = "";
 	}

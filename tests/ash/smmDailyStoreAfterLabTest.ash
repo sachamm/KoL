@@ -63,10 +63,10 @@ void testWiring() {
 	check(closeShop.contains_text("smmDCShopMuseumRows(task, true)") && closeShop.contains_text("smmDCPGemPickaxeRun(task, shopWhy, snap)")
 		&& closeShop.contains_text("if (gRun.haltedPending) smmDCShopRows(task, true);")
 		&& closeShop.contains_text("smmDCShopResaleRows(task, gRun.plan.rowCopies)")
-		&& closeShop.contains_text("smmDCShopRows(task, true, \"Hell diamond\")")
+		&& closeShop.index_of("smmDCShopResaleRows(task, gRun.plan.rowCopies)") < closeShop.last_index_of("smmDCShopRows(task, true)")
 		&& closeShop.contains_text("if (smmSpendSpent() == spentBefore)")
 		&& closeShop.contains_text("smmDSet(kSmmDCShopKey, smmDEpoch())"),
-		"crimbo.shop.close wrapper runs Museum -> gem-pickaxe -> resale + Hell diamond resale (with pending fallback and post-mall-buy snapshot invalidation) and marks itself done");
+		"crimbo.shop.close wrapper runs Museum -> gem-pickaxe -> resale -> smmDCShopRows(task, true) for Hell diamond + mall-funded 1-gem resale allowance");
 	string closeStore = bodyOf(tasks, "void smmDTCrimboStore()");
 	check(closeStore.contains_text("smmDCPListManagedPickaxes(task, false)") && closeStore.contains_text("smmDCStoreAs(task, snap)")
 		&& closeStore.index_of("smmDCPListManagedPickaxes(") < closeStore.index_of("smmDCStoreAs("),
