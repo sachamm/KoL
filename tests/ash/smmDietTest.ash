@@ -2555,6 +2555,20 @@ boolean refreshDropOneMallDrink(DietPlan plan) {
 	return dropped;
 }
 
+int fitPriceBumpCalls;
+boolean refreshBumpPriceAtCap(DietPlan plan) {
+	fitPriceBumpCalls += 1;
+	int [string] units = smmDietPlanUnits(plan);
+	if (fitPriceBumpCalls <= kSmmDietPlanPasses + 1) return true;
+	foreach c, e in dietConsumables {
+		if (units[e.name] > 0 && !e.owned && e.name == "price bump drink") {
+			e.price = 50000.0;
+			return true;
+		}
+	}
+	return false;
+}
+
 void testFitPlanOwnedFallback() {
 	// #722: room == 0 with >kSmmDietPlanPasses uncached mall items must restrict to owned immediately
 	// without burning refresh passes or leaking an unverified fallback mall item.
@@ -2595,6 +2609,23 @@ void testFitPlanOwnedFallback() {
 	int [string] u1 = smmDietPlanUnits(f1.plan);
 	check(f1.ownedOnly && !f1.over && f1.toBuy == 0.0 && unitList(u1) == "owned drink=2 ",
 		"unconverged cacheonly drops at pass cap fall back to owned-only: ownedOnly=" + f1.ownedOnly + " toBuy=" + f1.toBuy + " units=" + unitList(u1));
+
+	// #722 pre-review P2: price-only refresh at pass cap pushing toBuy > room must recompute toBuy
+	// and fall back to owned-only rather than returning a stale under-budget fit.
+	clear(dietConsumables);
+	smmDietAdd(toy("price bump drink", 20.0, "booze", 0, 1, 0, 1000));
+	smmDietAdd(toy("owned drink", 5.0, "booze", 0, 1, 0, 500));
+	DietSettings s2 = toySettings(5000);
+	s2.organs = dtoSize(0, 2, 0);
+	s2.base = dtoSize(0, 2, 0);
+	s2.overdrinkCandidates = false;
+	s2.fillBase = true;
+	s2.ode = false;
+	fitPriceBumpCalls = 0;
+	SmmDietFit f2 = smmDietFitPlan(smmDietPlanDay(s2, false), s2, false, 5000.0, "refreshBumpPriceAtCap", "spareCustom");
+	int [string] u2 = smmDietPlanUnits(f2.plan);
+	check(f2.ownedOnly && !f2.over && f2.toBuy == 0.0 && unitList(u2) == "owned drink=2 ",
+		"price-only refresh over room at pass cap falls back to owned-only: ownedOnly=" + f2.ownedOnly + " toBuy=" + f2.toBuy + " units=" + unitList(u2));
 	clear(testCustomSpares);
 }
 

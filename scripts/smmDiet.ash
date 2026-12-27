@@ -3528,7 +3528,10 @@ SmmDietFit smmDietFitPlan(DietPlan plan, DietSettings settings, boolean finish, 
 			if (!needOwnedFallback && !ownedOnly && changed && refreshFn != "") {
 				int beforeCons = count(dietConsumables);
 				boolean droppedMore = smmDietRefresh(refreshFn, plan);
-				if (droppedMore && count(dietConsumables) < beforeCons) needOwnedFallback = true;
+				toBuy = smmDietPlanPurchaseCost(units, dietConsumables, spareFn);
+				boolean limitShrank = false;
+				foreach c, e in dietConsumables if (e.limit > 0 && units[e.name] > e.limit) { limitShrank = true; break; }
+				if (toBuy > room || (droppedMore && (count(dietConsumables) < beforeCons || limitShrank))) needOwnedFallback = true;
 			}
 			if (needOwnedFallback) {
 				smmDietRestrictToOwned(dietConsumables, spareFn, ownedLiveFn);
