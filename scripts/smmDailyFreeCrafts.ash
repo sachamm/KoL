@@ -346,8 +346,39 @@ int smmDFCEligibleMuseumMissingFrom(string pause, int goalFirst, int goalTenth, 
 
 // Liquid + Museum-avoided value of crafting yieldQty copies of a product.
 // Museum-retained copies are valued strictly at their avoided replacement cost;
-// surplus copies use smmDailyLiquidValue so saturated/illiquid markets never
-// inflate profit above autosell.
+// surplus copies receive 0 resale credit when listBlocked (e.g. Museum pause
+// holds, Crimbo sell-block, or sold elsewhere), otherwise use
+// smmDailyLiquidValue so saturated/illiquid markets never inflate profit.
+float smmDFCOutputValueFrom(
+		int yieldQty,
+		boolean tradeable,
+		int autosell,
+		boolean marketValid,
+		int marketPrice,
+		int marketVolume14d,
+		int existingResaleStock,
+		int horizonDays,
+		float marketShare,
+		int museumMissing,
+		int replacementPrice,
+		boolean listBlocked) {
+	if (yieldQty <= 0) return 0.0;
+	int direct = (museumMissing > 0 && replacementPrice > 0) ? min(yieldQty, museumMissing) : 0;
+	int surplus = yieldQty - direct;
+	int salePrice = (tradeable && marketValid && marketPrice > 0) ? marketPrice : 0;
+	float directVal = direct * to_float(max(0, replacementPrice));
+	float surplusVal = 0.0;
+	if (surplus > 0 && !listBlocked) {
+		if (!tradeable || salePrice <= 0) {
+			surplusVal = surplus * max(0, autosell);
+		} else {
+			int capacity = smmDailyLiquidCapacity(marketVolume14d, horizonDays, marketShare);
+			surplusVal = smmDailyLiquidValue(surplus, max(0, existingResaleStock), capacity, salePrice, max(0, autosell));
+		}
+	}
+	return directVal + surplusVal;
+}
+
 float smmDFCOutputValueFrom(
 		int yieldQty,
 		boolean tradeable,
@@ -360,21 +391,9 @@ float smmDFCOutputValueFrom(
 		float marketShare,
 		int museumMissing,
 		int replacementPrice) {
-	if (yieldQty <= 0) return 0.0;
-	int direct = (museumMissing > 0 && replacementPrice > 0) ? min(yieldQty, museumMissing) : 0;
-	int surplus = yieldQty - direct;
-	int salePrice = (tradeable && marketValid && marketPrice > 0) ? marketPrice : 0;
-	float directVal = direct * to_float(max(0, replacementPrice));
-	float surplusVal = 0.0;
-	if (surplus > 0) {
-		if (!tradeable || salePrice <= 0) {
-			surplusVal = surplus * max(0, autosell);
-		} else {
-			int capacity = smmDailyLiquidCapacity(marketVolume14d, horizonDays, marketShare);
-			surplusVal = smmDailyLiquidValue(surplus, max(0, existingResaleStock), capacity, salePrice, max(0, autosell));
-		}
-	}
-	return directVal + surplusVal;
+	return smmDFCOutputValueFrom(
+		yieldQty, tradeable, autosell, marketValid, marketPrice, marketVolume14d,
+		existingResaleStock, horizonDays, marketShare, museumMissing, replacementPrice, false);
 }
 
 // Evaluate one ingredient requirement against owned consumable stock, NPC/mall
@@ -750,11 +769,14 @@ SmmDFCCandidate smmDFCEvaluateLive(
 	if (market.volume < smmSpendMinSales()) market.valid = false;
 
 	// Live stock and Museum missing already reflect earlier crafts in this run.
-	// Respect per-item Museum pauses (smmMuseumPauseTarget) before assigning direct Museum value.
+	// Respect per-item Museum pauses (smmMuseumPauseTarget) and listing blocks
+	// (smmSpendListBlocked) before assigning direct Museum or resale value.
 	int museumMissing = 0;
 	int replacementPrice = 0;
+	boolean listBlocked = smmSpendCrimboSellBlocked(product) || smmSpendSoldElsewhere(product);
 	if (smmMuseumEnabled() && is_displayable(product)) {
 		SmmMuseumGoal g = smmMuseumGoal(product);
+		listBlocked = smmSpendListBlocked(product, g);
 		if (g.known) {
 			int pauseTarget = smmMuseumPauseTarget(product, g);
 			museumMissing = max(0, pauseTarget - smmMuseumDisplay(product) - smmMuseumStock(product));
@@ -773,7 +795,7 @@ SmmDFCCandidate smmDFCEvaluateLive(
 		yieldQty, product.tradeable, autosell_price(product),
 		market.valid, market.price, market.volume, existingStock,
 		smmEconLiquidHorizonDays(), smmEconMarketShare(),
-		museumMissing, replacementPrice);
+		museumMissing, replacementPrice, listBlocked);
 	cand.museumDirect = (museumMissing > 0 && replacementPrice > 0) ? min(yieldQty, museumMissing) : 0;
 
 	if (cand.outputValue <= 0.0) { cand.reason = "no verified liquid or Museum output value"; return cand; }

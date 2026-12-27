@@ -166,6 +166,15 @@ void testDemandCapsAndValuation() {
 	check(smmDFCEligibleMuseumMissingFrom("top10", 100, 20, 20, 0) == 0, "pause=top10 at threshold has 0 eligible Museum deficit");
 	check(smmDFCEligibleMuseumMissingFrom("top10", 100, 20, 15, 5) == 0, "pause=top10 covered by existing Museum stock has 0 deficit");
 
+	// Listing-blocked products receive 0 resale credit (Codex P2 PRRT_kwDOGsSmvs7JY7-V)
+	float blockedAll = smmDFCOutputValueFrom(3, true, 50, true, 5000, 280, 0, 7, 0.15, 0, 0, true);
+	check(round(blockedAll) == 0, "listing-blocked product with no Museum deficit receives 0 resale value: got " + round(blockedAll));
+	float blockedPartialMuseum = smmDFCOutputValueFrom(3, true, 50, true, 5000, 280, 0, 7, 0.15, 1, 2000, true);
+	check(round(blockedPartialMuseum) == 2000, "listing-blocked product credits only direct Museum copy (2000) and 0 for surplus: got " + round(blockedPartialMuseum));
+	check(smmMuseumPauseHoldsFrom("all", 15, 20), "pause=all holds listing block");
+	check(smmMuseumPauseHoldsFrom("top10", 20, 20), "pause=top10 at threshold holds listing block");
+	check(!smmMuseumPauseHoldsFrom("top10", 15, 20), "pause=top10 below threshold does not hold listing block");
+
 	// Sequential demand-cap evaluation using live stock (no double-counting):
 	// volume14d = 28, horizon = 7, share = 0.15 -> capacity = floor(28/14 * 7 * 0.15) = 2
 	float seq1 = smmDFCOutputValueFrom(1, true, 50, true, 5000, 28, 0, 7, 0.15, 0, 0);
