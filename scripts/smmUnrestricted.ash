@@ -3489,8 +3489,8 @@ void burnMayamCalendar(boolean genTurns) {
             }
         } finally {
             if (targetFam == $familiar[Cooler Yeti] && current_round() == 0 && !handling_choice()) {
-                use_familiar(prevFam);
-                if (equipped_item($slot[familiar]) != prevGear) equip($slot[familiar], prevGear);
+                if (use_familiar(prevFam) && my_familiar() == prevFam && equipped_item($slot[familiar]) != prevGear)
+                    equip($slot[familiar], prevGear);
             }
         }
     }

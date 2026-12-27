@@ -64,9 +64,37 @@ void main() {
 		"initial climb picks sources in cheapest cost/fxp order: mayam.fur, apriling.piccolo, heartstone.buds, free.fights");
 	check(p1.picked[1].needAcquire && p1.picked[1].units == 3 && p1.picked[1].fxp == 120,
 		"unowned piccolo is acquired for all 3 plays (+120 fxp) when slot opp cost beats marginal fxp value");
-	check(p1.picked[2].fxp == 25 && p1.picked[3].units == 30 && p1.picked[3].fxp == 60,
-		"Heartstone BUDS adds +25 fxp across 25 fights and free fights add 60 base fxp without double-counting");
-	check(p1.plannedFxp == 305 && p1.netValue > 0.0, "initial climb totals +305 fxp with positive net value");
+	check(p1.picked[2].fxp == 25 && p1.picked[3].units == 25 && p1.picked[3].fxp == 50,
+		"Heartstone BUDS adds +25 fxp across 25 boosted fights without bundling net-negative unboosted fights");
+	check(p1.plannedFxp == 295 && p1.netValue > 0.0, "initial climb totals +295 fxp with positive net value");
+
+	// 1b. budsReady with 50 compatible free fights still caps at 25 boosted fights when unboosted fights are net-negative.
+	SmmYetiState s1b = baseState();
+	s1b.compatibleFreeFights = 50; // unboosted 900/2 = 450 >= 337.5 (net-negative), boosted 900/3 = 300 < 337.5
+	SmmYetiPlan p1b = smmYetiPlan(s1b);
+	check(p1b.mode == "climb" && count(p1b.picked) == 4 && p1b.picked[2].id == "heartstone.buds"
+		&& p1b.picked[2].fxp == 25 && p1b.picked[3].units == 25 && p1b.picked[3].fxp == 50 && p1b.plannedFxp == 295,
+		"budsReady caps at 25 boosted fights even with 50 compatible free fights when unboosted fights are net-negative");
+
+	// 1c. Active Best Pals splits boosted (<= bestPalsTurns) and unboosted fights accurately.
+	SmmYetiState s1c = baseState();
+	s1c.xp = 710;
+	s1c.spendableXp = 710; // deficit = 90
+	s1c.mayamOwned = false;
+	s1c.aprilingHelmetOwned = false;
+	s1c.bestPalsTurns = 5;
+	s1c.compatibleFreeFights = 30;
+	s1c.freeFightBaseFxp = 2;
+	s1c.freeFightDisplacedMeat = 900.0; // boosted 300 < 337.5, unboosted 450 >= 337.5
+	SmmYetiPlan p1c = smmYetiPlan(s1c);
+	check(p1c.mode == "climb" && count(p1c.picked) == 1 && p1c.picked[0].id == "free.fights"
+		&& p1c.picked[0].units == 5 && p1c.picked[0].fxp == 15,
+		"active Best Pals (5 turns) takes only the 5 boosted fights (+15 fxp) when unboosted fights are net-negative");
+	s1c.freeFightDisplacedMeat = 500.0; // boosted 166.7 < 337.5, unboosted 250 < 337.5
+	SmmYetiPlan p1d = smmYetiPlan(s1c);
+	check(p1d.mode == "climb" && count(p1d.picked) == 1 && p1d.picked[0].id == "free.fights"
+		&& p1d.picked[0].units == 30 && p1d.picked[0].fxp == 65,
+		"active Best Pals (5 turns) counts 5*3 + 25*2 = 65 fxp across 30 fights instead of overstating 30*3 = 90");
 
 	// 2. Sustaining 400 fxp/day reaches 800 XP and admits adventures.
 	SmmYetiState s2 = baseState();
@@ -154,11 +182,27 @@ void main() {
 	check(p7.mode == "skip" && !p7.admitAdventures && !p7.admitEffect,
 		"at 650 XP with adventures still eligible and no sources left today, holds XP instead of bleeding 225 on Looking Cool");
 
-	// 7b. Looking Cool fallback when adventures already used today.
+	// 7b. Post-doubling Looking Cool is surplus-only (225 + 400 + reserve = 1025) when booze doubling beats Looking Cool per fxp.
 	s7.adventuresUsed = true;
-	SmmYetiPlan p7b = smmYetiPlan(s7);
-	check(p7b.mode == "effect" && !p7b.admitAdventures && p7b.admitEffect && p7b.targetXp == 625,
-		"falls back to Looking Cool (625 XP) when adventures is already used today");
+	SmmYetiPlan p7bSkip = smmYetiPlan(s7);
+	check(p7bSkip.mode == "skip" && !p7bSkip.admitAdventures && !p7bSkip.admitEffect && p7bSkip.targetXp == 1025,
+		"after doubling booze today, 650 XP is preserved for next-day doubling rather than spent on Looking Cool");
+
+	// 7b2. Starting at 825 XP post-doubling with unused Mayam fur and Apriling piccolo does not spend daily supply or drain XP on Looking Cool.
+	SmmYetiState s7b2 = baseState();
+	s7b2.xp = 825;
+	s7b2.spendableXp = 825;
+	s7b2.adventuresUsed = true;
+	SmmYetiPlan p7b2 = smmYetiPlan(s7b2);
+	check(p7b2.mode == "skip" && !p7b2.admitEffect && count(p7b2.picked) == 0 && p7b2.targetXp == 1025,
+		"post-doubling at 825 XP with unused Mayam fur and Apriling piccolo skips Looking Cool and spends no daily supply");
+
+	// 7b3. Post-doubling at 1025 XP (true surplus above 400 + reserve) admits Looking Cool without spending daily supply.
+	s7b2.xp = 1025;
+	s7b2.spendableXp = 1025;
+	SmmYetiPlan p7b3 = smmYetiPlan(s7b2);
+	check(p7b3.mode == "effect" && !p7b3.admitAdventures && p7b3.admitEffect && count(p7b3.picked) == 0 && p7b3.targetXp == 1025,
+		"post-doubling at 1025 XP admits Looking Cool from true surplus while keeping 800 XP for next-day doubling");
 
 	// 7c. Looking Cool fallback when no sober drink exists in diet.
 	s7.adventuresUsed = false;
@@ -173,11 +217,11 @@ void main() {
 	check(p7d.mode == "effect" && p7d.admitEffect,
 		"prefers Looking Cool when doubling a small drink has lower value per fxp");
 
-	// 7e. Looking Cool refuses overpriced unowned piccolo (166.7/fxp > 111.1/fxp).
+	// 7e. Looking Cool refuses overpriced unowned piccolo (166.7/fxp > 111.1/fxp) when no sober drink exists.
 	SmmYetiState s7e = baseState();
 	s7e.xp = 500;
 	s7e.spendableXp = 500;
-	s7e.adventuresUsed = true;
+	s7e.drinkExtraAdv = 0.0;
 	s7e.mayamOwned = false;
 	s7e.compatibleFreeFights = 0;
 	SmmYetiPlan p7e = smmYetiPlan(s7e);

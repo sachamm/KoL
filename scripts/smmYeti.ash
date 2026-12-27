@@ -138,7 +138,8 @@ SmmYetiPlan smmYetiPlan(SmmYetiState s) {
     float effVal=smmYetiEffectValue(s.lookingCoolTurns,s.adventuresRemaining,s.lookingCoolMeatPerTurn);
     boolean advEligible=!s.adventuresUsed && advVal>0.0;
     boolean effEligible=effVal>0.0;
-    float advPerFxp=advEligible ? advVal/400.0 : 0.0;
+    float advRate=advVal>0.0 ? advVal/400.0 : 0.0;
+    float advPerFxp=advEligible ? advRate : 0.0;
     float effPerFxp=effEligible ? effVal/225.0 : 0.0;
 
     string desiredMode="";
@@ -149,9 +150,24 @@ SmmYetiPlan smmYetiPlan(SmmYetiState s) {
         plan.valuePerFxp=advPerFxp;
     } else if (effEligible) {
         desiredMode="effect";
-        plan.targetXp=225+reserve;
         plan.targetValue=effVal;
         plan.valuePerFxp=effPerFxp;
+        // After today's booze is already doubled, preserve the next-day doubling threshold
+        // (400 + reserve) and daily XP supply whenever booze doubling beats Looking Cool per fxp.
+        if (s.adventuresUsed && advVal>0.0 && advRate>=effPerFxp) {
+            plan.targetXp=225+400+reserve;
+            plan.deficit=max(0,plan.targetXp-effectiveXp);
+            if (plan.deficit==0) {
+                plan.mode="effect";
+                plan.admitEffect=true;
+                plan.netValue=plan.targetValue;
+                plan.reason="surplus spendable XP ("+effectiveXp+" >= "+plan.targetXp+") after doubling";
+            } else {
+                plan.reason="preserving XP and daily supply for next-day booze doubling (need "+plan.targetXp+" surplus for Looking Cool)";
+            }
+            return plan;
+        }
+        plan.targetXp=225+reserve;
     } else {
         plan.reason=s.adventuresUsed ? "Cooler Yeti adventures already used and Looking Cool not eligible"
             : "neither adventures nor Looking Cool is eligible";
@@ -245,32 +261,31 @@ SmmYetiPlan smmYetiPlan(SmmYetiState s) {
             && s.heartstonePalsSpendable>0 && s.bestPalsTurns==0 && s.availableMp>=s.heartstonePalsMpCost;
         float ffOpp=max(0.0,s.freeFightDisplacedMeat);
         float budsCost=max(0.0,s.heartstonePalsMpCost*max(0.0,s.mpValue));
-        int basePerFight=s.freeFightBaseFxp+(s.bestPalsTurns>0 ? 1 : 0);
+        int unboostedPerFight=s.freeFightBaseFxp;
+        int boostedPerFight=s.freeFightBaseFxp+1;
+        float unboostedCpf=ffOpp/unboostedPerFight;
+        boolean unboostedNetPos=(unboostedCpf<plan.valuePerFxp);
 
         if (budsReady) {
-            int boostedPerFight=s.freeFightBaseFxp+1;
             int maxBoostedFights=min(25,s.compatibleFreeFights);
-            int fightsUsed;
-            int totalFxp;
-            if (rem<=maxBoostedFights*boostedPerFight) {
-                fightsUsed=(rem+boostedPerFight-1)/boostedPerFight;
-                totalFxp=fightsUsed*boostedPerFight;
-            } else {
-                int extraRem=rem-maxBoostedFights*boostedPerFight;
-                int extraFights=min(s.compatibleFreeFights-maxBoostedFights,(extraRem+s.freeFightBaseFxp-1)/s.freeFightBaseFxp);
-                fightsUsed=maxBoostedFights+extraFights;
-                totalFxp=maxBoostedFights*boostedPerFight+extraFights*s.freeFightBaseFxp;
+            int boostedFights=min(maxBoostedFights,(rem+boostedPerFight-1)/boostedPerFight);
+            int boostedFxp=boostedFights*boostedPerFight;
+            int extraFights=0;
+            if (rem>boostedFxp && unboostedNetPos && s.compatibleFreeFights>maxBoostedFights) {
+                int extraRem=rem-boostedFxp;
+                extraFights=min(s.compatibleFreeFights-maxBoostedFights,(extraRem+unboostedPerFight-1)/unboostedPerFight);
             }
-            int budsFxp=min(25,fightsUsed);
+            int fightsUsed=boostedFights+extraFights;
+            int totalFxp=boostedFxp+extraFights*unboostedPerFight;
+            int budsFxp=boostedFights;
             int baseFxpTotal=totalFxp-budsFxp;
             float combinedCost=budsCost+fightsUsed*ffOpp;
             float combinedCpf=totalFxp>0 ? combinedCost/totalFxp : 1000000000.0;
             float budsOnlyCpf=budsFxp>0 ? budsCost/budsFxp : 1000000000.0;
-            int noBudsFights=min(s.compatibleFreeFights,(rem+basePerFight-1)/basePerFight);
-            int noBudsFxp=noBudsFights*basePerFight;
+            int noBudsFights=min(s.compatibleFreeFights,(rem+unboostedPerFight-1)/unboostedPerFight);
+            int noBudsFxp=noBudsFights*unboostedPerFight;
             float noBudsCost=noBudsFights*ffOpp;
-            float noBudsCpf=ffOpp/basePerFight;
-            boolean unboostedCheaperForDeficit=(noBudsFxp>=rem && noBudsCost<=combinedCost);
+            boolean unboostedCheaperForDeficit=(unboostedNetPos && noBudsFxp>=rem && noBudsCost<=combinedCost);
 
             if (!unboostedCheaperForDeficit && combinedCpf<plan.valuePerFxp && budsOnlyCpf<plan.valuePerFxp) {
                 plan.picked[count(plan.picked)]=new SmmYetiSource("heartstone.buds",budsFxp,budsCost,budsOnlyCpf,1,false,3,"");
@@ -278,9 +293,9 @@ SmmYetiPlan smmYetiPlan(SmmYetiState s) {
                 plan.plannedFxp+=totalFxp;
                 plan.plannedCost+=combinedCost;
                 rem=max(0,rem-totalFxp);
-            } else if (noBudsCpf<plan.valuePerFxp) {
+            } else if (unboostedNetPos) {
                 plan.skipped["heartstone.buds"]=unboostedCheaperForDeficit ? "unboosted free fights cover deficit at lower cost" : "MP cost exceeds marginal fxp value";
-                plan.picked[count(plan.picked)]=new SmmYetiSource("free.fights",noBudsFxp,noBudsCost,noBudsCpf,noBudsFights,false,4,"");
+                plan.picked[count(plan.picked)]=new SmmYetiSource("free.fights",noBudsFxp,noBudsCost,unboostedCpf,noBudsFights,false,4,"");
                 plan.plannedFxp+=noBudsFxp;
                 plan.plannedCost+=noBudsCost;
                 rem=max(0,rem-noBudsFxp);
@@ -295,14 +310,28 @@ SmmYetiPlan smmYetiPlan(SmmYetiState s) {
             else if (s.heartstonePalsSpendable<=0) plan.skipped["heartstone.buds"]="heart.pals exhausted or reserved in planner";
             else plan.skipped["heartstone.buds"]="insufficient MP for Heartstone: BUDS";
 
-            float noBudsCpf=ffOpp/basePerFight;
-            if (noBudsCpf<plan.valuePerFxp) {
-                int noBudsFights=min(s.compatibleFreeFights,(rem+basePerFight-1)/basePerFight);
-                int noBudsFxp=noBudsFights*basePerFight;
-                plan.picked[count(plan.picked)]=new SmmYetiSource("free.fights",noBudsFxp,noBudsFights*ffOpp,noBudsCpf,noBudsFights,false,4,"");
-                plan.plannedFxp+=noBudsFxp;
-                plan.plannedCost+=noBudsFights*ffOpp;
-                rem=max(0,rem-noBudsFxp);
+            int activeBoostedCap=min(max(0,s.bestPalsTurns),s.compatibleFreeFights);
+            float boostedCpf=ffOpp/boostedPerFight;
+            boolean boostedNetPos=(activeBoostedCap>0 && boostedCpf<plan.valuePerFxp);
+            int fightsUsed=0;
+            int totalFxp=0;
+            if (boostedNetPos) {
+                int boostedFights=min(activeBoostedCap,(rem+boostedPerFight-1)/boostedPerFight);
+                fightsUsed+=boostedFights;
+                totalFxp+=boostedFights*boostedPerFight;
+            }
+            int remAfterBoosted=max(0,rem-totalFxp);
+            if (remAfterBoosted>0 && unboostedNetPos && s.compatibleFreeFights>fightsUsed) {
+                int extraFights=min(s.compatibleFreeFights-fightsUsed,(remAfterBoosted+unboostedPerFight-1)/unboostedPerFight);
+                fightsUsed+=extraFights;
+                totalFxp+=extraFights*unboostedPerFight;
+            }
+            if (fightsUsed>0) {
+                float ffCost=fightsUsed*ffOpp;
+                plan.picked[count(plan.picked)]=new SmmYetiSource("free.fights",totalFxp,ffCost,ffCost/totalFxp,fightsUsed,false,4,"");
+                plan.plannedFxp+=totalFxp;
+                plan.plannedCost+=ffCost;
+                rem=max(0,rem-totalFxp);
             } else {
                 plan.skipped["free.fights"]="opportunity cost exceeds marginal fxp value";
             }
@@ -415,7 +444,10 @@ boolean smmYetiWantsMayamFur() {
 SmmYetiPlan smmYetiSupply(float drinkExtraAdv) {
     SmmYetiState state=smmYetiLiveState(drinkExtraAdv);
     SmmYetiPlan plan=smmYetiPlan(state);
-    if (my_id()<1 || current_round()>0 || handling_choice() || count(plan.picked)==0) return plan;
+    if (my_id()<1 || current_round()>0 || handling_choice() || count(plan.picked)==0) {
+        if (plan.deficit>0) { plan.admitAdventures=false; plan.admitEffect=false; }
+        return plan;
+    }
 
     familiar yeti=$familiar[Cooler Yeti];
     familiar previous=my_familiar();
@@ -431,7 +463,7 @@ SmmYetiPlan smmYetiSupply(float drinkExtraAdv) {
                 SmmRPResource [string] pools=smmRPLiveResources();
                 SmmRPReservation [int] holds=smmRPReservations();
                 if (!smmYetiMayamFurReady(pools,holds,smmRPOwner())) continue;
-                if (use_familiar(yeti) && cli_execute("mayam rings fur meat wall yam")) {
+                if (use_familiar(yeti) && my_familiar()==yeti && cli_execute("mayam rings fur meat wall yam")) {
                     visit_url("familiar.php");
                     ranAny=true;
                 }
@@ -440,7 +472,7 @@ SmmYetiPlan smmYetiSupply(float drinkExtraAdv) {
                     cli_execute("apriling piccolo");
                 }
                 if (!have_item($item[Apriling band piccolo])) continue;
-                if (!use_familiar(yeti)) continue;
+                if (!use_familiar(yeti) || my_familiar()!=yeti) continue;
                 int playsWanted=src.units;
                 for p from 1 upto playsWanted {
                     int beforeUses=get_property("_aprilBandPiccoloUses").to_int();
@@ -472,7 +504,14 @@ SmmYetiPlan smmYetiSupply(float drinkExtraAdv) {
             smmRPFinish(lease);
         }
     }
-    return ranAny ? smmYetiPlan(smmYetiLiveState(drinkExtraAdv)) : plan;
+    SmmYetiPlan finalPlan=ranAny ? smmYetiPlan(smmYetiLiveState(drinkExtraAdv)) : plan;
+    // Admission for immediate smmYetiPrepare() must reflect actual post-supply spendable XP,
+    // never pre-execution projectedXp (e.g., if a source failed or only partially ran).
+    if (finalPlan.deficit>0) {
+        finalPlan.admitAdventures=false;
+        finalPlan.admitEffect=false;
+    }
+    return finalPlan;
 }
 
 boolean smmYetiPrepare(string mode) {
