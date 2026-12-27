@@ -3,6 +3,7 @@ import <smmDailyPolicy.ash>
 import <smmHeartstone.ash>
 import <smmCodpiece.ash>
 import <smmPlannerGate.ash>
+import <smmDailyNoBarf.ash>
 string __smm_consult_version = "0.1";
 
 /**
@@ -415,9 +416,22 @@ PrioritySkillRecord smmHeartstoneBoomRecord(boolean unlocked, int used, int wear
 	return r;
 }
 
+// Pure Clan Photo Booth: Assert Your Authority free-kill candidate builder (#729).
+// Requires Sheriff pistol (weapon), Sheriff badge (acc), and Sheriff moustache (acc).
+PrioritySkillRecord smmAssertAuthorityRecord(boolean hasPistol, boolean hasBadge, boolean hasMoustache,
+		int castUsed, boolean wornAll, boolean inFight, boolean canDressAll) {
+	PrioritySkillRecord r = new PrioritySkillRecord();
+	r.theSkill = $skill[Assert Your Authority];
+	r.theItem = $item[Sheriff pistol];
+	r.priority = 5;
+	r.usesAvailable = smmDNBAssertRemaining(hasPistol, hasBadge, hasMoustache, castUsed);
+	r.isAvailableNow = r.usesAvailable > 0 && (wornAll || (!inFight && canDressAll));
+	return r;
+}
+
 // Repo-local free-kill wrappers extending KoLUtils instaKillSkillData() with
-// Heartstone: BOOM (5 free kills/day, skill 7586, respecting Heartstone
-// accessory slot, Eternity Codpiece exclusion, and planner reservations, #727).
+// Heartstone: BOOM (5 free kills/day, skill 7586, #727) and Clan Photo Booth
+// Assert Your Authority (3 free kills/day, #729).
 PrioritySkillRecord [int] smmInstaKillSkillData() {
 	PrioritySkillRecord [int] psrArray = instaKillSkillData();
 	boolean inFight = inCombat();
@@ -428,6 +442,23 @@ PrioritySkillRecord [int] smmInstaKillSkillData() {
 		get_property("heartstoneKillUnlocked").to_boolean(),
 		get_property("_heartstoneKillUsed").to_int(),
 		wearable, worn, inFight, canDress);
+	boolean hasAssertEntry = false;
+	foreach idx, existing in psrArray
+		if (existing.theSkill == $skill[Assert Your Authority]) hasAssertEntry = true;
+	if (!hasAssertEntry) {
+		boolean hasPistol = available_amount($item[Sheriff pistol]) > 0;
+		boolean hasBadge = available_amount($item[Sheriff badge]) > 0;
+		boolean hasMoustache = available_amount($item[Sheriff moustache]) > 0;
+		boolean wornAll = have_equipped($item[Sheriff pistol]) && have_equipped($item[Sheriff badge]) && have_equipped($item[Sheriff moustache]);
+		boolean canDressAll = !inFight && hasPistol && hasBadge && hasMoustache
+			&& canEquipWithExistingAutomatedDressup($item[Sheriff pistol])
+			&& canEquipWithExistingAutomatedDressup($item[Sheriff badge])
+			&& canEquipWithExistingAutomatedDressup($item[Sheriff moustache]);
+		psrArray[count(psrArray)] = smmAssertAuthorityRecord(
+			hasPistol, hasBadge, hasMoustache,
+			get_property("_assertYourAuthorityCast").to_int(),
+			wornAll, inFight, canDressAll);
+	}
 	return psrArray;
 }
 

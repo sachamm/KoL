@@ -1,0 +1,180 @@
+// Offline tests for nobarf daily resource reclamation (#729):
+// Pill Keeper, Apriling Band (#728 coordination), Voting Booth free fights,
+// and Clan Photo Booth Assert Your Authority (#727 coordination) + 3rd effect.
+
+import <smmDailyTasks.ash>
+
+int checks;
+int failures;
+
+void check(boolean ok, string why) {
+	checks += 1;
+	if (!ok) {
+		failures += 1;
+		print("FAIL: " + why);
+	}
+}
+
+void main() {
+	if (my_id() > 0) abort("smmDailyNoBarfTest must run logged out.");
+	smmDTestMode = true;
+
+	// -----------------------------------------------------------------------
+	// 1. nobarf day detection (pure + smmDailyTasks hook)
+	check(!smmDNBIsNoBarfDay(false, false, false, false), "normal Barf day is not nobarf");
+	check(smmDNBNoBarfReason(false, false, false, false) == "", "normal Barf day has empty nobarf reason");
+	check(smmDNBIsNoBarfDay(true, false, false, false), "Crimbo labyrinth day is nobarf");
+	check(smmDNBNoBarfReason(true, false, false, false) == "Crimbo labyrinth day", "labyrinth reason matches");
+	check(smmDNBIsNoBarfDay(false, true, false, false), "Crimbo map hold is nobarf");
+	check(smmDNBIsNoBarfDay(false, false, true, false), "explicit nobarf in garboArgs is nobarf");
+	check(smmDNBIsNoBarfDay(false, false, false, true), "Halloween-first day is nobarf");
+
+	// Hook integration via smmDTNoBarfWhy
+	smmDTTestYachtzeeLabyrinthDay = false;
+	smmDTTestYachtzeeMapHold = false;
+	string origGarboArgs = smmDGet("smm.daily.garboArgs");
+	smmDSet("smm.daily.garboArgs", "");
+	check(!smmDNBIsNoBarfNow(), "hook reports non-nobarf on normal Barf day");
+	smmDTTestYachtzeeLabyrinthDay = true;
+	check(smmDNBIsNoBarfNow(), "hook reports nobarf on Crimbo labyrinth day");
+	smmDTTestYachtzeeLabyrinthDay = false;
+	smmDTTestYachtzeeMapHold = true;
+	check(smmDNBIsNoBarfNow(), "hook reports nobarf on Crimbo map hold");
+	smmDTTestYachtzeeMapHold = false;
+	smmDSet("smm.daily.garboArgs", "nobarf");
+	check(smmDNBIsNoBarfNow(), "hook reports nobarf when smm.daily.garboArgs includes nobarf");
+	smmDSet("smm.daily.garboArgs", origGarboArgs);
+
+	// -----------------------------------------------------------------------
+	// 2. Eight Days a Week Pill Keeper (_freePillKeeperUsed)
+	check(smmDNBPillKeeperChoice(false, true, false, true, 15000.0, false, true, 8000.0, false, true) == "",
+		"Pill Keeper does not double-claim on normal Barf days");
+	check(smmDNBPillKeeperChoice(true, true, true, true, 15000.0, false, true, 8000.0, false, true) == "",
+		"Pill Keeper skips when _freePillKeeperUsed is already true");
+	check(smmDNBPillKeeperChoice(true, true, false, true, 15000.0, false, true, 8000.0, false, false) == "",
+		"Pill Keeper respects planner gate");
+	check(smmDNBPillKeeperChoice(true, true, false, true, 15000.0, false, true, 8000.0, false, true) == "noncombat",
+		"Pill Keeper picks Sneakisol (noncombat) when forced NC beats Lucky! net value");
+	check(smmDNBPillKeeperChoice(true, true, false, true, 15000.0, false, true, 22000.0, false, true) == "semirare",
+		"Pill Keeper picks Surprise Me (semirare) when Lucky! net value beats forced NC");
+	check(smmDNBPillKeeperChoice(true, true, false, true, 15000.0, false, true, 8000.0, true, true) == "semirare",
+		"Pill Keeper falls back to semirare when a noncombat forcer is already pending");
+	check(smmDNBPillKeeperChoice(true, true, false, true, 15000.0, true, true, 22000.0, false, true) == "noncombat",
+		"Pill Keeper picks noncombat when Lucky! effect is already active");
+
+	// Extra forced noncombat count gating
+	check(smmDNBExtraForcedNoncombatsLeft(false, true, 0, true, false) == 0,
+		"extra forced NC count is 0 on normal Barf days");
+	check(smmDNBExtraForcedNoncombatsLeft(true, true, 0, true, false) == 4,
+		"extra forced NC count includes 3 tuba + 1 free Pill Keeper on nobarf days");
+	check(smmDNBExtraForcedNoncombatsLeft(true, true, 2, true, true) == 1,
+		"extra forced NC count reflects remaining tuba uses once Pill Keeper is spent");
+
+	// -----------------------------------------------------------------------
+	// 3. Apriling Band instrument choice (_aprilBandInstruments + #728 Yeti piccolo)
+	// Normal Barf day preserves existing order (sax, piccolo if Yeti wants, drum).
+	string [int] barfNoYeti = smmDNBAprilingPicks(false, true, 0, false, false, false, false, false, 0.0, true, 15000.0, 18000.0, false, 0.0);
+	check(count(barfNoYeti) == 2 && barfNoYeti[0] == "sax" && barfNoYeti[1] == "drum",
+		"normal Barf day without Yeti piccolo preserves sax + drum order");
+	string [int] barfWithYeti = smmDNBAprilingPicks(false, true, 0, false, false, false, false, true, 40500.0, true, 15000.0, 18000.0, false, 0.0);
+	check(count(barfWithYeti) == 2 && barfWithYeti[0] == "sax" && barfWithYeti[1] == "piccolo",
+		"normal Barf day with Yeti piccolo preserves sax + piccolo order");
+
+	// nobarf day + #728 Yeti wants piccolo -> tuba (45k) + piccolo (40.5k), skipping unused sax
+	string [int] nbYeti = smmDNBAprilingPicks(true, true, 0, false, false, false, false, true, 40500.0, true, 15000.0, 18000.0, false, 0.0);
+	check(count(nbYeti) == 2 && nbYeti[0] == "tuba" && nbYeti[1] == "piccolo",
+		"nobarf day with Yeti piccolo picks tuba + piccolo over unused sax");
+
+	// nobarf day without Yeti piccolo -> tuba (45k) + drum (18k), skipping unused sax
+	string [int] nbNoYeti = smmDNBAprilingPicks(true, true, 0, false, false, false, false, false, 0.0, true, 15000.0, 18000.0, false, 0.0);
+	check(count(nbNoYeti) == 2 && nbNoYeti[0] == "tuba" && nbNoYeti[1] == "drum",
+		"nobarf day without Yeti piccolo picks tuba + drum over unused sax");
+
+	// nobarf day when Lucky! is spendable and beats tuba/drum -> sax + tuba
+	string [int] nbHighLucky = smmDNBAprilingPicks(true, true, 0, false, false, false, false, false, 0.0, true, 15000.0, 18000.0, true, 20000.0);
+	check(count(nbHighLucky) == 2 && nbHighLucky[0] == "sax" && nbHighLucky[1] == "tuba",
+		"nobarf day picks sax when 3x spendable Lucky! net value beats tuba and drum");
+
+	// Respects remaining slot count and already-owned instruments
+	string [int] nbOneSlot = smmDNBAprilingPicks(true, true, 1, false, false, true, false, true, 40500.0, true, 15000.0, 18000.0, false, 0.0);
+	check(count(nbOneSlot) == 1 && nbOneSlot[0] == "piccolo",
+		"nobarf Apriling respects 1 remaining slot and skips already-owned tuba");
+	string [int] nbFull = smmDNBAprilingPicks(true, true, 2, false, false, false, false, true, 40500.0, true, 15000.0, 18000.0, false, 0.0);
+	check(count(nbFull) == 0, "nobarf Apriling returns no picks when 2 instruments already claimed");
+
+	// -----------------------------------------------------------------------
+	// 4. Voting Booth free fights (_voteFreeFights, 3/day)
+	check(!smmDNBShouldClaimVoteFreeFight(false, true, 0, 50, false, false, false, false, false, false),
+		"Voting Booth reclaim does not double-claim on normal Barf days");
+	check(smmDNBShouldClaimVoteFreeFight(true, true, 0, 50, false, false, false, false, false, false),
+		"Voting Booth reclaim triggers on nobarf day when voteDue and 0/3 used");
+	check(smmDNBShouldClaimVoteFreeFight(true, true, 2, 50, false, false, false, false, false, false),
+		"Voting Booth reclaim triggers on nobarf day for 3rd free fight (2/3 used)");
+	check(!smmDNBShouldClaimVoteFreeFight(true, true, 3, 50, false, false, false, false, false, false),
+		"Voting Booth reclaim stops once 3/3 free fights are claimed");
+	check(!smmDNBShouldClaimVoteFreeFight(true, true, 0, 50, true, false, false, false, false, false),
+		"Voting Booth reclaim skips when overdrunk");
+	check(!smmDNBShouldClaimVoteFreeFight(true, true, 0, 50, false, false, false, false, true, false),
+		"Voting Booth reclaim skips while a forced noncombat is pending");
+	check(!smmDNBShouldClaimVoteFreeFight(true, true, 0, 50, false, false, false, false, false, true),
+		"Voting Booth reclaim skips while Lucky! is active");
+
+	// -----------------------------------------------------------------------
+	// 5. Clan Photo Booth: Assert Your Authority (#727 coordination) + 3rd effect
+	check(smmDNBAssertRemaining(true, true, true, 0) == 3, "Assert Your Authority has 3 uses with all 3 Sheriff props");
+	check(smmDNBAssertRemaining(true, true, false, 0) == 0, "Assert Your Authority requires all 3 Sheriff props");
+	check(smmDNBAssertRemaining(true, true, true, 3) == 0, "Assert Your Authority has 0 uses once 3 casts spent");
+	check(smmDNBAssertReady(true, true, true, 2, true), "Assert Your Authority ready when all 3 props worn and skill known");
+	check(!smmDNBAssertReady(true, false, true, 2, true), "Assert Your Authority not ready when badge is not worn");
+
+	// Sheriff prop acquisition gating
+	item [int] propsBarf = smmDNBNeededSheriffProps(false, true, 0, 0, false, false, false);
+	check(count(propsBarf) == 0, "Sheriff props are not pre-claimed on normal Barf days");
+	item [int] propsFull = smmDNBNeededSheriffProps(true, true, 0, 0, false, false, false);
+	check(count(propsFull) == 3, "nobarf day requests all 3 missing Sheriff props when 3 slots remain");
+	item [int] propsPartialFit = smmDNBNeededSheriffProps(true, true, 2, 0, true, true, false);
+	check(count(propsPartialFit) == 1 && propsPartialFit[0] == $item[Sheriff moustache],
+		"nobarf day requests last missing Sheriff prop when 1 slot remains");
+	item [int] propsNoFit = smmDNBNeededSheriffProps(true, true, 2, 0, true, false, false);
+	check(count(propsNoFit) == 0, "nobarf day does not waste a prop slot when remaining slots cannot complete Sheriff set");
+
+	// #727 free-kill coordination in smmConsult.ash and smmDailyCrimboLabyrinth.ash
+	PrioritySkillRecord boomRec = smmHeartstoneBoomRecord(true, 0, 1, false, false, true);
+	PrioritySkillRecord assertRec = smmAssertAuthorityRecord(true, true, true, 0, false, false, true);
+	check(assertRec.theSkill == $skill[Assert Your Authority] && assertRec.usesAvailable == 3 && assertRec.isAvailableNow,
+		"smmAssertAuthorityRecord exposes 3 available free kills when Sheriff set is dressable");
+	check(assertRec.priority > boomRec.priority,
+		"Assert Your Authority (3 gear slots) ranks after Heartstone: BOOM (1 slot) in priority");
+
+	boolean [string] skipped;
+	check(smmDCLAssertAuthorityOk(skipped, true, true, true, 0),
+		"smmDCLAssertAuthorityOk admits Assert Your Authority when unskipped and available");
+	skipped["Assert Your Authority"] = true;
+	check(!smmDCLAssertAuthorityOk(skipped, true, true, true, 0),
+		"smmDCLAssertAuthorityOk respects skipped free-kill set");
+
+	string maxSpec = smmDCLCombatMaxSpec("physical", true, true, "Assert Your Authority",
+		false, false, false, false, false, false, false, false, false, false, false, false, false);
+	check(maxSpec.contains_text("+equip Sheriff pistol") && maxSpec.contains_text("+equip Sheriff badge")
+		&& maxSpec.contains_text("+equip Sheriff moustache") && maxSpec.contains_text("+equip combat lover's locket"),
+		"Crimbo free-kill maximizer equips all 3 Sheriff props alongside locket");
+
+	// 3rd Photo Booth effect reclaim
+	check(smmDNBPhotoEffectChoice(false, true, 2, 50, true, "", "", 50, 0, 0) == "",
+		"Photo Booth effect reclaim does not run on normal Barf days");
+	check(smmDNBPhotoEffectChoice(true, true, 3, 50, true, "", "", 50, 0, 0) == "",
+		"Photo Booth effect reclaim stops at 3/3");
+	check(smmDNBPhotoEffectChoice(true, true, 2, 50, false, "", "", 50, 0, 0) == "",
+		"Photo Booth effect reclaim respects planner gate");
+	check(smmDNBPhotoEffectChoice(true, true, 2, 50, true, "", "", 50, 0, 0) == "space",
+		"Photo Booth 3rd effect picks non-conflicting space when Wild and Westy! is active");
+	check(smmDNBPhotoEffectChoice(true, true, 2, 50, true, "wild", "", 0, 50, 0) == "",
+		"Photo Booth never counteracts Towering Muscles with Wild and Westy!");
+	check(smmDNBPhotoEffectChoice(true, true, 2, 50, true, "tower", "", 50, 0, 0) == "",
+		"Photo Booth never counteracts Wild and Westy! with Towering Muscles");
+	check(smmDNBPhotoEffectChoice(true, true, 2, 120, true, "", "", 50, 0, 50) == "space",
+		"Photo Booth extends active space buff when remaining adventures exceed current duration");
+
+	if (failures == 0) print("PASS smmDailyNoBarfTest: " + checks + " checks");
+	else print("FAILED smmDailyNoBarfTest: " + failures + " of " + checks);
+}
