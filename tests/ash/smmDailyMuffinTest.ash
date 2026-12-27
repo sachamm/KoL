@@ -21,6 +21,7 @@ boolean fxInFight;
 boolean fxInChoice;
 string fxStage; // "", "platform", "counter"
 int fxMeat;
+int fxSpendBudget;
 int [item] fxInv;
 int [item] fxStorage;
 int [item] fxDisplay;
@@ -51,6 +52,7 @@ void fxReset(string epoch) {
 	fxInChoice = false;
 	fxStage = "";
 	fxMeat = 5000;
+	fxSpendBudget = 5000;
 	clear(fxInv);
 	clear(fxStorage);
 	clear(fxDisplay);
@@ -86,6 +88,7 @@ string fxMuffinIo(string op, string arg) {
 	case "fight": return fxInFight.to_string();
 	case "choice": return fxInChoice.to_string();
 	case "meat": return fxMeat.to_string();
+	case "spend_budget": return fxSpendBudget.to_string();
 	case "inv": return fxInv[arg.to_item()].to_string();
 	case "storage": return fxStorage[arg.to_item()].to_string();
 	case "take_storage": {
@@ -183,15 +186,17 @@ void testPureHelpers() {
 	check(!smmDMMNeedsCollectFrom(false, "none", "", "20261228"), "does not collect when none on order");
 	check(!smmDMMNeedsCollectFrom(false, "bran muffin", "20261228", "20261228"), "does not double-collect in same epoch");
 
-	check(smmDMMShouldPullTinFrom(0, 1, true, false, "none", 500, 0, false), "pulls tin from storage when inv=0, storage=1");
-	check(!smmDMMShouldPullTinFrom(1, 1, true, false, "none", 500, 0, false), "no pull when inv already has tin");
-	check(!smmDMMShouldPullTinFrom(0, 0, true, false, "none", 500, 0, false), "no pull when storage is empty");
-	check(!smmDMMShouldPullTinFrom(0, 1, false, false, "none", 500, 0, false), "no pull when cannot interact");
-	check(!smmDMMShouldPullTinFrom(0, 1, true, true, "blueberry muffin", 500, 0, false), "no pull when already ordered today");
-	check(!smmDMMShouldPullTinFrom(0, 1, true, false, "earthenware muffin tin", 500, 0, false), "no pull when tin is on order");
-	check(!smmDMMShouldPullTinFrom(0, 1, true, false, "none", 50, 0, false), "no pull when Meat < 100");
-	check(!smmDMMShouldPullTinFrom(0, 1, true, false, "none", 150, 100, false), "no pull when Meat reserve blocks order");
-	check(!smmDMMShouldPullTinFrom(0, 1, true, false, "none", 500, 0, true), "no pull under buy fence");
+	check(smmDMMShouldPullTinFrom(0, 1, true, false, "none", 500, 0, 500, false), "pulls tin from storage when inv=0, storage=1");
+	check(!smmDMMShouldPullTinFrom(1, 1, true, false, "none", 500, 0, 500, false), "no pull when inv already has tin");
+	check(!smmDMMShouldPullTinFrom(0, 0, true, false, "none", 500, 0, 500, false), "no pull when storage is empty");
+	check(!smmDMMShouldPullTinFrom(0, 1, false, false, "none", 500, 0, 500, false), "no pull when cannot interact");
+	check(!smmDMMShouldPullTinFrom(0, 1, true, true, "blueberry muffin", 500, 0, 500, false), "no pull when already ordered today");
+	check(!smmDMMShouldPullTinFrom(0, 1, true, false, "earthenware muffin tin", 500, 0, 500, false), "no pull when tin is on order");
+	check(!smmDMMShouldPullTinFrom(0, 1, true, false, "bran muffin", 500, 0, 500, false), "no pull while yesterday's muffin is still uncollected");
+	check(!smmDMMShouldPullTinFrom(0, 1, true, false, "none", 50, 0, 500, false), "no pull when Meat < 100");
+	check(!smmDMMShouldPullTinFrom(0, 1, true, false, "none", 150, 100, 500, false), "no pull when Meat reserve blocks order");
+	check(!smmDMMShouldPullTinFrom(0, 1, true, false, "none", 500, 0, 99, false), "no pull when daily spending allowance < 100");
+	check(!smmDMMShouldPullTinFrom(0, 1, true, false, "none", 500, 0, 500, true), "no pull under buy fence");
 
 	float [item] vals;
 	int [item] miss;
@@ -242,6 +247,9 @@ void testPullFromStorageWithoutTouchingDC() {
 	check(fxDisplay[$item[earthenware muffin tin]] == 3, "Display Case copies untouched");
 	check(fxInv[$item[earthenware muffin tin]] == 0, "tin consumed by order");
 	check(fxMeat == 4900, "spent 100 Meat");
+	same(smmDGet(kSmmSpendSpentKey), "100", "confirmed order books 100 Meat to _smm.spend.spent");
+	same(smmDGet(kSmmSpendLogAdjustmentKey), "-100", "confirmed choice order offsets _smm.spend.logAdjustment by -100");
+	check(smmSpendLoggedSpentFrom(smmDGet(kSmmSpendSpentKey).to_int(), smmDGet(kSmmSpendLogAdjustmentKey).to_int()) == 0, "choice purchase does not offset unrelated session-log buys");
 	same(smmDGet("_muffinOrderedToday"), "true", "_muffinOrderedToday set to true");
 	same(smmDGet("muffinOnOrder"), "bran muffin", "muffinOnOrder set to bran muffin");
 	check(!fxInChoice, "exited Breakfast Counter choice cleanly");
@@ -310,24 +318,41 @@ void testStalePrefAndUnverifiedCollectSafety() {
 	check(r1.collected && fxInv[$item[chocolate chip muffin]] == 1, "verified receipt via inventory delta");
 	same(smmDGet("muffinOnOrder"), "none", "cleared stale muffinOnOrder after verified receipt");
 
-	// Case B: Neither inventory increased nor muffinOnOrder cleared -> refuse to claim or order.
+	// Case B: Neither inventory increased nor muffinOnOrder cleared -> refuse to claim, pull, or order.
 	fxReset("20261231");
 	smmDSet("muffinOnOrder", "bran muffin");
-	fxInv[$item[earthenware muffin tin]] = 1;
+	fxStorage[$item[earthenware muffin tin]] = 1;
 	fxGiveMuffinOnEnter = false;
 	fxMafiaClearsOrderOnCollect = false;
 	SmmDMMResult r2 = smmDMMExecute("monorail.muffin", true);
-	check(!r2.collected && !r2.ordered, "unverified receipt does not claim or order on top");
+	check(!r2.collected && !r2.ordered && !r2.pulledTin, "unverified receipt does not claim, pull, or order on top");
+	check(fxPulls == 0 && fxStorage[$item[earthenware muffin tin]] == 1, "unverified collection performs zero storage pulls");
 	check(!fxInChoice, "exited choice cleanly on unverified receipt");
 
-	// Case C: Counter says 'not yet ready'.
+	// Case C: Counter says 'not yet ready' with tin in storage -> zero pulls, epoch-scoped deferral, idempotent rerun.
 	fxReset("20270101");
 	smmDSet("muffinOnOrder", "blueberry muffin");
-	fxInv[$item[earthenware muffin tin]] = 1;
+	fxStorage[$item[earthenware muffin tin]] = 1;
 	fxPageNotReady = true;
 	SmmDMMResult r3 = smmDMMExecute("monorail.muffin", true);
-	check(r3.alreadyOrdered && !r3.collected && !r3.ordered, "not-yet-ready response stops without ordering");
+	check(r3.alreadyOrdered && !r3.collected && !r3.ordered && !r3.pulledTin, "not-yet-ready response stops without pulling or ordering");
+	check(fxPulls == 0 && fxStorage[$item[earthenware muffin tin]] == 1, "not-yet-ready performs zero storage pulls");
+	same(smmDGet(kSmmDMMNotReadyKey), "20270101", "records epoch-scoped not-yet-ready deferral");
+	check(smmDMMDone() && smmDMMOrderDone(), "not-yet-ready marks both tasks handled for the epoch");
+	check(smmDMMReady() != "" && smmDMMOrderReady() != "", "not-yet-ready keeps both readiness hooks deferred");
 	check(!fxInChoice, "exited choice cleanly on not-yet-ready");
+	int visitsAfterNotReady = fxVisits;
+	SmmDMMResult r3Rerun = smmDMMExecute("monorail.muffin", true);
+	check(r3Rerun.alreadyOrdered && fxVisits == visitsAfterNotReady && fxPulls == 0, "rerun after not-yet-ready performs zero visits and zero pulls");
+
+	// Next epoch clears the deferral automatically.
+	smmDTestEpoch = "20270102";
+	fxPageNotReady = false;
+	same(smmDMMReady(), "", "new epoch is no longer deferred by yesterday's not-yet-ready");
+	SmmDMMResult r4 = smmDMMExecute("monorail.muffin", true);
+	check(r4.collected && r4.pulledTin && r4.ordered, "after verified collection, deferred storage pull runs and places today's order");
+	check(fxPulls == 1 && fxInv[$item[blueberry muffin]] == 1, "verified collection + deferred pull + order succeeded");
+	same(smmDGet(kSmmSpendSpentKey), "100", "deferred pull + order books 100 Meat");
 }
 
 void testMeatAndWrongStateSafety() {
@@ -420,6 +445,23 @@ void testMeatAndWrongStateSafety() {
 	same(smmDMMReady(), "", "buy fence still allows collecting yesterday's muffin");
 	SmmDMMResult r9 = smmDMMExecute("monorail.muffin", true);
 	check(r9.collected && !r9.ordered && smmDMMDone(), "collects under buy fence without ordering and marks done");
+
+	// Shared spending allowance (smmSpendBudget) blocks ordering without blocking free collection.
+	fxReset("20261231");
+	fxStorage[$item[earthenware muffin tin]] = 1;
+	fxSpendBudget = 50;
+	check(smmDMMReady().contains_text("spending allowance") && smmDMMOrderReady().contains_text("spending allowance"), "readiness hooks respect shared spending allowance");
+	SmmDMMResult r10 = smmDMMExecute("monorail.muffin", true);
+	check(!r10.pulledTin && !r10.ordered && fxPulls == 0 && fxVisits == 0, "low spending allowance performs zero pulls and zero visits");
+	same(smmDGet(kSmmSpendSpentKey), "", "refused order books zero spend");
+
+	smmDSet("muffinOnOrder", "chocolate chip muffin");
+	same(smmDMMReady(), "", "low spending allowance still allows free collection of yesterday's muffin");
+	SmmDMMResult r11 = smmDMMExecute("monorail.muffin", true);
+	check(r11.collected && !r11.pulledTin && !r11.ordered, "collects yesterday's muffin without pulling or ordering when allowance < 100");
+	check(fxPulls == 0 && fxInv[$item[chocolate chip muffin]] == 1, "free collection succeeds with zero storage pulls");
+	same(smmDGet(kSmmSpendSpentKey), "", "free collection books zero spend");
+	check(smmDMMDone(), "breakfast task completes cleanly after free collection when allowance blocks ordering");
 }
 
 void testRegistryWiring() {

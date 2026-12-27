@@ -4,7 +4,9 @@
 // _muffinOrderedToday is false), pulls 1 earthenware muffin tin from Hagnk's
 // storage when inventory lacks one (never touching Display Case copies,
 // obeying smm.dcAllowRemoval = false), and orders today's best muffin for
-// 100 Meat / 0 turns (respecting Museum value and smm.spend rules).
+// 100 Meat / 0 turns (respecting Museum value, smmSpendBudget() shared daily
+// allowance, Meat reserves, and buy fence; confirmed 100 Meat orders are
+// booked on the shared spend ledger).
 //
 // All game interactions go through smmDMMIo(), which offline tests replace
 // with a stand-in.
@@ -19,6 +21,7 @@ int kSmmDMMOrderCost = 100;
 item kSmmDMMTin = $item[earthenware muffin tin];
 string kSmmDMMCollectedKey = "_smm.daily.muffinCollected";
 string kSmmDMMSkippedKey = "_smm.daily.muffinSkipped";
+string kSmmDMMNotReadyKey = "_smm.daily.muffinNotReady";
 
 // Priority tie-break order in aftercore: +60% Meat Drop, +30% Meat / +20% Item, +40% Item Drop.
 item [int] kSmmDMMMuffins = {
@@ -64,9 +67,14 @@ boolean smmDMMAffordsOrderFrom(int myMeat, int meatReserve) {
 	return myMeat >= kSmmDMMOrderCost && (myMeat - kSmmDMMOrderCost) >= reserve;
 }
 
+boolean smmDMMBudgetAllowsOrderFrom(int spendBudget) {
+	return spendBudget >= kSmmDMMOrderCost;
+}
+
 // Pull 1 earthenware muffin tin from Hagnk's storage only when inventory has
-// none and storage has at least one in aftercore. Never touches Display Case
-// copies (obeying smm.dcAllowRemoval = false).
+// none and storage has at least one in aftercore, and ordering is affordable
+// within both Meat reserves and the shared daily spending allowance. Never
+// touches Display Case copies (obeying smm.dcAllowRemoval = false).
 boolean smmDMMShouldPullTinFrom(
 		int invTin,
 		int storageTin,
@@ -75,10 +83,11 @@ boolean smmDMMShouldPullTinFrom(
 		string onOrder,
 		int myMeat,
 		int meatReserve,
+		int spendBudget,
 		boolean buyFenced) {
-	if (orderedToday || smmDMMIsTinOnOrder(onOrder) || buyFenced) return false;
+	if (orderedToday || smmDMMIsTinOnOrder(onOrder) || !smmDMMOrderCleared(onOrder) || buyFenced) return false;
 	if (invTin > 0 || storageTin < 1 || !canInteract) return false;
-	return smmDMMAffordsOrderFrom(myMeat, meatReserve);
+	return smmDMMAffordsOrderFrom(myMeat, meatReserve) && smmDMMBudgetAllowsOrderFrom(spendBudget);
 }
 
 string smmDMMOrderBlockFrom(
@@ -87,6 +96,7 @@ string smmDMMOrderBlockFrom(
 		int invTin,
 		int myMeat,
 		int meatReserve,
+		int spendBudget,
 		boolean buyFenced,
 		boolean inBadMoon,
 		boolean inFight,
@@ -103,6 +113,7 @@ string smmDMMOrderBlockFrom(
 	if (buyFenced) return "no-buy fence is active";
 	if (myMeat < kSmmDMMOrderCost) return "insufficient Meat (" + myMeat + " < " + kSmmDMMOrderCost + ")";
 	if (!smmDMMAffordsOrderFrom(myMeat, meatReserve)) return "Meat reserve (" + max(0, meatReserve) + ") leaves too little Meat for 100 Meat muffin order";
+	if (!smmDMMBudgetAllowsOrderFrom(spendBudget)) return "insufficient daily spending allowance (" + spendBudget + " < " + kSmmDMMOrderCost + ")";
 	return "";
 }
 
@@ -199,6 +210,7 @@ string smmDMMIo(string op, string arg) {
 	case "fight": return (current_round() > 0).to_string();
 	case "choice": return handling_choice().to_string();
 	case "meat": return my_meat().to_string();
+	case "spend_budget": return smmSpendBudget().to_string();
 	case "inv": {
 		item it = arg.to_item();
 		return (it == $item[none] ? 0 : item_amount(it)).to_string();
@@ -238,6 +250,16 @@ void smmDMMNote(string taskId, string text) {
 	smmDLog(taskId, "NOTE", text);
 }
 
+// Book a confirmed choice-adventure muffin purchase on the shared spend ledger.
+// Choice purchases do not emit session-log `buy ...` lines, so _smm.spend.spent
+// increases by cost while _smm.spend.logAdjustment decreases by cost so
+// smmSpendLoggedSpentFrom() does not offset unrelated session-log buys.
+void smmDMMBookOrderCost(int cost) {
+	if (cost <= 0) return;
+	smmDSet(kSmmSpendSpentKey, (smmDGet(kSmmSpendSpentKey).to_int() + cost).to_string());
+	smmDSet(kSmmSpendLogAdjustmentKey, (smmDGet(kSmmSpendLogAdjustmentKey).to_int() - cost).to_string());
+}
+
 void smmDMMExitChoice() {
 	for (int step = 0; step < 3; step += 1) {
 		if (smmDMMIo("choice", "") != "true") return;
@@ -273,6 +295,62 @@ record SmmDMMResult {
 
 int smmDMMMeatReserve() {
 	return max(smmDSettingInt("meatReserve"), smmSpendMeatReserve());
+}
+
+// Evaluate which muffin to order today, or $item[none] if none clears 100 Meat.
+item smmDMMSelectEligibleMuffin(string taskId, string setting, string epoch) {
+	float [item] values;
+	int [item] missing;
+	foreach i, candidate in kSmmDMMMuffins {
+		values[candidate] = smmDMMIo("value", candidate.to_string()).to_float();
+		missing[candidate] = smmDMMIo("museum_missing", candidate.to_string()).to_int();
+	}
+	item chosen = smmDMMChooseMuffinFrom(setting, values, missing);
+	if (chosen == $item[none] || !smmDMMOrderWorthItFrom(values[chosen], missing[chosen])) {
+		smmDSet(kSmmDMMSkippedKey, epoch);
+		smmDMMNote(taskId, "best muffin (" + chosen + ") does not clear 100 Meat order cost; skipping order today");
+		return $item[none];
+	}
+	return chosen;
+}
+
+// Place an order while already at the Breakfast Counter choice.
+boolean smmDMMPlaceOrderAtCounter(string taskId, item chosen, int meatReserve, SmmDMMResult res) {
+	boolean stillOrdered = smmDGet("_muffinOrderedToday") == "true";
+	string currentOrder = smmDGet("muffinOnOrder");
+	int currentTin = smmDMMIo("inv", kSmmDMMTin.to_string()).to_int();
+	int currentMeat = smmDMMIo("meat", "").to_int();
+	int currentBudget = smmDMMIo("spend_budget", "").to_int();
+	boolean buyFenced = smmDGet(kSmmDBuyFenceKey) != "";
+	if (stillOrdered || !smmDMMOrderCleared(currentOrder) || currentTin < 1 || buyFenced
+			|| !smmDMMAffordsOrderFrom(currentMeat, meatReserve)
+			|| !smmDMMBudgetAllowsOrderFrom(currentBudget)
+			|| smmDMMIo("choice", "") != "true") {
+		return false;
+	}
+	int orderOpt = smmDMMFindChoiceOption(smmDMMChoiceOptions(), "order a " + chosen.to_string().to_lower_case());
+	if (orderOpt <= 0) {
+		res.note = "Breakfast Counter did not offer option to order " + chosen;
+		smmDMMNote(taskId, res.note);
+		return false;
+	}
+	smmDMMIo("run_choice", orderOpt.to_string());
+	int tinAfter = smmDMMIo("inv", kSmmDMMTin.to_string()).to_int();
+	boolean confirmed = smmDGet("_muffinOrderedToday") == "true"
+		|| tinAfter < currentTin
+		|| smmDMMNormalize(smmDGet("muffinOnOrder")) == chosen.to_string().to_lower_case();
+	if (confirmed) {
+		res.ordered = true;
+		res.orderedItem = chosen;
+		if (smmDGet("_muffinOrderedToday") != "true") smmDSet("_muffinOrderedToday", "true");
+		if (smmDMMOrderCleared(smmDGet("muffinOnOrder"))) smmDSet("muffinOnOrder", chosen.to_string());
+		smmDMMBookOrderCost(kSmmDMMOrderCost);
+		smmDMMNote(taskId, "ordered " + chosen + " for 100 Meat");
+		return true;
+	}
+	res.note = "Breakfast Counter did not confirm order of " + chosen;
+	smmDMMNote(taskId, res.note);
+	return false;
 }
 
 SmmDMMResult smmDMMExecute(string taskId, boolean allowCollect) {
@@ -312,6 +390,12 @@ SmmDMMResult smmDMMExecute(string taskId, boolean allowCollect) {
 		smmDMMNote(taskId, res.note);
 		return res;
 	}
+	if (smmDGet(kSmmDMMNotReadyKey) == epoch) {
+		res.alreadyOrdered = true;
+		res.note = "Breakfast Counter already reported muffin not yet ready today";
+		smmDMMNote(taskId, res.note);
+		return res;
+	}
 	if (smmDMMIsTinOnOrder(onOrder)) {
 		res.note = "muffinOnOrder is earthenware muffin tin; skipping collect/order";
 		smmDMMNote(taskId, res.note);
@@ -319,100 +403,60 @@ SmmDMMResult smmDMMExecute(string taskId, boolean allowCollect) {
 	}
 
 	boolean needCollect = allowCollect && smmDMMNeedsCollectFrom(orderedToday, onOrder, collectedEpoch, epoch);
-	boolean canInteract = smmDMMIo("can_interact", "") == "true";
-	int invTin = smmDMMIo("inv", kSmmDMMTin.to_string()).to_int();
-	int storageTin = smmDMMIo("storage", kSmmDMMTin.to_string()).to_int();
-	int myMeat = smmDMMIo("meat", "").to_int();
 	int meatReserve = smmDMMMeatReserve();
-	boolean buyFenced = smmDGet(kSmmDBuyFenceKey) != "";
-	boolean hasTinOrStorage = invTin > 0 || (canInteract && storageTin > 0);
+	item preChosen = $item[none];
+	boolean preEvaluated = false;
 
-	boolean wantOrder = !orderedToday
-		&& smmDGet(kSmmDMMSkippedKey) != epoch
-		&& (smmDMMOrderCleared(onOrder) || needCollect)
-		&& hasTinOrStorage
-		&& !buyFenced
-		&& smmDMMAffordsOrderFrom(myMeat, meatReserve);
-
-	item chosen = $item[none];
-	if (wantOrder) {
-		float [item] values;
-		int [item] missing;
-		foreach i, candidate in kSmmDMMMuffins {
-			values[candidate] = smmDMMIo("value", candidate.to_string()).to_float();
-			missing[candidate] = smmDMMIo("museum_missing", candidate.to_string()).to_int();
+	// Phase A: Collect yesterday's muffin first, BEFORE any Hagnk's storage pull.
+	// If inventory already holds a tin and ordering is eligible, we can order in
+	// the same visit; if a storage pull is needed, we exit cleanly first and pull
+	// in Phase B only after collection is verified.
+	if (needCollect) {
+		int invTinBefore = smmDMMIo("inv", kSmmDMMTin.to_string()).to_int();
+		int myMeatBefore = smmDMMIo("meat", "").to_int();
+		int budgetBefore = smmDMMIo("spend_budget", "").to_int();
+		boolean buyFencedBefore = smmDGet(kSmmDBuyFenceKey) != "";
+		if (invTinBefore > 0 && smmDGet(kSmmDMMSkippedKey) != epoch && !buyFencedBefore
+				&& smmDMMAffordsOrderFrom(myMeatBefore, meatReserve)
+				&& smmDMMBudgetAllowsOrderFrom(budgetBefore)) {
+			preChosen = smmDMMSelectEligibleMuffin(taskId, setting, epoch);
+			preEvaluated = true;
 		}
-		chosen = smmDMMChooseMuffinFrom(setting, values, missing);
-		if (chosen == $item[none] || !smmDMMOrderWorthItFrom(values[chosen], missing[chosen])) {
-			wantOrder = false;
-			smmDSet(kSmmDMMSkippedKey, epoch);
-			smmDMMNote(taskId, "best muffin (" + chosen + ") does not clear 100 Meat order cost; skipping order today");
-			if (!needCollect) {
-				res.note = "best muffin (" + chosen + ") does not clear 100 Meat order cost";
+		try {
+			smmDMMIo("visit", kSmmDMMUrl);
+			if (smmDMMIo("fight", "") == "true") {
+				res.problem = "unexpected combat at Monorail Downtown Station";
+				smmDTaskProblem = res.problem;
+				smmDMMNote(taskId, res.problem);
 				return res;
 			}
-		}
-	}
-
-	if (wantOrder && smmDMMShouldPullTinFrom(invTin, storageTin, canInteract, orderedToday, onOrder, myMeat, meatReserve, buyFenced)) {
-		boolean took = smmDMMIo("take_storage", kSmmDMMTin.to_string()) == "true";
-		invTin = smmDMMIo("inv", kSmmDMMTin.to_string()).to_int();
-		if (took && invTin > 0) {
-			res.pulledTin = true;
-			smmDMMNote(taskId, "pulled 1 earthenware muffin tin from Hagnk's storage");
-		} else {
-			wantOrder = false;
-			smmDMMNote(taskId, "could not pull earthenware muffin tin from Hagnk's storage");
-		}
-	}
-	if (wantOrder && invTin < 1) wantOrder = false;
-
-	if (!needCollect && !wantOrder) {
-		res.note = smmDMMOrderBlockFrom(orderedToday, onOrder, invTin, myMeat, meatReserve, buyFenced, false, false, false, setting);
-		if (res.note == "") res.note = "nothing to collect or order";
-		smmDMMNote(taskId, res.note);
-		return res;
-	}
-
-	try {
-		smmDMMIo("visit", kSmmDMMUrl);
-		if (smmDMMIo("fight", "") == "true") {
-			res.problem = "unexpected combat at Monorail Downtown Station";
-			smmDTaskProblem = res.problem;
-			smmDMMNote(taskId, res.problem);
-			return res;
-		}
-		if (smmDMMIo("choice", "") != "true") {
-			res.note = "Monorail Downtown Station did not open a choice";
-			smmDMMNote(taskId, res.note);
-			return res;
-		}
-
-		int counterOpt = smmDMMFindChoiceOption(smmDMMChoiceOptions(), "breakfast counter");
-		if (counterOpt <= 0) {
-			res.note = "Breakfast Counter option not available";
-			smmDMMNote(taskId, res.note);
-			return res;
-		}
-
-		item orderedItem = needCollect ? smmDMMParseMuffin(onOrder) : $item[none];
-		int beforeMuffin = orderedItem != $item[none] ? smmDMMIo("inv", orderedItem.to_string()).to_int() : 0;
-		string counterPage = smmDMMIo("run_choice", counterOpt.to_string());
-
-		if (smmDMMIo("fight", "") == "true") {
-			res.problem = "unexpected combat at Breakfast Counter";
-			smmDTaskProblem = res.problem;
-			smmDMMNote(taskId, res.problem);
-			return res;
-		}
-		if (smmDMMPageNotReady(counterPage)) {
-			res.alreadyOrdered = true;
-			res.note = "Breakfast Counter reports muffin is not yet ready";
-			smmDMMNote(taskId, res.note);
-			return res;
-		}
-
-		if (needCollect) {
+			if (smmDMMIo("choice", "") != "true") {
+				res.note = "Monorail Downtown Station did not open a choice";
+				smmDMMNote(taskId, res.note);
+				return res;
+			}
+			int counterOpt = smmDMMFindChoiceOption(smmDMMChoiceOptions(), "breakfast counter");
+			if (counterOpt <= 0) {
+				res.note = "Breakfast Counter option not available";
+				smmDMMNote(taskId, res.note);
+				return res;
+			}
+			item orderedItem = smmDMMParseMuffin(onOrder);
+			int beforeMuffin = smmDMMIo("inv", orderedItem.to_string()).to_int();
+			string counterPage = smmDMMIo("run_choice", counterOpt.to_string());
+			if (smmDMMIo("fight", "") == "true") {
+				res.problem = "unexpected combat at Breakfast Counter";
+				smmDTaskProblem = res.problem;
+				smmDMMNote(taskId, res.problem);
+				return res;
+			}
+			if (smmDMMPageNotReady(counterPage)) {
+				smmDSet(kSmmDMMNotReadyKey, epoch);
+				res.alreadyOrdered = true;
+				res.note = "Breakfast Counter reports muffin is not yet ready";
+				smmDMMNote(taskId, res.note);
+				return res;
+			}
 			int afterMuffin = smmDMMIo("inv", orderedItem.to_string()).to_int();
 			string afterOrder = smmDGet("muffinOnOrder");
 			if (afterMuffin > beforeMuffin) {
@@ -431,39 +475,92 @@ SmmDMMResult smmDMMExecute(string taskId, boolean allowCollect) {
 				smmDMMNote(taskId, res.note);
 				return res;
 			}
-		}
-
-		if (wantOrder) {
-			boolean stillOrdered = smmDGet("_muffinOrderedToday") == "true";
-			string currentOrder = smmDGet("muffinOnOrder");
-			int currentTin = smmDMMIo("inv", kSmmDMMTin.to_string()).to_int();
-			int currentMeat = smmDMMIo("meat", "").to_int();
-			if (!stillOrdered && smmDMMOrderCleared(currentOrder) && currentTin > 0
-					&& smmDMMAffordsOrderFrom(currentMeat, meatReserve)
-					&& smmDMMIo("choice", "") == "true") {
-				int orderOpt = smmDMMFindChoiceOption(smmDMMChoiceOptions(), "order a " + chosen.to_string().to_lower_case());
-				if (orderOpt > 0) {
-					smmDMMIo("run_choice", orderOpt.to_string());
-					int tinAfter = smmDMMIo("inv", kSmmDMMTin.to_string()).to_int();
-					boolean confirmed = smmDGet("_muffinOrderedToday") == "true"
-						|| tinAfter < currentTin
-						|| smmDMMNormalize(smmDGet("muffinOnOrder")) == chosen.to_string().to_lower_case();
-					if (confirmed) {
-						res.ordered = true;
-						res.orderedItem = chosen;
-						if (smmDGet("_muffinOrderedToday") != "true") smmDSet("_muffinOrderedToday", "true");
-						if (smmDMMOrderCleared(smmDGet("muffinOnOrder"))) smmDSet("muffinOnOrder", chosen.to_string());
-						smmDMMNote(taskId, "ordered " + chosen + " for 100 Meat");
-					} else {
-						res.note = "Breakfast Counter did not confirm order of " + chosen;
-						smmDMMNote(taskId, res.note);
-					}
-				} else {
-					res.note = "Breakfast Counter did not offer option to order " + chosen;
-					smmDMMNote(taskId, res.note);
-				}
+			if (preChosen != $item[none]) {
+				smmDMMPlaceOrderAtCounter(taskId, preChosen, meatReserve, res);
 			}
+		} finally {
+			smmDMMExitChoice();
 		}
+		if (res.ordered) return res;
+	}
+
+	// Phase B: Pull 1 tin from Hagnk's storage (if needed and eligible) and order
+	// today's best muffin. Collection is already verified or not needed here.
+	orderedToday = smmDGet("_muffinOrderedToday") == "true";
+	onOrder = smmDGet("muffinOnOrder");
+	if (orderedToday || smmDGet(kSmmDMMNotReadyKey) == epoch || smmDGet(kSmmDMMSkippedKey) == epoch) return res;
+	if (!smmDMMOrderCleared(onOrder)) return res;
+
+	boolean canInteract = smmDMMIo("can_interact", "") == "true";
+	int invTin = smmDMMIo("inv", kSmmDMMTin.to_string()).to_int();
+	int storageTin = smmDMMIo("storage", kSmmDMMTin.to_string()).to_int();
+	int myMeat = smmDMMIo("meat", "").to_int();
+	int spendBudget = smmDMMIo("spend_budget", "").to_int();
+	boolean buyFenced = smmDGet(kSmmDBuyFenceKey) != "";
+	boolean hasTinOrStorage = invTin > 0 || (canInteract && storageTin > 0);
+
+	if (!hasTinOrStorage || buyFenced || !smmDMMAffordsOrderFrom(myMeat, meatReserve) || !smmDMMBudgetAllowsOrderFrom(spendBudget)) {
+		if (!res.collected) {
+			res.note = smmDMMOrderBlockFrom(orderedToday, onOrder, invTin, myMeat, meatReserve, spendBudget, buyFenced, false, false, false, setting);
+			if (res.note == "") res.note = "nothing to collect or order";
+			smmDMMNote(taskId, res.note);
+		}
+		return res;
+	}
+
+	item chosen = preEvaluated ? preChosen : smmDMMSelectEligibleMuffin(taskId, setting, epoch);
+	if (chosen == $item[none]) {
+		if (!res.collected) res.note = "best muffin does not clear 100 Meat order cost";
+		return res;
+	}
+
+	if (smmDMMShouldPullTinFrom(invTin, storageTin, canInteract, orderedToday, onOrder, myMeat, meatReserve, spendBudget, buyFenced)) {
+		boolean took = smmDMMIo("take_storage", kSmmDMMTin.to_string()) == "true";
+		invTin = smmDMMIo("inv", kSmmDMMTin.to_string()).to_int();
+		if (took && invTin > 0) {
+			res.pulledTin = true;
+			smmDMMNote(taskId, "pulled 1 earthenware muffin tin from Hagnk's storage");
+		} else {
+			smmDMMNote(taskId, "could not pull earthenware muffin tin from Hagnk's storage");
+			return res;
+		}
+	}
+	if (invTin < 1) return res;
+
+	try {
+		smmDMMIo("visit", kSmmDMMUrl);
+		if (smmDMMIo("fight", "") == "true") {
+			res.problem = "unexpected combat at Monorail Downtown Station";
+			smmDTaskProblem = res.problem;
+			smmDMMNote(taskId, res.problem);
+			return res;
+		}
+		if (smmDMMIo("choice", "") != "true") {
+			res.note = "Monorail Downtown Station did not open a choice";
+			smmDMMNote(taskId, res.note);
+			return res;
+		}
+		int counterOpt = smmDMMFindChoiceOption(smmDMMChoiceOptions(), "breakfast counter");
+		if (counterOpt <= 0) {
+			res.note = "Breakfast Counter option not available";
+			smmDMMNote(taskId, res.note);
+			return res;
+		}
+		string counterPage = smmDMMIo("run_choice", counterOpt.to_string());
+		if (smmDMMIo("fight", "") == "true") {
+			res.problem = "unexpected combat at Breakfast Counter";
+			smmDTaskProblem = res.problem;
+			smmDMMNote(taskId, res.problem);
+			return res;
+		}
+		if (smmDMMPageNotReady(counterPage)) {
+			smmDSet(kSmmDMMNotReadyKey, epoch);
+			res.alreadyOrdered = true;
+			res.note = "Breakfast Counter reports muffin is not yet ready";
+			smmDMMNote(taskId, res.note);
+			return res;
+		}
+		smmDMMPlaceOrderAtCounter(taskId, chosen, meatReserve, res);
 	} finally {
 		smmDMMExitChoice();
 	}
@@ -477,10 +574,12 @@ string smmDMMReady() {
 	if (smmDMMNormalize(smmDSetting("muffin")) == "off") return "smm.daily.muffin is off";
 	if (smmDMMIo("bad_moon", "") == "true") return "no Breakfast Counter in Bad Moon";
 	if (smmDGet("_muffinOrderedToday") == "true") return "today's muffin is already ordered";
+	string epoch = smmDEpoch();
+	if (smmDGet(kSmmDMMNotReadyKey) == epoch) return "Breakfast Counter reported muffin not yet ready today";
 	string onOrder = smmDGet("muffinOnOrder");
 	if (smmDMMIsTinOnOrder(onOrder)) return "muffinOnOrder is earthenware muffin tin (tin waiting at counter)";
-	if (smmDMMNeedsCollectFrom(false, onOrder, smmDGet(kSmmDMMCollectedKey), smmDEpoch())) return "";
-	if (smmDGet(kSmmDMMSkippedKey) == smmDEpoch()) return "muffin order skipped today (below 100 Meat value)";
+	if (smmDMMNeedsCollectFrom(false, onOrder, smmDGet(kSmmDMMCollectedKey), epoch)) return "";
+	if (smmDGet(kSmmDMMSkippedKey) == epoch) return "muffin order skipped today (below 100 Meat value)";
 	if (smmDGet(kSmmDBuyFenceKey) != "") return "no-buy fence is active";
 	int invTin = smmDMMIo("inv", kSmmDMMTin.to_string()).to_int();
 	int storageTin = smmDMMIo("storage", kSmmDMMTin.to_string()).to_int();
@@ -491,6 +590,9 @@ string smmDMMReady() {
 	int reserve = smmDMMMeatReserve();
 	if (!smmDMMAffordsOrderFrom(myMeat, reserve))
 		return "insufficient Meat for 100 Meat muffin order";
+	int spendBudget = smmDMMIo("spend_budget", "").to_int();
+	if (!smmDMMBudgetAllowsOrderFrom(spendBudget))
+		return "insufficient daily spending allowance (" + spendBudget + " < " + kSmmDMMOrderCost + ")";
 	return "";
 }
 
@@ -498,7 +600,9 @@ string smmDMMOrderReady() {
 	if (smmDMMNormalize(smmDSetting("muffin")) == "off") return "smm.daily.muffin is off";
 	if (smmDMMIo("bad_moon", "") == "true") return "no Breakfast Counter in Bad Moon";
 	if (smmDGet("_muffinOrderedToday") == "true") return "today's muffin is already ordered";
-	if (smmDGet(kSmmDMMSkippedKey) == smmDEpoch()) return "muffin order skipped today (below 100 Meat value)";
+	string epoch = smmDEpoch();
+	if (smmDGet(kSmmDMMNotReadyKey) == epoch) return "Breakfast Counter reported muffin not yet ready today";
+	if (smmDGet(kSmmDMMSkippedKey) == epoch) return "muffin order skipped today (below 100 Meat value)";
 	if (smmDGet(kSmmDBuyFenceKey) != "") return "no-buy fence is active";
 	string onOrder = smmDGet("muffinOnOrder");
 	if (smmDMMIsTinOnOrder(onOrder)) return "muffinOnOrder is earthenware muffin tin (tin waiting at counter)";
@@ -512,18 +616,22 @@ string smmDMMOrderReady() {
 	int reserve = smmDMMMeatReserve();
 	if (!smmDMMAffordsOrderFrom(myMeat, reserve))
 		return "insufficient Meat for 100 Meat muffin order";
+	int spendBudget = smmDMMIo("spend_budget", "").to_int();
+	if (!smmDMMBudgetAllowsOrderFrom(spendBudget))
+		return "insufficient daily spending allowance (" + spendBudget + " < " + kSmmDMMOrderCost + ")";
 	return "";
 }
 
 boolean smmDMMDone() {
 	if (smmDGet("_muffinOrderedToday") == "true") return true;
 	string epoch = smmDEpoch();
+	if (smmDGet(kSmmDMMNotReadyKey) == epoch) return true;
 	string onOrder = smmDGet("muffinOnOrder");
 	if (smmDGet(kSmmDMMSkippedKey) == epoch && !smmDMMNeedsCollectFrom(false, onOrder, smmDGet(kSmmDMMCollectedKey), epoch))
 		return true;
 	// Once yesterday's muffin has been collected today and ordering is currently
-	// blocked (no tin yet, Meat/reserve shortfall, buy fence, etc.), the
-	// breakfast task has completed its permitted work; monorail.muffin.order
+	// blocked (no tin yet, Meat/reserve/allowance shortfall, buy fence, etc.),
+	// the breakfast task has completed its permitted work; monorail.muffin.order
 	// handles any later ordering opportunity after diet.
 	if (smmDGet(kSmmDMMCollectedKey) == epoch && smmDMMOrderCleared(onOrder)) {
 		if (smmDGet(kSmmDBuyFenceKey) != "" || smmDMMOrderReady() != "") return true;
@@ -536,7 +644,10 @@ void smmDMMRun() {
 }
 
 boolean smmDMMOrderDone() {
-	return smmDGet("_muffinOrderedToday") == "true" || smmDGet(kSmmDMMSkippedKey) == smmDEpoch();
+	string epoch = smmDEpoch();
+	return smmDGet("_muffinOrderedToday") == "true"
+		|| smmDGet(kSmmDMMSkippedKey) == epoch
+		|| smmDGet(kSmmDMMNotReadyKey) == epoch;
 }
 
 void smmDMMOrderRun() {
