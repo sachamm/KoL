@@ -1256,15 +1256,21 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 
 	// BASEBALL DIAMOND -- recruit a 9-monster lineup on compatible low-displacement combats (#726)
 	if (!inRonin() && get_property("smm.IR.baseballRecruit") != "false"
-		&& count_accessories(maxString) < 3
-		&& !wantsToNotEquip(maxString, $item[Baseball Diamond])
-		&& smmBaseballDressupAllowed(selector, maxString, advLocation,
-			smmBaseballTeamCount(get_property("baseballTeam")),
-			get_property("_baseballInnings").to_int(),
-			smmWearableAmount($item[Baseball Diamond]),
-			can_equip($item[Baseball Diamond]),
-			smmBaseballZoneHasPriorityTarget(advLocation, item_drop_modifier(), meat_drop_modifier(), smmBaseballTargetMinValue()))) {
-		maxString = maxStringAppend(maxString, "equip Baseball Diamond");
+		&& !wantsToEquip(maxString, $item[Baseball Diamond])
+		&& !wantsToNotEquip(maxString, $item[Baseball Diamond])) {
+		int baseballTeamCnt = smmBaseballTeamCount(get_property("baseballTeam"));
+		int baseballInnings = get_property("_baseballInnings").to_int();
+		if (count_accessories(maxString) < 3
+			&& smmBaseballDressupAllowed(selector, maxString, advLocation,
+				baseballTeamCnt, baseballInnings,
+				smmWearableAmount($item[Baseball Diamond]),
+				can_equip($item[Baseball Diamond]),
+				smmBaseballZoneHasPriorityTarget(advLocation, item_drop_modifier(), meat_drop_modifier(), smmBaseballTargetMinValue()))) {
+			maxString = maxStringAppend(maxString, "equip Baseball Diamond");
+		} else if (smmBaseballShouldUnequipForSkip(baseballTeamCnt, baseballInnings,
+			smmWornAmount($item[Baseball Diamond]) > 0, false)) {
+			maxString = maxStringAppend(maxString, "-equip Baseball Diamond");
+		}
 	}
 
 	// FISHING

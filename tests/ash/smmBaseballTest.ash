@@ -221,6 +221,24 @@ void main() {
 	// Baseball dispatch refuses safely when Diamond is not wearable (codpiece-held or absent).
 	SmmIRWork bWork; bWork.kind = "baseball"; bWork.product = $item[Baseball Diamond]; bWork.counter = "_baseballInnings";
 	check(!smmIRDispatch(bWork), "logged-out / unwearable baseball dispatch refuses safely");
+
+	// Queue planning excludes unaffordable priority fights so an affordable
+	// filler at 8/9 is not skipped for a priority fight that fails displacement.
+	clear(smmIRWorkers);
+	SmmIRWork fillerWork; fillerWork.kind = "locket"; fillerWork.foe = bunny; fillerWork.allowed_turns = 1;
+	SmmIRWork prioBlocked; prioBlocked.kind = "locket"; prioBlocked.foe = goat; prioBlocked.product = $item[Mayor Ghost's sash]; prioBlocked.allowed_turns = 1;
+	smmIRWorkers["filler"] = fillerWork;
+	smmIRWorkers["prio"] = prioBlocked;
+	int [string] q; q["filler"] = 1; q["prio"] = 1;
+	item [slot] qWorn;
+	qWorn[$slot[acc1]] = $item[mafia thumb ring];
+	qWorn[$slot[acc2]] = $item[The Eternity Codpiece];
+	qWorn[$slot[acc3]] = $item[Mayor Ghost's sash];
+	smmIRBaseballPlanQueueFor(q, qWorn, 8, 0);
+	check(smmIRBaseballQueuePriority == 0 && smmIRBaseballQueueOther == 1,
+		"unaffordable/blocked priority fight is excluded from queue reservation: prio=" + smmIRBaseballQueuePriority + " other=" + smmIRBaseballQueueOther);
+	check(smmBaseballShouldRecruitSlot(8, false, smmIRBaseballQueuePriority, 0),
+		"affordable filler at 8/9 recruits to complete the 9-monster lineup instead of stalling");
 	clear(smmIRActions); clear(smmIRWorkers);
 
 	if (failures == 0) print("PASS smmBaseballTest: " + checks + " checks");

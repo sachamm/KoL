@@ -79,20 +79,40 @@ float smmIRBaseballDisplacementLoss(SmmIRWork work, item oldAcc) {
 	return 0.0;
 }
 
-void smmIRBaseballPlanQueue(int [string] queue) {
+slot smmIRBaseballTargetSlot(SmmIRWork work, item [slot] wornAcc, int teamCount, int innings) {
+	float [slot] slotLoss;
+	foreach s in $slots[acc1, acc2, acc3]
+		slotLoss[s] = smmIRBaseballDisplacementLoss(work, wornAcc[s]);
+	float inningEV = max(0.0, smmIRSetting("baseballInningEV", kSmmBaseballDefaultInningEV));
+	float budget = smmBaseballSlotBudget(teamCount, innings, inningEV);
+	return smmBaseballBestSlot(wornAcc, slotLoss, budget, smmIRBaseballRequiredAccessory(work));
+}
+
+void smmIRBaseballPlanQueueFor(int [string] queue, item [slot] wornAcc, int teamCount, int innings) {
 	smmIRBaseballQueuePriority = 0;
 	smmIRBaseballQueueOther = 0;
-	if (get_property("smm.IR.baseballRecruit") == "false") return;
-	if (!smmBaseballNeedsRecruit(get_property("baseballTeam"), get_property("_baseballInnings").to_int(),
-		smmWearableAmount($item[Baseball Diamond]), can_equip($item[Baseball Diamond])))
-		return;
 	foreach id, quantity in queue {
 		if (quantity < 1 || !(smmIRWorkers contains id)) continue;
 		SmmIRWork w = smmIRWorkers[id];
 		if (!smmIRBaseballCarrier(w)) continue;
+		if (smmIRBaseballTargetSlot(w, wornAcc, teamCount, innings) == $slot[none]) continue;
 		if (smmIRBaseballWorkIsPriority(w)) smmIRBaseballQueuePriority += quantity;
 		else smmIRBaseballQueueOther += quantity;
 	}
+}
+
+void smmIRBaseballPlanQueue(int [string] queue) {
+	smmIRBaseballQueuePriority = 0;
+	smmIRBaseballQueueOther = 0;
+	if (get_property("smm.IR.baseballRecruit") == "false") return;
+	string rawTeam = get_property("baseballTeam");
+	int innings = get_property("_baseballInnings").to_int();
+	if (!smmBaseballNeedsRecruit(rawTeam, innings,
+		smmWearableAmount($item[Baseball Diamond]), can_equip($item[Baseball Diamond])))
+		return;
+	item [slot] wornAcc;
+	foreach s in $slots[acc1, acc2, acc3] wornAcc[s] = equipped_item(s);
+	smmIRBaseballPlanQueueFor(queue, wornAcc, smmBaseballTeamCount(rawTeam), innings);
 }
 
 boolean smmIRBaseballPrepare(SmmIRWork work) {
@@ -116,12 +136,7 @@ boolean smmIRBaseballPrepare(SmmIRWork work) {
 			equip(wornAt, $item[none]);
 		return false;
 	}
-	float [slot] slotLoss;
-	foreach s in $slots[acc1, acc2, acc3]
-		slotLoss[s] = smmIRBaseballDisplacementLoss(work, wornAcc[s]);
-	float inningEV = max(0.0, smmIRSetting("baseballInningEV", kSmmBaseballDefaultInningEV));
-	float budget = smmBaseballSlotBudget(teamCount, innings, inningEV);
-	slot target = smmBaseballBestSlot(wornAcc, slotLoss, budget, smmIRBaseballRequiredAccessory(work));
+	slot target = smmIRBaseballTargetSlot(work, wornAcc, teamCount, innings);
 	if (target == $slot[none]) return false;
 	if (equipped_item(target) == $item[Baseball Diamond]) return true;
 	return smmIROwnedRetrieve(1, $item[Baseball Diamond]) && equip(target, $item[Baseball Diamond]);
