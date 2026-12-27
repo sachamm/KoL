@@ -140,6 +140,14 @@ void testRoomEvPityAndBanish() {
 		"skips pamphlet of banishing when price >= expectedGain");
 	check(smmDCLNextBanisher(true, 0, true, 0, true, 0, 5, 1000, 12000.0, 5, 5) == "",
 		"daily banish cap stops further banishes");
+
+	// 5. Pamphlet horizon bounded by remaining room cap, adventure budget, and banish duration
+	check(smmDCLBanishHorizon(3, 50, 20) == 3 && smmDCLBanishHorizon(50, 4, 20) == 4
+		&& smmDCLBanishHorizon(50, 50, 20) == 20 && smmDCLBanishHorizon(0, 50, 20) == 0,
+		"smmDCLBanishHorizon bounds amortization by min(roomRemCap, budgetLeft, banishDuration)");
+	float smallHorizonGain = (1.0 / 3.0) * smmDCLGemDropRate(800.0) * 2000.0 * smmDCLBanishHorizon(3, 50, 20);
+	check(smmDCLNextBanisher(false, 0, false, 0, false, 0, 2, 5000, smallHorizonGain, 0, 5) == "",
+		"skips pamphlet when remaining 3-fight horizon gain (" + round(smallHorizonGain) + ") < 5,000 pamphlet price");
 }
 
 void testPassiveOutfitAndFreeKills() {
@@ -190,6 +198,15 @@ void testPassiveOutfitAndFreeKills() {
 	check(wineSpec.contains_text("+equip Drunkula's wineglass"),
 		"overdrunk combat spec equips Drunkula's wineglass");
 
+	// 5b. Reflex Hammer banisher reserves Lil' Doctor bag in paid combat spec
+	string reflexSpec = smmDCLCombatMaxSpec("physical", false, false, "Reflex Hammer", true,
+		true, true, false, true, true, true, true, true, true, true, false);
+	check(reflexSpec.contains_text("+equip Lil' Doctor&trade; bag")
+		&& reflexSpec.contains_text("+equip mafia thumb ring")
+		&& reflexSpec.contains_text("+equip Everfull Dart Holster")
+		&& !reflexSpec.contains_text("+equip Lucky Gold Ring"),
+		"Reflex Hammer reserves an accessory slot for Lil' Doctor bag within the 3-slot cap");
+
 	// 6. Bullseye free-kill macro validation
 	string bMacro = smmDCLFreeKillMacro("Darts: Aim for the Bullseye");
 	check(smmDCLFreeKillMacroOk(bMacro) && !bMacro.contains_text("attack") && !bMacro.contains_text("Saucegeyser"),
@@ -197,25 +214,29 @@ void testPassiveOutfitAndFreeKills() {
 }
 
 void testOverdrunkRouting() {
-	// 1. Sink generation & priority sorting against garbo (4,500) and Beach Comb (1,000)
+	// 1. Tiered sink generation & priority sorting against garbo (4,500) and Beach Comb (1,000):
+	// high POIs (>=8.5k) -> Hell combat (>=4.5k) -> garbo (4.5k) -> fallback POIs/combat (>=1,001) -> Beach Comb (1k).
 	OverdrunkSink [int] base;
 	base[0] = new OverdrunkSink("Drunkula's wineglass (garbo)", 4500, "garbo nodiet turns=%d");
 	base[1] = new OverdrunkSink("Beach Comb", 1000, "combo %d");
-	OverdrunkSink [int] crimbo = smmDCLOverdrunkSinksFrom(true, 18000, 8500, true);
+	OverdrunkSink [int] crimbo = smmDCLOverdrunkSinksFrom(true, 18000, 8500, true, 4500);
 	OverdrunkSink [int] merged = smmMergeOverdrunkSinks(base, crimbo);
-	check(count(merged) == 4
-		&& merged[0].name == "Crimbo 2026 POIs"
-		&& merged[1].name == "Crimbo 2026 Hell combat (Drunkula's wineglass)"
-		&& merged[2].name == "Drunkula's wineglass (garbo)"
-		&& merged[3].name == "Beach Comb",
-		"Crimbo POIs (18k) and wineglass Hell combat (8.5k) sort ahead of garbo (4.5k) and Beach Comb (1k)");
+	check(count(merged) == 7
+		&& merged[0].name == "Crimbo 2026 POIs" && merged[0].how == "smm_crimbo_overdrunk_poi %d 8500"
+		&& merged[1].name == "Crimbo 2026 Hell combat (Drunkula's wineglass)" && merged[1].how == "smm_crimbo_overdrunk_combat %d 4500"
+		&& merged[2].name == "Crimbo 2026 POIs (mid)" && merged[2].how == "smm_crimbo_overdrunk_poi %d 4500"
+		&& merged[3].name == "Drunkula's wineglass (garbo)"
+		&& merged[4].name == "Crimbo 2026 POIs (fallback)" && merged[4].how == "smm_crimbo_overdrunk_poi %d 1001"
+		&& merged[5].name == "Crimbo 2026 Hell combat (fallback)" && merged[5].how == "smm_crimbo_overdrunk_combat %d 1001"
+		&& merged[6].name == "Beach Comb",
+		"tiered Crimbo sinks yield to higher-value combat/garbo before spending lower-value POIs, and still beat Beach Comb");
 
 	// 2. Inactive or no wineglass gating
-	check(count(smmDCLOverdrunkSinksFrom(false, 18000, 8500, true)) == 0,
+	check(count(smmDCLOverdrunkSinksFrom(false, 18000, 8500, true, 4500)) == 0,
 		"inactive Crimbo emits no overdrunk sinks");
-	OverdrunkSink [int] noWine = smmDCLOverdrunkSinksFrom(true, 18000, 8500, false);
+	OverdrunkSink [int] noWine = smmDCLOverdrunkSinksFrom(true, 18000, 8500, false, 0);
 	check(count(noWine) == 1 && noWine[0].name == "Crimbo 2026 POIs",
-		"without Drunkula's wineglass only Crimbo POIs sink is offered");
+		"without Drunkula's wineglass or alt sink only Crimbo POIs sink is offered");
 
 	// 3. End-to-end burnOverdrunkExcessFrom execution order & cutoff preservation
 	string savedRunner = gOverdrunkSinkRunner;
@@ -225,17 +246,19 @@ void testOverdrunkRouting() {
 		clear(fxSinkBurn);
 		gOverdrunkSinkRunner = "fxSinkRunner";
 		gOverdrunkTestAdventures = 30;
-		// POIs take 4 turns, wineglass combat takes 6 turns, garbo skipped (ticket guard), Beach Comb takes rest
+		// High POIs take 4 turns, wineglass combat takes 4 turns, mid POIs 0, garbo skipped, fallback POIs take 2, fallback combat 0, Beach Comb takes 2
 		fxSinkBurn["Crimbo 2026 POIs"] = 4;
-		fxSinkBurn["Crimbo 2026 Hell combat (Drunkula's wineglass)"] = 6;
-		fxSinkBurn["Beach Comb"] = 5;
+		fxSinkBurn["Crimbo 2026 Hell combat (Drunkula's wineglass)"] = 4;
+		fxSinkBurn["Crimbo 2026 POIs (fallback)"] = 2;
+		fxSinkBurn["Beach Comb"] = 2;
 		int left = burnOverdrunkExcessFrom(12, merged, -1, 0);
-		check(left == 0 && count(fxSinkCalls) == 4
-			&& fxSinkCalls[0] == "Crimbo 2026 POIs|smm_crimbo_overdrunk_poi 12"
-			&& fxSinkCalls[1] == "Crimbo 2026 Hell combat (Drunkula's wineglass)|smm_crimbo_overdrunk_combat 8"
-			&& fxSinkCalls[2].starts_with("Drunkula's wineglass (garbo)|")
-			&& fxSinkCalls[3] == "Beach Comb|combo 2",
-			"excess turns route to Crimbo POIs -> wineglass Hell combat -> skipped garbo -> Beach Comb fallback");
+		check(left == 0 && count(fxSinkCalls) == 7
+			&& fxSinkCalls[0] == "Crimbo 2026 POIs|smm_crimbo_overdrunk_poi 12 8500"
+			&& fxSinkCalls[1] == "Crimbo 2026 Hell combat (Drunkula's wineglass)|smm_crimbo_overdrunk_combat 8 4500"
+			&& fxSinkCalls[3].starts_with("Drunkula's wineglass (garbo)|")
+			&& fxSinkCalls[4] == "Crimbo 2026 POIs (fallback)|smm_crimbo_overdrunk_poi 4 1001"
+			&& fxSinkCalls[6] == "Beach Comb|combo 2",
+			"excess turns route through tiered Crimbo POIs -> wineglass combat -> skipped garbo -> fallback POIs -> Beach Comb");
 
 		// Cutoff cap preserved
 		clear(fxSinkCalls);
@@ -244,13 +267,23 @@ void testOverdrunkRouting() {
 		fxSinkBurn["Crimbo 2026 POIs"] = 3;
 		fxSinkBurn["Crimbo 2026 Hell combat (Drunkula's wineglass)"] = 2;
 		int cutLeft = burnOverdrunkExcessFrom(12, merged, 5, 0);
-		check(cutLeft == 7 && fxSinkCalls[0] == "Crimbo 2026 POIs|smm_crimbo_overdrunk_poi 5"
-			&& fxSinkCalls[1] == "Crimbo 2026 Hell combat (Drunkula's wineglass)|smm_crimbo_overdrunk_combat 2",
+		check(cutLeft == 7 && fxSinkCalls[0] == "Crimbo 2026 POIs|smm_crimbo_overdrunk_poi 5 8500"
+			&& fxSinkCalls[1] == "Crimbo 2026 Hell combat (Drunkula's wineglass)|smm_crimbo_overdrunk_combat 2 4500",
 			"burnMax cutoff cap limits Crimbo overdrunk sinks and reports lapsed turns");
 	} finally {
 		gOverdrunkSinkRunner = savedRunner;
 		gOverdrunkTestAdventures = savedAdv;
 	}
+
+	// 4. Regression guards on production source invariants (#715 pre-review P2s)
+	string labSrc = file_to_buffer("scripts/smmDailyCrimboLabyrinth.ash").to_string();
+	check(labSrc.contains_text("boolean autoWon = current_round() == 0 && smmDCLWon(page);")
+		&& labSrc.contains_text("if (!autoWon && smmDSettingBool(\"crimboBanishRooms\")")
+		&& labSrc.contains_text("fightMacro = banMacro + macro;"),
+		"smmDCLFight handles auto-attack victories before banishing and appends fallback combat macro");
+	check(labSrc.contains_text("boolean tubOk = smmDCLTryTubForShortPile(task, pile.element, pile.pos, listNeed, dressedRes, piles, poiFloor, remBud, hpFloor);")
+		&& labSrc.contains_text("spentHere += max(0, advBeforeTub - my_adventures());\n\t\t\t\tif (smmDGet(kSmmDCLStopKey) != \"\" || spentHere >= maxTurns || my_adventures() <= 0) break;"),
+		"overdrunk POI runner accounts for tub adventure delta and checks stop key unconditionally");
 }
 
 void main() {

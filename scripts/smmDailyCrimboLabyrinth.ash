@@ -486,7 +486,7 @@ string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, 
 	// Mandatory accessory/weapon/off-hand requirements first.
 	int accSlots = 0;
 	if (forLocket) { spec.append(", +equip combat lover's locket"); accSlots += 1; }
-	if (fkSource == "Chest X-Ray" && accSlots < 3) { spec.append(", +equip Lil' Doctor&trade; bag"); accSlots += 1; }
+	if ((fkSource == "Chest X-Ray" || fkSource == "Reflex Hammer") && accSlots < 3) { spec.append(", +equip Lil' Doctor&trade; bag"); accSlots += 1; }
 	else if (fkSource == "Fire the Jokester's Gun") spec.append(", +equip The Jokester's gun");
 	else if (fkSource == "Darts: Aim for the Bullseye" && accSlots < 3) { spec.append(", +equip Everfull Dart Holster"); accSlots += 1; }
 	if (overdrunkWineglass) spec.append(", +equip Drunkula's wineglass");
@@ -2858,6 +2858,22 @@ boolean smmDCLNonGemBanishedNow(SmmDCLRoom room) {
 	return false;
 }
 
+// Remaining executable fights for amortizing a banish (#715): bounded by
+// remaining room daily cap, remaining adventure budget, and banish duration.
+int smmDCLBanishHorizon(int roomRemCap, int budgetLeft, int banishDuration) {
+	if (banishDuration <= 0 || roomRemCap <= 0) return 0;
+	int cap = min(banishDuration, roomRemCap);
+	return budgetLeft >= 0 ? max(0, min(cap, budgetLeft)) : cap;
+}
+
+int smmDCLRoomCapOf(SmmDCLRoom room);
+int smmDCLBanishHorizonNow(SmmDCLRoom room) {
+	string pl = smmDCLPlaceKey(smmDCLPlace(room.name));
+	int remCap = pl == "" ? 0 : max(0, smmDCLRoomCapOf(room) - smmDGet("_smm.daily.crimboFights." + pl).to_int());
+	int bud = smmDTestMode ? remCap : max(0, my_adventures());
+	return smmDCLBanishHorizon(remCap, bud, 20);
+}
+
 string smmDCLNextBanisherNow(float expectedGain) {
 	if (!smmDSettingBool("crimboBanishRooms")) return "";
 	item pamph = smmDCItem("pamphlet of banishing");
@@ -2881,19 +2897,23 @@ string smmDCLBanishMacro(string source) {
 boolean smmDCLCanBanishRoomNow(SmmDCLRoom room, float gemVal, float dist) {
 	if (!smmDSettingBool("crimboBanishRooms") || smmDCLGemMonsters(room.name) != 2) return false;
 	if (smmDCLNonGemBanishedNow(room)) return true;
+	int horizon = smmDCLBanishHorizonNow(room);
+	if (horizon <= 0) return false;
 	float extraPerFight = (1.0 / 3.0) * smmDCLGemDropRate(dist) * max(0.0, gemVal);
-	return smmDCLNextBanisherNow(extraPerFight * 20.0) != "";
+	return smmDCLNextBanisherNow(extraPerFight * horizon) != "";
 }
 
 float smmDCLBanishCostPerFightNow(SmmDCLRoom room, float gemVal, float dist) {
 	if (!smmDSettingBool("crimboBanishRooms") || smmDCLGemMonsters(room.name) != 2) return 0.0;
 	if (smmDCLNonGemBanishedNow(room)) return 0.0;
+	int horizon = smmDCLBanishHorizonNow(room);
+	if (horizon <= 0) return 0.0;
 	float extraPerFight = (1.0 / 3.0) * smmDCLGemDropRate(dist) * max(0.0, gemVal);
-	string ban = smmDCLNextBanisherNow(extraPerFight * 20.0);
+	string ban = smmDCLNextBanisherNow(extraPerFight * horizon);
 	if (ban != "pamphlet of banishing") return 0.0;
 	item pamph = smmDCItem("pamphlet of banishing");
 	float price = pamph != $item[none] ? max(0.0, smmDCLItemValue(pamph)) : 0.0;
-	return price / 20.0;
+	return price / horizon.to_float();
 }
 
 float smmDCLValueOf(SmmDCLRoom room, float gemPriceOverride) {
@@ -4067,6 +4087,7 @@ boolean smmDCLRestoreFamiliar(familiar prevFam, item prevFamEq) {
 }
 
 boolean smmDCLOverdrunkWineglass; // true while dressing for overdrunk Hell combat (#715)
+boolean smmDCLNeedReflexBag; // true while dressing for a 2-letter room that plans Reflex Hammer (#715)
 
 void smmDCLPrepCombatFamiliar(string task) {
 	string want = smmDCLPickCombatFamiliar(
@@ -4112,11 +4133,12 @@ boolean smmDCLDress(string mode, string elem) {
 		smmDCLPrepCombatFamiliar("crimbo.labyrinth");
 	}
 	boolean redReady = have_effect($effect[Everything Looks Red]) == 0;
-	string key = mode + ":" + elem + (mode == "fight" ? (":" + redReady + ":" + smmDCLOverdrunkWineglass) : "");
+	string reflexSrc = smmDCLNeedReflexBag ? "Reflex Hammer" : "";
+	string key = mode + ":" + elem + (mode == "fight" ? (":" + redReady + ":" + smmDCLOverdrunkWineglass + ":" + smmDCLNeedReflexBag) : "");
 	if (smmDCLOutfitDone == key) return true;
 	string spec = mode == "pile"
 		? ("1000 " + elem + " resistance, -tie" + (!smmDSettingBool("crimboFamiliarShackleSafe") && smmDCItem("familiar shackle") != $item[none] ? ", -equip familiar shackle" : ""))
-		: smmDCLCombatMaxSpecNow(elem, false, false, "", smmDCLOverdrunkWineglass);
+		: smmDCLCombatMaxSpecNow(elem, false, false, reflexSrc, smmDCLOverdrunkWineglass);
 	if (!maximize(spec, false)) return false; // tried again before the next fight
 	smmDCLOutfitDone = key;
 	return true;
@@ -4405,7 +4427,19 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	boolean elemRoom = room.element != "physical";
 	int floor = smmDSettingInt("crimboHpFloor");
 	// dress and run the mood first: the outfit changes maximum HP, which the checks below are about
-	if (!smmDCLDress(room.element) && elemRoom) { // no elemental resistance outfit: fall back to physical rooms
+	// #715: if this 2-letter room plans to use Reflex Hammer, reserve an acc slot for Lil' Doctor bag.
+	boolean prevReflex = smmDCLNeedReflexBag;
+	smmDCLNeedReflexBag = false;
+	if (smmDSettingBool("crimboBanishRooms") && smmDCLGemMonsters(room.name) == 2 && !smmDCLNonGemBanishedNow(room)) {
+		int bH = smmDCLBanishHorizonNow(room);
+		if (bH > 0) {
+			float bGain = (1.0 / 3.0) * smmDCLGemDropRate(smmDCLRoomDistanceNow(room.pos)) * max(0.0, smmDCLRoomGemValueNow(room.element)) * bH;
+			if (smmDCLNextBanisherNow(bGain) == "Reflex Hammer") smmDCLNeedReflexBag = true;
+		}
+	}
+	boolean dressedOk = smmDCLDress(room.element);
+	smmDCLNeedReflexBag = prevReflex;
+	if (!dressedOk && elemRoom) { // no elemental resistance outfit: fall back to physical rooms
 		smmDLog(task, "NOTE", "the " + room.element + "-room maximize failed: skipping elemental rooms this run");
 		smmDCLNoHot = true;
 		smmDSet("_smm.crimbo.noElementalEpoch", smmDEpoch());
@@ -4473,32 +4507,45 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 		return false;
 	}
 	turn.monster = last_monster().to_string();
-	// #715: 1-banish the single non-T/Q/U monster in a 2-letter room, or fire
-	// Everfull Dart Holster Bullseye free kill when !Everything Looks Red.
+	// #715: handle auto-attack victories before selecting a banisher; only run
+	// a banisher when combat is still open and its skill/gear is ready, with
+	// base macro fallback so combat is never left open.
+	boolean autoWon = current_round() == 0 && smmDCLWon(page);
 	string activeBanisher = "";
 	string fightMacro = macro;
-	if (smmDSettingBool("crimboBanishRooms") && smmDCLGemMonsters(room.name) == 2 && last_monster() != $monster[none] && smmDCLIsCrimboMonster(last_monster())) {
+	if (!autoWon && smmDSettingBool("crimboBanishRooms") && smmDCLGemMonsters(room.name) == 2 && last_monster() != $monster[none] && smmDCLIsCrimboMonster(last_monster())) {
 		string firstCh = last_monster().name.char_at(0).to_lower_case();
 		if (firstCh != "t" && firstCh != "q" && firstCh != "u") {
+			int horizon = smmDCLBanishHorizonNow(room);
 			float dist = smmDCLRoomDistanceNow(room.pos);
-			string candBan = smmDCLNextBanisherNow((1.0 / 3.0) * smmDCLGemDropRate(dist) * max(0.0, preRoomGemVal) * 20.0);
-			if (candBan != "") {
+			string candBan = horizon > 0 ? smmDCLNextBanisherNow((1.0 / 3.0) * smmDCLGemDropRate(dist) * max(0.0, preRoomGemVal) * horizon) : "";
+			boolean banReady = false;
+			if (candBan == "pamphlet of banishing") {
+				item pamph = smmDCItem("pamphlet of banishing");
+				banReady = pamph != $item[none] && item_amount(pamph) > 0 && smmMuseumSpareCopies(pamph) > 0;
+			} else if (candBan == "Reflex Hammer") {
+				banReady = have_equipped($item[Lil' Doctor&trade; bag]);
+			} else if (candBan != "") {
+				skill bsk = smmDCSkill(candBan);
+				banReady = bsk != $skill[none] && have_skill(bsk) && my_mp() >= mp_cost(bsk);
+			}
+			if (banReady) {
 				string banMacro = smmDCLBanishMacro(candBan);
 				if (smmGateFightProblem(banMacro, 0) == "") {
 					activeBanisher = candBan;
-					fightMacro = banMacro;
+					fightMacro = banMacro + macro;
 				}
 			}
 		}
 	}
-	if (activeBanisher == "" && smmDSetting("crimboMacro") == "" && have_equipped($item[Everfull Dart Holster]) && have_effect($effect[Everything Looks Red]) == 0) {
+	if (!autoWon && activeBanisher == "" && smmDSetting("crimboMacro") == "" && have_equipped($item[Everfull Dart Holster]) && have_effect($effect[Everything Looks Red]) == 0) {
 		skill bullseye = smmDCSkill("Darts: Aim for the Bullseye");
 		if (bullseye != $skill[none]) fightMacro = "if hasskill " + bullseye.to_int() + ";skill " + bullseye.to_int() + ";endif;" + fightMacro;
 	}
 	// an auto-attack can win the fight on the first page; then there is no combat to run
-	if (!(current_round() == 0 && smmDCLWon(page))) page += smmGateRunCombat(fightMacro); // keeps round-0 drops
+	if (!autoWon) page += smmGateRunCombat(fightMacro); // keeps round-0 drops
 	smmDCLCount(before);
-	if (activeBanisher != "" && current_round() == 0 && !handling_choice()) {
+	if (activeBanisher != "" && !smmDCLWon(page) && current_round() == 0 && !handling_choice() && (is_banished(last_monster()) || my_turncount() == before)) {
 		smmDSet(kSmmDCLBanishCountKey, (smmDGet(kSmmDCLBanishCountKey).to_int() + 1).to_string());
 		smmDLog(task, "NOTE", "banished " + turn.monster + " at " + room.pos + " (" + room.name + ") with " + activeBanisher);
 		if (my_hp() < floor) {
@@ -5790,12 +5837,14 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			if (!pile.giant && !smmDCLDress("pile", pile.element)) { if (!smmDCLCheckNoRestSpent("pile dress")) return; smmDLog(task, "NOTE", "the " + pile.element + " resistance maximize failed; picking up anyway"); }
 			if (!smmDCLCheckNoRestSpent("pile dress")) return;
 			int dressedRes = numeric_modifier(pile.element + " Resistance").to_int();
-			if (!pile.giant && smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())
-					&& smmDCLTryTubForShortPile(task, pile.element, pile.pos, listNeed, dressedRes, worthCheck, uFloor, preAttemptBudget, hpFloor)) {
+			if (!pile.giant && smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) {
+				boolean tubOk = smmDCLTryTubForShortPile(task, pile.element, pile.pos, listNeed, dressedRes, worthCheck, uFloor, preAttemptBudget, hpFloor);
 				if (smmDGet(kSmmDCLStopKey) != "") return;
-				dressedRes = numeric_modifier(pile.element + " Resistance").to_int();
-				preAttemptBudget = smmDCLActiveStepBudget(bounded, stopAt);
-				remove smmDCLPileShort[shortKey]; remove shortHaveByKey[shortKey]; remove shortCapByKey[shortKey];
+				if (tubOk) {
+					dressedRes = numeric_modifier(pile.element + " Resistance").to_int();
+					preAttemptBudget = smmDCLActiveStepBudget(bounded, stopAt);
+					remove smmDCLPileShort[shortKey]; remove shortHaveByKey[shortKey]; remove shortCapByKey[shortKey];
+				}
 			}
 			if (smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) { // #411/#432: no visit, the page would only say no
 				batchDeferred[pile.pos] = smmDCLFormatResDefer(pile.element, listNeed, dressedRes, smmDCLResCapabilityScore(pile.element));
@@ -5843,9 +5892,10 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			if (!collectedNow && outcome == "resistance_short" && !pile.giant) {
 				int tubNeed = smmDCLDeferredNeed(defReason);
 				int tubHave = numeric_modifier(pile.element + " Resistance").to_int();
-				if (tubNeed > tubHave && smmDCLTryTubForShortPile(task, pile.element, pile.pos, tubNeed, tubHave, worthCheck, uFloor, smmDCLActiveStepBudget(bounded, stopAt), hpFloor)) {
+				if (tubNeed > tubHave) {
+					boolean tubOk = smmDCLTryTubForShortPile(task, pile.element, pile.pos, tubNeed, tubHave, worthCheck, uFloor, smmDCLActiveStepBudget(bounded, stopAt), hpFloor);
 					if (smmDGet(kSmmDCLStopKey) != "") return;
-					if (numeric_modifier(pile.element + " Resistance").to_int() >= tubNeed) {
+					if (tubOk && numeric_modifier(pile.element + " Resistance").to_int() >= tubNeed) {
 						smmDCLClearDeferred(pile.pos); remove smmDCLPileShort[shortKey]; remove shortHaveByKey[shortKey]; remove shortCapByKey[shortKey];
 						int turnsBeforeTubRetry = my_turncount();
 						string tubRetryOut = smmDCLPickPileOutcome(pile, hpFloor);
@@ -5934,12 +5984,14 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		}
 		if (!smmDCLCheckNoRestSpent("pile dress")) return;
 		int dressedRes = numeric_modifier(pile.element + " Resistance").to_int();
-		if (!pile.giant && smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())
-				&& smmDCLTryTubForShortPile(task, pile.element, pile.pos, listNeed, dressedRes, piles, pileFloor.to_float(), preAttemptBudget, hpFloor)) {
+		if (!pile.giant && smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) {
+			boolean tubOk = smmDCLTryTubForShortPile(task, pile.element, pile.pos, listNeed, dressedRes, piles, pileFloor.to_float(), preAttemptBudget, hpFloor);
 			if (smmDGet(kSmmDCLStopKey) != "") return;
-			dressedRes = numeric_modifier(pile.element + " Resistance").to_int();
-			preAttemptBudget = smmDCLActiveStepBudget(bounded, stopAt);
-			remove smmDCLPileShort[shortKey]; remove shortHaveByKey[shortKey]; remove shortCapByKey[shortKey];
+			if (tubOk) {
+				dressedRes = numeric_modifier(pile.element + " Resistance").to_int();
+				preAttemptBudget = smmDCLActiveStepBudget(bounded, stopAt);
+				remove smmDCLPileShort[shortKey]; remove shortHaveByKey[shortKey]; remove shortCapByKey[shortKey];
+			}
 		}
 		if (smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) { // #411: no visit, the page would only say no
 			batchDeferred[pile.pos] = smmDCLFormatResDefer(pile.element, listNeed, dressedRes, smmDCLResCapabilityScore(pile.element));
@@ -6004,9 +6056,10 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		if (finOut == "resistance_short" && !pile.giant) {
 			int tubNeed = smmDCLDeferredNeed(defReason);
 			int tubHave = numeric_modifier(pile.element + " Resistance").to_int();
-			if (tubNeed > tubHave && smmDCLTryTubForShortPile(task, pile.element, pile.pos, tubNeed, tubHave, piles, pileFloor.to_float(), smmDCLActiveStepBudget(bounded, stopAt), hpFloor)) {
+			if (tubNeed > tubHave) {
+				boolean tubOk = smmDCLTryTubForShortPile(task, pile.element, pile.pos, tubNeed, tubHave, piles, pileFloor.to_float(), smmDCLActiveStepBudget(bounded, stopAt), hpFloor);
 				if (smmDGet(kSmmDCLStopKey) != "") return;
-				if (numeric_modifier(pile.element + " Resistance").to_int() >= tubNeed) {
+				if (tubOk && numeric_modifier(pile.element + " Resistance").to_int() >= tubNeed) {
 					smmDCLClearDeferred(pile.pos); remove smmDCLPileShort[shortKey]; remove shortHaveByKey[shortKey]; remove shortCapByKey[shortKey];
 					int turnsBeforeTubRetry = my_turncount();
 					string tubRetryOut = smmDCLPickPileOutcome(pile, hpFloor);
@@ -6271,15 +6324,45 @@ boolean smmDCLSpendDown(string task, int stopAt, int baseStop) {
 // POIs (Giant Vein, gem piles + Elemental Tubs, veins) or Drunkula's wineglass
 // Hell combat rooms ahead of 1,000-Meat Beach Comb.
 
-OverdrunkSink [int] smmDCLOverdrunkSinksFrom(boolean active, int bestPoiValue, int bestRoomValue, boolean hasWineglass) {
+// Tiered overdrunk Crimbo sinks (#715): prevents a high-value POI (18k) from
+// consuming lower-value POIs (1.5k) ahead of higher-value Hell combat (8.5k) or
+// garbo (4.5k), while still offering remaining >1,000-Meat POIs/combat ahead of
+// 1,000-Meat Beach Comb if garbo is skipped by the ticket guard.
+OverdrunkSink [int] smmDCLOverdrunkSinksFrom(boolean active, int bestPoiValue, int bestRoomValue, boolean hasWineglass, int altSinkValue) {
 	OverdrunkSink [int] sinks;
 	if (!active) return sinks;
-	if (bestPoiValue > 0)
-		sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 POIs", bestPoiValue, "smm_crimbo_overdrunk_poi %d");
-	if (hasWineglass && bestRoomValue > 0)
-		sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 Hell combat (Drunkula's wineglass)", bestRoomValue, "smm_crimbo_overdrunk_combat %d");
+	int beachFloor = 1001;
+	int roomVal = hasWineglass ? max(0, bestRoomValue) : 0;
+	int altVal = max(0, altSinkValue);
+	if (bestPoiValue >= beachFloor) {
+		int highFloor = max(beachFloor, max(roomVal, altVal));
+		if (bestPoiValue > highFloor && highFloor > beachFloor) {
+			sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 POIs", bestPoiValue, "smm_crimbo_overdrunk_poi %d " + highFloor);
+			if (altVal > beachFloor && roomVal > altVal)
+				sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 POIs (mid)", roomVal - 1, "smm_crimbo_overdrunk_poi %d " + altVal);
+			int lowVal = min(bestPoiValue, (altVal > beachFloor ? altVal : roomVal) - 1);
+			if (lowVal >= beachFloor)
+				sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 POIs (fallback)", lowVal, "smm_crimbo_overdrunk_poi %d " + beachFloor);
+		} else {
+			sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 POIs", bestPoiValue, "smm_crimbo_overdrunk_poi %d " + beachFloor);
+		}
+	}
+	if (roomVal >= beachFloor) {
+		int highFloor = max(beachFloor, altVal);
+		if (roomVal > highFloor && highFloor > beachFloor) {
+			sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 Hell combat (Drunkula's wineglass)", roomVal, "smm_crimbo_overdrunk_combat %d " + highFloor);
+			int lowVal = min(roomVal, highFloor - 1);
+			if (lowVal >= beachFloor)
+				sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 Hell combat (fallback)", lowVal, "smm_crimbo_overdrunk_combat %d " + beachFloor);
+		} else {
+			sinks[count(sinks)] = new OverdrunkSink("Crimbo 2026 Hell combat (Drunkula's wineglass)", roomVal, "smm_crimbo_overdrunk_combat %d " + beachFloor);
+		}
+	}
 	sort sinks by -value.value;
 	return sinks;
+}
+OverdrunkSink [int] smmDCLOverdrunkSinksFrom(boolean active, int bestPoiValue, int bestRoomValue, boolean hasWineglass) {
+	return smmDCLOverdrunkSinksFrom(active, bestPoiValue, bestRoomValue, hasWineglass, 0);
 }
 
 OverdrunkSink [int] smmDCLOverdrunkSinksNow() {
@@ -6317,13 +6400,15 @@ OverdrunkSink [int] smmDCLOverdrunkSinksNow() {
 			if (rv > bestRoom) bestRoom = rv;
 		}
 	}
-	return smmDCLOverdrunkSinksFrom(true, bestPoi, bestRoom, hasWineglass);
+	int altVal = 0;
+	foreach i, s in overdrunkSinks() if (s.name != "Beach Comb" && s.value > altVal) altVal = s.value;
+	return smmDCLOverdrunkSinksFrom(true, bestPoi, bestRoom, hasWineglass, altVal);
 }
 
 // Spend up to maxTurns overdrunk excess adventures on unspent Crimbo POIs
-// (Giant Vein, gem piles with Elemental Tubs, veins). Preserves rollover
-// buffer, last-call cutoff, HP safety, and no-rest guards (#715).
-boolean smmDCLRunOverdrunkPois(string task, int maxTurns) {
+// worth at least minFloor (Giant Vein, gem piles with Elemental Tubs, veins).
+// Preserves rollover buffer, last-call cutoff, HP safety, and no-rest guards (#715).
+boolean smmDCLRunOverdrunkPois(string task, int maxTurns, int minFloor) {
 	if (maxTurns <= 0 || !smmDSettingBool("crimboOverdrunkExcess") || !smmDCLHasLiveMap()) return false;
 	if (smmDGet(kSmmDCLStopKey) != "" || current_round() != 0 || handling_choice()) return false;
 	if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) return false;
@@ -6334,7 +6419,7 @@ boolean smmDCLRunOverdrunkPois(string task, int maxTurns) {
 	int spentHere = 0;
 	string epoch = smmDEpoch();
 	int hpFloor = smmDSettingInt("crimboHpFloor");
-	float poiFloor = 1001.0; // must beat 1,000-Meat Beach Comb
+	float poiFloor = max(1001, minFloor).to_float(); // must beat competing higher-value sinks & Beach Comb
 	try {
 		smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
 		SmmDCLPile [int] piles = smmDCLExecutablePiles();
@@ -6355,11 +6440,10 @@ boolean smmDCLRunOverdrunkPois(string task, int maxTurns) {
 			if (!pile.giant && smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) {
 				int remBud = min(maxTurns - spentHere, my_adventures());
 				int advBeforeTub = my_adventures();
-				if (smmDCLTryTubForShortPile(task, pile.element, pile.pos, listNeed, dressedRes, piles, poiFloor, remBud, hpFloor)) {
-					spentHere += max(0, advBeforeTub - my_adventures());
-					if (smmDGet(kSmmDCLStopKey) != "" || spentHere >= maxTurns) break;
-					dressedRes = numeric_modifier(pile.element + " Resistance").to_int();
-				}
+				boolean tubOk = smmDCLTryTubForShortPile(task, pile.element, pile.pos, listNeed, dressedRes, piles, poiFloor, remBud, hpFloor);
+				spentHere += max(0, advBeforeTub - my_adventures());
+				if (smmDGet(kSmmDCLStopKey) != "" || spentHere >= maxTurns || my_adventures() <= 0) break;
+				if (tubOk) dressedRes = numeric_modifier(pile.element + " Resistance").to_int();
 			}
 			if (smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) continue;
 			if (have_effect($effect[Beaten Up]) > 0 || my_maxhp() < hpFloor) continue;
@@ -6368,7 +6452,7 @@ boolean smmDCLRunOverdrunkPois(string task, int maxTurns) {
 			int advBefore = my_adventures();
 			string out = smmDCLPickPileOutcome(pile, hpFloor);
 			spentHere += max(0, advBefore - my_adventures());
-			if (!smmDCLCheckNoRestSpent("overdrunk pile pickup") || current_round() != 0 || handling_choice() || have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) break;
+			if (smmDGet(kSmmDCLStopKey) != "" || !smmDCLCheckNoRestSpent("overdrunk pile pickup") || current_round() != 0 || handling_choice() || have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) break;
 		}
 		if (spentHere < maxTurns && my_adventures() > 0 && smmDGet(kSmmDCLStopKey) == "") {
 			string [int] veins = smmDCLExecutableVeins();
@@ -6387,7 +6471,7 @@ boolean smmDCLRunOverdrunkPois(string task, int maxTurns) {
 				smmDCLMine(pos, (vVals contains pos) ? vVals[pos] : -1.0);
 				smmDCLInvalidatePos(pos);
 				spentHere += max(0, advBefore - my_adventures());
-				if (current_round() != 0 || handling_choice()) break;
+				if (smmDGet(kSmmDCLStopKey) != "" || current_round() != 0 || handling_choice()) break;
 			}
 		}
 	} finally {
@@ -6399,11 +6483,12 @@ boolean smmDCLRunOverdrunkPois(string task, int maxTurns) {
 	}
 	return advStart > my_adventures();
 }
+boolean smmDCLRunOverdrunkPois(string task, int maxTurns) { return smmDCLRunOverdrunkPois(task, maxTurns, 1001); }
 
-// Spend up to maxTurns overdrunk excess adventures in Hell combat rooms with
-// Drunkula's wineglass equipped. Preserves rollover buffer, last-call cutoff,
-// HP safety, drift breaker, and no-rest guards (#715).
-boolean smmDCLRunOverdrunkCombat(string task, int maxTurns) {
+// Spend up to maxTurns overdrunk excess adventures in Hell combat rooms worth
+// at least minFloor with Drunkula's wineglass equipped. Preserves rollover
+// buffer, last-call cutoff, HP safety, drift breaker, and no-rest guards (#715).
+boolean smmDCLRunOverdrunkCombat(string task, int maxTurns, int minFloor) {
 	if (maxTurns <= 0 || !smmDSettingBool("crimboOverdrunkExcess")) return false;
 	if (available_amount($item[Drunkula's wineglass]) <= 0) return false;
 	if (smmDGet(kSmmDCLStopKey) != "" || current_round() != 0 || handling_choice()) return false;
@@ -6416,6 +6501,7 @@ boolean smmDCLRunOverdrunkCombat(string task, int maxTurns) {
 	int advStart = my_adventures();
 	int spentHere = 0;
 	string epoch = smmDEpoch();
+	float roomFloor = max(1001, minFloor).to_float();
 	boolean prevWine = smmDCLOverdrunkWineglass;
 	smmDCLOverdrunkWineglass = true;
 	smmDCLOutfitDone = "";
@@ -6432,7 +6518,7 @@ boolean smmDCLRunOverdrunkCombat(string task, int maxTurns) {
 			float [int] values;
 			foreach i, r in rooms values[i] = smmDCLValueOf(r);
 			int pick = smmDCLPick(rooms, values);
-			if (pick < 0 || values[pick] <= 1000.0) break; // must beat Beach Comb
+			if (pick < 0 || values[pick] < roomFloor) break;
 			if (!smmDCLDress(rooms[pick].element) || !have_equipped($item[Drunkula's wineglass])) {
 				smmDLog(task, "NOTE", "overdrunk Hell combat: could not equip Drunkula's wineglass; stopping");
 				break;
@@ -6452,3 +6538,4 @@ boolean smmDCLRunOverdrunkCombat(string task, int maxTurns) {
 	}
 	return advStart > my_adventures();
 }
+boolean smmDCLRunOverdrunkCombat(string task, int maxTurns) { return smmDCLRunOverdrunkCombat(task, maxTurns, 1001); }

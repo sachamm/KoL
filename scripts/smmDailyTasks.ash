@@ -1246,12 +1246,16 @@ boolean smmDTOverdrunkSinkRun(string name, string command) {
 		return false;
 	}
 	if (command.starts_with("smm_crimbo_overdrunk_poi ")) {
-		int turns = command.substring(length("smm_crimbo_overdrunk_poi ")).to_int();
-		return smmDCLRunOverdrunkPois(task, turns);
+		string [int] parts = split_string(command.substring(length("smm_crimbo_overdrunk_poi ")), " ");
+		int turns = count(parts) > 0 ? parts[0].to_int() : 0;
+		int minFloor = count(parts) > 1 ? parts[1].to_int() : 1001;
+		return smmDCLRunOverdrunkPois(task, turns, minFloor);
 	}
 	if (command.starts_with("smm_crimbo_overdrunk_combat ")) {
-		int turns = command.substring(length("smm_crimbo_overdrunk_combat ")).to_int();
-		return smmDCLRunOverdrunkCombat(task, turns);
+		string [int] parts = split_string(command.substring(length("smm_crimbo_overdrunk_combat ")), " ");
+		int turns = count(parts) > 0 ? parts[0].to_int() : 0;
+		int minFloor = count(parts) > 1 ? parts[1].to_int() : 1001;
+		return smmDCLRunOverdrunkCombat(task, turns, minFloor);
 	}
 	if (!smmDTIsGarboSinkCommand(command)) return cli_execute(command);
 	int turns = smmDTSinkTurnsFrom(command);
