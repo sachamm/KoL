@@ -388,6 +388,38 @@ void testMeatAndWrongStateSafety() {
 	fxInv[$item[earthenware muffin tin]] = 1;
 	SmmDMMResult r6 = smmDMMExecute("monorail.muffin", true);
 	check(r6.problem.contains_text("choice") && fxVisits == 0, "open choice blocks visit");
+
+	// Valuation rejects every candidate: zero storage pulls, zero visits, cleanly done/skipped.
+	fxReset("20261228");
+	fxStorage[$item[earthenware muffin tin]] = 1;
+	fxValue[$item[blueberry muffin]] = 90.0;
+	fxValue[$item[chocolate chip muffin]] = 80.0;
+	fxValue[$item[bran muffin]] = 50.0;
+	SmmDMMResult r7 = smmDMMExecute("monorail.muffin", true);
+	check(!r7.pulledTin && !r7.ordered && fxPulls == 0 && fxVisits == 0, "rejected valuation performs zero storage pulls and zero visits");
+	check(smmDMMDone() && smmDMMOrderDone(), "rejected order marks both muffin tasks cleanly done for the epoch");
+	check(smmDMMReady() != "" && smmDMMOrderReady() != "", "rejected order marks both readiness hooks skipped");
+
+	// Collect yesterday's muffin with a spare tin while valuation rejects ordering: collects and marks done.
+	fxReset("20261229");
+	smmDSet("muffinOnOrder", "blueberry muffin");
+	fxInv[$item[earthenware muffin tin]] = 1;
+	fxValue[$item[blueberry muffin]] = 90.0;
+	fxValue[$item[chocolate chip muffin]] = 80.0;
+	fxValue[$item[bran muffin]] = 50.0;
+	SmmDMMResult r8 = smmDMMExecute("monorail.muffin", true);
+	check(r8.collected && !r8.ordered && fxInv[$item[blueberry muffin]] == 1, "collects yesterday's muffin even when ordering is economically rejected");
+	check(smmDMMDone() && smmDMMOrderDone(), "marks both tasks done after verified collection and rejected order");
+
+	// Buy-fence readiness consistency: blocks ordering when no collect is needed, still allows collection.
+	fxReset("20261230");
+	fxInv[$item[earthenware muffin tin]] = 1;
+	smmDSet(kSmmDBuyFenceKey, "active");
+	check(smmDMMReady().contains_text("no-buy fence") && smmDMMOrderReady().contains_text("no-buy fence"), "buy fence blocks readiness when nothing to collect");
+	smmDSet("muffinOnOrder", "bran muffin");
+	same(smmDMMReady(), "", "buy fence still allows collecting yesterday's muffin");
+	SmmDMMResult r9 = smmDMMExecute("monorail.muffin", true);
+	check(r9.collected && !r9.ordered && smmDMMDone(), "collects under buy fence without ordering and marks done");
 }
 
 void testRegistryWiring() {
