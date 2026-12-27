@@ -31,7 +31,7 @@ string kSmmDGTDefaultMonsters = "One More Tower=1-Horned Demon|Twoer=2-horned de
 
 boolean smmDGTSettings =
 	smmDDeclare("crimboTowerFight", "report", "Crimbo 2026 guard towers (plan v5 2.6, D5): off, report (default: logs whether it would fight each standing tower; no fight) or act (fights a tower only when the winnability rule passes)")
-	&& smmDDeclare("crimboTowerMonsters", kSmmDGTDefaultMonsters, "guard towers: the guard monster of each tower title, title=monster pairs separated by |; a tower whose title is not listed, or whose monster KoLmafia does not know, is never fought")
+	&& smmDDeclare("crimboTowerMonsters", kSmmDGTDefaultMonsters, "guard towers: the guard monster of each tower title, title=monster pairs separated by | (merged over the built-in defaults; use Title=none or Title=- to disable a default tower); a tower with no guard listed, or whose monster KoLmafia does not know, is never fought")
 	&& smmDDeclare("crimboTowerBuy", "report", "D5: one demonhorn cap, one double-ended trumpet and one d3-99 for inventory: off, report (default: logs the price it would pay; no purchase) or act")
 	&& smmDDeclare("crimboTowerCapCeiling", "16000000", "D5: the most Meat paid for the demonhorn cap")
 	&& smmDDeclare("crimboTowerTrumpetCeiling", "9000000", "D5: the most Meat paid for the double-ended trumpet")
@@ -112,7 +112,10 @@ string smmDGTMergeMonstersFrom(string defaults, string explicit) {
 string smmDGTGuardNameFrom(string setting, string title) {
 	string [string] m = smmDGTMonsterMapFrom(setting);
 	string key = title.to_lower_case();
-	return (m contains key) ? m[key] : "";
+	if (!(m contains key)) return "";
+	string name = m[key];
+	if (name.to_lower_case() == "none" || name == "-") return "";
+	return name;
 }
 
 string smmDGTFormatChoiceOpts(string [int] opts) {

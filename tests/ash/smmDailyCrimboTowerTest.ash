@@ -154,6 +154,8 @@ void main() {
 	string mergedMap = smmDGTMergeMonstersFrom(defaultMap, "one more tower=Custom Demon|Fourer=4-horned demon");
 	check(smmDGTGuardNameFrom(mergedMap, "One More Tower") == "Custom Demon" && smmDGTGuardNameFrom(mergedMap, "Twoer") == "2-horned demon" && smmDGTGuardNameFrom(mergedMap, "Ranged Tower") == "3-99-horned demon" && smmDGTGuardNameFrom(mergedMap, "Fourer") == "4-horned demon", "merged tower map keeps defaults underneath and lets explicit entries override or add");
 	check(smmDGTMergeMonstersFrom(defaultMap, "") == defaultMap, "merging with blank explicit setting preserves built-in defaults");
+	string disabledMap = smmDGTMergeMonstersFrom(defaultMap, "Ranged Tower=none|Twoer=-");
+	check(smmDGTGuardNameFrom(disabledMap, "Ranged Tower") == "" && smmDGTGuardNameFrom(disabledMap, "Twoer") == "" && smmDGTGuardNameFrom(disabledMap, "One More Tower") == "1-Horned Demon", "explicit Title=none or Title=- disables a built-in default tower");
 
 	// pure choice options serialization and fail-closed fight option selector
 	string [int] rawOpts = { 1: "Attack\tthe\nguard\r", 2: "Walk away" };
@@ -329,6 +331,36 @@ void main() {
 		fxChoosePage = "WINWINWIN You acquire an item: <b>demonhorn cap</b>";
 		string res8 = smmDGTResolveFight("-300,120");
 		check(res8 == "open|1-Horned Demon|demonhorn cap:1" && !fxCalled("sync") && !fxCalled("combat") && !fxCalled("leave"), "scenario 8 (round-0 win with open choice -> open, drops preserved, zero leave): " + res8);
+
+		// extra permutations: beaten up on non-combat POI after sync -> lost||; second choice after choose -> leave -> choice||
+		fxReset();
+		fxPoiSetsChoice = false; fxPoiSetsRound = 0; fxPoiPage = "ouch";
+		fxSyncSetsChoice = false; fxSyncSetsRound = 0; fxSyncPage = "main";
+		fxBeatenUp = true;
+		string resBeaten = smmDGTResolveFight("-300,120");
+		check(resBeaten == "lost||" && fxCalled("sync:-300,120") && !fxCalled("combat") && !fxCalled("leave"), "non-combat POI with Beaten Up after sync returns lost|| without combat: " + resBeaten);
+		fxReset();
+		fxChooseSetsChoice = true; fxChooseSetsRound = 0; fxChoosePage = "confirm choice";
+		string resSecondChoice = smmDGTResolveFight("-300,120");
+		check(resSecondChoice == "choice||" && fxCalled("choose:-300,120|1") && !fxCalled("combat") && fxCalled("leave:"), "choice leading to a second choice leaves and returns choice||: " + resSecondChoice);
+
+		// explicit disable token (Title=none) prevents fighting a built-in default tower in act mode
+		fxReset();
+		clear(smmDCLMapCache);
+		smmDCLMapCache["444,-144"] = towerRow("Ranged Tower", "physical");
+		smmDTestProps["smm.daily.crimboTowerFight"] = "act";
+		smmDTestProps["smm.daily.crimboTowerMonsters"] = "Ranged Tower=none";
+		smmDGTFightRun();
+		check(!fxCalled("poi") && fxNoted("not fought: Ranged Tower at 444,-144: no guard monster is recorded"), "act: Ranged Tower=none opts out of the built-in default");
+
+		// act-mode fight using a user override added via the merged map
+		fxReset();
+		clear(smmDCLMapCache);
+		smmDCLMapCache["20,20"] = towerRow("Fourer", "physical");
+		smmDTestProps["smm.daily.crimboTowerFight"] = "act";
+		smmDTestProps["smm.daily.crimboTowerMonsters"] = "Fourer=1-Horned Demon";
+		smmDGTFightRun();
+		check(fxCalled("poi:20,20") && fxCalled("combat:20,20") && smmDGet(kSmmDGTFightsKey).contains_text(":20,20:1-Horned Demon:won:"), "act: user override from merged map fights the named tower");
 
 		// unknown monster: not fought, alert
 		fxReset();
