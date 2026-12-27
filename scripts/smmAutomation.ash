@@ -594,8 +594,8 @@ boolean wanderingMonstersBad(string maxString) {
 
 
 // Free vote fights (the first three a day) cost no turn, so exclude turn-saving
-// accessories that would waste charges or Bullseye's Everything Looks Red
-// cooldown without saving a turn. Paid vote fights (_voteFreeFights >= 3) keep them.
+// gear that would waste charges, Bullseye's Everything Looks Red cooldown, or
+// a back slot without saving a turn. Paid vote fights (_voteFreeFights >= 3) keep them.
 string smmFreeVoteExcludeGear(string maxString, int voteFreeFights) {
 	string rval = maxString;
 	if (voteFreeFights >= 3) return rval;
@@ -603,6 +603,8 @@ string smmFreeVoteExcludeGear(string maxString, int voteFreeFights) {
 		rval = maxStringAppend(rval, "-equip mafia thumb ring");
 	if (!wantsToEquip(rval, $item[Everfull Dart Holster]) && !wantsToNotEquip(rval, $item[Everfull Dart Holster]))
 		rval = maxStringAppend(rval, "-equip Everfull Dart Holster");
+	if (!wantsToEquip(rval, $item[bat wings]) && !wantsToNotEquip(rval, $item[bat wings]))
+		rval = maxStringAppend(rval, "-equip bat wings");
 	return rval;
 }
 
@@ -1050,6 +1052,20 @@ boolean smmAirportCurrencyAvailable() {
 	return smmAirportCurrencyAvailable(access);
 }
 
+// Bat Wings free flaps: wearing bat wings in the back slot during paid combats
+// grants up to 5 free fight conversions/day with 1 / (2 + used) chance
+// (50% down to 16.7%, worth 750-2,250 Meat/fight at 4,500 VOA; #725).
+float smmBatWingsFlapChance(int used) {
+	return (used >= 0 && used < 5) ? (1.0 / (2.0 + used)) : 0.0;
+}
+
+boolean smmShouldEquipBatWings(string maxString, boolean inRoninNow, boolean hasWings, boolean canEquipWings, int used) {
+	return !inRoninNow && hasWings && canEquipWings && smmBatWingsFlapChance(used) > 0.0
+		&& !wantsToEquip(maxString, $slot[back])
+		&& !wantsToNotEquip(maxString, $item[bat wings])
+		&& !maxString.contains_text("clownosity");
+}
+
 // Build the automated outfit while respecting caller-specified gear.
 // A blank additionalMaxString disables redirection, not automated equipment.
 string maximizerStringForDressup(location advLocation, string selector, string additionalMaxString) {
@@ -1167,6 +1183,11 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 			maxString += ", equip vampyric cloake";
 		}
 	}
+
+	// BAT WINGS -- up to 5 free fight conversions/day on paid combats (1 / (2 + used) chance; #725)
+	if (smmShouldEquipBatWings(maxString, inRonin(), have_item($item[bat wings]), can_equip($item[bat wings]),
+		get_property("_batWingsFreeFights").to_int()))
+		maxString = maxStringAppend(maxString, "equip bat wings");
 
 	// OYSTER DAY
 	if (!inRonin() && isOysterDay()) {
@@ -1979,7 +2000,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
             actualLocation = smmLuckyDestination(aLocation);
             assert(actualLocation!=$location[none],"No reachable supported Lucky destination is available");
 			redirectOutfitSelector = "mp regen";
-			redirectionMaxString = maxStringAppend(redirectionMaxString, "-equip \"I Voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;, -equip cursed magnifying glass, -equip broken champagne bottle, -equip mafia thumb ring, -equip aerogel attache case, -equip pantogram pants");
+			redirectionMaxString = maxStringAppend(redirectionMaxString, "-equip \"I Voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;, -equip cursed magnifying glass, -equip broken champagne bottle, -equip mafia thumb ring, -equip aerogel attache case, -equip pantogram pants, -equip bat wings");
 			print("advURLWithWanderingMonsterRedirect: using " + actualLocation + " for the current Lucky! adventure", "orange");
 
 
@@ -1989,7 +2010,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 			&& (sotLoc != $location[The Neverending Party] || "_neverendingPartyFreeTurns".get_property().to_int() >= 9 || "_neverendingPartyToday".get_property().to_boolean())) {
 			actualLocation = sotLoc;
 			redirectOutfitSelector = "equip June Cleaver"; // cleaver adventures never risk a NC (???????????????)
-			redirectionMaxString = maxStringAppend(redirectionMaxString, "-equip \"I Voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;, -equip cursed magnifying glass, -equip broken champagne bottle, -equip mafia thumb ring, -equip aerogel attache case, -equip pantogram pants"); // we don't need exp for cleaver adventures, so overwrite this instead of adding to it
+			redirectionMaxString = maxStringAppend(redirectionMaxString, "-equip \"I Voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;, -equip cursed magnifying glass, -equip broken champagne bottle, -equip mafia thumb ring, -equip aerogel attache case, -equip pantogram pants, -equip bat wings"); // we don't need exp for cleaver adventures, so overwrite this instead of adding to it
 			print("advURLWithWanderingMonsterRedirect: redirecting to " + actualLocation + " for a June Cleaver adventure at the Sot's quest", "orange");
 
 
@@ -1998,7 +2019,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 			actualLocation = redirectionDelayLocation();
 
 			redirectOutfitSelector = "5 item";
-			redirectionMaxString = maxStringAppend(redirectionMaxString, "equip Kramco Sausage-o-Matic&trade;, -equip \"I Voted!\" sticker, -equip June Cleaver, -equip cursed magnifying glass, -equip Everfull Dart Holster, -equip broken champagne bottle, -equip mafia thumb ring, -equip aerogel attache case, -equip pantogram pants");
+			redirectionMaxString = maxStringAppend(redirectionMaxString, "equip Kramco Sausage-o-Matic&trade;, -equip \"I Voted!\" sticker, -equip June Cleaver, -equip cursed magnifying glass, -equip Everfull Dart Holster, -equip broken champagne bottle, -equip mafia thumb ring, -equip aerogel attache case, -equip pantogram pants, -equip bat wings");
 
             // don't waste the early (higher-chance) space jellyfish uses on a sausage goblin
 			if ("_spaceJellyfishDrops".get_property().to_int() >= 2)
@@ -2044,7 +2065,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 		// CURSED MAGNIFYING GLASS -- VOID MONSTER
 		} else if (get_property("cursedMagnifyingGlassCount").to_int() >= 13 && get_property("_voidFreeFights").to_int() < 5) {
 			actualLocation = redirectionDelayLocation();
-			redirectionMaxString = maxStringAppend(redirectionMaxString, "equip cursed magnifying glass, 0.1 exp, -equip Kramco Sausage-o-Matic&trade;, -equip \"I Voted!\" sticker, -equip June Cleaver, -equip Everfull Dart Holster, -equip broken champagne bottle, -equip mafia thumb ring");
+			redirectionMaxString = maxStringAppend(redirectionMaxString, "equip cursed magnifying glass, 0.1 exp, -equip Kramco Sausage-o-Matic&trade;, -equip \"I Voted!\" sticker, -equip June Cleaver, -equip Everfull Dart Holster, -equip broken champagne bottle, -equip mafia thumb ring, -equip bat wings");
 
 			if (nonCombatChance(actualLocation) > 0.0)
 				redirectionMaxString = maxStringAppend(redirectionMaxString, "-equip aerogel attache case, -equip pantogram pants");

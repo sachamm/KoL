@@ -174,7 +174,30 @@ void main() {
 	string directFreeVote = smmFreeVoteExcludeGear("equip \"i voted!\" sticker", 0);
 	expect("direct free vote dressup excludes mafia thumb ring", wantsToNotEquip(directFreeVote, $item[mafia thumb ring]).to_string(), "true");
 	expect("direct free vote dressup excludes Everfull Dart Holster", wantsToNotEquip(directFreeVote, $item[Everfull Dart Holster]).to_string(), "true");
+	expect("direct free vote dressup excludes bat wings", wantsToNotEquip(directFreeVote, $item[bat wings]).to_string(), "true");
 	expect("direct paid vote dressup (_voteFreeFights == 3) keeps maxString unchanged", smmFreeVoteExcludeGear("equip \"i voted!\" sticker", 3), "equip \"i voted!\" sticker");
+	expect("free vote redirect excludes bat wings", wantsToNotEquip(freeVoteRedirect0, $item[bat wings]).to_string(), "true");
+	expect("paid vote redirect (_voteFreeFights == 3) allows bat wings", wantsToNotEquip(paidVoteRedirect3, $item[bat wings]).to_string(), "false");
+	string freeVoteBatExplicit = smmVoteRedirectMaxString("equip bat wings", 0);
+	expect("explicit caller bat wings request is respected in free vote redirect", wantsToNotEquip(freeVoteBatExplicit, $item[bat wings]).to_string(), "false");
+	string freeVoteBatNoDup = smmVoteRedirectMaxString("-equip bat wings", 1);
+	expect("already-excluded bat wings is not duplicated in free vote redirect", count(split_string(freeVoteBatNoDup, "-equip bat wings")).to_string(), "2");
+	// Bat Wings free flaps (#725): 1 / (2 + used) for 0..4, 0 thereafter
+	expect("bat wings flap chance at 0 used is 0.5", to_string(smmBatWingsFlapChance(0), "%.4f"), "0.5000");
+	expect("bat wings flap chance at 1 used is 1/3", to_string(smmBatWingsFlapChance(1), "%.4f"), "0.3333");
+	expect("bat wings flap chance at 4 used is 1/6", to_string(smmBatWingsFlapChance(4), "%.4f"), "0.1667");
+	expect("bat wings flap chance at 5 used is 0", to_string(smmBatWingsFlapChance(5), "%.4f"), "0.0000");
+	expect("bat wings flap chance at negative used is 0", to_string(smmBatWingsFlapChance(-1), "%.4f"), "0.0000");
+	expect("bat wings equipped on eligible paid fight when < 5 flaps used", smmShouldEquipBatWings("item", false, true, true, 0).to_string(), "true");
+	expect("bat wings equipped through 4th flap", smmShouldEquipBatWings("meat", false, true, true, 4).to_string(), "true");
+	expect("bat wings skipped once all 5 flaps are used", smmShouldEquipBatWings("item", false, true, true, 5).to_string(), "false");
+	expect("bat wings skipped in ronin", smmShouldEquipBatWings("item", true, true, true, 0).to_string(), "false");
+	expect("bat wings skipped when unowned", smmShouldEquipBatWings("item", false, false, true, 0).to_string(), "false");
+	expect("bat wings skipped when unequippable", smmShouldEquipBatWings("item", false, true, false, 0).to_string(), "false");
+	expect("bat wings respects occupied back slot (vampyric cloake)", smmShouldEquipBatWings("item, equip vampyric cloake", false, true, true, 0).to_string(), "false");
+	expect("bat wings respects underwater SCUBA back slot", smmShouldEquipBatWings("item, equip old SCUBA tank", false, true, true, 0).to_string(), "false");
+	expect("bat wings respects explicit -equip bat wings", smmShouldEquipBatWings("item, -equip bat wings", false, true, true, 0).to_string(), "false");
+	expect("bat wings skipped when clownosity is requested", smmShouldEquipBatWings("4 clownosity, -50 combat", false, true, true, 0).to_string(), "false");
 	// Optional steps must not stop the day (#446).
 	expect("a due vote monster with a sticker is dressed for",smmVoteMonsterDue(12,1,false,1).to_string(),"true");
 	expect("no sticker (no vote today) means no vote-monster outfit",smmVoteMonsterDue(12,1,false,0).to_string(),"false");
