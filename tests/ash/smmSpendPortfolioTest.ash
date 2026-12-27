@@ -406,6 +406,45 @@ void testKeepOrSell() {
 	}
 }
 
+// #703: concurrent-sale-safe spend accounting in smmSpendBuy & smmSpendPortfolio.
+void testConcurrentSaleSpend() {
+	// Normal purchase without concurrent sale: observed == bought * limit
+	SmmSpendBuyCharge c = smmSpendBuyChargeFrom(1, 1000, 1000, 1000);
+	check(c.charged == 1000 && c.logAdjustmentDelta == 0 && !c.estimated, "exact match books observed with no estimate");
+
+	// 1000/900/600 concurrent sale with confirmed session log between markers
+	string log = " > smmDaily spend BEGIN b123\nbuy 1 seal tooth for 1,000 each from shop #42 on 20261226\n > smmDaily spend END b123\n";
+	int logged = smmSpendBuyLoggedBetween(log, "b123", $item[seal tooth]);
+	check(logged == 1000, "session log between spend markers parses exact 1000 cost, got " + logged);
+	c = smmSpendBuyChargeFrom(1, 1000, 100, logged);
+	check(c.charged == 1000 && c.logAdjustmentDelta == 0 && !c.estimated, "confirmed log on concurrent sale books 1000 with zero logAdjustmentDelta");
+	SmmDPurchaseBooking booked = smmDBookPurchaseLog(log, smmSpendLoggedSpentFrom(c.charged, c.logAdjustmentDelta), 0, 0, 0, false, "");
+	check(booked.operating == 0 && booked.total == 1000 && c.charged + booked.operating == 1000,
+		"confirmed concurrent sale through smmDBookPurchaseLog leaves operating==0 and total charge==1000");
+
+	// Partial fill with concurrent sale (2 bought at 750 each, observed 300, logged 1500)
+	string pLog = " > smmDaily spend BEGIN b124\nbuy 2 seal teeth for 750 each from shop #42 on 20261226\n > smmDaily spend END b124\n";
+	int pLogged = smmSpendBuyLoggedBetween(pLog, "b124", $item[seal tooth]);
+	check(pLogged == 1500, "plural item name in session log parses exact 1500 cost, got " + pLogged);
+	c = smmSpendBuyChargeFrom(2, 1000, 300, pLogged);
+	check(c.charged == 1500 && c.logAdjustmentDelta == 0 && !c.estimated, "partial fill with concurrent sale books logged 1500");
+	booked = smmDBookPurchaseLog(pLog, smmSpendLoggedSpentFrom(c.charged, c.logAdjustmentDelta), 0, 0, 0, false, "");
+	check(booked.operating == 0 && booked.total == 1500, "partial fill through smmDBookPurchaseLog leaves operating==0");
+
+	// Delayed/unavailable log (logged <= 0): fallback upper bound, logAdjustment unchanged (+0), estimated=true
+	c = smmSpendBuyChargeFrom(1, 1000, 100, 0);
+	check(c.charged == 1000 && c.logAdjustmentDelta == 0 && c.estimated, "delayed log books upper bound 1000, leaves logAdjustment unchanged (+0), flags estimated=true");
+	// When the delayed log line arrives later, operating stays 0 (never double-booked!)
+	booked = smmDBookPurchaseLog(log, smmSpendLoggedSpentFrom(c.charged, c.logAdjustmentDelta), 0, 0, 0, false, "");
+	check(booked.operating == 0 && c.charged + booked.operating == 1000, "delayed log arriving later never double-books into operating");
+
+	// smmSpendPortfolio skips smmSpendPlacePrice when smmSpendLastBuyEstimated is true
+	string src = file_to_buffer("scripts/smmSpend.ash").to_string();
+	int pAt = src.index_of("\nvoid smmSpendPortfolio(");
+	string portfolio = src.substring(pAt, src.index_of("\n}", pAt));
+	check(portfolio.contains_text("smmSpendLastBuyEstimated ? 0 : smmSpendPlacePrice("), "portfolio skips recording c* when spend was estimated");
+}
+
 void main() {
 	testKeepOrSell();
 	testBuyBlock();
@@ -416,6 +455,7 @@ void main() {
 	testRate();
 	testListing();
 	testPricegunRate();
+	testConcurrentSaleSpend();
 	if (failures == 0) print("PASS smmSpendPortfolioTest: " + checks + " checks");
 	else print("FAILED smmSpendPortfolioTest: " + failures + " of " + checks);
 }

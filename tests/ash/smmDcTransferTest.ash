@@ -102,6 +102,25 @@ void main() {
  check(count(dcUnrankedLines(unranked,20))==1 && dcUnrankedLines(unranked,20)[0].contains_text(", 15 seal tooth"),"many share a line");
  check(smmMuseumLookupsUsed()==lookups && !smmMuseumStored($item[spices]),"listing them asks the Museum nothing and stores nothing");
  remove smmMuseumStore[$item[helmet turtle].to_int()];
+
+ // #703: dcTransferDelta with inventoryFloor (below-floor pulls and failed/partial pull protection).
+ fresh(0,2,0,0);
+ check(dcTransferDelta(it,1,true,1)==1 && calls==0,"below-floor dry-run: inv=0, closet=2, floor=1, delta=1 reports 1");
+ check(dcTransferDelta(it,1,false,1)==1 && operations["closet"]==2 && operations["deposit"]==1 && dcTestStock.inventory==1 && dcTestStock.closet==0 && dcTestStock.displayed==1,
+  "inv=0, closet=2, floor=1, delta=1 pulls 2 from closet and deposits 1, leaving inv=1");
+ fresh(0,1,0,0);
+ check(dcTransferDelta(it,1,true,1)==0 && dcTransferDelta(it,1,false,1)==0 && calls==0 && dcTestStock.closet==1 && dcTestStock.displayed==0,
+  "inv=0, closet=1, floor=1, delta=1 moves nothing");
+ fresh(1,1,0,0);
+ check(dcTransferDelta(it,1,false,1)==1 && operations["closet"]==1 && operations["deposit"]==1 && dcTestStock.inventory==1 && dcTestStock.closet==0 && dcTestStock.displayed==1,
+  "inv=1, closet=1, floor=1, delta=1 pulls 1 and deposits 1, leaving inv=1");
+ fresh(1,1,0,0); refusal=true;
+ check(dcTransferDelta(it,1,false,1)==0 && dcTestStock.inventory==1 && dcTestStock.displayed==0 && operations["deposit"]==0,
+  "failed closet pull with inv=1, floor=1 deposits 0 and never breaches floor");
+ fresh(0,2,0,0); transferLimit=1;
+ check(dcTransferDelta(it,1,false,1)==0 && dcTestStock.inventory==1 && dcTestStock.displayed==0 && operations["deposit"]==0,
+  "partial closet pull leaving inv=1 with floor=1 deposits 0 and never breaches floor");
+
  if (failures==0) print("PASS smmDcTransferTest: "+checks+" checks");
  else print("FAILED smmDcTransferTest: "+failures+" of "+checks);
 }

@@ -249,6 +249,8 @@ function Get-KolDailyRunAlertLines {
    }
    elseif ($line -cmatch '^smmDaily: zero-turn ceiling: ') { $kind = 'zero-turn ceiling' }
    elseif ($line -cmatch '^(smmDaily|smmCrimboMap): feed watch: ') { $kind = 'feed watch' }
+   elseif ($line -cmatch '^SMM_DAILY_ALERT crimbo\.notice: ') { $kind = 'crimbo notice' }
+   elseif ($line -cmatch '^SMM_DAILY_ALERT crimbo\.gemPickaxe: ') { $kind = 'gem pickaxe' }
    if (-not $kind -or $seen.ContainsKey($line)) { continue }
    $seen[$line] = $true
    $found += [pscustomobject]@{ Kind = $kind; Line = $line }
@@ -262,7 +264,7 @@ function Get-KolDailyRunAlertLines {
 function Get-KolDailyRunAlertKinds {
  param([AllowEmptyCollection()][object[]] $Lines)
  $present = @($Lines | ForEach-Object { $_.Kind })
- return ,@('guard tower', 'zero-turn ceiling', 'feed watch' | Where-Object { $present -contains $_ })
+ return ,@('guard tower', 'zero-turn ceiling', 'feed watch', 'crimbo notice', 'gem pickaxe' | Where-Object { $present -contains $_ })
 }
 
 # The local text (alert file and toast): the first lines, shortened, and the log.

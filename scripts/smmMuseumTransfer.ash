@@ -29,26 +29,29 @@ boolean dcMoveOwned(string operation,int quantity,item it) {
  }
  return false;
 }
-int dcTransferDelta(item it,int delta,boolean dryRun) {
+int dcTransferDelta(item it,int delta,boolean dryRun,int inventoryFloor) {
  if (it==$item[none] || delta==0) return 0;
  DCOwnedStock stock=dcReadStock(it);
  if (!stock.hasDisplay) return 0;
  int before=stock.displayed;
- delta=delta>0 ? min(delta,dcLooseOwned(stock)) : -min(-delta,max(0,before));
+ int floor=max(0,inventoryFloor);
+ int availTotal=max(0,dcLooseOwned(stock)-floor);
+ delta=delta>0 ? min(delta,availTotal) : -min(-delta,max(0,before));
  if (dryRun || delta==0) return delta;
  if (delta<0) {
   boolean ok=dcMoveOwned("withdraw",-delta,it);
   return -min(-delta,max(0,before-dcReadStock(it).displayed));
  }
- int missing=max(0,delta-stock.inventory);
+ int missing=max(0,delta+floor-max(0,stock.inventory));
  if (missing>0 && stock.storageAllowed && stock.storage>0) {
   boolean ok=dcMoveOwned("storage",min(missing,stock.storage),it);
  }
- stock=dcReadStock(it); missing=max(0,delta-stock.inventory);
+ stock=dcReadStock(it); missing=max(0,delta+floor-max(0,stock.inventory));
  if (missing>0 && stock.closet>0) {
   boolean ok=dcMoveOwned("closet",min(missing,stock.closet),it);
  }
- int available=min(delta,max(0,dcReadStock(it).inventory));
+ int available=min(delta,max(0,dcReadStock(it).inventory-floor));
  if (available>0) { boolean ok=dcMoveOwned("deposit",available,it); }
  return min(delta,max(0,dcReadStock(it).displayed-before));
 }
+int dcTransferDelta(item it,int delta,boolean dryRun) { return dcTransferDelta(it,delta,dryRun,0); }

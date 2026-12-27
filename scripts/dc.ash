@@ -40,7 +40,7 @@ int dcTestReserved;
 // A run reserve (data/smm-run-reserve.txt) is never displayed (Sacha, 2026-12-14),
 // and smm.IR.keepItem.<id> replaces the default operating keep (#428): the same
 // rule as the route's Museum step (smmMuseumKeep).
-int dcSaveAmount(item it) { return dcTransferTestMode ? dcTestReserved : smmMuseumKeep(it); }
+int dcSaveAmount(item it) { return dcTransferTestMode ? dcTestReserved : smmMuseumDepositKeep(it); }
 
 void printHelp() {
 	print_html("<h3>dc [<i>options</i>] [<i>command</i>] <i>item</i></h3>");
@@ -238,7 +238,7 @@ int dcFillFirstPlace(item it, boolean dryRun) {
         + " + " + gkDCOvershootAmount + "), reserve " + plan.reserved + ", "
         + (dryRun ? "would add " : "adding ") + toMove);
     if (dryRun || toMove == 0) return 0;
-    if (dcTransferDelta(it,toMove,false)!=toMove) return -1;
+    if (dcTransferDelta(it,toMove,false,smmMuseumMinInventoryFloor(it))!=toMove) return -1;
     return toMove;
 }
 
@@ -346,7 +346,7 @@ int top10Item(item anItem,int [int,string] top10List,boolean dryRun) {
   print("dc: keeping the extra "+(-delta)+" "+anItem+" in the case; removal is disabled.","blue");
   return 0;
  }
- int moved=dcTransferDelta(anItem,delta,dryRun);
+ int moved=dcTransferDelta(anItem,delta,dryRun,smmMuseumMinInventoryFloor(anItem));
  print("dc: "+anItem+", case "+displayed+", goal "+goal+", "+(dryRun ? "would move " : "confirmed change ")+moved,"blue");
  return moved;
 }
@@ -357,7 +357,7 @@ int top10Item(item anItem,int [int,string] top10List) { return top10Item(anItem,
 int addallItem(item anItem,int amountToSave,boolean dryRun) {
  DCOwnedStock stock=dcReadStock(anItem);
  int spare=max(0,dcLooseOwned(stock)-max(0,amountToSave));
- int moved=dcTransferDelta(anItem,spare,dryRun);
+ int moved=dcTransferDelta(anItem,spare,dryRun,smmMuseumMinInventoryFloor(anItem));
  print("dc: "+(dryRun ? "would add " : "confirmed deposit ")+moved+" "+anItem,"blue");
  return moved;
 }

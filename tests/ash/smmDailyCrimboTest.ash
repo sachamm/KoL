@@ -1458,6 +1458,13 @@ void main() {
 		smmDCLTestMapCalls = 0;
 		smmDCLPreGarboMap("ask.crimbo");
 		check(smmDCLTestMapCalls == 1 && smmDGet(kSmmDCLMapDownKey) == "" && !smmDCLMapDownNow(), "no event day: one try, nothing held");
+
+		// #703: shared page redaction, smmDCHandSold, and smmDCSpareGem unstarted-ledger guard
+		string rawHtml = "pwd=0123456789abcdef0123456789abcdef&x=mysessionhash";
+		check(smmDCRedactPage(rawHtml, "mysessionhash") == "pwd=REDACTED&x=REDACTED" && smmDCLRedactPage(rawHtml, "mysessionhash") == "pwd=REDACTED&x=REDACTED",
+			"smmDCRedactPage and delegating smmDCLRedactPage redact session hashes and 32-hex tokens");
+		check(!smmDCSpareGem(smmDCItem("Hell ruby"), 100000.0, "unstarted ledger test", true),
+			"smmDCSpareGem refuses mall buys when spending ledger has not started");
 	} finally {
 		smmDCLTestMapFailures = -1;
 		smmDTTestSpendDownEligible = "";

@@ -432,9 +432,66 @@ int smmSpendPausedGapFrom(string pause, int gap, int tenGap) {
 }
 int smmSpendPausedGap(item it, int gap, int tenGap) { return smmSpendPausedGapFrom(smmMuseumPause(it), gap, tenGap); }
 
+boolean smmSpendLastBuyEstimated = false;
+
+record SmmSpendBuyCharge {
+	int charged;
+	int logAdjustmentDelta;
+	boolean estimated;
+};
+
+// Concurrent-sale-safe spend accounting (#703): when observed Meat loss is
+// below bought * limit (e.g. a mall sale arrived during buy()), prefer the
+// exact session-log charge between transaction markers; when the log line is
+// delayed/unavailable (logged <= 0), book the conservative upper bound
+// bought * limit into _smm.spend.spent, leave _smm.spend.logAdjustment
+// unchanged (+0), and flag estimated=true so c* is not inflated.
+SmmSpendBuyCharge smmSpendBuyChargeFrom(int bought, int limit, int observed, int logged) {
+	SmmSpendBuyCharge c;
+	observed = max(0, observed);
+	int upper = max(0, bought) * max(0, limit);
+	if (bought <= 0 || observed >= upper) {
+		c.charged = observed;
+		return c;
+	}
+	if (logged > 0) {
+		c.charged = max(observed, logged);
+		c.logAdjustmentDelta = logged - c.charged;
+		return c;
+	}
+	c.charged = upper;
+	c.estimated = true;
+	return c;
+}
+
+int smmSpendBuyLoggedBetween(string log, string markerId, item it) {
+	if (log == "" || markerId == "" || it == $item[none]) return 0;
+	matcher m = create_matcher(smmDLogMarkerPattern("spend"), log);
+	int segStart = -1;
+	int segEnd = -1;
+	while (find(m)) {
+		if (group(m, 2) != markerId) continue;
+		if (group(m, 1) == "BEGIN") segStart = end(m);
+		else if (group(m, 1) == "END" && segStart >= 0) { segEnd = start(m); break; }
+	}
+	if (segStart < 0 || segEnd < segStart) return 0;
+	string slice = substring(log, segStart, segEnd);
+	string wantName = it.name.to_lower_case();
+	string wantPlural = it.plural.to_lower_case();
+	int total = 0;
+	foreach i, p in smmDParsePurchases(slice) {
+		string pname = p.name.to_lower_case();
+		if (pname == wantName || (wantPlural != "" && pname == wantPlural))
+			total += p.quantity * p.price;
+	}
+	return total;
+}
+
 // Buys up to offer.quantity at no more than offer.limit each, within the
-// remaining budget. Returns the Meat actually spent, measured, not estimated.
+// remaining budget. Returns the Meat charged (measured or upper-bounded on
+// concurrent sale receipts).
 int smmSpendBuy(SmmSpendOffer offer, string reason) {
+	smmSpendLastBuyEstimated = false;
 	if (get_property("smm.daily.buyFence") != "") {
 		print("Spending: no-buy fence active; refused " + offer.it + " (" + reason + "; run smmdaily or smmdaily reset if left by a crash)", "orange");
 		return 0;
@@ -459,12 +516,29 @@ int smmSpendBuy(SmmSpendOffer offer, string reason) {
 		return 0;
 	}
 	int before = my_meat();
-	int bought = buy(quantity, offer.it, offer.limit);
-	int spent = max(0, before - my_meat());
-	if (spent > 0)
-		set_property(kSmmSpendSpentKey, smmSpendSpent() + spent);
-	print("Spending: bought " + bought + " " + offer.it + " for " + spent + " Meat (" + reason + ")", "blue");
-	return spent;
+	string markerId = "b" + now_to_int();
+	logprint("smmDaily spend BEGIN " + markerId);
+	int bought = 0;
+	try {
+		bought = buy(quantity, offer.it, offer.limit);
+	} finally {
+		logprint("smmDaily spend END " + markerId);
+	}
+	int observed = max(0, before - my_meat());
+	int logged = 0;
+	if (bought > 0 && observed < bought * offer.limit) {
+		string [int] logs = session_logs(1);
+		if (count(logs) > 0) logged = smmSpendBuyLoggedBetween(logs[0], markerId, offer.it);
+	}
+	SmmSpendBuyCharge charge = smmSpendBuyChargeFrom(bought, offer.limit, observed, logged);
+	smmSpendLastBuyEstimated = charge.estimated;
+	if (charge.charged > 0)
+		set_property(kSmmSpendSpentKey, smmSpendSpent() + charge.charged);
+	if (charge.logAdjustmentDelta != 0)
+		set_property(kSmmSpendLogAdjustmentKey, get_property(kSmmSpendLogAdjustmentKey).to_int() + charge.logAdjustmentDelta);
+	print("Spending: bought " + bought + " " + offer.it + " for " + charge.charged + " Meat"
+		+ (charge.estimated ? " (upper bound)" : "") + " (" + reason + ")", "blue");
+	return charge.charged;
 }
 
 string smmSpendAcquisitionEpoch() { return smmRPEpoch()+":"+my_id(); }
@@ -1093,12 +1167,19 @@ boolean smmSpendSoldElsewhere(item it) {
 // first, so every inventory copy up to the pause's target goes in. Stored
 // copies are pulled only when they close the milestone the purchase was for,
 // and only up to it: this is not a sweep of storage into the case.
-int smmSpendCaseDepositFrom(int inventory, int stored, int keep, int display, int target, int milestone) {
- inventory = max(0, inventory); stored = max(0, stored); keep = max(0, keep);
- int fromInventory = min(max(0, inventory - max(0, keep - stored)), max(0, target - display));
- int loose = inventory + stored - keep;
- int closing = milestone <= target && display + loose >= milestone ? min(loose, max(0, milestone - display)) : 0;
+int smmSpendCaseDepositFrom(int inventory, int stored, int effectiveKeep, int display, int target, int milestone, int minInvFloor) {
+ inventory = max(0, inventory); stored = max(0, stored); effectiveKeep = max(0, effectiveKeep);
+ int floor = max(0, minInvFloor);
+ int keepFlex = max(0, effectiveKeep - floor);
+ int availInv = max(0, inventory - floor);
+ int fromInventory = min(max(0, availInv - max(0, keepFlex - stored)), max(0, target - display));
+ int loose = max(0, inventory + stored - effectiveKeep);
+ int maxMovable = max(0, inventory + stored - floor);
+ int closing = (milestone <= target && display + loose >= milestone) ? min(min(loose, maxMovable), max(0, milestone - display)) : 0;
  return max(fromInventory, closing);
+}
+int smmSpendCaseDepositFrom(int inventory, int stored, int keep, int display, int target, int milestone) {
+ return smmSpendCaseDepositFrom(inventory, stored, keep, display, target, milestone, 0);
 }
 
 // Moves quantity owned copies into the case and returns the copies it gained,
@@ -1107,7 +1188,7 @@ int smmSpendCaseDepositFrom(int inventory, int stored, int keep, int display, in
 int smmSpendMoveToCase(item it, int quantity) {
  if (quantity <= 0) return 0;
  int before = dcReadStock(it).displayed;
- int confirmed = max(0, dcTransferDelta(it, quantity, false));
+ int confirmed = max(0, dcTransferDelta(it, quantity, false, smmMuseumMinInventoryFloor(it)));
  if (confirmed < quantity && !dcTransferTestMode) {
   smmMuseumRecount();
   confirmed = min(quantity, max(0, dcReadStock(it).displayed - before));
@@ -1129,7 +1210,7 @@ int smmSpendDeposit(item it, int milestone) {
  if (!stock.hasDisplay) return 0;
  if (!dcTransferTestMode) smmMuseumHeld(it); // trims a stale hold
  int target = smmMuseumPauseTargetFrom(smmMuseumPause(it), goal.first, goal.tenth, stock.displayed);
- int deposit = smmSpendCaseDepositFrom(stock.inventory, dcLooseOwned(stock) - max(0, stock.inventory), smmMuseumKeep(it), stock.displayed, target, milestone);
+ int deposit = smmSpendCaseDepositFrom(stock.inventory, dcLooseOwned(stock) - max(0, stock.inventory), smmMuseumDepositKeep(it), stock.displayed, target, milestone, smmMuseumMinInventoryFloor(it));
  int confirmed = smmSpendMoveToCase(it, deposit);
  if (confirmed > 0 && !dcTransferTestMode) {
   set_property("_smm.spend.deposited", get_property("_smm.spend.deposited").to_int() + confirmed);
@@ -1166,10 +1247,11 @@ int smmSpendCloseCase(item it, boolean dryRun) {
  int milestone = stock.displayed < goal.tenth ? goal.tenth : goal.first;
  int target = smmMuseumPauseTargetFrom(smmMuseumPause(it), goal.first, goal.tenth, stock.displayed);
  int stored = dcLooseOwned(stock) - max(0, stock.inventory);
- int keep = smmMuseumKeep(it);
+ int keep = smmMuseumDepositKeep(it);
+ int floor = smmMuseumMinInventoryFloor(it);
  if (stock.displayed >= milestone) { print(it + ": case " + stock.displayed + " already holds " + milestone + "; nothing moved", "blue"); return 0; }
  if (milestone > target) { print(it + ": Museum pause " + smmMuseumPause(it) + "; nothing moved", "blue"); return 0; }
- int move = smmSpendCaseDepositFrom(stock.inventory, stored, keep, stock.displayed, milestone, milestone);
+ int move = smmSpendCaseDepositFrom(stock.inventory, stored, keep, stock.displayed, milestone, milestone, floor);
  if (move <= 0 || stock.displayed + move < milestone) {
   print(it + ": case " + stock.displayed + ", loose " + dcLooseOwned(stock) + ", keep " + keep + ": cannot reach " + milestone + "; nothing moved", "blue");
   return 0;
@@ -1673,7 +1755,10 @@ string [int] smmSpendCrimboItemNames() {
 		+ "desk flask,model fortress,charred bunting,stophenge,ice cube from Hell,delousing powder,Hell newspaper,pamphlet of banishing,old infernal key,"
 		+ "accursed fruit,unused birthday cupcake,warm toilet hooch,infernal chisel,tortured egg,infernal lightning rod,slightly-burned popcorn,"
 		+ "twice-burned ashes,old infernal lockbox,accursed flour,infernal xylophone mallet,ultraconcentrated patchouli oil,blood of the damned,"
-		+ "crystal cocoa,crown of Hell,scepter of Hell,demonhorn cap,"
+		+ "crystal cocoa,crown of Hell,scepter of Hell,demonhorn cap,double-ended trumpet,d3-99,"
+		+ "gift-wrapping scissors,demon cuticle,infernal shaker,encoded tattoo,Hellish tattoo,"
+		+ "flame-broiled sinner,flash-frozen sinner,bile-drowned sinner,oblivion-haunted sinner,lard-bound sinner,"
+		+ "sizzling soul shackles,freezing soul shackles,stinking soul shackles,eerie soul shackles,greasy soul shackles,"
 		+ "Proclamation of Hell's Toasty Fire,Proclamation of Hell's Frigid Wastes,Proclamation of Hell's Foulest Pits,Proclamation of Hell's Bleakest Expanses,Proclamation of Hell's Depraved Depths,"
 		+ "Hellforged belt buckle,Hellflame belt buckle,Hellfrost belt buckle,Hellbarf belt buckle,Hellscream belt buckle,Hellsmut belt buckle,"
 		+ "Grimoire of Wrath,Grimoire of Wrath (used),Grimoire of Gluttony,Grimoire of Gluttony (used),Grimoire of Sloth,Grimoire of Sloth (used),"
@@ -1689,7 +1774,8 @@ string [int] smmSpendCrimboItemNames() {
 // them and the surplus portfolio never offers them (smmSpendCrimboSellBlocked).
 boolean smmSpendHeldKeepFrom(string itemName) {
 	string n = itemName.to_lower_case();
-	return n == "demonhorn cap" || n == "double-ended trumpet" || n == "d3-99";
+	return n == "demonhorn cap" || n == "double-ended trumpet" || n == "d3-99"
+		|| n == "demon cuticle" || n == "infernal shaker";
 }
 
 boolean [string] smmSpendCrimboManagedCache;
@@ -1956,7 +2042,7 @@ void smmSpendPortfolio() {
   if (spent<=0) continue;
   int milestone=choice.toTen ? goal.tenth : goal.first;
   int deposited=want.sellStep ? smmSpendDepositBought(it,item_amount(it)-had,milestone) : smmSpendDeposit(it,milestone);
-  int placePrice=smmSpendPlacePrice(choice.whole,smmSpendCaseShortFrom(milestone,dcReadStock(it).displayed),spent);
+  int placePrice=smmSpendLastBuyEstimated ? 0 : smmSpendPlacePrice(choice.whole,smmSpendCaseShortFrom(milestone,dcReadStock(it).displayed),spent);
   if (placePrice>passPlacePrice) { passPlacePrice=placePrice; passPlaceItem=it; }
  } }
  // Saved even when an action aborts: what went through is no miss, and a gap

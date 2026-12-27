@@ -25,6 +25,22 @@ void newDay(string epoch) {
 	map_to_file(smmDJournal, smmDJournalArchiveFile(epoch));
 }
 
+// #703 top-up buy callback fixtures for concurrent-sale & interruption tests.
+int fxTopUpLastLogAdj;
+int fxTopUpConcurrentSale(item it, int qty, int limit) {
+	// 1000 actual paid, 900 concurrent receipt -> observed Meat loss 100, logged 1000
+	SmmSpendBuyCharge charge = smmSpendBuyChargeFrom(qty, limit, 100, 1000);
+	smmDCCTestMeat -= 100;
+	smmDCCTestSharedSpent += charge.charged;
+	fxTopUpLastLogAdj = charge.logAdjustmentDelta;
+	return qty;
+}
+int fxTopUpInterruptAfterShared(item it, int qty, int limit) {
+	smmDCCTestMeat -= 1000;
+	smmDCCTestSharedSpent += 1000;
+	return qty;
+}
+
 void main() {
 	// --- the notice ---------------------------------------------------------
 	check(smmDCCNoticeFrom("<html><body><b>Announcements</b><p>Crimbo Island will fade into the mists at rollover on January 5th. Get your gems while you can!</p></body></html>")
@@ -262,7 +278,101 @@ void main() {
 		check(same, "the decisions lines write no property");
 		check(count(lines) >= 4 && lines[0].contains_text("the final day") && lines[1].contains_text("crimboClose = report") && lines[3].contains_text("top-up, case/target"),
 			"the decisions lines: phase, modes, last run, top-up targets: " + (count(lines) > 1 ? lines[1] : ""));
+
+		// --- #703: D3 guarded buy plan, sinner bought-once, island actions, durable top-up reservation, catalogue ---
+		SmmDCCGuardedBuy gb = smmDCCGuardedBuyPlanFrom(1, 5000000, 4000000.0, false, 10000000, 20000000, 1000000, false, false);
+		check(gb.quantity == 0 && gb.block.contains_text("ledger has not started"), "D3 guarded buy refuses unstarted spending ledger");
+		gb = smmDCCGuardedBuyPlanFrom(1, 5000000, 0.0, true, 10000000, 20000000, 1000000, false, false);
+		check(gb.quantity == 0 && gb.block.contains_text("Pricegun"), "D3 guarded buy refuses missing Pricegun average");
+		gb = smmDCCGuardedBuyPlanFrom(1, 5000000, 4000000.0, true, 10000000, 20000000, 1000000, true, false);
+		check(gb.quantity == 0 && gb.block.contains_text("fence"), "D3 guarded buy refuses active buy fence");
+		gb = smmDCCGuardedBuyPlanFrom(1, 5000000, 4000000.0, true, 10000000, 20000000, 1000000, false, true);
+		check(gb.quantity == 0 && gb.block.contains_text("dry run"), "D3 guarded buy refuses dry run");
+		gb = smmDCCGuardedBuyPlanFrom(1, 5000000, 4000000.0, true, 4000000, 20000000, 1000000, false, false);
+		check(gb.quantity == 0 && gb.block.contains_text("allowance"), "D3 guarded buy respects shared spending allowance");
+		gb = smmDCCGuardedBuyPlanFrom(1, 5000000, 4000000.0, true, 10000000, 5000000, 1000000, false, false);
+		check(gb.quantity == 0 && gb.block.contains_text("reserve"), "D3 guarded buy respects meatReserve");
+		gb = smmDCCGuardedBuyPlanFrom(2, 5000000, 4000000.0, true, 10000000, 20000000, 1000000, false, false);
+		check(gb.quantity == 2 && gb.limit == 4400000 && gb.block == "", "D3 guarded buy caps limit at min(ceiling, average+10%): " + gb.limit);
+
+		// Sinner bought-once marker across two consecutive close days
+		check(!smmDCCSinnerBoughtHas("", "lard-bound sinner") && smmDCCSinnerBoughtHas(smmDCCSinnerBoughtAdd("", "Lard-Bound Sinner"), "lard-bound sinner"),
+			"sinner bought-once helper matches case-insensitively");
+		clear(smmDTestProps);
+		newDay("20270103:231:1");
+		smmDTestProps[kSmmDCCSinnerBoughtKey] = smmDCCSinnerBoughtAdd("", "lard-bound sinner");
+		boolean lardWanted = false;
+		foreach i, row in smmDCCBuyRowsNow(smmDCCPhaseNow(), "report", true)
+			if (row.name == "lard-bound sinner" && row.want > 0) lardWanted = true;
+		check(!lardWanted, "a sinner already recorded in closeSinnerBought is not wanted on a second close day");
+
+		// Independent Crimbo Island action watch & monotonic union
+		clear(smmDTestProps);
+		newDay("20261226:231:1");
+		smmDTestProps[kSmmDCCNoticeKey] = "20261225|already seen"; // closing notice already set; island fetch must STILL run!
+		clear(smmDCCTestPages);
+		smmDCCTestPages["place.php?whichplace=crimbo26"] = "<a href='place.php?whichplace=crimbo26&amp;action=crimbo26_tammy'>T</a><a href='place.php?whichplace=crimbo26&action=crimbo26_shop'>S</a><a href='place.php?whichplace=crimbo26&action=crimbo26_abuela'>A</a>";
+		smmDCCNotice();
+		check(hasLine("crimbo.notice", "SMM_DAILY_ALERT crimbo.notice: Crimbo Island has new action(s): crimbo26_abuela; check Crimbo Island by hand"),
+			"crimbo.notice fetches island independently and alerts on new crimbo26_abuela action");
+		check(smmDGet(kSmmDCCIslandActionsKey).contains_text("crimbo26_abuela") && smmDGet(kSmmDCCIslandActionsKey).contains_text("crimbo26_tammy"),
+			"islandActions records monotonic union: " + smmDGet(kSmmDCCIslandActionsKey));
+		// Empty island page next day must NOT erase islandActions
+		string savedUnion = smmDGet(kSmmDCCIslandActionsKey);
+		newDay("20261227:231:1");
+		smmDCCTestPages["place.php?whichplace=crimbo26"] = "<html>empty</html>";
+		smmDCCNotice();
+		check(smmDGet(kSmmDCCIslandActionsKey) == savedUnion && !hasLine("crimbo.notice", "SMM_DAILY_ALERT crimbo.notice:"),
+			"empty island page preserves monotonic union and emits no spurious alert");
+
+		// Durable pre-purchase reservation & 1000/900/600 concurrent sale
+		clear(smmDTestProps);
+		newDay("20270102:231:1");
+		smmDTestProps[kSmmDCCSpentKey] = "0";
+		smmDCCTestMeat = 50000;
+		smmDCCTestSharedSpent = 0;
+		smmDCCTestInterruptBuy = false;
+		smmDCCTestTopUpBuy = "fxTopUpConcurrentSale";
+		SmmDCCTopUpBuyResult buyRes = smmDCCTopUpExecuteBuy($item[seal tooth], 1, 1000);
+		check(buyRes.got == 1 && buyRes.spent == 1000 && smmDGet(kSmmDCCSpentKey) == "1000",
+			"1000/900/600 concurrent sale records topUpSpent==1000: " + smmDGet(kSmmDCCSpentKey));
+		check(smmDCCBuyableFrom(1000 - smmDGet(kSmmDCCSpentKey).to_int(), 600) == 0,
+			"second purchase at 600 is blocked once ceiling of 1000 is exhausted");
+		string saleLog = " > smmDaily spend BEGIN b1\nbuy 1 seal tooth for 1,000 each from shop #1 on 20270102\n > smmDaily spend END b1\n";
+		SmmDPurchaseBooking topUpBooked = smmDBookPurchaseLog(saleLog, smmSpendLoggedSpentFrom(smmDCCTestSharedSpent, fxTopUpLastLogAdj), 0, 0, 0, false, "");
+		check(topUpBooked.operating == 0 && smmDCCTestSharedSpent + topUpBooked.operating == 1000,
+			"1000/900/600 through smmDBookPurchaseLog leaves operating==0 and total charge==1000");
+
+		// Interrupted purchase restart test where topUpBefore (500) != sharedBefore (3000)
+		smmDTestProps[kSmmDCCSpentKey] = "500";
+		smmDCCTestMeat = 50000;
+		smmDCCTestSharedSpent = 3000;
+		smmDCCTestInterruptBuy = true;
+		smmDCCTestTopUpBuy = "fxTopUpInterruptAfterShared";
+		smmDCCTopUpExecuteBuy($item[seal tooth], 1, 1000);
+		check(smmDGet(kSmmDCCSpentKey) == "1500" && smmDCCTestSharedSpent == 4000,
+			"interrupted purchase preserves durable reservation 500+1000=1500 with distinct sharedBefore=3000: " + smmDGet(kSmmDCCSpentKey));
+		check(smmDCCBuyableFrom(1500 - smmDGet(kSmmDCCSpentKey).to_int(), 500) == 0,
+			"on restart after interruption, second item is blocked by persisted reservation");
+		smmDCCTestTopUpBuy = ""; smmDCCTestMeat = -1; smmDCCTestSharedSpent = -1; smmDCCTestInterruptBuy = false;
+
+		// New Dec 23-26 catalogue items across sell-block, held-keep, hand-sold, and listable
+		boolean [string] handSold = smmDCHandSold();
+		foreach i, nm in split_string("double-ended trumpet,d3-99,gift-wrapping scissors,demon cuticle,infernal shaker,encoded tattoo,Hellish tattoo,flame-broiled sinner,sizzling soul shackles", ",") {
+			check(smmSpendCrimboSellBlockedFrom(nm), nm + " is blocked from portfolio selling");
+		}
+		check(smmSpendHeldKeepFrom("demon cuticle") && smmSpendHeldKeepFrom("infernal shaker") && smmSpendHeldKeepFrom("d3-99"),
+			"demon cuticle, infernal shaker, and d3-99 are held-keep");
+		foreach i, nm in split_string("gift-wrapping scissors,encoded tattoo,Hellish tattoo,lard-bound sinner,greasy soul shackles", ",") {
+			check(handSold contains nm, nm + " is in smmDCHandSold()");
+			item catIt = smmDCItem(nm);
+			if (catIt != $item[none]) check(!smmDCCListable(catIt, nm, handSold), nm + " is never auto-listed by crimbo.close");
+		}
 	} finally {
+		smmDCCTestTopUpBuy = "";
+		smmDCCTestMeat = -1;
+		smmDCCTestSharedSpent = -1;
+		smmDCCTestInterruptBuy = false;
 		smmDJournalOverride = savedJournal;
 		smmDJournalLoaded = false;
 		smmDJournalEpoch = "";

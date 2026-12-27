@@ -1,5 +1,8 @@
 import <smmUtils.ash>
 import <smmRunReserve.ash>
+import <smmResourcePlanner.ash>
+import <smmDailyCrimboCloseRules.ash>
+import <smmPickaxeLedger.ash>
 
 // Museum rank #1 is preferred; top ten is an intermediate acceptable result.
 // Rankings come from the Museum ranking store in smmUtils.ash (kept across days,
@@ -221,7 +224,11 @@ string [int] kSmmMuseumPauseDefaults = {
     // Guard tower drops (#515, #705): held for inventory, not cased
     12529: "all", // demonhorn cap
     12534: "all", // double-ended trumpet
-    12535: "all" // d3-99
+    12535: "all", // d3-99
+    // Dec 23-26 Crimbo items (#703): held in inventory until used/investigated
+    12532: "all", // demon cuticle
+    12522: "all", // infernal shaker
+    12520: "all"  // encoded tattoo
 };
 string smmMuseumPauseDefault(int id) { return kSmmMuseumPauseDefaults contains id ? kSmmMuseumPauseDefaults[id] : ""; }
 string smmMuseumPauseFrom(string explicit, string byDefault) {
@@ -419,10 +426,38 @@ boolean smmMuseumPauseHolds(item it, SmmMuseumGoal goal) {
     return smmMuseumPauseHoldsFrom(smmMuseumPause(it),smmMuseumDisplay(it),min(goal.first,goal.tenth));
 }
 
+// Dynamic inventory-only floor (#703): copies that must stay in inventory
+// (never satisfied by closet/storage and never counted as depositable stock).
+// Computed outside smmMuseumKeeps so state changes take effect immediately;
+// short-circuits by item ID before any $familiars[] scan.
+int smmMuseumMinInventoryFloor(item it) {
+    if (it==$item[none]) return 0;
+    int id=it.to_int();
+    if (id==12426) { // Hellish tattoo: keep 1 while D3 close list is not off (regardless of closeTattooSeen)
+        return smmDCCModeFrom(smmMuseumTestedSetting("smm.daily.crimboCloseBuy"))!="off" ? 1 : 0;
+    }
+    if (id==12431 || id==12436 || id==12441 || id==12446 || id==12451) { // 5 D3 sinners
+        if (smmDCCModeFrom(smmMuseumTestedSetting("smm.daily.crimboCloseBuy"))=="off") return 0;
+        return smmDCCHaveFamiliarFrom(it) ? 0 : 1;
+    }
+    if (id==12533) { // gift-wrapping scissors: keep 1 until Crimbo ends
+        string today=(smmMuseumTestMode && (smmMuseumTestSettings contains "_test.today")) ? smmMuseumTestSettings["_test.today"] : smmGameDate();
+        string eventEnd=smmMuseumTestedSetting("smm.daily.crimboEventEnd");
+        if (eventEnd=="") eventEnd=kSmmDCEventEndDefault;
+        string storeClosed=smmMuseumTestedSetting(kSmmDCStoreClosedKey);
+        return smmDCSEventEndedFrom(today,eventEnd,storeClosed!="") ? 0 : 1;
+    }
+    return 0;
+}
+
+int smmMuseumDepositKeep(item it) {
+    return max(smmMuseumKeep(it),smmMuseumMinInventoryFloor(it));
+}
+
 int smmMuseumStock(item it) {
     // Keep worn gear and shop listings out of committed Display Case stock.
     int held=smmMuseumTestMode ? smmMuseumTestHeld[it] : item_amount(it)+closet_amount(it)+storage_amount(it);
-    return max(0,held-smmMuseumKeep(it));
+    return max(0,held-smmMuseumDepositKeep(it));
 }
 
 // The case count we collect toward: first place, or the kept step of an item
@@ -521,7 +556,7 @@ int smmMuseumDepositAmount(item it) {
     SmmMuseumGoal goal=smmMuseumGoal(it);
     if (!goal.known) return 0;
     smmMuseumHeld(it);
-    return smmMuseumDepositAmountFrom(item_amount(it),smmMuseumKeep(it),smmMuseumDisplay(it),smmMuseumPauseTarget(it,goal));
+    return smmMuseumDepositAmountFrom(item_amount(it),smmMuseumDepositKeep(it),smmMuseumDisplay(it),smmMuseumPauseTarget(it,goal));
 }
 
 int smmMuseumConsumptionReserve(item it) {

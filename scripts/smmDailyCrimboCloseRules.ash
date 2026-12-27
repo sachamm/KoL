@@ -17,6 +17,11 @@
 
 import <smmDailyCrimboSplit.ash>
 
+string kSmmDCEventEndDefault = "20270109"; // default first day the event is treated as over (#390 3.5, #703)
+string kSmmDCStoreClosedKey = "smm.crimbo.storeClosed"; // game day A Demonic Store was first seen selling no Crimbo items
+string kSmmDCCTattooSeenKey = "smm.crimbo.closeTattooSeen"; // game day a Hellish tattoo was first held or bought: never bought again
+string kSmmDCCSinnerBoughtKey = "smm.crimbo.closeSinnerBought"; // pipe-separated lowercase sinner names bought by D3: never bought again
+string kSmmDCCIslandActionsKey = "smm.crimbo.islandActions"; // monotonic union of crimbo26_* actions seen on Crimbo Island
 string kSmmDCCFallbackStart = "20270102"; // game day the close starts with no notice
 string kSmmDCCFallbackFinal = "20270103"; // game day of D3's rows; nothing unconverted is held after it
 string kSmmDCCDecemberLast = "20261230";  // the last game day December-only consumables are made for sale
@@ -276,4 +281,108 @@ string smmDCCBuyLineFrom(SmmDCCBuyRow r) {
 int smmDCCBuyQuantityFrom(int want, int ceiling, int meat, int reserve) {
 	if (want <= 0 || ceiling <= 0) return 0;
 	return min(want, max(0, meat - max(0, reserve)) / ceiling);
+}
+
+// Whether the account already has the familiar hatched from `hatchling`.
+boolean smmDCCHaveFamiliarFrom(item hatchling) {
+	if (hatchling == $item[none]) return false;
+	foreach f in $familiars[]
+		if (f.hatchling == hatchling && have_familiar(f)) return true;
+	return false;
+}
+
+// Persistent bought-once record for D3 sinners so a held, unhatched sinner is
+// never bought a second time even when the Museum still wants copies.
+boolean smmDCCSinnerBoughtHas(string stored, string name) {
+	string target = name.to_lower_case();
+	if (target == "" || stored == "") return false;
+	foreach i, part in split_string(stored, "\\|")
+		if (part.to_lower_case() == target) return true;
+	return false;
+}
+string smmDCCSinnerBoughtAdd(string stored, string name) {
+	string target = name.to_lower_case();
+	if (target == "" || smmDCCSinnerBoughtHas(stored, target)) return stored;
+	return stored == "" ? target : stored + "|" + target;
+}
+
+// Pure pre-purchase plan for D3 close-list buys: enforces spending-ledger
+// start, verified average+10% price cap, ceiling, shared half-net allowance,
+// liquid-Meat reserve, buy fence, and dry-run before any Meat moves.
+record SmmDCCGuardedBuy {
+	int limit;
+	int quantity;
+	string block;
+};
+SmmDCCGuardedBuy smmDCCGuardedBuyPlanFrom(int want, int ceiling, float average, boolean spendStarted, int budget, int meat, int reserve, boolean fenced, boolean dryRun) {
+	SmmDCCGuardedBuy p;
+	if (want <= 0) { p.block = "nothing wanted"; return p; }
+	if (ceiling <= 0) { p.block = "no ceiling"; return p; }
+	if (fenced) { p.block = "no-buy fence active"; return p; }
+	if (dryRun) { p.block = "spending dry run"; return p; }
+	if (!spendStarted) { p.block = "the day's spending ledger has not started"; return p; }
+	if (average <= 0.0) { p.block = "no verified Pricegun average"; return p; }
+	int avgCap = floor(average * 110 / 100.0);
+	int limit = min(ceiling, avgCap);
+	if (limit <= 0) { p.block = "verified price cap is 0"; return p; }
+	int cashQty = max(0, meat - max(0, reserve)) / limit;
+	int budgetQty = max(0, budget) / limit;
+	p.limit = limit;
+	p.quantity = min(want, min(cashQty, budgetQty));
+	if (p.quantity <= 0) {
+		p.block = cashQty <= 0
+			? "the Meat above the reserve does not pay one copy at up to " + limit
+			: "shared spending allowance does not pay one copy at up to " + limit;
+	}
+	return p;
+}
+
+// ---------------------------------------------------------------------------
+// Crimbo Island action change watch (#703)
+
+boolean [string] smmDCCIslandActionsFrom(string page) {
+	boolean [string] actions;
+	if (page == "") return actions;
+	matcher m = create_matcher("(?i)(?:[?&]|&amp;)action=(crimbo26_[a-z0-9_]+)", page);
+	while (m.find()) actions[m.group(1).to_lower_case()] = true;
+	return actions;
+}
+
+// Known pre-hatching Crimbo Island actions (tammy, shop, hole, and the
+// chrysalis1 action matched by suffix so its literal name stays out of code).
+boolean smmDCCKnownIslandActionFrom(string action) {
+	string a = action.to_lower_case();
+	return a == "crimbo26_tammy" || a == "crimbo26_shop" || a == "crimbo26_hole"
+		|| (a.starts_with("crimbo26_") && a.ends_with("chrysalis1"));
+}
+
+string [int] smmDCCNewIslandActionsFrom(boolean [string] found, string storedSeen) {
+	boolean [string] seen;
+	foreach i, part in split_string(storedSeen, "\\|")
+		if (part != "") seen[part.to_lower_case()] = true;
+	string [int] fresh;
+	foreach act in found {
+		string a = act.to_lower_case();
+		if (a == "" || smmDCCKnownIslandActionFrom(a) || (seen contains a)) continue;
+		fresh[count(fresh)] = a;
+	}
+	sort fresh by value;
+	return fresh;
+}
+
+string smmDCCIslandActionsUnionFrom(string storedSeen, boolean [string] found) {
+	boolean [string] merged;
+	foreach i, part in split_string(storedSeen, "\\|")
+		if (part != "") merged[part.to_lower_case()] = true;
+	foreach act in found
+		if (act != "") merged[act.to_lower_case()] = true;
+	string [int] ordered;
+	foreach act in merged ordered[count(ordered)] = act;
+	sort ordered by value;
+	buffer out;
+	foreach i, act in ordered {
+		if (length(out) > 0) out.append("|");
+		out.append(act);
+	}
+	return out.to_string();
 }

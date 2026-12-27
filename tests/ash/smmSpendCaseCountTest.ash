@@ -98,6 +98,37 @@ void main() {
 	string portfolio = src.substring(at, src.index_of("\n}", at));
 	check(portfolio.contains_text("smmSpendDeposit(it,milestone)") && portfolio.contains_text("smmSpendCaseShortFrom(milestone,"), "the portfolio deposits for its milestone and records c* only from the case");
 
+	// ---- #703: inventoryFloor in smmSpendCaseDepositFrom, smmSpendDeposit, smmSpendDepositBought & smmSpendCloseCase
+	check(smmSpendCaseDepositFrom(1, 1, 1, 0, 10, 5, 1) == 0, "inv=1, closet=1, keep=1, floor=1 non-closing deposits 0");
+	check(smmSpendCaseDepositFrom(1, 1, 1, 0, 10, 1, 1) == 1, "inv=1, closet=1, keep=1, floor=1 closing deposits 1");
+	check(smmSpendCaseDepositFrom(0, 2, 1, 0, 10, 1, 1) == 1, "inv=0, closet=2, keep=1, floor=1 closing deposits 1");
+	check(smmSpendCaseDepositFrom(0, 1, 1, 0, 10, 1, 1) == 0, "inv=0, closet=1, keep=1, floor=1 closing deposits 0");
+	check(smmSpendCaseDepositFrom(2, 0, 2, 0, 10, 1, 1) == 0 && smmSpendCaseDepositFrom(2, 1, 2, 0, 10, 1, 1) == 1, "keepFlex=1 can live in storage while floor=1 stays in inventory");
+
+	item tattoo = to_item(12426); // Hellish tattoo (floor 1 when crimboCloseBuy != "off")
+	if (tattoo != $item[none]) {
+		SmmMuseumGoal tGoal; tGoal.known = true; tGoal.first = 5; tGoal.first_minimum = 3; tGoal.tenth = 1; tGoal.keep = 5;
+		smmMuseumGoals[tattoo] = tGoal;
+		smmMuseumKeeps[tattoo] = 1;
+		dcTransferTestMode = true; dcTestTransferAction = "caseFixture";
+		smmMuseumTestMode = true;
+		clear(smmMuseumTestSettings);
+		try {
+			// inv=1, closet=1, floor=1, closing milestone=1 -> pulls 1 from closet, deposits 1, leaves inv=1
+			stock(1, 1, 0, 0);
+			check(smmSpendDeposit(tattoo, tGoal.tenth) == 1 && dcTestStock.displayed == 1 && dcTestStock.inventory == 1 && dcTestStock.closet == 0,
+				"floored item closing milestone pulls closet and leaves inv=1");
+			// smmSpendDepositBought with inv=1, floor=1 never deposits the floored copy
+			stock(1, 0, 0, 0);
+			check(smmSpendDepositBought(tattoo, 1, tGoal.tenth) == 0 && dcTestStock.displayed == 0 && dcTestStock.inventory == 1,
+				"smmSpendDepositBought never breaches inventory floor");
+		} finally {
+			dcTransferTestMode = false; dcTestTransferAction = "";
+			smmMuseumTestMode = false; clear(smmMuseumTestSettings);
+			remove smmMuseumGoals[tattoo]; remove smmMuseumKeeps[tattoo];
+		}
+	}
+
 	if (failures == 0) print("PASS smmSpendCaseCountTest: " + checks + " checks");
 	else print("FAILED smmSpendCaseCountTest: " + failures + " of " + checks + " checks", "red");
 }

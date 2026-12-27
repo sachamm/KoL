@@ -16,6 +16,11 @@ $towerRun = 'smmDaily: guard towers [act]: One More Tower at 12,-3: won'
 $ceiling = 'smmDaily: zero-turn ceiling: 50 zero-turn pile and vein visits in a row, 50 this run (crimboZeroTurnCap 50); the map feed may have changed, the turns left go to garbo.final'
 $feedShare = 'smmDaily: feed watch: the map feed marks 4% of the 300 positions this character took on the map as spent, under 10%; the feed may have changed'
 $feedKey = 'smmCrimboMap: feed watch: new key "zzz" in the answer'
+$noticeAlert = 'SMM_DAILY_ALERT crimbo.notice: Crimbo Island has new action(s): crimbo26_abuela; check Crimbo Island by hand'
+$gemPickaxeRefresh = 'SMM_DAILY_ALERT crimbo.gemPickaxe: inventory refresh incomplete after row 1798 craft; reconcile smm.crimbo.gemPickaxePending'
+$gemPickaxeNoop = 'SMM_DAILY_ALERT crimbo.gemPickaxe: row 1798 returned no pickaxe (confirmed no-op); crafting stopped for today'
+$gemPickaxeDelta = 'SMM_DAILY_ALERT crimbo.gemPickaxe: unexpected delta on row 1798 (pick +2, gem -1000, meat 0); reconcile smm.crimbo.gemPickaxePending'
+$gemPickaxePending = 'SMM_DAILY_ALERT crimbo.gemPickaxe: pending gem-pickaxe craft open; reconcile smm.crimbo.gemPickaxePending before crafting'
 $quiet = @(
  'smmDaily: guard towers [report]: none standing',
  'smmDaily: guard towers [act]: no live map today: nothing checked',
@@ -54,6 +59,12 @@ foreach ($standing in 'smmDaily: guard towers [report]: One More Tower at 12,-3:
 $found = Get-KolDailyRunAlertLines @(($tower2 + "`r`n" + $feedKey), ($tower2 + "`r`n" + $ceiling))
 Assert-Alert ($found.Count -eq 3 -and $found[2].Kind -eq 'zero-turn ceiling') 'Every attempt''s lines count, a repeated line once'
 
+# #703: crimbo.notice and crimbo.gemPickaxe non-error run alerts.
+$newAlerts = Get-KolDailyRunAlertLines @("$noticeAlert`n$gemPickaxeNoop`nSMM_DAILY_ALERT crimbo.pickaxe: ignored")
+Assert-Alert ($newAlerts.Count -eq 2 -and $newAlerts[0].Kind -eq 'crimbo notice' -and $newAlerts[1].Kind -eq 'gem pickaxe') "crimbo.notice and crimbo.gemPickaxe alert while crimbo.pickaxe stays ignored ($($newAlerts.Count))"
+$newKinds = Get-KolDailyRunAlertKinds @($found + $newAlerts)
+Assert-Alert (($newKinds -join ',') -eq 'guard tower,zero-turn ceiling,feed watch,crimbo notice,gem pickaxe') "All five kinds in fixed order ($($newKinds -join ','))"
+
 $kinds = Get-KolDailyRunAlertKinds @($found)
 Assert-Alert (($kinds -join ',') -eq 'guard tower,zero-turn ceiling,feed watch') "The kinds in a fixed order ($($kinds -join ','))"
 $kinds = Get-KolDailyRunAlertKinds (Get-KolDailyRunAlertLines @($feedKey))
@@ -75,7 +86,9 @@ Assert-Alert (-not $push.Contains('12,-3') -and -not $push.Contains('D:\')) 'No 
 $repo = Join-Path $PSScriptRoot '..'
 $towerSrc = Get-Content (Join-Path $repo 'scripts\smmDailyCrimboTower.ash') -Raw
 $labSrc = Get-Content (Join-Path $repo 'scripts\smmDailyCrimboLabyrinth.ash') -Raw
+$closeSrc = Get-Content (Join-Path $repo 'scripts\smmDailyCrimboClose.ash') -Raw
 $mapSrc = Get-Content (Join-Path $repo 'scripts\smmCrimboMap.js') -Raw
+Assert-Alert ($closeSrc.Contains('SMM_DAILY_ALERT crimbo.notice: Crimbo Island has new action(s): ')) 'crimbo.notice prints SMM_DAILY_ALERT crimbo.notice: lines'
 Assert-Alert ($towerSrc.Contains('print("SMM_DAILY_ALERT " + task + ": " + text, "red");') -and $towerSrc.Contains('string task = "crimbo.tower";')) 'crimbo.tower prints SMM_DAILY_ALERT crimbo.tower: lines'
 Assert-Alert ($towerSrc.Contains('b.append("guard towers [" + mode + "]: ");') -and $towerSrc.Contains('b.append("none standing");') -and $towerSrc.Contains('parts[0] = "no live map today: nothing checked";') -and $towerSrc.Contains('print("smmDaily: " + line, "blue");')) 'crimbo.tower prints its run line, none standing and no live map as the patterns expect'
 Assert-Alert ($labSrc.Contains('print("smmDaily: guard tower standing: " + t + ')) 'The labyrinth prints the standing towers'
@@ -84,7 +97,7 @@ Assert-Alert ($labSrc.Contains('string msg = "feed watch: the map feed marks "')
 Assert-Alert ($mapSrc.Contains("k.print('smmCrimboMap: feed watch: ' + watch.join('; '), 'red');")) 'The map reader prints its feed watch'
 # None of them is already an error line: they would raise the error alert instead.
 . (Join-Path $PSScriptRoot '..\tools\KolDailyDiagnostics.ps1')
-foreach ($line in $tower1, $tower2, $towerRun, $ceiling, $feedShare, $feedKey) {
+foreach ($line in $tower1, $tower2, $towerRun, $ceiling, $feedShare, $feedKey, $noticeAlert, $gemPickaxeRefresh, $gemPickaxeNoop, $gemPickaxeDelta, $gemPickaxePending) {
  Assert-Alert (-not (Test-KolDailyProblemLine $line)) "Not an error line: $line"
 }
 
