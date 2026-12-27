@@ -114,6 +114,10 @@ boolean fxBrokenPage;
 boolean fxInertCoupon; // a coupon that is used but takes nothing off
 boolean fxForceDisabled; // the Buy button disabled whatever the Meat on hand
 boolean fxRefreshFails;  // refresh_shop() fails
+string fxPants;
+string fxDiscountPants;
+boolean fxEquipFails;
+boolean fxRestoreFails;
 string fxSessionLog;
 string fxShopLog;
 string [int] fxCalls;
@@ -196,6 +200,18 @@ string fxIo(string op, string arg) {
 		case "reprice": fxShopPrice = arg.to_int(); return "true";
 		case "unmanage": return "true";
 		case "meatreserve": return fxReserve.to_string();
+		case "pants": return fxPants;
+		case "discountpants": return smmDCPIsDiscountPants(fxPants) ? "" : fxDiscountPants;
+		case "equippants": {
+			boolean toDiscount = smmDCPIsDiscountPants(arg);
+			boolean fromDiscount = smmDCPIsDiscountPants(fxPants);
+			if (toDiscount && fxEquipFails) return "false";
+			if (!toDiscount && fromDiscount && fxRestoreFails) return "false";
+			if (!fromDiscount && toDiscount) fxVilla -= kSmmDCPPantsVilla;
+			else if (fromDiscount && !toDiscount) fxVilla += kSmmDCPPantsVilla;
+			fxPants = arg;
+			return "true";
+		}
 	}
 	abort("fxIo: unknown operation " + op);
 	return "";
@@ -240,6 +256,10 @@ void fxNewDay(string mode) {
 	fxInertCoupon = false;
 	fxForceDisabled = false;
 	fxRefreshFails = false;
+	fxPants = "cargo cultist shorts";
+	fxDiscountPants = "";
+	fxEquipFails = false;
+	fxRestoreFails = false;
 	fxSessionLog = "";
 	fxShopLog = "";
 }
@@ -1357,6 +1377,90 @@ void main() {
 		// smmdaily decisions prints the stored state, read only
 		string [int] lines = smmDCPDecisionLines();
 		check(lines[0].contains_text("crimboPickaxeResale = act") && lines[1].contains_text("pickaxe ladder [act]") && lines[2].contains_text("stopped today: no"), "decisions shows the setting, the last run and any stop: " + lines[0] + " | " + lines[1]);
+
+		// #718: NPC-store discount pants (-5%) pure selection, act equip/restore, report simulation
+		check(smmDCPIsDiscountPants("designer sweatpants") && smmDCPIsDiscountPants("replica designer sweatpants") && smmDCPIsDiscountPants("Travoltan trousers") && !smmDCPIsDiscountPants("cargo cultist shorts") && !smmDCPIsDiscountPants(""),
+			"smmDCPIsDiscountPants recognises the three KoLmafia discount pants");
+		check(smmDCPChooseDiscountPants("designer sweatpants", true, true, true) == "", "already wearing designer sweatpants -> no swap");
+		check(smmDCPChooseDiscountPants("Travoltan trousers", true, false, true) == "", "already wearing Travoltan trousers -> no swap");
+		check(smmDCPChooseDiscountPants("cargo cultist shorts", true, true, true) == "designer sweatpants", "priority: designer sweatpants first");
+		check(smmDCPChooseDiscountPants("cargo cultist shorts", false, true, true) == "replica designer sweatpants", "priority: replica designer sweatpants second");
+		check(smmDCPChooseDiscountPants("cargo cultist shorts", false, false, true) == "Travoltan trousers", "priority: Travoltan trousers third");
+		check(smmDCPChooseDiscountPants("cargo cultist shorts", false, false, false) == "", "none owned -> empty");
+
+		// act mode: equips designer sweatpants before shop read (-5% Villa 95M -> 90M), buys at -10%, restores original pants
+		fxNewDay("act");
+		fxVilla = 95000000; // 5% Five Finger Discount only, before sweatpants
+		fxPants = "cargo cultist shorts";
+		fxDiscountPants = "designer sweatpants";
+		r = smmDCPLadder("act");
+		check(r.bought == 8 && r.outlay == 9720000, "act with designer sweatpants gets -10% (8 rungs, 9,720,000): " + r.bought + "/" + r.outlay);
+		check(fxPants == "cargo cultist shorts" && fxVilla == 95000000, "original pants restored after normal run: " + fxPants + " / " + fxVilla);
+		check(fxCalled("equippants designer sweatpants") && fxCalled("equippants cargo cultist shorts"), "both equip and restore calls recorded");
+		check(fxNoted("equipped designer sweatpants") && fxNoted("restored pants to cargo cultist shorts"), "equip and restore logged");
+
+		// act mode: restores pants even when shop page fails / stops early
+		fxNewDay("act");
+		fxVilla = 95000000;
+		fxPants = "cargo cultist shorts";
+		fxDiscountPants = "designer sweatpants";
+		fxBrokenPage = true;
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && fxPants == "cargo cultist shorts" && fxVilla == 95000000, "original pants restored even on unrecognised shop page: " + fxPants);
+		check(fxCalled("equippants designer sweatpants") && fxCalled("equippants cargo cultist shorts"), "equip and restore both ran on broken page");
+
+		// act mode: restores empty pants slot ("") when wearing no pants initially
+		fxNewDay("act");
+		fxVilla = 95000000;
+		fxPants = "";
+		fxDiscountPants = "Travoltan trousers";
+		r = smmDCPLadder("act");
+		check(r.bought == 8 && fxPants == "" && fxVilla == 95000000 && fxNoted("restored pants to none"), "empty pants slot restored cleanly: " + fxPants);
+
+		// act mode: already wearing discount pants -> no equip/restore calls
+		fxNewDay("act");
+		fxVilla = 90000000;
+		fxPants = "designer sweatpants";
+		fxDiscountPants = "designer sweatpants";
+		r = smmDCPLadder("act");
+		check(r.bought == 8 && !fxCalled("equippants") && fxPants == "designer sweatpants", "already wearing discount pants -> zero equip calls");
+
+		// act mode: day-blocked -> never touches pants
+		fxNewDay("act");
+		fxToday = 20270108;
+		fxPants = "cargo cultist shorts";
+		fxDiscountPants = "designer sweatpants";
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && !fxCalled("equippants") && !fxCalled("discountpants") && fxPants == "cargo cultist shorts", "day-blocked run never touches pants");
+		fxToday = 20261228;
+
+		// act mode: equip failure -> continues cleanly without false restore or alert
+		fxNewDay("act");
+		fxVilla = 95000000;
+		fxPants = "cargo cultist shorts";
+		fxDiscountPants = "designer sweatpants";
+		fxEquipFails = true;
+		r = smmDCPLadder("act");
+		check(r.bought == 7 && fxPants == "cargo cultist shorts" && fxNoted("could not equip designer sweatpants") && !fxNoted("restored pants") && !fxNoted("ALERT"),
+			"equip failure falls back to current pants without alert: " + r.bought);
+
+		// report mode: never equips pants, but simulates -5% discount to match act (with and without Black Day)
+		fxNewDay("report");
+		fxVilla = 95000000;
+		fxPants = "cargo cultist shorts";
+		fxDiscountPants = "designer sweatpants";
+		r = smmDCPLadder("report");
+		check(r.bought == 8 && r.outlay == 9720000 && !fxCalled("equippants") && fxPants == "cargo cultist shorts" && fxNoted("would equip designer sweatpants"),
+			"report predicts act with discount pants without equipping: " + r.bought + "/" + r.outlay);
+		fxNewDay("report");
+		fxVilla = 95000000;
+		fxBlackDay = true;
+		fxCouponPrice = 20000;
+		fxPants = "cargo cultist shorts";
+		fxDiscountPants = "designer sweatpants";
+		r = smmDCPLadder("report");
+		check(r.bought == 11 && r.coupons == 10 && r.outlay == 13200000 && !fxCalled("equippants"),
+			"report with Black Day + discount pants matches act (11 buys, 10 coupons, 13.2M): " + r.bought + "/" + r.coupons + "/" + r.outlay);
 
 		testGemPickaxePR4b();
 	} finally {
