@@ -1,0 +1,264 @@
+// Offline tests for #715: Elemental Tubs & Helletype Terminal, distance-scaled
+// room EV, pickaxe pity counter, 1-banish 2-letter room scoring, passive Hell
+// combat outfit, free-kill routing, and overdrunk excess Hell routing.
+import <smmDailyTasks.ash>
+
+int checks;
+int failures;
+void check(boolean ok, string why) {
+	checks += 1;
+	if (!ok) {
+		failures += 1;
+		print("FAIL: " + why);
+	}
+}
+
+string [int] fxSinkCalls;
+int [string] fxSinkBurn;
+boolean fxSinkRunner(string name, string command) {
+	fxSinkCalls[count(fxSinkCalls)] = name + "|" + command;
+	if (!(fxSinkBurn contains name)) return false;
+	int take = fxSinkBurn[name];
+	if (take <= 0) return false;
+	gOverdrunkTestAdventures = max(0, gOverdrunkTestAdventures - take);
+	return true;
+}
+
+void testTubsAndHelletype() {
+	// 1. Pairing & effect name tables
+	check(smmDCLTubEffectName("sleaze") == "Waters of Cocytus"
+		&& smmDCLTubEffectName("hot") == "Waters of Acheron"
+		&& smmDCLTubEffectName("stench") == "Waters of Pyriphlegethon"
+		&& smmDCLTubEffectName("cold") == "Waters of Lethe"
+		&& smmDCLTubEffectName("spooky") == "Waters of Styx",
+		"5-tub Waters of * effect names");
+	check(smmDCLTubCovers("sleaze", "stench") && smmDCLTubCovers("sleaze", "hot") && !smmDCLTubCovers("sleaze", "cold"),
+		"Sleaze Tub covers stench and hot only");
+	check(smmDCLTubCovers("cold", "stench") && smmDCLTubCovers("cold", "sleaze") && !smmDCLTubCovers("cold", "hot"),
+		"Cold Tub covers stench and sleaze only");
+	check(smmDCLTubTitleElement("A Sleaze Tub") == "sleaze" && smmDCLTubTitleElement("A Pile of Hot Gems") == "",
+		"tub title element parser");
+	check(smmDCLTubEstResist(0.0) == 6 && smmDCLTubEstResist(770.0) == 22 && smmDCLTubEstResist(875.0) == 25 && smmDCLTubEstResist(950.0) == 25,
+		"tub resistance scales monotonically from +6 to +25 on outer rim");
+
+	// 2. Outer-rim tub selection for Stench 51-res piles when outfit has 45 res
+	SmmDCLMapRow [string] rows;
+	rows["-600,600"] = new SmmDCLMapRow(1, -600, 600, 848.5, "sleaze", "abc", "The A B C", "hottub", "A Sleaze Tub", false, false, false);
+	rows["100,100"] = new SmmDCLMapRow(2, 100, 100, 141.4, "cold", "abc", "The A B C", "hottub", "A Cold Tub", false, false, false);
+	SmmDCLPile [int] piles;
+	int [string] listNeeds;
+	piles[0] = new SmmDCLPile("-620,610", "stench", 870.0, false, 38000.0, 102.0);
+	listNeeds["-620,610"] = 51;
+	piles[1] = new SmmDCLPile("-610,605", "stench", 859.0, false, 36000.0, 102.0);
+	listNeeds["-610,605"] = 51;
+	boolean [string] noneInv;
+	boolean [string] noneEff;
+	SmmDCLTubPlan plan = smmDCLChooseTubFrom(rows, piles, listNeeds, "stench", 45, 51, 5000.0, 10, noneInv, noneEff, false);
+	check(plan.pos == "-600,600" && plan.tubElement == "sleaze" && plan.effectName == "Waters of Cocytus"
+		&& !plan.isHelletype && plan.unlockedPiles == 2 && plan.estBonus == 24 && round(plan.netGain) == 59000,
+		"outer-rim Sleaze Tub unlocks both 51-res stench piles with netGain=(38k-5k)+(36k-5k)-5k=59k");
+
+	// 3. Rejects tub when net gain <= 0 (1 pile worth 8,000 at 5,000 floor: 2 turns for 8k < 10k)
+	SmmDCLPile [int] lowPiles;
+	lowPiles[0] = new SmmDCLPile("-620,610", "stench", 870.0, false, 8000.0, 102.0);
+	SmmDCLTubPlan lowPlan = smmDCLChooseTubFrom(rows, lowPiles, listNeeds, "stench", 45, 51, 5000.0, 10, noneInv, noneEff, false);
+	check(lowPlan.pos == "", "skips tub when unlocked pile value does not beat 1-turn opportunity cost");
+
+	// 4. Budget < 2 cannot visit tub + pick pile
+	check(smmDCLChooseTubFrom(rows, piles, listNeeds, "stench", 45, 51, 5000.0, 1, noneInv, noneEff, false).pos == "",
+		"requires budget >= 2 (1 for tub + >=1 for unlocked pile)");
+
+	// 5. Skips tub whose Waters effect is already active; picks alternate tub if available
+	boolean [string] activeCocytus;
+	activeCocytus["Waters of Cocytus"] = true;
+	SmmDCLTubPlan altPlan = smmDCLChooseTubFrom(rows, piles, listNeeds, "stench", 45, 51, 5000.0, 10, noneInv, activeCocytus, false);
+	check(altPlan.pos == "100,100" && altPlan.tubElement == "cold" && altPlan.effectName == "Waters of Lethe",
+		"skips already-active Waters of Cocytus and picks Cold Tub (+6 covers 45->51)");
+
+	// 6. Helletype Terminal fallback when no tub available for cold/spooky/sleaze
+	SmmDCLMapRow [string] noTubs;
+	SmmDCLPile [int] coldPiles;
+	int [string] coldNeeds;
+	coldPiles[0] = new SmmDCLPile("500,500", "cold", 707.0, false, 28000.0, 96.0);
+	coldNeeds["500,500"] = 48;
+	SmmDCLTubPlan htPlan = smmDCLChooseTubFrom(noTubs, coldPiles, coldNeeds, "cold", 40, 48, 5000.0, 5, noneInv, noneEff, false);
+	check(htPlan.pos == "-9,0" && htPlan.isHelletype && htPlan.helletypeCmd == "PYROTECHNY" && htPlan.effectName == "Hot Stuff" && htPlan.estBonus == 10,
+		"Helletype PYROTECHNY fallback unlocks cold pile (+10 res)");
+	check(smmDCLChooseTubFrom(noTubs, coldPiles, coldNeeds, "cold", 40, 48, 5000.0, 5, noneInv, noneEff, true).pos == "",
+		"Helletype skipped when already used today");
+	check(smmDCLHelletypeCmdFor("sleaze") == "BOO" && smmDCLHelletypeEffectFor("BOO") == "Enigmaphobia" && smmDCLHelletypeCmdFor("hot") == "",
+		"Helletype command mapping for sleaze vs unsupported hot");
+}
+
+void testRoomEvPityAndBanish() {
+	// 1. Distance-scaled gem drop rate
+	check(smmDCLGemDropRate(0.0) == 0.49, "distance 0 keeps 0.49 cold-start rate");
+	float spadedDist = smmDCLPosDistance("435,-589");
+	float spadedRate = smmDCLGemDropRate(spadedDist);
+	check(spadedDist > 732.0 && spadedDist < 733.0 && spadedRate > 0.93 && spadedRate < 0.955,
+		"spaded (435,-589) distance ~732.2 has conservative gem rate ~0.94 (got " + spadedRate + ")");
+	check(smmDCLGemDropRate(750.0) == 0.95 && smmDCLGemDropRate(850.0) == 0.98 && smmDCLGemDropRate(1200.0) == 0.98,
+		"gem drop rate reaches 0.95 at dist 750 and caps conservatively at 0.98 at dist >= 850");
+
+	// 2. Pickaxe pity counter EV: 300 + 20 * n
+	check(round(smmDCLPickaxePityTerm(0, 2400000.0)) == 8000, "pity n=0: 2.4M / 300 = 8,000");
+	check(round(smmDCLPickaxePityTerm(1, 1880000.0)) == 5875, "pity n=1: 1.88M / 320 = 5,875");
+	check(round(smmDCLPickaxePityTerm(1, 1392000.0)) == 4350, "pity n=1: 1.392M / 320 = 4,350");
+	check(round(smmDCLPickaxePityTerm(5, 2000000.0)) == 5000, "pity n=5: 2.0M / 400 = 5,000");
+	check(round(smmDCLPickaxePityTerm(-1, 3000000.0)) == 4500 && round(smmDCLPickaxePityTerm(-1, 1500000.0)) == 3000,
+		"unknown n < 0 uses safe fallback divisor 500 capped at 4,500");
+
+	// 3. 2-letter banish room detection & scoring
+	check(smmDCLNonGemLetter("The Tortured Quiet Windmill") == "w"
+		&& smmDCLNonGemLetter("The Unruly Sacrifice Quarry") == "s"
+		&& smmDCLNonGemLetter("The Quiet Torture Undercroft") == ""
+		&& smmDCLNonGemLetter("The Bestial Sacrifice Quarry") == "",
+		"smmDCLNonGemLetter identifies the single non-T/Q/U letter in 2-T/Q/U rooms only");
+	float dWind = smmDCLPosDistance("-570,555");
+	float gNoBan = smmDCLRoomExpectedGems(2, dWind, false);
+	float gBan = smmDCLRoomExpectedGems(2, dWind, true);
+	check(gBan > gNoBan * 1.49 && gBan < gNoBan * 1.51, "1-banish on a 2-T/Q/U room lifts gem expectation by 1.5x (2/3 -> 100%)");
+
+	float pickaxeEv = smmDCLPickaxePityTerm(1, 1600000.0); // 5,000
+	float evWindBan = smmDCLRoomValue(0.15, 26000.0, 2, 2000.0, pickaxeEv, 0.0, dWind, true, 0.0);
+	float evWindNoBan = smmDCLRoomValue(0.15, 26000.0, 2, 2000.0, pickaxeEv, 0.0, dWind, false, 0.0);
+	check(evWindBan > evWindNoBan + 600.0 && evWindBan > 10000.0,
+		"far 2-T/Q/U Physical Windmill with 1-banish beats unbanished and easily beats garbo baseline (EV=" + round(evWindBan) + ")");
+	check(smmDCLFreeKillWorth(false, evWindBan, 4592.0, false, 0),
+		"post-locket free kills route to Hell when improved EV beats garbo baseline");
+
+	// 4. Bounded banisher selection priority
+	check(smmDCLNextBanisher(true, 0, true, 0, true, 0, 5, 1000, 12000.0, 0, 5) == "Feel Hatred",
+		"banisher priority 1: Feel Hatred");
+	check(smmDCLNextBanisher(true, 3, true, 1, true, 0, 5, 1000, 12000.0, 1, 5) == "Snokebomb",
+		"banisher priority 2: Snokebomb");
+	check(smmDCLNextBanisher(true, 3, true, 3, true, 2, 5, 1000, 12000.0, 2, 5) == "Reflex Hammer",
+		"banisher priority 3: Reflex Hammer");
+	check(smmDCLNextBanisher(false, 0, false, 0, false, 0, 2, 5000, 12000.0, 3, 5) == "pamphlet of banishing",
+		"banisher priority 4: spare pamphlet of banishing when expectedGain > price");
+	check(smmDCLNextBanisher(false, 0, false, 0, false, 0, 2, 15000, 12000.0, 3, 5) == "",
+		"skips pamphlet of banishing when price >= expectedGain");
+	check(smmDCLNextBanisher(true, 0, true, 0, true, 0, 5, 1000, 12000.0, 5, 5) == "",
+		"daily banish cap stops further banishes");
+}
+
+void testPassiveOutfitAndFreeKills() {
+	// 1. Familiar selection
+	check(smmDCLPickCombatFamiliar(true, true, true) == "Reagnimated Gnome", "prefers Gnome + kgnee over Riftlet");
+	check(smmDCLPickCombatFamiliar(true, false, true) == "Temporal Riftlet", "prefers Riftlet over bare Gnome");
+	check(smmDCLPickCombatFamiliar(true, false, false) == "Reagnimated Gnome", "uses bare Gnome when no Riftlet");
+	check(smmDCLPickCombatFamiliar(false, false, false) == "", "returns empty when neither passive familiar owned");
+
+	// 2. Paid Hell fight passive spec (redReady=true -> equips Dart Holster; no item drop!)
+	string paidSpec = smmDCLCombatMaxSpec("physical", false, false, "", false,
+		true, true, true, true, true, true, true, true, true, true, false);
+	check(paidSpec.starts_with("familiar weight") && !paidSpec.contains_text("item drop"),
+		"Hell combat dresses for familiar weight, never item drop");
+	check(paidSpec.contains_text("+equip mafia thumb ring")
+		&& paidSpec.contains_text("+equip Everfull Dart Holster")
+		&& paidSpec.contains_text("+equip Lucky Gold Ring")
+		&& !paidSpec.contains_text("+equip Mr. Cheeng's spectacles"),
+		"fills 3 accessory slots with thumb ring + Dart Holster + Lucky Gold Ring when !Everything Looks Red");
+	check(paidSpec.contains_text("+equip Pantsgiving") && !paidSpec.contains_text("+equip Designer Sweatpants")
+		&& paidSpec.contains_text("+equip Buddy Bjorn") && paidSpec.contains_text("+equip Crown of Thrones")
+		&& paidSpec.contains_text("-equip familiar shackle"),
+		"equips Pantsgiving, Buddy Bjorn, Crown of Thrones and respects shackle safety");
+
+	// 3. When Everything Looks Red is active (redReady=false) & no Pantsgiving -> swaps in Cheeng's & Designer Sweatpants
+	string redSpec = smmDCLCombatMaxSpec("hot", false, false, "", true,
+		true, false, true, true, false, true, true, true, false, false, false);
+	check(!redSpec.contains_text("+equip Everfull Dart Holster")
+		&& redSpec.contains_text("+equip Mr. Cheeng's spectacles")
+		&& redSpec.contains_text("+equip Designer Sweatpants")
+		&& redSpec.contains_text("1000 hot resistance 3 max")
+		&& !redSpec.contains_text("-equip familiar shackle"),
+		"swaps Dart Holster for Cheeng's when ELR active, uses Designer Sweatpants, preserves hot res and shackleSafe=true");
+
+	// 4. Free-kill with locket + Chest X-Ray uses 2 mandatory acc slots -> leaves 1 slot for mafia thumb ring
+	string fkSpec = smmDCLCombatMaxSpec("physical", true, true, "Chest X-Ray", false,
+		true, true, false, true, true, true, true, true, true, true, false);
+	check(fkSpec.contains_text("+equip combat lover's locket")
+		&& fkSpec.contains_text("+equip Lil' Doctor&trade; bag")
+		&& fkSpec.contains_text("+equip mafia thumb ring")
+		&& !fkSpec.contains_text("+equip Everfull Dart Holster")
+		&& fkSpec.contains_text("-equip Kramco Sausage-o-Matic&trade;"),
+		"free-kill spec respects 3-acc budget (locket + doctor bag + thumb ring) and excludes wanderers");
+
+	// 5. Overdrunk wineglass spec includes Drunkula's wineglass
+	string wineSpec = smmDCLCombatMaxSpec("physical", false, false, "", true,
+		true, true, false, false, false, true, true, false, false, false, true);
+	check(wineSpec.contains_text("+equip Drunkula's wineglass"),
+		"overdrunk combat spec equips Drunkula's wineglass");
+
+	// 6. Bullseye free-kill macro validation
+	string bMacro = smmDCLFreeKillMacro("Darts: Aim for the Bullseye");
+	check(smmDCLFreeKillMacroOk(bMacro) && !bMacro.contains_text("attack") && !bMacro.contains_text("Saucegeyser"),
+		"Bullseye free-kill macro is safe and never falls through to paid attacks");
+}
+
+void testOverdrunkRouting() {
+	// 1. Sink generation & priority sorting against garbo (4,500) and Beach Comb (1,000)
+	OverdrunkSink [int] base;
+	base[0] = new OverdrunkSink("Drunkula's wineglass (garbo)", 4500, "garbo nodiet turns=%d");
+	base[1] = new OverdrunkSink("Beach Comb", 1000, "combo %d");
+	OverdrunkSink [int] crimbo = smmDCLOverdrunkSinksFrom(true, 18000, 8500, true);
+	OverdrunkSink [int] merged = smmMergeOverdrunkSinks(base, crimbo);
+	check(count(merged) == 4
+		&& merged[0].name == "Crimbo 2026 POIs"
+		&& merged[1].name == "Crimbo 2026 Hell combat (Drunkula's wineglass)"
+		&& merged[2].name == "Drunkula's wineglass (garbo)"
+		&& merged[3].name == "Beach Comb",
+		"Crimbo POIs (18k) and wineglass Hell combat (8.5k) sort ahead of garbo (4.5k) and Beach Comb (1k)");
+
+	// 2. Inactive or no wineglass gating
+	check(count(smmDCLOverdrunkSinksFrom(false, 18000, 8500, true)) == 0,
+		"inactive Crimbo emits no overdrunk sinks");
+	OverdrunkSink [int] noWine = smmDCLOverdrunkSinksFrom(true, 18000, 8500, false);
+	check(count(noWine) == 1 && noWine[0].name == "Crimbo 2026 POIs",
+		"without Drunkula's wineglass only Crimbo POIs sink is offered");
+
+	// 3. End-to-end burnOverdrunkExcessFrom execution order & cutoff preservation
+	string savedRunner = gOverdrunkSinkRunner;
+	int savedAdv = gOverdrunkTestAdventures;
+	try {
+		clear(fxSinkCalls);
+		clear(fxSinkBurn);
+		gOverdrunkSinkRunner = "fxSinkRunner";
+		gOverdrunkTestAdventures = 30;
+		// POIs take 4 turns, wineglass combat takes 6 turns, garbo skipped (ticket guard), Beach Comb takes rest
+		fxSinkBurn["Crimbo 2026 POIs"] = 4;
+		fxSinkBurn["Crimbo 2026 Hell combat (Drunkula's wineglass)"] = 6;
+		fxSinkBurn["Beach Comb"] = 5;
+		int left = burnOverdrunkExcessFrom(12, merged, -1, 0);
+		check(left == 0 && count(fxSinkCalls) == 4
+			&& fxSinkCalls[0] == "Crimbo 2026 POIs|smm_crimbo_overdrunk_poi 12"
+			&& fxSinkCalls[1] == "Crimbo 2026 Hell combat (Drunkula's wineglass)|smm_crimbo_overdrunk_combat 8"
+			&& fxSinkCalls[2].starts_with("Drunkula's wineglass (garbo)|")
+			&& fxSinkCalls[3] == "Beach Comb|combo 2",
+			"excess turns route to Crimbo POIs -> wineglass Hell combat -> skipped garbo -> Beach Comb fallback");
+
+		// Cutoff cap preserved
+		clear(fxSinkCalls);
+		clear(fxSinkBurn);
+		gOverdrunkTestAdventures = 30;
+		fxSinkBurn["Crimbo 2026 POIs"] = 3;
+		fxSinkBurn["Crimbo 2026 Hell combat (Drunkula's wineglass)"] = 2;
+		int cutLeft = burnOverdrunkExcessFrom(12, merged, 5, 0);
+		check(cutLeft == 7 && fxSinkCalls[0] == "Crimbo 2026 POIs|smm_crimbo_overdrunk_poi 5"
+			&& fxSinkCalls[1] == "Crimbo 2026 Hell combat (Drunkula's wineglass)|smm_crimbo_overdrunk_combat 2",
+			"burnMax cutoff cap limits Crimbo overdrunk sinks and reports lapsed turns");
+	} finally {
+		gOverdrunkSinkRunner = savedRunner;
+		gOverdrunkTestAdventures = savedAdv;
+	}
+}
+
+void main() {
+	smmDTestMode = true;
+	testTubsAndHelletype();
+	testRoomEvPityAndBanish();
+	testPassiveOutfitAndFreeKills();
+	testOverdrunkRouting();
+	if (failures > 0) abort("FAIL smmDailyCrimboUpgradeTest: " + failures + " of " + checks + " checks failed");
+	print("PASS smmDailyCrimboUpgradeTest: " + checks + " checks");
+}

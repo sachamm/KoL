@@ -302,7 +302,7 @@ initS(true,k6);spP("garboArgs",kN);mp("-36,1",kC,87);mU("-37,1",kH,87,10);gv(kC,
 smmDTCrimboLabyrinthSolveNow(1);float rs0=smmDCLFloorNow();spP(kSmmDCSwitchResistBoost,"false");smmDTCrimboLabyrinthSolveNow(1);float rs1=smmDCLFloorNow();
 ck(count(ovE)==0&&count(cbD)==0&&s0.k==0&&nr(s0.objective,c1)&&count(ovE2)==1&&ovE2[0]==kC&&count(pnD)==2&&s1.k==2&&nr(s1.objective,cX)&&nr(rs0,c2)&&nr(rs1,8000),"pOR");
 initS(false,"");smmDCLMapCache["1,1"]=new SmmDCLMapRow(13,1,1,10,kP,"","The Terrific Cold Hall","","",false,false,false);
-string hPk=smmDCLPlaceKey("Hall");gv(kP,c3*3.0/0.49,-1);spT("_smm.daily.crimboRoomCap."+hPk,"1");spT("_smm.daily.crimboFights."+hPk,"0");
+string hPk=smmDCLPlaceKey("Hall");gv(kP,c3*3.0/smmDCLGemDropRate(10.0),-1);spT("_smm.daily.crimboRoomCap."+hPk,"1");spT("_smm.daily.crimboFights."+hPk,"0");
 s0=hs(15,cbO);s1=hs(20,cbO);float x50=smmDCSHorizonExtraFrom(s0.objective,s1.objective,5);setS(s0,x50,0,-1);
 boolean rfOk=smmDCLRoomRefreshAfterFightFrom(false,false,false,c3,c3,true,true)&&!smmDCLRoomRefreshAfterFightFrom(false,false,false,c3,c3,false,false);
 spT("_smm.daily.crimboFights."+hPk,"1");spT(kSmmDCLTurnsKey,"1");int r14=rmT(15,0,1,0);
