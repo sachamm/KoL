@@ -116,6 +116,7 @@ boolean fxForceDisabled; // the Buy button disabled whatever the Meat on hand
 boolean fxRefreshFails;  // refresh_shop() fails
 string fxPants;
 string fxDiscountPants;
+boolean fxGapSuperpower;
 boolean fxEquipFails;
 boolean fxRestoreFails;
 string fxSessionLog;
@@ -201,7 +202,10 @@ string fxIo(string op, string arg) {
 		case "unmanage": return "true";
 		case "meatreserve": return fxReserve.to_string();
 		case "pants": return fxPants;
-		case "discountpants": return smmDCPIsDiscountPants(fxPants) ? "" : fxDiscountPants;
+		case "discountpants": return smmDCPChooseDiscountPants(fxPants, fxGapSuperpower,
+			fxDiscountPants == "designer sweatpants",
+			fxDiscountPants == "replica designer sweatpants",
+			fxDiscountPants == "Travoltan trousers");
 		case "equippants": {
 			boolean toDiscount = smmDCPIsDiscountPants(arg);
 			boolean fromDiscount = smmDCPIsDiscountPants(fxPants);
@@ -258,6 +262,7 @@ void fxNewDay(string mode) {
 	fxRefreshFails = false;
 	fxPants = "cargo cultist shorts";
 	fxDiscountPants = "";
+	fxGapSuperpower = false;
 	fxEquipFails = false;
 	fxRestoreFails = false;
 	fxSessionLog = "";
@@ -1381,12 +1386,43 @@ void main() {
 		// #718: NPC-store discount pants (-5%) pure selection, act equip/restore, report simulation
 		check(smmDCPIsDiscountPants("designer sweatpants") && smmDCPIsDiscountPants("replica designer sweatpants") && smmDCPIsDiscountPants("Travoltan trousers") && !smmDCPIsDiscountPants("cargo cultist shorts") && !smmDCPIsDiscountPants(""),
 			"smmDCPIsDiscountPants recognises the three KoLmafia discount pants");
-		check(smmDCPChooseDiscountPants("designer sweatpants", true, true, true) == "", "already wearing designer sweatpants -> no swap");
-		check(smmDCPChooseDiscountPants("Travoltan trousers", true, false, true) == "", "already wearing Travoltan trousers -> no swap");
-		check(smmDCPChooseDiscountPants("cargo cultist shorts", true, true, true) == "designer sweatpants", "priority: designer sweatpants first");
-		check(smmDCPChooseDiscountPants("cargo cultist shorts", false, true, true) == "replica designer sweatpants", "priority: replica designer sweatpants second");
-		check(smmDCPChooseDiscountPants("cargo cultist shorts", false, false, true) == "Travoltan trousers", "priority: Travoltan trousers third");
-		check(smmDCPChooseDiscountPants("cargo cultist shorts", false, false, false) == "", "none owned -> empty");
+		check(smmDCPChooseDiscountPants("designer sweatpants", false, true, true, true) == "", "already wearing designer sweatpants -> no swap");
+		check(smmDCPChooseDiscountPants("Travoltan trousers", false, true, false, true) == "", "already wearing Travoltan trousers -> no swap");
+		check(smmDCPChooseDiscountPants("Greatest American Pants", true, true, true, true) == "", "Greatest American Pants with active superpower -> no swap");
+		check(smmDCPChooseDiscountPants("Greatest American Pants", false, true, false, false) == "designer sweatpants", "Greatest American Pants without active superpower -> swap allowed");
+		check(smmDCPChooseDiscountPants("cargo cultist shorts", true, true, false, false) == "designer sweatpants", "non-GAP pants with Super Vision (e.g. cargo) -> swap allowed");
+		check(smmDCPChooseDiscountPants("cargo cultist shorts", false, true, true, true) == "designer sweatpants", "priority: designer sweatpants first");
+		check(smmDCPChooseDiscountPants("cargo cultist shorts", false, false, true, true) == "replica designer sweatpants", "priority: replica designer sweatpants second");
+		check(smmDCPChooseDiscountPants("cargo cultist shorts", false, false, false, true) == "Travoltan trousers", "priority: Travoltan trousers third");
+		check(smmDCPChooseDiscountPants("cargo cultist shorts", false, false, false, false) == "", "none owned -> empty");
+
+		// act & report mode: Greatest American Pants with active superpower stays equipped and report matches
+		fxNewDay("act");
+		fxVilla = 95000000;
+		fxPants = "Greatest American Pants";
+		fxGapSuperpower = true;
+		fxDiscountPants = "designer sweatpants";
+		r = smmDCPLadder("act");
+		check(r.bought == 7 && !fxCalled("equippants") && fxPants == "Greatest American Pants" && fxVilla == 95000000,
+			"act keeps Greatest American Pants on while a superpower is active: " + r.bought + "/" + fxPants);
+		fxNewDay("report");
+		fxVilla = 95000000;
+		fxPants = "Greatest American Pants";
+		fxGapSuperpower = true;
+		fxDiscountPants = "designer sweatpants";
+		r = smmDCPLadder("report");
+		check(r.bought == 7 && !fxCalled("equippants") && !fxNoted("would equip"),
+			"report also suppresses discount pants while GAP superpower is active: " + r.bought);
+
+		// act mode: restore failure records alert while preserving purchase accounting
+		fxNewDay("act");
+		fxVilla = 95000000;
+		fxPants = "cargo cultist shorts";
+		fxDiscountPants = "designer sweatpants";
+		fxRestoreFails = true;
+		r = smmDCPLadder("act");
+		check(r.bought == 8 && r.outlay == 9720000 && fxPants == "designer sweatpants" && fxVilla == 90000000 && fxNoted("ALERT: could not restore pants to cargo cultist shorts"),
+			"restore failure alerts while keeping purchase accounting intact: " + r.bought + "/" + fxPants);
 
 		// act mode: equips designer sweatpants before shop read (-5% Villa 95M -> 90M), buys at -10%, restores original pants
 		fxNewDay("act");

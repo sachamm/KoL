@@ -70,9 +70,19 @@ boolean smmDCPIsDiscountPants(string name) {
 	return lower == "designer sweatpants" || lower == "replica designer sweatpants" || lower == "travoltan trousers";
 }
 
-// Choose owned, equippable NPC-store discount pants (-5%) when not already worn.
-string smmDCPChooseDiscountPants(string equipped, boolean hasSweatpants, boolean hasReplica, boolean hasTravoltan) {
+boolean smmDCPHasGapSuperpower() {
+	foreach i, name in split_string("Super Skill,Super Structure,Super Vision,Super Speed,Super Accuracy", ",") {
+		effect ef = smmDCEffect(name);
+		if (ef != $effect[none] && have_effect(ef) > 0) return true;
+	}
+	return false;
+}
+
+// Choose owned, equippable NPC-store discount pants (-5%) when not already worn
+// and swapping would not strip a Greatest American Pants superpower.
+string smmDCPChooseDiscountPants(string equipped, boolean gapSuperpowerActive, boolean hasSweatpants, boolean hasReplica, boolean hasTravoltan) {
 	if (smmDCPIsDiscountPants(equipped)) return "";
+	if (equipped.to_lower_case() == "greatest american pants" && gapSuperpowerActive) return "";
 	if (hasSweatpants) return "designer sweatpants";
 	if (hasReplica) return "replica designer sweatpants";
 	if (hasTravoltan) return "Travoltan trousers";
@@ -431,7 +441,7 @@ string smmDCPIo(string op, string arg) {
 			item sp = smmDCItem("designer sweatpants");
 			item rsp = smmDCItem("replica designer sweatpants");
 			item tt = smmDCItem("Travoltan trousers");
-			return smmDCPChooseDiscountPants(equipped,
+			return smmDCPChooseDiscountPants(equipped, smmDCPHasGapSuperpower(),
 				sp != $item[none] && item_amount(sp) > 0 && can_equip(sp),
 				rsp != $item[none] && item_amount(rsp) > 0 && can_equip(rsp),
 				tt != $item[none] && item_amount(tt) > 0 && can_equip(tt));
