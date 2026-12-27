@@ -1220,6 +1220,11 @@ else fail "the Choir block must cast through smmChoirBlockCast"; fi
 if grep -n -i "crimbo26_chrysalis" "$REPO"/scripts/*.ash "$REPO"/scripts/*.js | grep -v ":[0-9]*:[[:space:]]*//"; then fail "a script names the chrysalis action outside a comment"
 else pass "no script requests Abuela's chrysalis"; fi
 
+# Abuela Crimbo on Crimbo Island is fought by hand (#703): no script line
+# outside a comment names crimbo26_abuela.
+if grep -n -i "crimbo26_abuela" "$REPO"/scripts/*.ash "$REPO"/scripts/*.js | grep -v ":[0-9]*:[[:space:]]*//"; then fail "a script names the Abuela action outside a comment"
+else pass "no script requests Abuela Crimbo"; fi
+
 # KoLmafia never sends a chat page asked for with visit_url() and returns ""
 # (#166), so a script that tries would always find chat empty.
 if grep -n "newchatmessages\|submitnewchat" "$REPO"/scripts/*.ash "$REPO"/scripts/*.js | grep -v ":[0-9]*:[[:space:]]*//"; then fail "a script asks for a chat page, which KoLmafia never sends"

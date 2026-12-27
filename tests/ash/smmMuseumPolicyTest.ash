@@ -172,7 +172,22 @@ void testWorkshedDefaults() {
  int garden = listedDefaults("all", "9187:cashew|10490:mushroom slab");
  // #515, #705: guard tower drops are held for inventory, not cased.
  int tower = listedDefaults("all", "12529:demonhorn cap|12534:double-ended trumpet|12535:d3-99");
- check(count(kSmmMuseumPauseDefaults) == buy + sell + top + rose + garden + tower + 1, "nothing but the lists and the Apron meal kit is paused by default, got " + count(kSmmMuseumPauseDefaults));
+ // #703: Dec 23-26 Crimbo items paused in full (12532 is untradeable, 12522 may be absent from r29564).
+ string [int] dec23Names = { 12532: "demon cuticle", 12522: "infernal shaker", 12520: "encoded tattoo" };
+ int dec23 = 0;
+ foreach id, wantName in dec23Names {
+  check(smmMuseumPauseDefault(id) == "all", "item " + id + " (" + wantName + ") defaults to pause all");
+  item it = id.to_item();
+  if (it != $item[none]) {
+   check(it.name == wantName, "item " + id + " is " + wantName + ", got " + it.name);
+   check(smmMuseumPause(it) == "all", it + " is paused at all with no setting");
+   smmMuseumTestPause[id] = "off";
+   check(smmMuseumPause(it) == "", it + ": off lifts the default");
+   remove smmMuseumTestPause[id];
+  }
+  dec23 += 1;
+ }
+ check(count(kSmmMuseumPauseDefaults) == buy + sell + top + rose + garden + tower + dec23 + 1, "nothing but the lists and the Apron meal kit is paused by default, got " + count(kSmmMuseumPauseDefaults));
  check(smmMuseumPauseDefault(kSmmMuseumApronKit) == "buy", "the Apron meal kit keeps its own default");
  // What section 6.2 leaves to the spending step.
  foreach it in $items[Breathitin, groggles, tankard of spiced Goldschlepper, star pop, vinyl ore, chili powder cutlass, frozen tofu pop, anti-creep cream,
@@ -374,6 +389,61 @@ void main() {
  check(smmMuseumNeedsCopy(unranked), "and so does an unpaused one");
  clear(smmMuseumTestPause);
  set_property("smm.IR.museumRankValue", savedRankValue);
+
+ // ---- #703: dynamic smmMuseumMinInventoryFloor, smmMuseumDepositKeep, smmMuseumStock & expiry
+ clear(smmMuseumTestSettings);
+ item tattoo = to_item(12426); // Hellish tattoo
+ if (tattoo != $item[none]) {
+  check(tattoo.name == "Hellish tattoo", "item 12426 is Hellish tattoo, got " + tattoo.name);
+  SmmMuseumGoal tGoal; tGoal.known = true; tGoal.first = 10; tGoal.first_minimum = 5; tGoal.tenth = 3; tGoal.keep = 10;
+  smmMuseumGoals[tattoo] = tGoal; smmMuseumKeeps[tattoo] = 0;
+  smmMuseumTestDisplay[tattoo] = 0; smmMuseumTestHeld[tattoo] = 1;
+  smmMuseumTestSettings["smm.daily.crimboCloseBuy"] = "report";
+  smmMuseumTestSettings[kSmmDCCTattooSeenKey] = "20261226"; // floor holds even with closeTattooSeen set!
+  check(smmMuseumMinInventoryFloor(tattoo) == 1 && smmMuseumDepositKeep(tattoo) == 1, "Hellish tattoo keeps floor 1 whenever crimboCloseBuy != off, even if closeTattooSeen is set");
+  check(smmMuseumStock(tattoo) == 0 && smmMuseumMissing(tattoo, tGoal) == 10, "floored Hellish tattoo is not counted as depositable stock");
+  check(smmMuseumDepositAmountFrom(1, smmMuseumDepositKeep(tattoo), 0, 3) == 0, "route deposit for 1 held Hellish tattoo is 0");
+  smmMuseumTestSettings["smm.daily.crimboCloseBuy"] = "off";
+  check(smmMuseumMinInventoryFloor(tattoo) == 0 && smmMuseumStock(tattoo) == 1, "crimboCloseBuy=off lifts Hellish tattoo floor");
+  remove smmMuseumGoals[tattoo]; remove smmMuseumKeeps[tattoo];
+  remove smmMuseumTestDisplay[tattoo]; remove smmMuseumTestHeld[tattoo];
+ }
+ // 5 D3 sinners
+ string [int] sinnerNames = { 12431: "flame-broiled sinner", 12436: "flash-frozen sinner", 12441: "bile-drowned sinner", 12446: "oblivion-haunted sinner", 12451: "lard-bound sinner" };
+ smmMuseumTestSettings["smm.daily.crimboCloseBuy"] = "act";
+ foreach sid, sName in sinnerNames {
+  item sinner = to_item(sid);
+  if (sinner != $item[none]) {
+   check(sinner.name == sName, "item " + sid + " is " + sName + ", got " + sinner.name);
+   check(smmMuseumMinInventoryFloor(sinner) == 1, sinner + " has floor 1 while familiar unowned and crimboCloseBuy != off");
+  }
+ }
+ smmMuseumTestSettings["smm.daily.crimboCloseBuy"] = "off";
+ foreach sid, sName in sinnerNames {
+  item sinner = to_item(sid);
+  if (sinner != $item[none]) check(smmMuseumMinInventoryFloor(sinner) == 0, sinner + " has floor 0 when crimboCloseBuy=off");
+ }
+ // gift-wrapping scissors (12533) expiry rules
+ item scissors = to_item(12533);
+ if (scissors != $item[none]) {
+  check(scissors.name == "gift-wrapping scissors", "item 12533 is gift-wrapping scissors, got " + scissors.name);
+  clear(smmMuseumTestSettings);
+  smmMuseumTestSettings["_test.today"] = "20270108";
+  check(smmMuseumMinInventoryFloor(scissors) == 1, "gift-wrapping scissors keep floor 1 before default end 20270109");
+  smmMuseumTestSettings["_test.today"] = "20270109";
+  check(smmMuseumMinInventoryFloor(scissors) == 0, "gift-wrapping scissors floor expires on default end 20270109");
+  smmMuseumTestSettings["_test.today"] = "20270104";
+  smmMuseumTestSettings["smm.daily.crimboEventEnd"] = "20270104";
+  check(smmMuseumMinInventoryFloor(scissors) == 0, "gift-wrapping scissors floor expires on explicit crimboEventEnd");
+  smmMuseumTestSettings["smm.daily.crimboEventEnd"] = "bad-date";
+  check(smmMuseumMinInventoryFloor(scissors) == 1, "invalid crimboEventEnd keeps scissors floor active");
+  smmMuseumTestSettings[kSmmDCStoreClosedKey] = "20270105";
+  check(smmMuseumMinInventoryFloor(scissors) == 0, "storeClosed expires scissors floor");
+ }
+ // chicken vapor has no inventory floor (deposits unchanged at close)
+ item vapor = "chicken vapor".to_item();
+ if (vapor != $item[none]) check(smmMuseumMinInventoryFloor(vapor) == 0, "chicken vapor has no dynamic inventory floor");
+ clear(smmMuseumTestSettings);
 
  smmMuseumTestMode = false;
  clear(smmMuseumTestDisplay); clear(smmMuseumTestHeld); clear(smmMuseumTestPause);

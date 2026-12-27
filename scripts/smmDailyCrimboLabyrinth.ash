@@ -60,7 +60,7 @@ boolean smmDCLSplitSettings =
 	&& smmDDeclare("crimboGemHaircutPerDay", "10", "% ask haircut/day (max 30)")
 	&& smmDDeclare("crimboResistBoostCap", "100000", "daily Meat cap for potion tests")
 	&& smmDDeclare("crimboApprovedSinks", "", "#390 W4/P(e) (b): Sacha-approved gem sinks, gem:item:gemCost:reserveTarget:completion|resale, '|' between them; empty until a recorded yes")
-	&& smmDDeclare("crimboEventEnd", "20270109", "#390 3.5: first day event is treated as over (default 20270109, estimated from past Crimbos); releases approved reserves")
+	&& smmDDeclare("crimboEventEnd", kSmmDCEventEndDefault, "#390 3.5: first day event is treated as over (default 20270109, estimated from past Crimbos); releases approved reserves")
 	&& smmDDeclare("crimboSandwormEv", "0", "#390 2.7: garbo sandworm EV in Meat when known (0 keeps crimboGarboFkBaseline)");
 
 boolean smmDCLSettings =
@@ -1461,12 +1461,8 @@ void smmDCLSetResCeiling(string elem, int have) {
 	buffer out; foreach e, h in m { if (length(out) > 0) out.append(","); out.append(e + ":" + h); }
 	smmDSet(kSmmDCLResCeilingKey, smmDEpoch() + "|" + out.to_string());
 }
-string smmDCLRedactPage(string page, string sessionHash) {
-	string out = page;
-	if (length(sessionHash) >= 8) out = replace_string(out, sessionHash, "REDACTED").to_string();
-	return replace_all(create_matcher("(?i)(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])", out), "REDACTED");
-}
-string smmDCLRedactPage(string page) { return smmDCLRedactPage(page, smmDTestMode ? "" : my_hash()); }
+string smmDCLRedactPage(string page, string sessionHash) { return smmDCRedactPage(page, sessionHash); }
+string smmDCLRedactPage(string page) { return smmDCRedactPage(page); }
 string kSmmDCLPageCapturesKey = "_smm.daily.crimboPageCaptures";
 void smmDCLCapturePage(string pos, string outcome, string page) {
 	string raw = smmDGet(kSmmDCLPageCapturesKey); string prefix = smmDEpoch() + "|";

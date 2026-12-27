@@ -261,12 +261,6 @@ boolean smmDCDecemberSaleBlockedNow(string name) { return smmDCCDecemberSaleBloc
 int smmDCCloseKeepFrom(string name, boolean closeOn, string buyMode, int vaporStock) {
 	return (name == "chicken vapor" && closeOn && buyMode != "off") ? max(0, vaporStock) : 0;
 }
-boolean smmDCCHaveFamiliarFrom(item hatchling) {
-	if (hatchling == $item[none]) return false;
-	foreach f in $familiars[]
-		if (f.hatchling == hatchling && have_familiar(f)) return true;
-	return false;
-}
 // The vapor stock from the close's first day, and D3's tattoo and sinners (3.6).
 int smmDCCloseKeepNow(string name) {
 	string buyMode = smmDCCModeFrom(smmDSetting("crimboCloseBuy"));
@@ -286,7 +280,6 @@ int smmDCSpareGemsAboveReserve(item gem) {
 
 // #390 3.5: the event is over from crimboEventEnd or once the store's rows
 // were seen gone (smm.crimbo.storeClosed, set by ask.crimbo).
-string kSmmDCStoreClosedKey = "smm.crimbo.storeClosed";
 boolean smmDCEventEndWarned;
 boolean smmDCEventEnded() {
 	string end = smmDSetting("crimboEventEnd");
@@ -1017,7 +1010,10 @@ int smmDCMakeToday(int gap, int cap, int madeToday) {
 // crimboSellPickaxe is false).
 boolean [string] smmDCHandSold(boolean sellPickaxe) {
 	boolean [string] kept;
-	foreach it in $strings[infernal jigsaw puzzle piece, Helletite ring, Helletite earrings, Helletite choker, shard of Helletite]
+	foreach it in $strings[infernal jigsaw puzzle piece, Helletite ring, Helletite earrings, Helletite choker, shard of Helletite,
+			gift-wrapping scissors, encoded tattoo, Hellish tattoo,
+			flame-broiled sinner, flash-frozen sinner, bile-drowned sinner, oblivion-haunted sinner, lard-bound sinner,
+			sizzling soul shackles, freezing soul shackles, stinking soul shackles, eerie soul shackles, greasy soul shackles]
 		kept[it] = true;
 	if (!sellPickaxe) kept["Crimbonium pickaxe"] = true;
 	foreach name in smmDCGrimoires() {
@@ -1309,7 +1305,7 @@ boolean smmDCSpareGem(item gem, float worth, string why, boolean mallGems) {
 		float value = smmDCValue(gem);
 		return value > 0 && value < worth; // an unpriced gem is not spent
 	}
-	if (!mallGems) return false;
+	if (!mallGems || !smmSpendStarted()) return false;
 	// a bought gem must come out spare, not fill the Museum's reserve
 	if (smmMuseumEnabled() && is_displayable(gem)
 			&& (!smmMuseumGoal(gem).known || smmMuseumOwnedCopies(gem) + 1 <= smmMuseumReservedCopies(gem, false)))
@@ -1756,11 +1752,32 @@ void smmDCStoreChiselNow(string task) {
 	if (!smmDReadOnly) smmDSet(kSmmDCChiselPlanKey, line);
 }
 
+// Shared page redaction (password hashes / 32-hex tokens) for saved Crimbo HTML.
+string smmDCRedactPage(string page, string sessionHash) {
+	string out = page;
+	if (length(sessionHash) >= 8) out = replace_string(out, sessionHash, "REDACTED").to_string();
+	return replace_all(create_matcher("(?i)(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])", out), "REDACTED");
+}
+string smmDCRedactPage(string page) { return smmDCRedactPage(page, smmDTestMode ? "" : my_hash()); }
+
+// Copies the account holds for a D3 row: inventory, the closet and Hagnk's. A
+// copy in the store is for sale, not held (its row says so).
+int smmDCCHeld(item it) {
+	return it == $item[none] ? 0 : item_amount(it) + closet_amount(it) + storage_amount(it);
+}
+// The tattoo is bought at most once: the run cannot see it unlocked, so the
+// first game day one is held or bought is kept (smm.crimbo.closeTattooSeen).
+void smmDCCNoteTattooNow() {
+	item tattoo = smmDCItem("Hellish tattoo");
+	if (tattoo != $item[none] && smmDGet(kSmmDCCTattooSeenKey) == "" && smmDCCHeld(tattoo) > 0) smmDSet(kSmmDCCTattooSeenKey, smmDCCTodayNow());
+}
+
 // task: crimbo.store at the close, or crimbo.store.lab after the labyrinth
 // (plan v5 1.12 d, #524). A second run the same day lists only what the day's
 // caps still allow (_smm.daily.crimboListed.*), counts the gems sold between
 // the two runs as accrued (#404) and takes no second chisel out.
 void smmDCStoreAs(string task) {
+	smmDCCNoteTattooNow();
 	smmDCNoteStoreClosedNow();
 	smmDCReserveReportNow();
 	boolean sellPickaxe = smmDSettingBool("crimboSellPickaxe");

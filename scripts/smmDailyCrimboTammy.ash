@@ -41,10 +41,15 @@ boolean smmDCTChrysalisRequest(string url) {
 	return url.to_lower_case().contains_text("chrysalis");
 }
 
+// True for any request that could reach Abuela Crimbo (#703: fought by hand).
+boolean smmDCTAbuelaRequest(string url) {
+	return url.to_lower_case().contains_text("abuela");
+}
+
 // The only request crimbo.tammy sends, spelt out here so an edit to
 // kSmmDCTUrl cannot widen it.
 boolean smmDCTRequestAllowed(string url) {
-	return url == "place.php?whichplace=crimbo26&action=crimbo26_tammy" && !smmDCTChrysalisRequest(url);
+	return url == "place.php?whichplace=crimbo26&action=crimbo26_tammy" && !smmDCTChrysalisRequest(url) && !smmDCTAbuelaRequest(url);
 }
 
 // ---------------------------------------------------------------------------

@@ -65,6 +65,8 @@ void main() {
 	check(!smmDCTRequestAllowed("place.php?whichplace=crimbo26&action=crimbo26_tammy&x=Chrysalis"), "nor anything that names it");
 	check(!smmDCTRequestAllowed("place.php?whichplace=crimbo26&action=crimbo26_hole"), "nor any other request");
 	check(smmDCTChrysalisRequest("PLACE.PHP?WHICHPLACE=CRIMBO26&ACTION=CRIMBO26_CHRYSALIS1") && !smmDCTChrysalisRequest(kSmmDCTUrl), "the chrysalis test ignores case");
+	check(smmDCTAbuelaRequest("place.php?whichplace=crimbo26&action=crimbo26_abuela") && smmDCTAbuelaRequest("ACTION=CRIMBO26_ABUELA") && !smmDCTAbuelaRequest(kSmmDCTUrl), "the Abuela guard matches case-insensitively");
+	check(!smmDCTRequestAllowed("place.php?whichplace=crimbo26&action=crimbo26_abuela"), "Abuela Crimbo is never allowed");
 
 	// reading the page
 	check(smmDCTSaidFrom(tammyPage(kIdle), 240) == "Tammy Tammy is busy polishing Abuela Crimbo s chrystallis. Back to Crimbo Island", "what she said, as plain text: " + smmDCTSaidFrom(tammyPage(kIdle), 240));
@@ -160,9 +162,10 @@ void main() {
 	check(!smmSpendCrimboTinyPlasticFrom("tiny plastic seal clubber", 963) && !smmSpendCrimboTinyPlasticFrom("tiny plastic Hellion", 2931)
 		&& !smmSpendCrimboTinyPlasticFrom("tiny plastic skeleton skull", 12145), "class figurines, PirateRealm's Hellion and last year's skeleton are not");
 	check(!smmSpendCrimboTinyPlasticFrom("shard of Helletite", 12463) && !smmSpendCrimboTinyPlasticFrom("plastic tiny thing", 12500), "only items named tiny plastic");
-	item torturer = 12458.to_item();
-	if (torturer.name == "tiny plastic Demon Torturer")
-		check(smmSpendCrimboSellBlocked(torturer), "the portfolio never lists a spare tiny plastic Demon Torturer");
+	for tpId from 12458 to 12462 {
+		item tp = tpId.to_item();
+		if (tp != $item[none]) check(smmSpendCrimboSellBlocked(tp), "tiny plastic " + tp + " (" + tpId + ") is blocked from portfolio selling");
+	}
 	check(!smmSpendCrimboSellBlocked($item[tiny plastic seal clubber]) && !smmSpendCrimboSellBlocked($item[seal tooth]), "nor does the hold reach other items");
 	boolean storeListsPlastic = false;
 	foreach i, name in smmDCItemNames() if (name.to_lower_case().contains_text("tiny plastic")) storeListsPlastic = true;
