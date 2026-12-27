@@ -53,6 +53,13 @@ void testPoolsAndModes() {
 	same(smmDFCCraftMode("Cooking", false, false, false), "", "non-fancy Cooking does not use free-craft pools");
 	same(smmDFCCraftMode("Mixing (fancy) (Advanced Cocktailcrafting)", false, false, false), kSmmDFCModeMixing, "fancy cocktailcrafting is MIXING");
 	same(smmDFCCraftMode("Mixing (fancy)", false, true, false), "", "bartender-in-the-box excludes fancy mixing from free-craft pools");
+	check(smmDFCFreeMixIntrinsic(false, true, false), "Cocktail Magic makes fancy mixing intrinsically turn-free even without a bartender");
+	same(smmDFCCraftMode("Mixing (fancy) (Advanced Cocktailcrafting)", false, smmDFCFreeMixIntrinsic(false, true, false), false), "",
+		"Cocktail Magic excludes fancy mixing from free-craft pools before buying ingredients");
+	check(smmDFCFreeCookIntrinsic(false, true) && smmDFCFreeMixIntrinsic(false, false, true),
+		"autoRepairBoxServants marks fancy cooking/mixing intrinsically turn-free");
+	check(!smmDFCFreeCookIntrinsic(false, false) && !smmDFCFreeMixIntrinsic(false, false, false),
+		"without servants, Cocktail Magic, or autoRepairBoxServants, fancy cooking/mixing uses free-craft pools");
 	same(smmDFCCraftMode("Mixing", false, false, false), "", "non-fancy Mixing does not use free-craft pools");
 	same(smmDFCCraftMode("Meatsmithing", false, false, false), kSmmDFCModeGeneral, "plain Meatsmithing is GENERAL without Knoll");
 	same(smmDFCCraftMode("Meatsmithing", false, false, true), "", "plain Meatsmithing is intrinsically free with Knoll");
@@ -174,6 +181,15 @@ void testDemandCapsAndValuation() {
 	check(smmMuseumPauseHoldsFrom("all", 15, 20), "pause=all holds listing block");
 	check(smmMuseumPauseHoldsFrom("top10", 20, 20), "pause=top10 at threshold holds listing block");
 	check(!smmMuseumPauseHoldsFrom("top10", 15, 20), "pause=top10 below threshold does not hold listing block");
+
+	// Unknown Museum goal on tracked displayable item withholds resale credit (Codex P2 PRRT_kwDOGsSmvs7JY_jA)
+	check(smmDFCOutputListBlockedFrom(false, true, true, false), "unknown Museum goal on tracked displayable item blocks resale credit");
+	check(!smmDFCOutputListBlockedFrom(false, true, true, true), "known Museum goal without spend block allows resale credit");
+	check(!smmDFCOutputListBlockedFrom(false, false, true, false), "disabled Museum tracking does not block resale credit");
+	check(!smmDFCOutputListBlockedFrom(false, true, false, false), "non-displayable item without spend block is not blocked by unknown Museum goal");
+	float unknownGoalVal = smmDFCOutputValueFrom(3, true, 50, true, 5000, 280, 0, 7, 0.15, 0, 0,
+		smmDFCOutputListBlockedFrom(false, true, true, false));
+	check(round(unknownGoalVal) == 0, "unranked displayable product yields 0 output value when Museum tracking is enabled: got " + round(unknownGoalVal));
 
 	// Sequential demand-cap evaluation using live stock (no double-counting):
 	// volume14d = 28, horizon = 7, share = 0.15 -> capacity = floor(28/14 * 7 * 0.15) = 2

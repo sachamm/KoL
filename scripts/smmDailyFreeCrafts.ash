@@ -145,15 +145,27 @@ boolean smmDFCModeAllowedForPass(string mode, string pass) {
 	return false;
 }
 
+// Intrinsically 0-turn fancy cooking/mixing conditions (matching
+// freeCraftingRecipeTurns() in smmUnrestricted.ash): box servants,
+// autoRepairBoxServants, and Cocktail Magic make crafts turn-free without
+// consuming daily free-craft pools.
+boolean smmDFCFreeCookIntrinsic(boolean haveChef, boolean autoRepairBoxServants) {
+	return haveChef || autoRepairBoxServants;
+}
+
+boolean smmDFCFreeMixIntrinsic(boolean haveBartender, boolean hasCocktailMagic, boolean autoRepairBoxServants) {
+	return haveBartender || hasCocktailMagic || autoRepairBoxServants;
+}
+
 // Classify KoLmafia's craft_type(item) string into one of the three free-craft
 // modes, or "" if the recipe does not consume a daily free-craft pool.
-string smmDFCCraftMode(string craftType, boolean haveChef, boolean haveBartender, boolean knollAvailable) {
+string smmDFCCraftMode(string craftType, boolean freeCookIntrinsic, boolean freeMixIntrinsic, boolean knollAvailable) {
 	if (craftType == "") return "";
 	if (craftType.starts_with("Cooking (fancy)")) {
-		return haveChef ? "" : kSmmDFCModeCooking;
+		return freeCookIntrinsic ? "" : kSmmDFCModeCooking;
 	}
 	if (craftType.starts_with("Mixing (fancy)")) {
-		return haveBartender ? "" : kSmmDFCModeMixing;
+		return freeMixIntrinsic ? "" : kSmmDFCModeMixing;
 	}
 	if (craftType.starts_with("Meatsmithing")) {
 		if (knollAvailable && !craftType.contains_text("(not Innabox)")) return "";
@@ -342,6 +354,13 @@ boolean smmDFCPostBuyConsumableFrom(
 int smmDFCEligibleMuseumMissingFrom(string pause, int goalFirst, int goalTenth, int displayAmt, int museumStock) {
 	int target = smmMuseumPauseTargetFrom(pause, goalFirst, goalTenth, displayAmt);
 	return max(0, target - max(0, displayAmt) - max(0, museumStock));
+}
+
+// Withhold resale credit whenever smmSpendListBlocked() holds OR when Museum
+// tracking is enabled for a displayable product whose Museum goal is unknown
+// (unranked displayable items are skipped by smmSpendPortfolio() and reserved).
+boolean smmDFCOutputListBlockedFrom(boolean spendListBlocked, boolean museumEnabled, boolean displayable, boolean museumGoalKnown) {
+	return spendListBlocked || (museumEnabled && displayable && !museumGoalKnown);
 }
 
 // Liquid + Museum-avoided value of crafting yieldQty copies of a product.
@@ -776,7 +795,7 @@ SmmDFCCandidate smmDFCEvaluateLive(
 	boolean listBlocked = smmSpendCrimboSellBlocked(product) || smmSpendSoldElsewhere(product);
 	if (smmMuseumEnabled() && is_displayable(product)) {
 		SmmMuseumGoal g = smmMuseumGoal(product);
-		listBlocked = smmSpendListBlocked(product, g);
+		listBlocked = smmDFCOutputListBlockedFrom(smmSpendListBlocked(product, g), true, true, g.known);
 		if (g.known) {
 			int pauseTarget = smmMuseumPauseTarget(product, g);
 			museumMissing = max(0, pauseTarget - smmMuseumDisplay(product) - smmMuseumStock(product));
@@ -885,8 +904,9 @@ SmmDFCCandidate smmDFCSelectBest(
 		return best;
 	}
 
-	boolean chef = have_chef();
-	boolean bartender = have_bartender();
+	boolean autoRepair = to_boolean(get_property("autoRepairBoxServants"));
+	boolean freeCookIntrinsic = smmDFCFreeCookIntrinsic(have_chef(), autoRepair);
+	boolean freeMixIntrinsic = smmDFCFreeMixIntrinsic(have_bartender(), have_skill($skill[Cocktail Magic]), autoRepair);
 	boolean knoll = knoll_available();
 	class playerClass = my_class();
 
@@ -901,10 +921,10 @@ SmmDFCCandidate smmDFCSelectBest(
 		if (!it.tradeable) continue;
 		if (failedProducts contains it) continue;
 		string ct = craft_type(it);
-		string mode = smmDFCCraftMode(ct, chef, bartender, knoll);
+		string mode = smmDFCCraftMode(ct, freeCookIntrinsic, freeMixIntrinsic, knoll);
 		if (mode == "" || !smmDFCModeAllowedForPass(mode, pass)) continue;
 		if (!smmDFCHasRecipePrereqsLive(ct)) continue;
-		int turns = smmDFCBaseTurns(ct, chef, bartender, knoll);
+		int turns = smmDFCBaseTurns(ct, freeCookIntrinsic, freeMixIntrinsic, knoll);
 		if (turns <= 0 || smmDFCModeRemaining(pools, mode) < turns) continue;
 		int [item] recipe = get_ingredients(it);
 		if (count(recipe) == 0) continue;
