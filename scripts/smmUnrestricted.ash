@@ -4593,7 +4593,7 @@ boolean smmCampRestWithSkeleton() {
 			if (!smmSkeletonRestInEncounter()) {
 				if (smmSkeletonRestCurrentFam() != prev && !smmSkeletonRestUseFam(prev))
 					print("Skeleton of Crimbo Past: could not restore " + prev + " after free rest.", "orange");
-				if (prev != $familiar[none] && smmSkeletonRestCurrentFam() == prev && prevGear != $item[none] && smmSkeletonRestCurrentGear() != prevGear && !smmSkeletonRestEquipGear(prevGear))
+				if (prev != $familiar[none] && smmSkeletonRestCurrentFam() == prev && smmSkeletonRestCurrentGear() != prevGear && !smmSkeletonRestEquipGear(prevGear))
 					print("Skeleton of Crimbo Past: could not restore " + prevGear + " after free rest.", "orange");
 			}
 		} finally {
@@ -4637,7 +4637,7 @@ boolean forcedNcReadyCinch(int minCinch) {
 			if (!smmSkeletonRestInEncounter()) {
 				if (smmSkeletonRestCurrentFam() != prev && !smmSkeletonRestUseFam(prev))
 					print("Skeleton of Crimbo Past: could not restore " + prev + " after Cinch rest.", "orange");
-				if (prev != $familiar[none] && smmSkeletonRestCurrentFam() == prev && prevGear != $item[none] && smmSkeletonRestCurrentGear() != prevGear && !smmSkeletonRestEquipGear(prevGear))
+				if (prev != $familiar[none] && smmSkeletonRestCurrentFam() == prev && smmSkeletonRestCurrentGear() != prevGear && !smmSkeletonRestEquipGear(prevGear))
 					print("Skeleton of Crimbo Past: could not restore " + prevGear + " after Cinch rest.", "orange");
 			}
 		} finally {

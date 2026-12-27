@@ -159,6 +159,7 @@ int skelFamCalls;
 int skelRestCalls;
 boolean skelSwitchOk;
 boolean skelRestOk;
+item skelAutoGearOnRestore = $item[none];
 familiar skelLastSwitched;
 string skelScriptDuringAction;
 string skelEvents;
@@ -170,7 +171,7 @@ boolean skelUseFamFixture(familiar f) {
  skelEvents += (skelEvents == "" ? "" : ",") + "fam:" + f.to_string();
  if (!skelSwitchOk) return false;
  smmSkeletonRestTestCurrentFam = f;
- smmSkeletonRestTestCurrentGear = $item[none];
+ smmSkeletonRestTestCurrentGear = (f == $familiar[Robortender] ? skelAutoGearOnRestore : $item[none]);
  return true;
 }
 
@@ -189,6 +190,7 @@ boolean skelRunFixture(string cmd) {
 void resetSkeletonFixtures() {
  skelFamCalls = 0; skelRestCalls = 0;
  skelSwitchOk = true; skelRestOk = true;
+ skelAutoGearOnRestore = $item[none];
  skelLastSwitched = $familiar[none];
  skelScriptDuringAction = "unset";
  skelEvents = "";
@@ -288,6 +290,22 @@ void skeletonRestTests() {
   check(forcedNcReadyCinch(60), "forcedNcReadyCinch succeeds starting with no familiar");
   check(skelEvents == "fam:Skeleton of Crimbo Past,run:readyCinch:60,fam:none" && smmSkeletonRestTestCurrentFam == $familiar[none] && smmSkeletonRestTestCurrentGear == $item[none],
    "forcedNcReadyCinch restores $familiar[none] without gear equip: " + skelEvents);
+
+  // starting unequipped still unequips auto-transferred gear when switching back
+  resetSkeletonFixtures();
+  smmSkeletonRestTestCurrentGear = $item[none];
+  skelAutoGearOnRestore = $item[tiny stillsuit];
+  check(smmCampRestWithSkeleton(), "camp rest succeeds when unequipped familiar receives auto-transferred gear");
+  check(skelEvents == "fam:Skeleton of Crimbo Past,run:camp rest,fam:Robortender,gear:none" && smmSkeletonRestTestCurrentGear == $item[none],
+   "camp rest clears auto-transferred gear on restore: " + skelEvents);
+
+  resetSkeletonFixtures();
+  smmSkeletonRestTestCurrentGear = $item[none];
+  skelAutoGearOnRestore = $item[tiny stillsuit];
+  smmCinchRecoveryTestState.cinch = 30;
+  check(forcedNcReadyCinch(60), "forcedNcReadyCinch succeeds when unequipped familiar receives auto-transferred gear");
+  check(skelEvents == "fam:Skeleton of Crimbo Past,run:readyCinch:60,fam:Robortender,gear:none" && smmSkeletonRestTestCurrentGear == $item[none],
+   "forcedNcReadyCinch clears auto-transferred gear on restore: " + skelEvents);
  } finally {
   smmSkeletonRestTestMode = false;
   smmSkeletonRestTestCurrentFam = $familiar[none];
