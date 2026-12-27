@@ -474,6 +474,21 @@ void main() {
 	check(smmDCPnlMarketFrom("Crimbonium pickaxe", 950000, 1600000) == 1600000 && smmDCPnlMarketFrom("Crimbonium pickaxe", 950000, 0) == 0
 		&& smmDCPnlMarketFrom("Hell ruby", 664, 1600000) == 664, "the pickaxe is valued at the players' price searched today or not at all; other items at the cached price");
 
+	// PR 4b: gem-pickaxe P&L integration with zero double-counting
+	SmmDLine [int] pxJournal;
+	SmmDLine pjl0; pjl0.epoch = epoch; pjl0.event = "NOTE"; pjl0.task = "crimbo.shop.close"; pjl0.note = "made 2 torment jacks (worth 1000 each) from Hell ruby";
+	SmmDLine pjl1; pjl1.epoch = epoch; pjl1.event = "NOTE"; pjl1.task = "crimbo.shop.close"; pjl1.note = "made 1 Crimbonium pickaxe from 1000 Hell amethyst (ROW1798, forgone 660000)";
+	pxJournal[0] = pjl0;
+	pxJournal[1] = pjl1;
+	check(smmDCPnlMadeFrom(pxJournal, epoch) == 2, "smmDCPnlMadeFrom excludes gem-pickaxe crafts from store item count: " + smmDCPnlMadeFrom(pxJournal, epoch));
+	string gNotePure = smmDCPnlGemPickaxeNoteFrom("1|sapphire:0,emerald:0,ruby:0,hematite:0,amethyst:1", "1:1600000:1:0:0:1:660000:0:0");
+	check(gNotePure.contains_text("crafted 1") && gNotePure.contains_text("forgone basis 660000") && gNotePure.contains_text("realised uplift 940000 Meat"),
+		"pure gem-pickaxe sale reports incremental uplift without double-counting mined gems: " + gNotePure);
+	string gNoteMixed = smmDCPnlGemPickaxeNoteFrom("1|sapphire:0,emerald:0,ruby:0,hematite:0,amethyst:1", "2:3200000:2:900000:0:1:660000:0:0");
+	check(gNoteMixed.contains_text("mixed/uncertain pool") && !gNoteMixed.contains_text("realised uplift"),
+		"mixed paid+gem pool does not fabricate per-origin uplift: " + gNoteMixed);
+	check(smmDCPnlGemPickaxeNoteFrom("", "") == "", "empty gem-pickaxe state emits no note");
+
 	if (failures == 0) print("PASS smmDailyCrimboPnlTest: " + checks + " checks");
 	else print("FAILED smmDailyCrimboPnlTest: " + failures + " of " + checks);
 }

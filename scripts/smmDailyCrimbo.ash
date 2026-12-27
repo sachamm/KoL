@@ -275,6 +275,7 @@ int smmDCCloseKeepNow(string name) {
 int smmDCGemReserve() { return smmDCReservesReleased() ? 0 : max(0, smmDSettingInt("crimboGemReserve")); }
 int smmDCSpareGemsAboveReserve(item gem) {
 	if (gem == $item[none]) return 0;
+	if (smmPXGemPendingBlocksItem(smmDGet(kSmmPXGemPendingKey), gem.name)) return 0;
 	return max(0, min(item_amount(gem), smmMuseumSpareCopies(gem)) - smmDCGemReserve());
 }
 
@@ -345,6 +346,7 @@ int smmDCAdditionalRubiesNeededFrom(int invAmount, int signedMuseumSpare, int ge
 
 int smmDCAdditionalRubiesNeededNow(item ruby) {
 	if (ruby == $item[none]) return kSmmDCRubiesPerVapor;
+	if (smmPXGemPendingBlocksItem(smmDGet(kSmmPXGemPendingKey), "Hell ruby")) return 1000000;
 	if (smmMuseumEnabled() && is_displayable(ruby) && !smmMuseumGoal(ruby).known) return 1000000;
 	int signedMuseumSpare = smmMuseumEnabled() && is_displayable(ruby)
 		? (smmMuseumOwnedCopies(ruby) - smmMuseumReservedCopies(ruby, false))
@@ -1187,6 +1189,26 @@ int smmDCMakeWant(item it, string madeKey, int gemCount) {
 	return smmDCSMakeWantFrom(smmDGet(targetKey).to_int(), allowance, madeToday, madeSales, smmDCMuseumGap(it));
 }
 
+// Read-only preview of smmDCMakeWant (E4-N3): never writes daily target/sales prefs.
+int smmDCMakeWantPreview(item it, string madeKey, int gemCount) {
+	string targetKey = "_smm.daily.crimboMakeTarget." + it.to_int();
+	string salesKey = "_smm.daily.crimboMakeSales." + it.to_int();
+	string madeSalesKey = "_smm.daily.crimboMadeSales." + it.to_int();
+	int madeToday = max(0, smmDGet(madeKey).to_int());
+	int madeSales = min(madeToday, max(0, smmDGet(madeSalesKey).to_int()));
+	int waiting = shop_amount(it) + max(0, min(item_amount(it), smmMuseumSpareCopies(it)));
+	int base = smmDCSArbitrageSalesFrom(smmDCCap(it, true), smmDCMarket(it).weekDailyVolume.to_int(), gemCount, smmDCArbitrageOn());
+	boolean canList = !smmMuseumEnabled() || !is_displayable(it) || smmMuseumGoal(it).known;
+	int sales = canList ? max(0, base - waiting) : 0;
+	int target = smmDGet(targetKey) != "" ? smmDGet(targetKey).to_int() : (max(0, smmDCMuseumGap(it)) + sales + madeToday);
+	int savedSales = smmDGet(targetKey) != "" ? max(0, smmDGet(salesKey).to_int()) : sales;
+	if (!smmDCArbitrageOn()) return smmDCMakeToday(target, 0, madeToday);
+	int preWaiting = max(0, waiting - madeSales);
+	int salesCapNow = canList ? max(0, base - preWaiting) : 0;
+	int allowance = min(savedSales, salesCapNow);
+	return smmDCSMakeWantFrom(target, allowance, madeToday, madeSales, smmDCMuseumGap(it));
+}
+
 string kSmmDCShopEarlyKey = "_smm.daily.crimboShopEarly";
 string kSmmDCShopKey = "_smm.daily.crimboShop";
 
@@ -1301,6 +1323,7 @@ void smmDCShopEarly() {
 // price cap when none is spare and the item is worth more. False when none.
 // mallGems false (the pass after the labyrinth, plan v5 1.12 d): owned spare gems only.
 boolean smmDCSpareGem(item gem, float worth, string why, boolean mallGems) {
+	if (gem == $item[none] || smmPXGemPendingBlocksItem(smmDGet(kSmmPXGemPendingKey), gem.name)) return false;
 	if (smmDCGemsForMarket(gem) > 0) {
 		float value = smmDCValue(gem);
 		return value > 0 && value < worth; // an unpriced gem is not spent
@@ -1417,6 +1440,133 @@ void smmDCShopRows(string task, boolean mallGems) {
 		}
 	}
 }
+void smmDCShopMuseumRows(string task, boolean mallGems) {
+	coinmaster store = "A Demonic Store".to_coinmaster();
+	string pending = smmDGet(kSmmPXGemPendingKey);
+	foreach name, gemName in smmDCOneGemRows() {
+		item it = smmDCItem(name);
+		item gem = smmDCItem(gemName);
+		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
+		if (smmPXGemPendingBlocksItem(pending, name) || smmPXGemPendingBlocksItem(pending, gemName)) continue;
+		string madeKey = "_smm.daily.crimboMade." + it.to_int();
+		float worth = smmDCValue(it);
+		int want = min(smmDCMakeWant(it, madeKey, 1), max(0, smmDCMuseumGap(it)));
+		int made = 0;
+		while (made < want && smmDCMuseumGap(it) > 0) {
+			if (!smmDCSpareGem(gem, worth, name + " at A Demonic Store", mallGems)) break;
+			int before = item_amount(it);
+			if (!buy(store, 1, it) || item_amount(it) <= before) {
+				smmDLog(task, "NOTE", "A Demonic Store did not sell " + name + " (not on sale today?)");
+				break;
+			}
+			made += 1;
+			smmDSet(madeKey, (smmDGet(madeKey).to_int() + 1).to_string());
+		}
+		if (made > 0) smmDLog(task, "NOTE", "made " + made + " " + name + " (worth " + worth.to_int() + " each) from " + gemName);
+	}
+	foreach name, gemName in smmDCTenGemRows() {
+		item it = smmDCItem(name);
+		item gem = smmDCItem(gemName);
+		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
+		if (smmPXGemPendingBlocksItem(pending, name) || smmPXGemPendingBlocksItem(pending, gemName)) continue;
+		string madeKey = "_smm.daily.crimboMade." + it.to_int();
+		int want = min(smmDCMakeWant(it, madeKey, 10), max(0, smmDCMuseumGap(it)));
+		int made = 0;
+		while (made < want && smmDCMuseumGap(it) > 0 && smmDCGemsForMarket(gem) >= 10
+				&& smmDCCraftBeatsMall(10, max(smmDCValue(gem), mall_price(gem).to_float()), mall_price(it))) {
+			int before = item_amount(it);
+			if (!buy(store, 1, it) || item_amount(it) <= before) break;
+			made += 1;
+			smmDSet(madeKey, (smmDGet(madeKey).to_int() + 1).to_string());
+		}
+		if (made > 0) smmDLog(task, "NOTE", "made " + made + " " + name + " from 10 " + gemName);
+	}
+	foreach name, gemName in smmDCHundredGemRows() {
+		if (name == "familiar shackle" && !smmDSettingBool("crimboFamiliarShackleSafe")) continue;
+		item it = smmDCItem(name);
+		item gem = smmDCItem(gemName);
+		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
+		if (smmPXGemPendingBlocksItem(pending, name) || smmPXGemPendingBlocksItem(pending, gemName)) continue;
+		float gemVal = smmDCValue(gem);
+		float gemCost = max(gemVal, mall_price(gem).to_float());
+		int itemMall = mall_price(it);
+		if (smmDCMuseumGap(it) > 0 && smmDCGemsForMarket(gem) >= 100 && smmDCCraftBeatsMall(100, gemCost, itemMall)) {
+			int before = item_amount(it);
+			if (buy(store, 1, it) && item_amount(it) > before)
+				smmDLog(task, "NOTE", "made 1 " + name + " for Museum from 100 spare " + gemName);
+		}
+	}
+}
+
+void smmDCShopResaleRows(string task, int [string] rowCopies) {
+	coinmaster store = "A Demonic Store".to_coinmaster();
+	string pending = smmDGet(kSmmPXGemPendingKey);
+	foreach name, gemName in smmDCOneGemRows() {
+		int cap = rowCopies contains name ? max(0, rowCopies[name]) : 0;
+		if (cap <= 0) continue;
+		item it = smmDCItem(name);
+		item gem = smmDCItem(gemName);
+		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
+		if (smmPXGemPendingBlocksItem(pending, name) || smmPXGemPendingBlocksItem(pending, gemName)) continue;
+		string madeKey = "_smm.daily.crimboMade." + it.to_int();
+		string madeSalesKey = "_smm.daily.crimboMadeSales." + it.to_int();
+		float worth = smmDCValue(it);
+		int want = min(cap, smmDCMakeWant(it, madeKey, 1));
+		int made = 0;
+		while (made < want && smmDCGemsForMarket(gem) >= 1) {
+			int before = item_amount(it);
+			if (!buy(store, 1, it) || item_amount(it) <= before) {
+				smmDLog(task, "NOTE", "A Demonic Store did not sell " + name + " (not on sale today?)");
+				break;
+			}
+			made += 1;
+			smmDSet(madeKey, (smmDGet(madeKey).to_int() + 1).to_string());
+			smmDSet(madeSalesKey, (smmDGet(madeSalesKey).to_int() + 1).to_string());
+		}
+		if (made > 0) smmDLog(task, "NOTE", "made " + made + " " + name + " (worth " + worth.to_int() + " each) from " + gemName);
+	}
+	foreach name, gemName in smmDCTenGemRows() {
+		int cap = rowCopies contains name ? max(0, rowCopies[name]) : 0;
+		if (cap <= 0) continue;
+		item it = smmDCItem(name);
+		item gem = smmDCItem(gemName);
+		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
+		if (smmPXGemPendingBlocksItem(pending, name) || smmPXGemPendingBlocksItem(pending, gemName)) continue;
+		if (smmDCDecemberSaleBlockedNow(name)) continue;
+		if (name == "chicken vapor" && smmDCCloseKeepNow(name) > 0) continue;
+		string madeKey = "_smm.daily.crimboMade." + it.to_int();
+		string madeSalesKey = "_smm.daily.crimboMadeSales." + it.to_int();
+		int want = min(cap, smmDCMakeWant(it, madeKey, 10));
+		int made = 0;
+		while (made < want && smmDCGemsForMarket(gem) >= 10) {
+			int before = item_amount(it);
+			if (!buy(store, 1, it) || item_amount(it) <= before) break;
+			made += 1;
+			smmDSet(madeKey, (smmDGet(madeKey).to_int() + 1).to_string());
+			smmDSet(madeSalesKey, (smmDGet(madeSalesKey).to_int() + 1).to_string());
+		}
+		if (made > 0) smmDLog(task, "NOTE", "made " + made + " " + name + " from 10 " + gemName);
+	}
+	foreach name, gemName in smmDCHundredGemRows() {
+		int cap = rowCopies contains name ? max(0, rowCopies[name]) : 0;
+		if (cap <= 0 || (name == "familiar shackle" && !smmDSettingBool("crimboFamiliarShackleSafe"))) continue;
+		item it = smmDCItem(name);
+		item gem = smmDCItem(gemName);
+		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
+		if (smmPXGemPendingBlocksItem(pending, name) || smmPXGemPendingBlocksItem(pending, gemName)) continue;
+		string madeArbKey = "_smm.daily.crimboMadeArb." + it.to_int();
+		int madeArb = max(0, smmDGet(madeArbKey).to_int());
+		int unsold = shop_amount(it) + max(0, min(item_amount(it), smmMuseumSpareCopies(it)));
+		if (unsold < 1 && smmDCGemsForMarket(gem) >= 100) {
+			int before = item_amount(it);
+			if (buy(store, 1, it) && item_amount(it) > before) {
+				smmDSet(madeArbKey, (madeArb + 1).to_string());
+				smmDLog(task, "NOTE", "made 1 " + name + " for arbitrage from 100 spare " + gemName);
+			}
+		}
+	}
+}
+
 void smmDCShop() {
 	smmDCShopRows("crimbo.shop.close", true);
 	smmDSet(kSmmDCShopKey, smmDEpoch());
@@ -1772,14 +1922,65 @@ void smmDCCNoteTattooNow() {
 	if (tattoo != $item[none] && smmDGet(kSmmDCCTattooSeenKey) == "" && smmDCCHeld(tattoo) > 0) smmDSet(kSmmDCCTattooSeenKey, smmDCCTodayNow());
 }
 
+record SmmDCStoreSnapshot {
+	boolean ready;
+	boolean shopRefreshed;
+	int today;
+	SmmDCGemAsk [item] gemAsks;
+	int [item] gemYesterdayAvg;
+	int pickaxeDayAvg;
+	int pickaxePrevDayAvg;
+	SmmPXTrend pickaxeTrend;
+};
+
+SmmDCStoreSnapshot smmDCStoreSnapshotNow(string task) {
+	SmmDCStoreSnapshot snap;
+	snap.ready = true;
+	snap.today = smmGameDate().to_int();
+	if (my_id().to_int() < 1) return snap;
+	snap.shopRefreshed = refresh_shop();
+	if (!snap.shopRefreshed) smmDLog(task, "NOTE", "gem ask: the shop did not refresh; own-lot sizes may be old (the own lot is never counted for more than its tier holds)");
+	boolean gemAskOn = smmDCGemAskMallOn();
+	int yday = smmPXPrevDay(snap.today);
+	string [int] blocked;
+	foreach name in $strings[Hell ruby, Hell sapphire, Hell emerald, Hell hematite, Hell amethyst, Hell diamond] {
+		item gem = smmDCItem(name);
+		if (gem == $item[none] || !gem.tradeable) continue;
+		SmmDCGemAsk a = smmDCGemAskSearchNow(gem);
+		snap.gemAsks[gem] = a;
+		snap.gemYesterdayAvg[gem] = smmPXDayAvgFrom(smmPricegunResponse(gem), yday);
+		if (gemAskOn) {
+			string text = smmDCGemAskLineFrom(name, a);
+			SmmDLine line = smmDLog(task, "NOTE", text);
+			smmDSet(kSmmDCGemAskKey + gem.to_int(), line.at + "|" + a.ask + "|" + text);
+			if (a.block != "" && !a.parked) blocked[count(blocked)] = name + " (" + a.block + ")";
+		}
+	}
+	if (gemAskOn) {
+		string alert = smmDCGemAskAlertFrom(blocked);
+		if (alert != "") {
+			smmDLog(task, "NOTE", alert);
+			print("smmDaily " + alert, "red");
+		}
+	}
+	item pickaxe = smmDCItem("Crimbonium pickaxe");
+	if (pickaxe != $item[none]) {
+		snap.pickaxeTrend = smmPXTrendFrom(smmPricegunResponse(pickaxe), snap.today);
+		snap.pickaxeDayAvg = snap.pickaxeTrend.yesterday;
+		snap.pickaxePrevDayAvg = snap.pickaxeTrend.prevDay;
+	}
+	return snap;
+}
+
 // task: crimbo.store at the close, or crimbo.store.lab after the labyrinth
 // (plan v5 1.12 d, #524). A second run the same day lists only what the day's
 // caps still allow (_smm.daily.crimboListed.*), counts the gems sold between
 // the two runs as accrued (#404) and takes no second chisel out.
-void smmDCStoreAs(string task) {
+void smmDCStoreAs(string task, SmmDCStoreSnapshot snap) {
 	smmDCCNoteTattooNow();
 	smmDCNoteStoreClosedNow();
 	smmDCReserveReportNow();
+	string pending = smmDGet(kSmmPXGemPendingKey);
 	boolean sellPickaxe = smmDSettingBool("crimboSellPickaxe");
 	boolean [string] handSold = smmDCHandSold(sellPickaxe);
 	boolean [string] storeMade;
@@ -1789,9 +1990,13 @@ void smmDCStoreAs(string task) {
 	foreach row in smmDCHundredGemRows() storeMade[row] = true;
 	boolean gemAskOn = smmDCGemAskMallOn();
 	SmmDCGemAsk [item] gemAsks;
-	if (gemAskOn) gemAsks = smmDCGemAsksNow(task); // plan v5 3.3: one new mall search a gem, before anything is priced
+	if (gemAskOn) {
+		if (snap.ready && count(snap.gemAsks) > 0) gemAsks = snap.gemAsks;
+		else gemAsks = smmDCGemAsksNow(task); // plan v5 3.3: one new mall search a gem, before anything is priced
+	}
 	foreach i, name in smmDCItemNames() {
 		if (smmSpendHeldKeepFrom(name)) continue; // D5 (#515): held for inventory, never cased, listed or repriced
+		if (smmPXGemPendingBlocksItem(pending, name)) continue; // pending gem-pickaxe craft quarantine
 		item it = smmDCItem(name);
 		if (it == $item[none]) continue;
 		int inShop = shop_amount(it);
@@ -1861,4 +2066,5 @@ void smmDCStoreAs(string task) {
 	smmDCStoreChiselNow(task); // plan v5 2.3: report-only unless crimboChiselSell
 	smmDSet(kSmmDCStoreKey, smmDEpoch());
 }
+void smmDCStoreAs(string task) { smmDCStoreAs(task, new SmmDCStoreSnapshot()); }
 void smmDCStore() { smmDCStoreAs("crimbo.store"); }

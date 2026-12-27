@@ -677,17 +677,42 @@ float smmDCPnlCachedValue(int market, int autosell, float saleBasis) {
 // What the shop tasks and the post-labyrinth pass (crimbo.store.lab, #691)
 // made today, from their journal NOTEs: "made N X ..."
 // and "crafted X ..." (the 100-gem crafts and the familiar shackle do not
-// update the made counter).
+// update the made counter). Gem-to-pickaxe crafts are tracked in the pickaxe
+// ledger's own P&L and excluded here so they are never double-counted.
 int smmDCPnlMadeFrom(SmmDLine [int] journal, string epoch) {
 	int n = 0;
 	foreach seq, line in journal {
 		if (line.epoch != epoch || line.event != "NOTE") continue;
 		if (!line.task.starts_with("crimbo.shop") && line.task != "crimbo.store.lab") continue;
+		if (line.note.contains_text("Crimbonium pickaxe from 1000 ")) continue;
 		matcher made = create_matcher("^made ([0-9,]+) ", line.note);
 		if (made.find()) n += smmDCPnlInt(made.group(1));
 		else if (line.note.starts_with("crafted ")) n += 1;
 	}
 	return n;
+}
+
+// Non-double-counting gem-pickaxe P&L note: mined gems are already valued once
+// in the labyrinth line above; this note reports only gem-pickaxe conversion
+// count and incremental economic uplift (proceeds minus forgone basis) without
+// re-adding pickaxe proceeds onto mined-gem value.
+string smmDCPnlGemPickaxeNoteFrom(string gemMadeRaw, string sold) {
+	SmmPXGemMade made = smmPXParseGemMadeFrom(gemMadeRaw);
+	int goneGem = smmPXField(sold, 5);
+	int goneGemForgone = smmPXField(sold, 6);
+	if (made.total <= 0 && goneGem <= 0) return "";
+	int sales = smmPXField(sold, 0);
+	int saleMeat = smmPXField(sold, 1);
+	int gone = smmPXField(sold, 2);
+	int goneAssumed = smmPXField(sold, 4);
+	int heldLost = smmPXField(sold, 7);
+	int uncertain = smmPXField(sold, 8);
+	int gonePaid = max(0, gone - goneGem - goneAssumed);
+	boolean exactGemOnly = (sales == gone && gonePaid == 0 && goneAssumed == 0 && heldLost == 0 && uncertain == 0 && goneGem > 0);
+	return "gem-pickaxe (incremental over mined gems; no double-count): crafted " + made.total
+		+ ", sold/left " + goneGem + " (forgone basis " + goneGemForgone + ")"
+		+ (exactGemOnly ? ", realised uplift " + (saleMeat - goneGemForgone) + " Meat"
+			: (goneGem > 0 ? ", proceeds reported in pickaxe ledger (mixed/uncertain pool)" : ""));
 }
 
 int smmDCPnlCounter(string prefix) {
@@ -749,6 +774,8 @@ void smmDCPnlReport(string sessionLog) {
 	foreach task in $strings[garbo.final, diet.finish] extra.splits[task] = smmDCPnlSplitFrom(smmDJournal, epoch, task);
 	string [int] lines = smmDCPnlLines(epoch, lab, gemValues, floorValue, garbo, itemValues, itemSaleValues,
 		made, listed, extra);
+	string gemPxNote = smmDCPnlGemPickaxeNoteFrom(smmDGet(kSmmPXGemMadeKey), smmDGet(kSmmPXSoldKey));
+	if (gemPxNote != "") lines[count(lines)] = gemPxNote;
 	print("smmDaily: Crimbo P&L (realised: the turns file, garbo's session-log segments, cached prices):", "blue");
 	foreach i, line in lines if (i > 0) print("&nbsp;&nbsp;" + line);
 	smmDLog("close.report", "NOTE", lines[1] + " | " + lines[2] + (smmDCPnlHasRooms(lab) ? " | " + lines[3] : ""));

@@ -107,6 +107,7 @@
 
 import <smmDietOptimizer.ash>
 import <smmMuseumPolicy.ash>
+import <smmPickaxeLedger.ash>
 import <smmDailyPolicy.ash>
 import <smmYeti.ash>
 import <smmResourcePlanner.ash>
@@ -634,6 +635,7 @@ SmmDietStoreGem info;coinmaster st="A Demonic Store".to_coinmaster();
 if (st==$coinmaster[none]||(ckA&&!is_accessible(st))||!sells_item(st,it)) return info;
 int [item] sc=sell_cost(st,it);item g=$item[none];int per=0;foreach gm,n in sc {g=gm;per=n;}
 if (!smmDietStoreRowOkFrom(it.to_string(),count(sc),per)||g==$item[none]) return info;
+if (smmPXGemPendingBlocksItem(smmMuseumTestedSetting(kSmmPXGemPendingKey),g.name)) return new SmmDietStoreGem(true,st,g,per,0);
 int kN=smmDietStoreKeepFrom(item_amount(g),smmMuseumSpareCopies(g),get_property("smm.daily.crimboGemReserve").to_int(),smmDietStoreKeep[it]);
 return new SmmDietStoreGem(true,st,g,per,max(0,item_amount(g) - kN));
 }

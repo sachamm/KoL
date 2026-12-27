@@ -216,6 +216,11 @@ void smmDDecPickaxe() {
 	foreach i, line in smmDCPDecisionLines() smmDDecLine(line);
 }
 
+void smmDDecGemPickaxe() {
+	smmDDecHead("Gem-to-pickaxe (ROW1794-1798): stored state only");
+	foreach i, line in smmDCPGemDecisionLines() smmDDecLine(line);
+}
+
 void smmDDecTower() {
 	smmDDecHead("Guard towers and their drops (crimbo.tower, crimbo.towerbuy; plan v5 2.6, D5): no request");
 	foreach i, line in smmDGTDecisionLines() smmDDecLine(line);
@@ -277,6 +282,7 @@ void smmDDecisionsBody() {
 	smmDDecSpendDown();
 	smmDDecStore();
 	smmDDecPickaxe();
+	smmDDecGemPickaxe();
 	smmDDecTower();
 	smmDDecLabReports();
 	smmDDecTammy();

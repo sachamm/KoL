@@ -1474,12 +1474,72 @@ string smmDTStoreLabShopWhyFrom(string shopMode, string shopReady) {
 	if (shopMode != "on") return "crimbo.shop.close is " + shopMode;
 	return shopReady;
 }
+SmmDCStoreSnapshot smmDTLastStoreSnap;
+string smmDTLastStoreSnapEpoch = "";
+
 void smmDTStoreAfterLab() {
 	string task = "crimbo.store.lab";
 	string shopWhy = smmDTStoreLabShopWhyFrom(smmDTaskIndex contains "crimbo.shop.close" ? smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.close"]]) : "off", smmDCShopReady());
-	if (shopWhy == "") smmDCShopRows(task, false); // owned spare gems only: no mall buying before the finish
-	else smmDLog(task, "NOTE", "no conversion before listing: " + shopWhy);
-	smmDCStoreAs(task);
+	if (shopWhy != "") {
+		smmDLog(task, "NOTE", "no conversion before listing: " + shopWhy);
+		smmDCPListManagedPickaxes(task, false);
+		smmDCStoreAs(task);
+		return;
+	}
+	if (smmDCPGemMode() == "off") {
+		smmDCShopRows(task, false); // owned spare gems only: no mall buying before the finish
+		smmDCPListManagedPickaxes(task, false);
+		smmDCStoreAs(task);
+		return;
+	}
+	SmmDCStoreSnapshot snap = smmDCStoreSnapshotNow(task);
+	if (smmPXGemGateFrom(smmDCPMode(), smmDCPGemMode(), smmDGet(kSmmPXLotsKey)).canCraft) {
+		smmDCShopMuseumRows(task, false);
+		SmmDCPGemRun gRun = smmDCPGemPickaxeRun(task, shopWhy, snap);
+		smmDCShopResaleRows(task, gRun.plan.rowCopies);
+	} else {
+		smmDCPGemPickaxeRun(task, shopWhy, snap);
+		smmDCShopRows(task, false);
+	}
+	smmDCPListManagedPickaxes(task, false);
+	smmDCStoreAs(task, snap);
+}
+
+void smmDTCrimboShopClose() {
+	string task = "crimbo.shop.close";
+	string shopWhy = smmDCShopReady();
+	if (shopWhy != "") {
+		smmDLog(task, "NOTE", "no conversion: " + shopWhy);
+		smmDSet(kSmmDCShopKey, smmDEpoch());
+		return;
+	}
+	if (smmDCPGemMode() == "off") {
+		smmDCShop();
+		return;
+	}
+	SmmDCStoreSnapshot snap = smmDCStoreSnapshotNow(task);
+	smmDTLastStoreSnap = snap;
+	smmDTLastStoreSnapEpoch = smmDEpoch();
+	if (smmPXGemGateFrom(smmDCPMode(), smmDCPGemMode(), smmDGet(kSmmPXLotsKey)).canCraft) {
+		smmDCShopMuseumRows(task, true);
+		SmmDCPGemRun gRun = smmDCPGemPickaxeRun(task, shopWhy, snap);
+		smmDCShopResaleRows(task, gRun.plan.rowCopies);
+	} else {
+		smmDCPGemPickaxeRun(task, shopWhy, snap);
+		smmDCShopRows(task, true);
+	}
+	smmDSet(kSmmDCShopKey, smmDEpoch());
+}
+
+void smmDTCrimboStore() {
+	string task = "crimbo.store";
+	SmmDCStoreSnapshot snap;
+	if (smmDTLastStoreSnapEpoch == smmDEpoch() && smmDTLastStoreSnap.ready) {
+		snap = smmDTLastStoreSnap;
+		smmDTLastStoreSnapEpoch = "";
+	}
+	smmDCPListManagedPickaxes(task, false);
+	smmDCStoreAs(task, snap);
 }
 void smmDTGarboFinal() {
 	smmDSet(kSmmDTGarboFinalFailedKey, ""); // (c): set again only if this attempt's garbo fails
@@ -2541,8 +2601,8 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "workshed.surplus", "cabinet and TakerSpace goods short of #1 that the Museum pause holds (smm.daily.workshedSurplus: off, report or act; workshed plan 6.2, #613): lists the surplus, keeps the case's copies", "smmDWVSurplusReady", "", "smmDWVSurplus", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "garden.close", "the night's garden crop (garden.md 5.1), once the day's fighting is over: spores until the test night has passed, then the daily crop; an absence crop when one is declared", "smmDTGardenCloseReady", "", "smmDTGardenClose", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat nobuy", "on", "on");
-	smmDTAdd(7, "crimbo.shop.close", "Crimbo 2026: A Demonic Store 1/10/100-gem Museum & arbitrage crafts after today's gems and garbo Meat", "smmDCShopReady", "smmDCShopDone", "smmDCShop", "", "", "off", "on");
-	smmDTAdd(7, "crimbo.store", "Crimbo 2026: Display Case deposits up to the Museum target, spare copies listed within the daily sales caps", "smmDCStoreReady", "", "smmDCStore", "", "repeat nobuy", "off", "on");
+	smmDTAdd(7, "crimbo.shop.close", "Crimbo 2026: A Demonic Store 1/10/100-gem Museum & arbitrage crafts after today's gems and garbo Meat", "smmDCShopReady", "smmDCShopDone", "smmDTCrimboShopClose", "", "", "off", "on");
+	smmDTAdd(7, "crimbo.store", "Crimbo 2026: Display Case deposits up to the Museum target, spare copies listed within the daily sales caps", "smmDCStoreReady", "", "smmDTCrimboStore", "", "repeat nobuy", "off", "on");
 	smmDTAdd(7, "crimbo.close", "Crimbo 2026 close (plan v5 3.6, D3; smm.daily.crimboClose and crimboCloseBuy: off, report or act): from the notice or game day Jan 2, rankings refreshed, the gems and 1- and 10-gem store items topped up, everything else listed; the account's close list bought from the final day", "smmDCCReady", "", "smmDCCRun", "", "repeat", "off", "on");
 	smmDTAdd(7, "close.store", "restock the store", "", "", "smmDNStore", "smmDLStore", "repeat", "legacy", "on");
 	smmDTAdd(7, "crimbo.towerbuy", "D5: one demonhorn cap and one double-ended trumpet for inventory, once each, when none is held anywhere, at most smm.daily.crimboTowerCapCeiling / crimboTowerTrumpetCeiling and within the shared allowance (smm.daily.crimboTowerBuy: off, report or act)", "smmDTCrimboTowerBuyReady", "", "smmDGTBuyRun", "", "repeat", "off", "on");
