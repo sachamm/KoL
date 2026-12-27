@@ -157,6 +157,15 @@ void main() {
 	check(smmWearableAmount(peridot) == 1 && smmCodpieceHeldNote(peridot) == "", "a Peridot outside the codpiece is wearable again");
 	check(!smmCodpieceExcludeHeld(outfit).contains_text("-equip Peridot of Peril"), "and is no longer kept out of the outfit");
 
+	// Baseball Diamond held in the codpiece (#726): neither worn nor wearable.
+	item diamond = $item[Baseball Diamond];
+	smmCPTFill(diamond, gemstone, gemstone, gemstone, gemstone);
+	check(smmCodpieceHeld(diamond) == 1 && smmWornAmount(diamond) == 0 && smmWearableAmount(diamond) == 0,
+		"Baseball Diamond held in the codpiece is neither worn nor wearable");
+	check(!smmBaseballDiamondWearable(), "Baseball Diamond recruitment refuses a copy held in the codpiece");
+	check(smmCodpieceExcludeHeld(outfit).contains_text("-equip Baseball Diamond"),
+		"codpiece-held Baseball Diamond is excluded from outfits");
+
 	if (failures == 0) print("PASS smmCodpieceTest: " + checks + " checks");
 	else print("FAILED smmCodpieceTest: " + failures + " of " + checks);
 }

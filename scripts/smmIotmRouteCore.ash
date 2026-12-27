@@ -5,6 +5,7 @@ import <smmTargets.ash>
 import <smmMobius.ash>
 import <smmConditionalDrops.ash>
 import <smmCodpiece.ash>
+import <smmBaseball.ash>
 
 // Executable, incremental aftercore route. Prices are estimates, not booked sales.
 string __smm_iotm_route_version = "1.1";
@@ -79,6 +80,8 @@ string [int] smmIRNotes;
 SmmIRGardenPoint [int] smmIRGarden;
 string smmIRInventory;
 boolean smmIRDiscovered;
+boolean smmIRBaseballLinkRefreshed;
+string smmIRBaseballInventory;
 boolean smmIRNoPaidTurns;
 string smmIROwner = "iotm.route";
 int smmIRQuotes;
@@ -1298,12 +1301,47 @@ void smmIRGenerateAcorn() {
     }
 }
 
-void smmIRGenerateBaseball() {
-    if (available_amount($item[Baseball Diamond])<1 || get_property("_baseballInnings").to_int()>=3
-        || count(split_string(get_property("baseballTeam"),","))<9 || smmIRUseLink(smmIRInventory,$item[Baseball Diamond])=="") return;
+void smmIRGenerateBaseballFor(int wearable, int innings, string rawTeam, string inventory) {
+    if (wearable<1 || innings>=kSmmBaseballMaxInnings
+        || smmBaseballTeamCount(rawTeam)<kSmmBaseballTeamSize
+        || smmIRUseLink(inventory,$item[Baseball Diamond])=="") return;
     SmmIRWork work; work.kind="baseball"; work.product=$item[Baseball Diamond]; work.counter="_baseballInnings";
     smmIRAdd("2026-04.baseball","Play a ready inning; choose useful pitches without harmful banishes",work,0,0,"baseball.innings",1);
     smmIRUtility("2026-04.baseball");
+    int left=max(1,kSmmBaseballMaxInnings-innings);
+    if (smmIRActions contains "2026-04.baseball") {
+        smmIRActions["2026-04.baseball"].limit=left;
+        smmIRActions["2026-04.baseball"].goal="baseball.innings.utility";
+        smmIRActions["2026-04.baseball"].missing=left;
+    }
+}
+
+string smmIRBaseballSelectInventory(string primaryInv, string cachedInv) {
+    return smmIRUseLink(primaryInv,$item[Baseball Diamond])!="" ? primaryInv : cachedInv;
+}
+
+void smmIRGenerateBaseballWithRefresh(int wearable, int innings, string rawTeam, boolean allowRefresh, string refreshedEquipHtml) {
+    if (wearable<1 || innings>=kSmmBaseballMaxInnings
+        || smmBaseballTeamCount(rawTeam)<kSmmBaseballTeamSize) return;
+    string inv=smmIRBaseballSelectInventory(smmIRInventory,smmIRBaseballInventory);
+    if (smmIRUseLink(inv,$item[Baseball Diamond])=="" && allowRefresh && !smmIRBaseballLinkRefreshed) {
+        smmIRBaseballLinkRefreshed=true;
+        smmIRBaseballInventory=refreshedEquipHtml;
+        inv=smmIRBaseballSelectInventory(smmIRInventory,smmIRBaseballInventory);
+    }
+    smmIRGenerateBaseballFor(wearable,innings,rawTeam,inv);
+}
+
+void smmIRGenerateBaseball() {
+    int wearable=smmWearableAmount($item[Baseball Diamond]);
+    int innings=get_property("_baseballInnings").to_int();
+    string rawTeam=get_property("baseballTeam");
+    if (wearable<1 || innings>=kSmmBaseballMaxInnings
+        || smmBaseballTeamCount(rawTeam)<kSmmBaseballTeamSize) return;
+    boolean needsRefresh=smmIRUseLink(smmIRBaseballSelectInventory(smmIRInventory,smmIRBaseballInventory),$item[Baseball Diamond])=="";
+    boolean canRefresh=needsRefresh && my_id()>0 && !handling_choice() && current_round()==0 && !smmIRBaseballLinkRefreshed;
+    string refreshed=canRefresh ? smmIRVisit("inventory.php?which=2") : "";
+    smmIRGenerateBaseballWithRefresh(wearable,innings,rawTeam,canRefresh,refreshed);
 }
 
 float smmIRTargetChance(item target,location zone) {
