@@ -1689,7 +1689,7 @@ string [int] smmSpendCrimboItemNames() {
 // them and the surplus portfolio never offers them (smmSpendCrimboSellBlocked).
 boolean smmSpendHeldKeepFrom(string itemName) {
 	string n = itemName.to_lower_case();
-	return n == "demonhorn cap" || n == "double-ended trumpet";
+	return n == "demonhorn cap" || n == "double-ended trumpet" || n == "d3-99";
 }
 
 boolean [string] smmSpendCrimboManagedCache;
