@@ -1880,13 +1880,107 @@ void testNightcapPreflightAndMuseumCredits() {
 		&& !smmDietPass1Eligible(true, "smmDietRefreshPlanPrices", "err")
 		&& contains_text(mainBody, "smmDietPass1Eligible(executing,"),
 		"Pass 1 prefetch runs for all executing modes including turngen/turngen fillBase");
-	check(smmDietPass1ShortlistLimit(false, 5, 5) == 8
-		&& smmDietPass1ShortlistLimit(true, 10, 0) == 8
+	check(smmDietPass1ShortlistLimit(false, 5, 5) == kSmmDietPass1Max
+		&& smmDietPass1ShortlistLimit(true, 10, 0) == 10
 		&& smmDietPass1ShortlistLimit(true, 5, 0) == 5
 		&& smmDietPass1ShortlistLimit(true, 5, 3) == 2
 		&& smmDietPass1ShortlistLimit(true, 5, 5) == 0
-		&& smmDietPass1ShortlistLimit(true, 5, 8) == 0,
-		"Pass-1 shortlist limit");
+		&& smmDietPass1ShortlistLimit(true, 5, 8) == 0
+		&& smmDietPass1ShortlistLimit(false, 10, 0, 345) == kSmmDietPass1Max
+		&& smmDietPass1ShortlistLimit(false, 10, 0, 7) == 7
+		&& smmDietPass1ShortlistLimit(false, 10, 0, 0) == 0
+		&& smmDietPass1ShortlistLimit(true, 10, 0, 297) == kSmmDietPass1Max
+		&& smmDietPass1ShortlistLimit(true, 10, 0, 7) == 7
+		&& smmDietPass1ShortlistLimit(true, 10, 0, 0) == 0,
+		"Pass-1 shortlist limit scales above 8 and respects admissible headroom");
+
+	// #714: Crimbo curve mode prefetches >8 uncached diet items including turngen boosters,
+	// skips fixed-cap milk of magnesium, and grid live refresh respects daily cap & finish/audit reserves.
+	{
+		boolean p714Fix = smmPGFixtureMode; string p714Date = smmPGDateOverride; int p714Today = smmPGRequestsToday;
+		string p714Ctx = smmPricegunContext();
+		string [string] p714Props; foreach k, v in smmPGTestProps p714Props[k] = v;
+		string [item] p714FixMap; foreach k, v in smmPGFixture p714FixMap[k] = v;
+		smmPGFixtureMode = true; smmPGDateOverride = "20261226"; smmPGRequestsToday = 142;
+		clear(smmPGTestProps); clear(smmPGResponses); clear(smmPGFailed); clear(smmPGFixture); clear(smmDietAverageCache);
+		smmPGFileLoaded = true; smmPGLoadedDay = "20261226";
+		smmPGTestProps[kSmmPGRequestsKey] = "142";
+		smmPGTestProps[kSmmPGFinishReserveKey] = "20261226|10";
+		smmPGTestProps[kSmmPGAuditReserveSettingKey] = "3";
+		smmPricegunSetContext("normal");
+		clear(dietConsumables);
+		item [int] boosterItems = {
+			0: $item[mulled berry wine],
+			1: $item[toasted brie],
+			2: $item[fudge spork],
+			3: $item[mini kiwi aioli],
+			4: $item[essential tofu],
+			5: $item[spice melange],
+			6: $item[cuppa Sobrie tea],
+			7: $item[cuppa Voraci tea],
+			8: $item[extra time],
+			9: $item[chocolate turtle totem],
+			10: $item[resolution: be more adventurous],
+			11: $item[seal tooth],
+			12: $item[milk of magnesium]
+		};
+		DietPlan p714Plan = new DietPlan();
+		foreach bi, bit in boosterItems {
+			smmDietAdd(toy(bit.name, 5, "food", 1, 0, 0, 5000));
+			p714Plan.rows[bi] = toyRow(bit.name);
+			p714Plan.rows[bi].value = to_float(10000 - bi * 500);
+			if (bi == 0) { p714Plan.rows[bi].isNightcap = true; p714Plan.parts[bi, 4] = 1; }
+			else { p714Plan.parts[bi, 1] = 1; }
+			smmPGFixture[bit] = "{\"itemId\":" + to_int(bit) + ",\"value\":{\"__decimal__\":\"5000\"},\"sales\":[{}],\"history\":[{\"volume\":10}]}";
+		}
+		int p714Lim = smmDietPass1ShortlistLimit(false, 10, 0, smmPGAdmitRemainingNow("normal"));
+		item [int] p714Short = smmDietSelectShortlist(p714Plan, p714Lim, "spareNone");
+		boolean hasBrie = false; boolean hasSpork = false; boolean hasAioli = false; boolean hasSobrie = false; boolean hasMilk = false;
+		foreach si, sit in p714Short {
+			if (sit == $item[toasted brie]) hasBrie = true;
+			if (sit == $item[fudge spork]) hasSpork = true;
+			if (sit == $item[mini kiwi aioli]) hasAioli = true;
+			if (sit == $item[cuppa Sobrie tea]) hasSobrie = true;
+			if (sit == $item[milk of magnesium]) hasMilk = true;
+		}
+		check(p714Lim == kSmmDietPass1Max && count(p714Short) == 12 && p714Short[0] == $item[mulled berry wine]
+			&& hasBrie && hasSpork && hasAioli && hasSobrie && !hasMilk,
+			"#714 shortlist selects all 12 uncached diet items + boosters (>8), nightcap first, skipping fixed-cap milk of magnesium");
+
+		// Grid refresh callback fetches uncached items up to normal reserve floor (487/500 = 500 - 10 finish - 3 audit)
+		smmPGRequestsToday = 484; smmPGTestProps[kSmmPGRequestsKey] = "484";
+		smmDietGridLiveCap = p714Lim; smmDietGridLiveBaseReqs = 484; smmDietGridLiveSpareFn = "spareNone";
+		try {
+			smmDietRefreshPlanPricesGrid(p714Plan);
+		} finally { smmDietGridLiveCap = 0; smmDietGridLiveSpareFn = "smmDietSpareLive"; }
+		check(smmPGRequestsToday == 487 && !smmPGAdmitNow("normal") && smmPGAdmitNow("finish")
+			&& smmPricegunCachedResponse($item[mulled berry wine]) != "",
+			"#714 grid live refresh stops at normal reserve floor (487/500), preserving finish (10) and audit (3) reserves");
+
+		// Finish tier can use reserved headroom up to 497/500, preserving audit (3) reserve
+		smmPricegunSetContext("finish");
+		int finLim = smmDietPass1ShortlistLimit(true, 10, 0, smmPGAdmitRemainingNow("finish"));
+		smmDietGridLiveCap = finLim; smmDietGridLiveBaseReqs = smmPGRequestsToday; smmDietGridLiveSpareFn = "spareNone";
+		try {
+			smmDietRefreshPlanPricesGrid(p714Plan);
+		} finally { smmDietGridLiveCap = 0; smmDietGridLiveSpareFn = "smmDietSpareLive"; }
+		check(finLim == 10 && smmPGRequestsToday == 496 && smmPGAdmitRemainingNow("finish") == 1 && smmPGAdmitNow("audit")
+			&& smmPricegunCachedResponse($item[toasted brie]) != "" && smmPricegunCachedResponse($item[cuppa Sobrie tea]) != "",
+			"#714 finish tier fetches remaining 9 uncached boosters within finish reserve while preserving audit reserve");
+
+		// Zero live cap makes 0 requests
+		clear(smmPGResponses); smmPGRequestsToday = 142; smmPGTestProps[kSmmPGRequestsKey] = "142";
+		smmPricegunSetContext("normal");
+		smmDietGridLiveCap = 0; smmDietGridLiveBaseReqs = 142; smmDietGridLiveSpareFn = "spareNone";
+		smmDietRefreshPlanPricesGrid(p714Plan);
+		check(smmPGRequestsToday == 142, "#714 grid refresh with cap=0 makes zero live Pricegun requests");
+
+		smmPGFixtureMode = p714Fix; smmPGDateOverride = p714Date; smmPGRequestsToday = p714Today;
+		smmPricegunSetContext(p714Ctx);
+		clear(smmPGTestProps); foreach k, v in p714Props smmPGTestProps[k] = v;
+		clear(smmPGFixture); foreach k, v in p714FixMap smmPGFixture[k] = v;
+		clear(smmPGResponses); clear(smmPGFailed); clear(smmDietAverageCache);
+	}
 	string [string] intOpts = smmDietParseArgs("execute fillBase curve=12000:10 availturns=0 basevalue=4500 vaporopp=20000 vaporrubyturns=8 vaporrubyopp=50000 vaporrubycap=12 vapormallheadroom=30000 vapormallopp=20000");
 	SmmDietCurveArgs intCa = smmDietParseCurveArgs(intOpts, false);
 	check(intCa.baseVal == 4500.0 && intCa.vaporRubyTurns == 8 && intCa.vaporRubyOpp == 50000.0

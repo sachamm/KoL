@@ -311,8 +311,11 @@ string fxGemIo(string op, string arg) {
 		case "buy": {
 			fxGemBuyLastRow = arg;
 			fxGemHavePick += fxGemBuyPickDelta;
-			if (arg == "1798") { fxGemHave["Hell amethyst"] += fxGemBuyGemDelta; fxGemSpare["Hell amethyst"] += fxGemBuyGemDelta; }
+			if (arg == "1794") { fxGemHave["Hell sapphire"] += fxGemBuyGemDelta; fxGemSpare["Hell sapphire"] += fxGemBuyGemDelta; }
 			else if (arg == "1795") { fxGemHave["Hell emerald"] += fxGemBuyGemDelta; fxGemSpare["Hell emerald"] += fxGemBuyGemDelta; }
+			else if (arg == "1796") { fxGemHave["Hell ruby"] += fxGemBuyGemDelta; fxGemSpare["Hell ruby"] += fxGemBuyGemDelta; }
+			else if (arg == "1797") { fxGemHave["Hell hematite"] += fxGemBuyGemDelta; fxGemSpare["Hell hematite"] += fxGemBuyGemDelta; }
+			else if (arg == "1798") { fxGemHave["Hell amethyst"] += fxGemBuyGemDelta; fxGemSpare["Hell amethyst"] += fxGemBuyGemDelta; }
 			fxGemMeat += fxGemBuyMeatDelta;
 			return "You acquire an item: Crimbonium pickaxe";
 		}
@@ -548,6 +551,57 @@ void testGemPickaxePR4b() {
 		// 12. Gem-pickaxe decisions lines are stored-state only
 		string [int] gDec = smmDCPGemDecisionLines();
 		check(count(gDec) == 3 && gDec[0].contains_text("smm.daily.crimboGemPickaxe"), "smmDCPGemDecisionLines returns stored-state summary");
+
+		// 12b. #714: crimboGemPickaxeMaxPerDay defaults to 5 while crimboGemPickaxe defaults to report;
+		// all 5 elemental rows (ROW1794-1798) are planned/crafted under default cap, honoring weekVol/4, maxStock, and Museum reserves.
+		SmmDCStoreSnapshot snapAll5 = fxGemSnap(true, false);
+		item ruby5 = smmDCItem("Hell ruby");
+		if (ruby5 != $item[none]) {
+			SmmDCGemAsk rga; rga.ask = 900;
+			snapAll5.gemAsks[ruby5] = rga;
+			snapAll5.gemYesterdayAvg[ruby5] = 900;
+		}
+		fxGemReset("act", "report");
+		remove smmDTestProps["smm.daily.crimboGemPickaxe"];
+		remove smmDTestProps["smm.daily.crimboGemPickaxeMaxPerDay"];
+		check(smmDSetting("crimboGemPickaxe") == "report" && smmDSettingInt("crimboGemPickaxeMaxPerDay") == 5,
+			"#714 defaults: crimboGemPickaxe=report, crimboGemPickaxeMaxPerDay=5");
+		foreach gemName in smmPXGemRowMap() { fxGemHave[gemName] = 1500; fxGemSpare[gemName] = 1500; }
+		fxGemWeekVol = 40; // floor(40 / 4) = 10 >= 5
+		gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", snapAll5, noCompete, true);
+		check(gr.mode == "report" && gr.planned == 5 && gr.crafted == 0 && !fxGemCalled("buy"),
+			"#714 default report mode plans all 5 elemental rows and crafts 0: planned=" + gr.planned);
+		// Act mode with default maxPerDay=5 crafts all 5 rows when weekVol >= 20
+		fxGemReset("act", "act");
+		remove smmDTestProps["smm.daily.crimboGemPickaxeMaxPerDay"];
+		foreach gemName in smmPXGemRowMap() { fxGemHave[gemName] = 1500; fxGemSpare[gemName] = 1500; }
+		fxGemWeekVol = 20; // floor(20 / 4) = 5
+		gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", snapAll5, noCompete, true);
+		check(gr.crafted == 5 && !gr.haltedPending && smmDGet(kSmmPXGemPendingKey) == ""
+			&& smmDGet(kSmmPXGemMadeKey) == "5|sapphire:1,emerald:1,ruby:1,hematite:1,amethyst:1",
+			"#714 default maxPerDay=5 crafts all 5 elemental rows in act mode: crafted=" + gr.crafted + " made=" + smmDGet(kSmmPXGemMadeKey));
+		// weekVol=12 caps effective daily cap at floor(12/4)=3 even with default maxPerDay=5
+		fxGemReset("act", "act");
+		remove smmDTestProps["smm.daily.crimboGemPickaxeMaxPerDay"];
+		foreach gemName in smmPXGemRowMap() { fxGemHave[gemName] = 1500; fxGemSpare[gemName] = 1500; }
+		fxGemWeekVol = 12;
+		gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", snapAll5, noCompete, true);
+		check(gr.crafted == 3 && !gr.haltedPending, "#714 default maxPerDay=5 still respects floor(weekVol/4)=3 cap: crafted=" + gr.crafted);
+		// maxStock=10 with 8 already in shop caps crafts at 2 across the 5 rows
+		fxGemReset("act", "act");
+		remove smmDTestProps["smm.daily.crimboGemPickaxeMaxPerDay"];
+		foreach gemName in smmPXGemRowMap() { fxGemHave[gemName] = 1500; fxGemSpare[gemName] = 1500; }
+		fxGemWeekVol = 40; fxGemInShop = 8;
+		gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", snapAll5, noCompete, true);
+		check(gr.crafted == 2 && !gr.haltedPending, "#714 default maxPerDay=5 still respects maxStock=10 gate: crafted=" + gr.crafted);
+		// Report mode Museum reserve subtracts needed gems before planning across all 5 rows
+		fxGemReset("act", "report");
+		remove smmDTestProps["smm.daily.crimboGemPickaxeMaxPerDay"];
+		foreach gemName in smmPXGemRowMap() { fxGemHave[gemName] = 1500; fxGemSpare[gemName] = 1500; }
+		fxGemMuseumNeed["Hell ruby"] = 1000; fxGemMuseumNeed["Hell sapphire"] = 1000;
+		fxGemWeekVol = 40;
+		gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", snapAll5, noCompete, true);
+		check(gr.planned == 3 && gr.crafted == 0, "#714 default maxPerDay=5 respects Museum gem reserves across 5 rows: planned=" + gr.planned);
 
 		// 13. Codex P2-2: crimboGemAskMall=false uses rolling ask in SmmDCStoreSnapshot (not bulk search)
 		SmmDCGemAsk rollOk = smmDCStoreRollingGemAskFrom(900, 950, 0, 0);
