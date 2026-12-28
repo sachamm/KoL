@@ -1590,6 +1590,7 @@ record SmmDFCQuote {
 	boolean inconsistent;
 	boolean blockedGeneral;
 	boolean blockedSmith;
+	int cash; // Meat to buy one craft's missing ingredients. Saved files are positional: new fields go last.
 };
 int smmDFCDigestWrites;
 int smmDFCSamples;
@@ -1692,6 +1693,7 @@ record SmmDFCScreen {
 	float demand;
 	float fill;
 	boolean blocked;
+	int cash; // Meat to buy one craft's missing ingredients
 };
 
 record SmmDFCModel {
@@ -1787,6 +1789,7 @@ void smmDFCSample(SmmDFCQuote [int] quotes, item it, string mode, int today, int
 		|| (smmMuseumScarce(it) && q.band != 3)
 		|| (shop_amount(it) > 0 && q.listing <= 0);
 	q.cost = cost;
+	q.cash = cash;
 	q.mode = mode;
 	q.epoch = smmDEpoch();
 	quotes[id] = q;
@@ -1876,7 +1879,7 @@ SmmDFCScreen [int] smmDFCShowMarket(SmmDFCQuote [int] quotes, int today) {
 		if (q.blocked) blocked += 1;
 		quotes[it.to_int()].winner = !q.blocked;
 		float fill = ((q.gap + copies - 1) / copies) * q.cost;
-		rows[count(rows)] = new SmmDFCScreen(it, q.mode, q.band, net, demand, fill, q.blocked);
+		rows[count(rows)] = new SmmDFCScreen(it, q.mode, q.band, net, demand, fill, q.blocked, q.cash);
 		print(it + " | net/craft " + round(net) + " | charges/day " + round(demand * 100) / 100.0
 			+ " | fill " + (q.band == 0 ? "unknown" : round(fill).to_string()) + (q.blocked ? " | blocked" : ""));
 	}
@@ -1986,6 +1989,7 @@ int smmDFCPlanReport(SmmDFCScreen [int] rows, SmmDFCPools pools) {
 		cand.mode = row.mode;
 		cand.turnsPerCraft = 1;
 		cand.netProfit = row.net;
+		cand.cashCost = row.cash;
 		if (smmDFCPlanReason(cand, pools, kDFCPlanMaxPrice, smmDSettingInt("freeCraftsMinProfit"), cash) != "") continue;
 		found += 1;
 		if (found == 1 || row.net > best.net) best = row;
