@@ -316,6 +316,7 @@ string fxGemEpoch;
 string fxGemBuyResponse;
 string fxGemSecondPage;
 int fxGemUpdatedAsk;
+boolean fxGemDropQuote;
 int fxGemBuyShopDelta;
 int fxGemPageCount;
 int fxGemBuys;
@@ -345,6 +346,7 @@ string fxGemIo(string op, string arg) {
 		case "player": return "Player";
 		case "refreshshop": return "true";
 		case "checkask": {
+			if (fxGemDropQuote) fxGemMallSearch = "  10 @ 1,600,000 meat\n";
 			if (fxGemUpdatedAsk >= 0) return fxGemUpdatedAsk.to_string();
 			switch (arg) {
 				case "Hell amethyst": return "660";
@@ -529,6 +531,11 @@ void testGemPickaxePR4b() {
 		fxGemSecondPage = "<table></table>";
 		gr = smmDCPGemPickaxeRun("crimbo.shop.close", "", fxGemSnap(true, false), noCompete, true);
 		check(fxGemBuys == 0 && gr.plan.rawRemainder["Hell amethyst"] == 1500, "withdrawn row releases reserved gems before submission");
+		fxGemReset("act", "act");
+		fxGemDropQuote = true;
+		gr = smmDCPGemPickaxeRun("crimbo.shop.close", "", fxGemSnap(true, false), noCompete, true);
+		fxGemDropQuote = false;
+		check(gr.planned == 1 && fxGemBuys == 0 && gr.ended.contains_text("market inputs"), "changed but profitable pickaxe ask blocks purchase");
 		fxGemReset("act", "act");
 		fxGemUpdatedAsk = 1600;
 		SmmPXCompeteRow [int] resale;

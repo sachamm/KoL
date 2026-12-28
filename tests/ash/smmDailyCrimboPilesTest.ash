@@ -113,7 +113,9 @@ void main() {
 	smmDCLLogRead = true;
 	smmDCPLoaded = true;
 	smmDCLMapCache["0,7"] = row("0,7", 7.0, "trial", "A Pile of Hot Gems");
-	smmDCLLog[smmDTestEpoch + "|5|0,7"] = poi("skip", "0,7", "hot", "", 7.0, "pile", 50, 0.0, 51, 5.0, "resistance_short");
+	smmDCLLog[smmDTestEpoch + "|9|0,7"] = poi("skip", "0,7", "hot", "", 7.0, "pile", 50, 0.0, 60, 5.0, "resistance_short");
+	smmDCLLog[smmDTestEpoch + "|10|0,7|9"] = smmDCLLog[smmDTestEpoch + "|9|0,7"];
+	smmDCLLog[smmDTestEpoch + "|10|0,7|10"] = poi("skip", "0,7", "hot", "", 7.0, "pile", 50, 0.0, 51, 5.0, "resistance_short");
 	smmDCLLog["20261227:1:88|6|0,7"] = poi("skip", "0,7", "hot", "", 7.0, "pile", 10, 0.0, 13, 5.0, "resistance_short");
 	string pageHot = "A Pile of Hot Gems (requires 66 hot resistance)";
 	int wrong = smmDCLObservedNeed(pageHot, 1646, "hot", 66);
@@ -121,7 +123,7 @@ void main() {
 		&& smmDCLObservedNeed(pageHot, 1652, "hot", 66) == 66, "verify choice and element before recording a requirement");
 	smmDCLLog[smmDTestEpoch + "|7|0,7"] = poi("skip", "0,7", "hot", "", 7.0, "pile", 50, 0.0, wrong, 5.0, "resistance_short");
 	smmDCLBindPileNeeds(false);
-	check(smmDCPNeed("0,7") == 51, "observed same-player need supersedes stale or current feed after map reload");
+	check(smmDCPNeed("0,7") == 51, "turn and visit 10 supersede 9 and feed after map reload");
 	clear(smmDCLLog); clear(smmDCLMapCache); smmDCLLogRead = false; smmDTestEpoch = "";
 	clear(smmDCPHints); clear(smmDCPLegacy); clear(smmDCPFeed); smmDCPCaptured = "";
 

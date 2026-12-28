@@ -1448,9 +1448,18 @@ void smmDCLBindPileNeeds(boolean allowFetch) {
 	// Use this character's observed requirements even when a later feed differs.
 	smmDCLReadLog();
 	string epochPrefix = smmDEpoch() + "|";
+	int [string] latestTurn;
+	int [string] latestVisit;
 	foreach key, t in smmDCLLog {
 		if (!key.starts_with(epochPrefix) || t.outcome != "resistance_short" || t.poiType != "pile" || t.need <= 0) continue;
-		if ((mapped contains t.pos) && mapped[t.pos] == t.element) smmDCPList[t.pos] = t.need;
+		if (!(mapped contains t.pos) || mapped[t.pos] != t.element) continue;
+		string [int] parts = split_string(key, "\\|");
+		int turn = parts[1].to_int();
+		int visit = count(parts) > 3 ? parts[3].to_int() : 1;
+		if (turn < latestTurn[t.pos] || (turn == latestTurn[t.pos] && visit <= latestVisit[t.pos])) continue;
+		latestTurn[t.pos] = turn;
+		latestVisit[t.pos] = visit;
+		smmDCPList[t.pos] = t.need;
 	}
 }
 

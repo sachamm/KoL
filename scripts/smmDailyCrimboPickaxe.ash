@@ -1372,7 +1372,7 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 		int curMall = smmDCPGemPickaxeMallExclOwn(smmDCPGemIo("mallsearch"), curPrice, smmDCGemOwnQtyFrom(curInShop, curLimit));
 		SmmPXGemProfit margin = smmPXGemProfitFrom(newAsk, snap.gemYesterdayAvg[smmDCItem(step.gem)], curMall,
 			snap.pickaxeDayAvg, smmDGet(kSmmDCPLastSaleKey).to_int(), snap.pickaxeTrend);
-		elig.marketOk = margin.ok && newAsk == gemAsks[step.gem] && margin.netProceeds > step.forgone;
+		elig.marketOk = margin.ok && curMall == pickaxeMall && newAsk == gemAsks[step.gem] && margin.netProceeds > step.forgone;
 		elig.rowVerified = smmPXGemRowOkFrom(smmDCPGemIo("shop"), step.rowId, step.gem, smmDCPGemIo("gemdescid", step.gem));
 		SmmPXGemHistory current = smmDCPGemHistory(dayKey, true);
 		if (current.block != "" || current.used.byElem[step.elem] > 0 || epoch != smmDCPGemIo("epoch")
