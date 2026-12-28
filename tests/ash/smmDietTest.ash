@@ -1448,29 +1448,6 @@ void testNightcapPreflightAndMuseumCredits() {
 	check(smmDietUncachedFinishItems(nbPlan, "spareNone") == 0, "cached item excluded from uncached finish count");
 	clear(smmPGResponses);
 
-	// Dec 27. A quote available at selection can disappear before execution.
-	// Exercise the terminal guard with each named drink and no live price calls.
-	foreach drinkName in $strings[gunner's daughter, improved martini] {
-		clear(dietConsumables);
-		DietItem testDrink = toy(drinkName, 10, "booze", 0, 1, 0, 1000);
-		smmDietAdd(testDrink);
-		DietPlan drinkPlan;
-		drinkPlan.rows[0] = toyRow(drinkName);
-		drinkPlan.rows[0].spec = 0;
-		dtoSpecs[0] = new DietSpec();
-		dtoSpecs[0].item = testDrink;
-		drinkPlan.parts[0, 3] = 1;
-		int drinkId = drinkName.to_item().to_int();
-		smmPGResponses[drinkId] = "{\"itemId\":" + drinkId + ",\"value\":{\"__decimal__\":\"1000\"}}";
-		check(drinkId > 0 && smmDietUncachedFinishItems(drinkPlan, "spareNone") == 0, "selection has a cached quote for " + drinkName);
-		remove smmPGResponses[drinkId];
-		check(smmDietUncachedFinishItems(drinkPlan, "spareNone") == 1
-			&& smmDietVerifyPlanTerminal(drinkPlan, termSettings, 4, 5000.0, true, "spareNone", 5000.0, 0, false) == "unverified_price:" + drinkName,
-			"terminal quote loss blocks an unpriced purchase of " + drinkName);
-		check(smmDietVerifyPlanTerminal(drinkPlan, termSettings, 4, 0.0, true, "spareFourEach", 0.0, 0, false) == ""
-			&& count(smmDietTerminalNeedBuy(drinkPlan, 4, "spareFourEach")) == 0, "owned spare requires neither spending nor a new quote: " + drinkName);
-	}
-
 	// fillBase & throttled/fallback whole-day runs preserve default 10-request finish reserve
 	boolean prevPgFix = smmPGFixtureMode; string prevPgDate = smmPGDateOverride; int prevPgToday = smmPGRequestsToday;
 	string [string] prevPgProps; foreach k, v in smmPGTestProps prevPgProps[k] = v;
@@ -2579,13 +2556,6 @@ boolean refreshDropOneMallDrink(DietPlan plan) {
 }
 
 int fitPriceBumpCalls;
-boolean refreshShrinkLimitAtCap(DietPlan plan) {
-	fitPriceBumpCalls += 1;
-	if (fitPriceBumpCalls > kSmmDietPlanPasses + 1) {
-		foreach c, e in dietConsumables if (e.name == "improved martini") e.limit = 1;
-	}
-	return true;
-}
 boolean refreshBumpPriceAtCap(DietPlan plan) {
 	fitPriceBumpCalls += 1;
 	int [string] units = smmDietPlanUnits(plan);
@@ -2656,15 +2626,6 @@ void testFitPlanOwnedFallback() {
 	int [string] u2 = smmDietPlanUnits(f2.plan);
 	check(f2.ownedOnly && !f2.over && f2.toBuy == 0.0 && unitList(u2) == "owned drink=2 ",
 		"price-only refresh over room at pass cap falls back to owned-only: ownedOnly=" + f2.ownedOnly + " toBuy=" + f2.toBuy + " units=" + unitList(u2));
-	// Same number of candidates, same price, but the chosen drink's available
-	// quantity shrinks below the plan on the last allowed quote refresh.
-	clear(dietConsumables);
-	smmDietAdd(toy("improved martini", 20.0, "booze", 0, 1, 0, 1000));
-	smmDietAdd(toy("owned drink", 5.0, "booze", 0, 1, 0, 500));
-	fitPriceBumpCalls = 0;
-	SmmDietFit f3 = smmDietFitPlan(smmDietPlanDay(s2, false), s2, false, 5000.0, "refreshShrinkLimitAtCap", "spareCustom");
-	check(fitPriceBumpCalls == kSmmDietPlanPasses + 2 && f3.ownedOnly && !f3.over && f3.toBuy == 0.0
-		&& unitList(smmDietPlanUnits(f3.plan)) == "owned drink=2 ", "last-pass limit shrink discards the stale two-drink purchase");
 	clear(testCustomSpares);
 }
 

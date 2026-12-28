@@ -9,7 +9,7 @@
 // crimbo.* task that has more than one BEGIN in an epoch, reports what each
 // later run did:
 //   craft: "made ...", "crafted ..."
-//   list:  "listed ...", "repriced ..." (except a verified same-stock gem reprice)
+//   list:  "listed ...", "repriced ..."
 //   spend: "used ... chicken vapor", "deferred rubies retry used ...",
 //          "bought ...", "read ..." (a grimoire copy), or Meat on hand +
 //          closet + storage lower at the run's END than at its BEGIN.
@@ -211,46 +211,13 @@ function evidenceFindings(lines) {
     return findings;
 }
 
-// #750. A fresh ask from this store pass can explain one price change only.
-// Reconstruct smmDCGemAskFrom's depth, own lot and price checks. Any other
-// mutation, parked lot, blocked quote, or missing evidence stays a finding.
-function verifiedReprice(run, line, quotes) {
-    if (run.task !== 'crimbo.store' || !run.end) return false;
-    const action = /^repriced ([1-9]\d*) (Hell (?:diamond|sapphire|ruby|emerald|hematite|amethyst)) in shop to ([1-9]\d*)$/.exec(line.note);
-    if (!action) return false;
-    const [, count, gem, price] = action;
-    const quote = quotes.get(gem);
-    quotes.delete(gem);
-    if (!quote || quote.turns !== line.turns || quote.seq >= line.seq) return false;
-    const m = /^gem ask Hell \w+: ask (\d+), searched (\d+) \(depth (\d+)\), 200-unit tier (\d+|none), 2000-unit tier (\d+|none), cached (?:none|\d+ \(\d+(?:\.\d+)? days old\)), fifth unit after (?:none|\d+), day average (\d+), lot (\d+) at (\d+)(?: \(\d+ a buyer\))?$/.exec(quote.note);
-    if (!m) return false;
-    const [, ask, searched, depth, tier200, tier2000, average, lot, oldPrice] = m;
-    const diamond = gem === 'Hell diamond';
-    return [ask, searched, average, lot, oldPrice].every(v => Number.isSafeInteger(+v) && +v > 0)
-        && lot === count && price === ask && +oldPrice !== +ask && +oldPrice < 1000000
-        && depth === (diamond ? '200' : '2000') && searched === (diamond ? tier200 : tier2000)
-        && +ask === +searched - 1 && 2 * +ask >= +average;
-}
-
-function rerunFindings(lines, reprices = []) {
+function rerunFindings(lines) {
     const findings = evidenceFindings(lines);
     for (const { run, why } of laterRuns(lines)) {
         if (why) continue;
         const n = run.n;
-        const quotes = new Map();
-        const changed = new Set();
         for (const note of run.notes) {
             if (note.event !== 'NOTE') continue;
-            const quote = /^gem ask (Hell \w+):/.exec(note.note);
-            if (quote) quotes.set(quote[1], note);
-            const mutation = /^(?:listed|repriced) \d+ (Hell \w+) /.exec(note.note);
-            if (mutation && !changed.has(mutation[1])) {
-                changed.add(mutation[1]);
-                if (verifiedReprice(run, note, quotes)) {
-                    reprices.push({ epoch: run.epoch, task: run.task, run: n, seq: note.seq, note: note.note });
-                    continue;
-                }
-            }
             for (const [kind, re] of ACTIONS) {
                 if (re.test(note.note)) { findings.push({ epoch: run.epoch, task: run.task, run: n, kind, seq: note.seq, note: note.note }); break; }
             }
@@ -296,10 +263,9 @@ function main(argv) {
         const texts = files.map(f => fs.readFileSync(f, 'utf8'));
         lines = mergeJournals(texts);
     } catch (e) { process.stderr.write(String(e.message) + '\n'); return 2; }
-    const reprices = [];
-    const findings = rerunFindings(lines, reprices);
+    const findings = rerunFindings(lines);
     const epochs = rerunEpochs(lines);
-    if (json) process.stdout.write(JSON.stringify({ rerunEpochs: Object.fromEntries(epochs), findings, reprices }, null, 2) + '\n');
+    if (json) process.stdout.write(JSON.stringify({ rerunEpochs: Object.fromEntries(epochs), findings }, null, 2) + '\n');
     else {
         if (epochs.size === 0 && findings.length === 0) process.stdout.write('no Crimbo task ran twice in one epoch\n');
         let judged = 0;
@@ -307,9 +273,6 @@ function main(argv) {
             judged += e.judged.length;
             process.stdout.write(epoch + ': ' + e.judged.length + ' rerun(s) judged' + (e.judged.length ? ' (' + e.judged.join(', ') + ')' : '') + '\n');
             for (const u of e.unjudged) process.stdout.write(epoch + ': not a rerun: ' + u + '\n');
-        }
-        for (const r of reprices) {
-            process.stdout.write([r.epoch, r.task, 'run ' + r.run, 'verified reprice', r.seq, r.note].join('\t') + '\n');
         }
         for (const f of findings) {
             process.stdout.write([f.epoch, f.task, f.run > 0 ? 'run ' + f.run : 'evidence', f.kind, f.seq, f.note].join('\t') + '\n');
