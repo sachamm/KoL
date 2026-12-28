@@ -103,6 +103,8 @@ void main() {
  check(smmIRReplacementPrices[testBall] == 12345 && !(smmIRPrices contains testBall), "explicit museumCopyValue override preserved under reserve-floor denial");
  remove smmIRTestProps[ovKey]; smmIRPropTestMode = prevPropM; clear(smmIRPrices); clear(smmIRReplacementPrices);
  smmIRQuotes = 0; smmPricegunMarkFinishTerminal();
+ check(!smmPGAdmitNow("normal"), "craft reserve remains after finish releases");
+ smmPricegunMarkCraftTerminal();
  SmmNRMarket recM = smmIRMarket(testBall);
  check(recM.valid && recM.price > 0 && smmIRQuotes == 1 && (smmIRMarkets contains testBall), "post-release smmIRMarket fetches once & memoizes");
  map_to_file(emptyPg, smmPGFileOverride); clear(smmPGTestProps); clear(smmPGResponses); clear(smmPGFailed);

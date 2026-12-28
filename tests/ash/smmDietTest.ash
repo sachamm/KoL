@@ -1949,6 +1949,8 @@ void testNightcapPreflightAndMuseumCredits() {
 
 		// Grid refresh callback fetches uncached items up to normal reserve floor (487/500 = 500 - 10 finish - 3 audit)
 		smmPGRequestsToday = 484; smmPGTestProps[kSmmPGRequestsKey] = "484";
+		check(!smmPGAdmitNow("normal"), "active craft reserve denies diet at 484");
+		smmPricegunMarkCraftTerminal();
 		smmDietGridLiveCap = p714Lim; smmDietGridLiveBaseReqs = 484; smmDietGridLiveSpareFn = "spareNone";
 		try {
 			smmDietRefreshPlanPricesGrid(p714Plan);

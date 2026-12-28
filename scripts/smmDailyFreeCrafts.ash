@@ -1347,6 +1347,366 @@ boolean smmDFCBuyFenced() {
 	return smmDGet(kSmmDBuyFenceKey) != "" || smmSpendDryRun() || smmDSpendReady() != "";
 }
 
+// The digest is screening evidence only. Never feed yesterday's quotes back
+// into Pricegun, spending, or an executable candidate. Key zero is the cursor.
+record SmmDFCQuote {
+	int day;
+	string response;
+	boolean winner;
+	boolean partial;
+	int cursor;
+	string epoch;
+	string playerClass;
+	string mode;
+	float cost;
+	int stock;
+	int listing;
+	int band;
+	int gap;
+	boolean blocked;
+	int cooks;
+	int mixes;
+	int smiths;
+	int general;
+	int extra;
+	boolean inconsistent;
+	boolean blockedGeneral;
+	boolean blockedSmith;
+};
+int smmDFCDigestWrites;
+int smmDFCSamples;
+string smmDFCDigestFileOverride;
+string smmDFCDigestFile() {
+	return smmDFCDigestFileOverride != "" ? smmDFCDigestFileOverride : "smm-freecraft-market-v1-" + my_id() + ".txt";
+}
+
+int smmDFCLaneEnd(int budget, int lane) {
+	return lane == 0 ? budget * 4 / 10 : lane == 1 ? budget * 7 / 10 : budget;
+}
+
+float smmDFCResaleCapacity(int volume, int stock, int horizon, float share, int copies) {
+	if (share <= 0 || horizon <= 0 || copies <= 0 || volume < 14) return 0.0;
+	int capacity = smmDailyLiquidCapacity(volume, horizon, share);
+	return min(volume * min(0.25, share) / 14.0 / copies, max(0, capacity - stock) / to_float(copies));
+}
+
+SmmNRMarket smmDFCMarket(SmmDFCQuote q, item it, int today) {
+	if (q.day > today || today - q.day >= 14) return new SmmNRMarket();
+	return smmNRMarketFrom(q.response, floor(smmPricegunParseAverage(q.response, it.to_int())), today);
+}
+
+// Bound *requests*, including failed requests, not products visited. Cached
+// answers are free. A denied refresh does not erase an older observation.
+boolean smmDFCRefreshQuote(SmmDFCQuote [int] quotes, item it, int today, int stopAt) {
+	if (!it.tradeable) return true;
+	int id = it.to_int();
+	if (!(smmPGResponses contains id) && smmPGRequests >= stopAt) return false;
+	string answer = smmPricegunResponse(it);
+	if (!(smmPGResponses contains id)) return false;
+	quotes[id].day = today;
+	quotes[id].response = answer;
+	return true;
+}
+
+// Expire priority before merging today's cache. A new price alone is not
+// a new profitability observation. Ineligible products lose their priority.
+void smmDFCExpireWinners(SmmDFCQuote [int] quotes, int today, string playerClass) {
+	foreach id, q in quotes {
+		if (q.mode == "" || q.day > today || today - q.day >= 14 || quotes[0].playerClass != playerClass)
+			q.winner = false;
+		q.mode = "";
+	}
+}
+
+// Resume a split batch from the digest without changing the original quote
+// date or putting old evidence in the live Pricegun cache.
+boolean smmDFCRecentQuote(SmmDFCQuote q, item it, int today) {
+	return q.day <= today && today - q.day < 14 && smmPGUsable(it.to_int(), q.response);
+}
+
+void smmDFCDiscover(SmmDFCQuote [int] quotes, item [int] products, boolean [item] projects, int budget, int today) {
+	int start = smmPGRequests;
+	// Divide only the allowance actually available after the other tiers.
+	budget = min(budget, smmPGAdmitRemainingNow("craft"));
+	int n = count(products);
+	if (budget <= 0 || n == 0) return;
+	int cursor = max(0, quotes[0].cursor) % n;
+	for (int lane = 0; lane < 3; lane++) {
+		int stopAt = start + smmDFCLaneEnd(budget, lane);
+		for (int j = 0; j < n && smmPGRequests < stopAt; j++) {
+			int pos = lane == 2 ? (cursor + j) % n : j;
+			item it = products[pos];
+			if (lane == 0 && !quotes[it.to_int()].winner) continue;
+			if (lane == 1 && !projects[it]) continue;
+			int id = it.to_int();
+			boolean resume = quotes[id].partial && smmDFCRecentQuote(quotes[id], it, today);
+			boolean answered = resume || smmDFCRefreshQuote(quotes, it, today, stopAt);
+			// A breaker or external runtime can consume the remaining allowance.
+			// Leave the first denied product at the head of the next rotation.
+			if (!answered && smmPricegunLastThrottled()) return;
+			if (lane == 2) quotes[0].cursor = (pos + 1) % n;
+			if (!answered) continue;
+			quotes[id].partial = false;
+			SmmNRMarket m = smmDFCMarket(quotes[id], it, today);
+			if (m.volume < (projects[it] ? 5 : 14)) continue;
+			foreach ing, qty in smmDFCResolvedInputs(it) {
+				if (resume && smmDFCRecentQuote(quotes[ing.to_int()], ing, today)) continue;
+				if (smmDFCRefreshQuote(quotes, ing, today, stopAt)) continue;
+				quotes[id].partial = true;
+				// Retry budget-limited work first. A failed request must not
+				// pin the rotation indefinitely to an unavailable ingredient.
+				if (lane == 2 && (smmPGRequests >= stopAt && !(smmPGFailed contains ing.to_int())
+						|| smmPricegunLastThrottled())) {
+					quotes[0].cursor = pos;
+					return;
+				}
+				break;
+			}
+		}
+	}
+}
+
+record SmmDFCScreen {
+	item product;
+	string mode;
+	int band; // 0 unknown, 1 below ten, 2 top ten, 3 first
+	float net;
+	float demand;
+	float fill;
+	boolean blocked;
+};
+
+record SmmDFCModel {
+	float net;
+	float used;
+	float fill;
+	boolean unknown;
+};
+
+SmmDFCModel smmDFCModelFrom(SmmDFCScreen [int] rows, SmmDFCPools pools, int extra, int threshold, boolean assumeUnknown) {
+	SmmDFCModel out;
+	if (pools.inconsistent || pools.blockedGeneral) return out;
+	float [string] dedicated;
+	dedicated[kSmmDFCModeCooking] = smmDFCCookingOnlyRemaining(pools);
+	dedicated[kSmmDFCModeMixing] = smmDFCMixingOnlyRemaining(pools);
+	dedicated[kSmmDFCModeGeneral] = smmDFCSmithRemaining(pools);
+	float shared = smmDFCGeneralRemaining(pools) + max(0, extra);
+	foreach i, row in rows {
+		if (row.blocked || row.net <= 0 || row.demand <= 0) continue;
+		if (row.mode == kSmmDFCModeGeneral && pools.blockedSmith) continue;
+		if (row.band == 0 ? !assumeUnknown : row.band < threshold) continue;
+		float own = min(row.demand, dedicated[row.mode]);
+		float common = min(row.demand - own, shared);
+		if (own + common <= 0) continue;
+		dedicated[row.mode] -= own;
+		shared -= common;
+		out.used += own + common;
+		out.net += row.net * (own + common);
+		out.fill += row.fill;
+		if (row.band == 0) out.unknown = true;
+	}
+	return out;
+}
+
+string smmDFCScenario(string label, SmmDFCModel model, int available) {
+	return label + " | " + round(model.net) + " | " + round(model.used * 10) / 10.0 + "/" + available
+		+ " | " + round(model.fill) + (model.unknown ? " + unknown gaps (rank proof required)" : "");
+}
+
+void smmDFCScenarios(SmmDFCScreen [int] rows, SmmDFCPools pools, int extra) {
+	sort rows by -value.net;
+	int passive = smmDFCAuditRemaining(pools);
+	print("Modeled before fills, assuming all safety gates pass. Unknown ranks never authorize sales.");
+	print("Scenario | Meat/day | charges used/available | one-time fill (Meat)");
+	print(smmDFCScenario("1 after fills + hypothetical Inigo", smmDFCModelFrom(rows, pools, extra, 1, true), passive + extra));
+	print(smmDFCScenario("2 after fills, passive", smmDFCModelFrom(rows, pools, 0, 1, true), passive));
+	print(smmDFCScenario("3 assume unranked top ten + hypothetical Inigo", smmDFCModelFrom(rows, pools, extra, 2, true), passive + extra));
+	print(smmDFCScenario("4 assume unranked top ten, passive", smmDFCModelFrom(rows, pools, 0, 2, true), passive));
+	print(smmDFCScenario("4b verified top ten, passive", smmDFCModelFrom(rows, pools, 0, 2, false), passive));
+	print(smmDFCScenario("4b verified top ten + hypothetical Inigo", smmDFCModelFrom(rows, pools, extra, 2, false), passive + extra));
+	print(smmDFCScenario("5 locked report", new SmmDFCModel(), passive));
+	print(smmDFCScenario("5 hypothetical first only", smmDFCModelFrom(rows, pools, 0, 3, false), passive));
+}
+
+// Every scenario that counts a sale assumes at least a top-ten display,
+// even when existing eligible stock covers the entire gap.
+boolean smmDFCPostFillHold(string pause, int shown, int ten) {
+	return smmMuseumPauseHoldsFrom(pause, max(shown, ten), ten);
+}
+
+// Only the report samples shop, case and inventory state. Decisions can
+// replay that observation in the same epoch without triggering lazy fetches.
+void smmDFCSample(SmmDFCQuote [int] quotes, item it, string mode, int today, int budget, boolean fenced) {
+	int id = it.to_int();
+	SmmDFCQuote q = quotes[id];
+	q.mode = "";
+	q.winner = false;
+	SmmNRMarket m = smmDFCMarket(q, it, today);
+	if (m.price <= 0) return;
+	int [item] recipe = smmDFCResolvedInputs(it);
+	if (count(recipe) == 0) return;
+	float cost = 0.0;
+	int cash = 0;
+	foreach ing, qty in recipe {
+		SmmDFCQuote input = quotes[ing.to_int()];
+		float avg = input.day <= today && today - input.day < 14 ? smmPricegunParseAverage(input.response, ing.to_int()) : 0.0;
+		SmmDFCIngredientPlan plan = smmDFCPlanIngredientFrom(ing, qty, smmDFCLiveConsumableOwned(ing),
+			ing.tradeable, npc_price(ing), historical_price(ing), avg, autosell_price(ing), fenced, smmSpendBuyBlock(ing));
+		if (plan.buyLimit < 0 || !smmDFCLivePostBuyConsumable(ing, plan.toBuy, qty)) return;
+		cost += plan.totalCost;
+		cash += plan.cashCost;
+	}
+	if (cost > smmDSettingInt("freeCraftsMaxIngredientCost") || !smmDFCCashAllowedFrom(cash, budget, my_meat(), smmDFCMeatReserve(), fenced)) return;
+	SmmMuseumGoal g = smmMuseumGoal(it);
+	int shown = smmMuseumDisplay(it);
+	int ten = min(g.first, g.tenth);
+	q.band = !g.known || ten <= 0 ? 0 : shown >= g.first ? 3 : shown >= ten ? 2 : 1;
+	q.gap = q.band == 1 ? max(0, ten - shown - smmMuseumStock(it)) : 0;
+	q.stock = shop_amount(it) + max(0, smmMuseumStock(it) - max(0, ten - shown));
+	q.listing = shop_amount(it) > 0 ? shop_price(it) : 0;
+	q.blocked = smmSpendListBlocked(it, g) || smmDFCPostFillHold(smmMuseumPause(it), shown, ten)
+		|| (smmMuseumScarce(it) && q.band != 3)
+		|| (shop_amount(it) > 0 && q.listing <= 0);
+	q.cost = cost;
+	q.mode = mode;
+	q.epoch = smmDEpoch();
+	quotes[id] = q;
+}
+
+void smmDFCCollect(SmmDFCQuote [int] quotes, SmmDFCPools pools, int today) {
+	item [int] products;
+	boolean [item] projects;
+	boolean repair = get_property("autoRepairBoxServants").to_boolean();
+	boolean cook = smmDFCFreeCookIntrinsic(have_chef(), repair);
+	boolean mix = smmDFCFreeMixIntrinsic(have_bartender(), have_skill($skill[Cocktail Magic]), repair);
+	SmmDFCPrereqs p = smmDFCSnapshotPrereqsLive();
+	SmmDFCInterceptors x = smmDFCInterceptors(pools);
+	string [item] modes;
+	foreach it, meta in smmCraftRecipes {
+		if (!it.tradeable || !smmDFCMethodSafe(it, pools)) continue;
+		string ct = craft_type(it);
+		string mode = smmDFCCraftMode(ct, cook, mix, knoll_available());
+		if (mode == "" || smmDFCIntercepted(ct, x) || smmDFCBaseTurns(ct, cook, mix, knoll_available()) != 1) continue;
+		if (!smmDFCHasRecipePrereqsFrom(ct, p.ownedSkills, p.hasRange, p.hasCocktailKit, p.hasHammer, p.hasPliers)) continue;
+		products[count(products)] = it;
+		modes[it] = mode;
+		SmmMuseumGoal g = smmMuseumGoal(it);
+		projects[it] = g.known && smmMuseumDisplay(it) + smmMuseumStock(it) < g.first;
+	}
+	foreach id, old in quotes if (id > 0 && !(modes contains to_item(id))) old.winner = false;
+	smmDFCDiscover(quotes, products, projects, min(500, max(0, smmDSettingInt("freeCraftsMaxLookups"))), today);
+	int budget = smmSpendBudget();
+	boolean fenced = smmDFCBuyFenced();
+	foreach i, it in products smmDFCSample(quotes, it, modes[it], today, budget, fenced);
+	SmmDFCQuote header;
+	header.cursor = quotes[0].cursor;
+	header.epoch = smmDEpoch();
+	header.playerClass = my_class().to_string();
+	header.inconsistent = pools.inconsistent;
+	header.blockedGeneral = pools.blockedGeneral;
+	header.blockedSmith = pools.blockedSmith;
+	header.cooks = smmDFCCookingOnlyRemaining(pools);
+	header.mixes = smmDFCMixingOnlyRemaining(pools);
+	header.smiths = pools.blockedSmith ? 0 : smmDFCSmithRemaining(pools);
+	header.general = smmDFCGeneralRemaining(pools);
+	if (have_skill($skill[Inigo's Incantation of Inspiration]))
+		header.extra = max(0, 5 - get_property("_inigosCasts").to_int()) * turns_per_cast($skill[Inigo's Incantation of Inspiration]) / 5;
+	quotes[0] = header;
+}
+
+SmmDFCPools smmDFCReplayPools(SmmDFCQuote h) {
+	SmmDFCPools pools;
+	pools.inconsistent = h.inconsistent;
+	pools.blockedGeneral = h.blockedGeneral;
+	pools.blockedSmith = h.blockedSmith;
+	pools.cookbookbat = h.cooks;
+	pools.oldSchool = h.mixes;
+	pools.anvil = h.smiths;
+	pools.rapid = h.general;
+	return pools;
+}
+
+int [item] smmDFCTestHistorical;
+SmmDFCScreen [int] smmDFCShowMarket(SmmDFCQuote [int] quotes, int today) {
+	SmmDFCQuote h = quotes[0];
+	SmmDFCPools pools = smmDFCReplayPools(h);
+	SmmDFCScreen [int] rows;
+	int [int] bands;
+	int screened = 0;
+	int projects = 0;
+	int blocked = 0;
+	foreach it, meta in smmCraftRecipes {
+		SmmDFCQuote q = quotes[it.to_int()];
+		if (q.mode == "" || q.epoch != smmDEpoch() || q.band < 0 || q.band > 3 || q.cost < 0) continue;
+		SmmNRMarket m = smmDFCMarket(q, it, today);
+		int ask = smmDFCDigestFileOverride != "" && smmDFCTestHistorical contains it
+			? smmDFCTestHistorical[it] : historical_price(it);
+		if (q.gap > 0 && m.volume >= 5 && m.price > 0) {
+			projects += 1;
+			print("Museum project " + it + " | top-ten gap " + q.gap + " | cost/craft " + round(q.cost));
+		}
+		if (ask <= 0 || m.price <= 0 || ask > 1.25 * m.price) continue;
+		int sale = smmDFCExecutableResalePriceFrom(m.price, ask, q.listing > 0 ? 1 : 0, q.listing);
+		int copies = smmDFCExpectedYield(meta, my_class());
+		float net = sale * to_float(copies) - q.cost;
+		if (net < max(smmDSettingInt("freeCraftsMinProfit"), 0.10 * q.cost)) continue;
+		screened += 1;
+		bands[q.band] += 1;
+		if (!m.valid) continue;
+		float demand = smmDFCResaleCapacity(m.volume, q.stock, smmEconLiquidHorizonDays(), smmEconMarketShare(), copies);
+		if (demand <= 0) continue;
+		if (q.blocked) blocked += 1;
+		quotes[it.to_int()].winner = !q.blocked;
+		float fill = ((q.gap + copies - 1) / copies) * q.cost;
+		rows[count(rows)] = new SmmDFCScreen(it, q.mode, q.band, net, demand, fill, q.blocked);
+		print(it + " | net/craft " + round(net) + " | charges/day " + round(demand * 100) / 100.0
+			+ " | fill " + (q.band == 0 ? "unknown" : round(fill).to_string()) + (q.blocked ? " | blocked" : ""));
+	}
+	print("Free crafts " + my_class() + " screening estimate " + screened + " (unknown / below ten / top ten / first: "
+		+ bands[0] + "/" + bands[1] + "/" + bands[2] + "/" + bands[3] + "), steady eligible " + (count(rows) - blocked) + ", blocked " + blocked + ", Museum projects " + projects);
+	smmDFCScenarios(rows, pools, h.extra);
+	SmmDFCScreen [int] withoutPie;
+	foreach i, row in rows {
+		if (row.product != $item[Jarlsberg's key lime pie]) withoutPie[count(withoutPie)] = row;
+		else if (!row.blocked && row.fill > 0 && row.net * row.demand > 0)
+			print("Pie fill payback at full demand before risk: " + round(row.fill / (row.net * row.demand)) + " days. Do not fill for resale.");
+	}
+	if (count(withoutPie) < count(rows))
+		print(smmDFCScenario("2 excluding pie", smmDFCModelFrom(withoutPie, pools, 0, 1, true), smmDFCAuditRemaining(pools)));
+	print("Verify spatula demand and inputs, then unknown ranks. dc refresh enrolls purchases and requires separate authorization.");
+	if (my_class() != $class[Sauceror]) print("SX3 uses base yield here. Only a Sauceror would receive triple yield.");
+	return rows;
+}
+
+SmmDFCScreen [int] smmDFCMarketReport(boolean discover) {
+	SmmDFCScreen [int] rows;
+	SmmDFCQuote [int] quotes;
+	file_to_map(smmDFCDigestFile(), quotes);
+	int today = now_to_int() / 86400000;
+	if (!smmCraftLoad()) { print("Free crafts: missing recipe data"); return rows; }
+	if (discover) {
+		smmDFCSamples += 1;
+		smmDFCExpireWinners(quotes, today, my_class().to_string());
+		smmPGLoad();
+		smmPGMergeDisk();
+		foreach id, response in smmPGResponses {
+			quotes[id].day = today;
+			quotes[id].response = response;
+		}
+		smmDFCCollect(quotes, smmDFCReadPools(), today);
+	} else {
+		print("Free crafts: same-day report snapshot, historical prices only. No ranking refresh or purchases.");
+		if (quotes[0].epoch != smmDEpoch() || quotes[0].playerClass != my_class().to_string()) {
+			print("No same-day craft observations. Estimates unavailable. Report income 0.");
+			return rows;
+		}
+	}
+	rows = smmDFCShowMarket(quotes, today);
+	if (discover) smmDFCDigestWrites += 1;
+	if (discover && !map_to_file(quotes, smmDFCDigestFile())) print("Could not persist craft market digest", "red");
+	return rows;
+}
+
 SmmDFCResult smmDFCProcess(string taskId, boolean simulate) {
 	SmmDFCResult res;
 	string modeSetting = smmDFCNormalizeMode(smmDSetting("freeCrafts"));
@@ -1393,6 +1753,11 @@ SmmDFCResult smmDFCProcess(string taskId, boolean simulate) {
 		return res;
 	}
 
+	if (!simulate && !(smmDTestMode && smmDFCTestCandidatesOverride)) {
+		smmDFCMarketReport(!smmDIsDryRun() && !smmSpendDryRun());
+		res.note = "report only, no crafts or purchases";
+		return res;
+	}
 	int minProfit = max(0, smmDSettingInt("freeCraftsMinProfit"));
 	int maxLookups = max(0, smmDSettingInt("freeCraftsMaxLookups"));
 	int maxIngCost = max(1, smmDSettingInt("freeCraftsMaxIngredientCost"));
@@ -1646,11 +2011,13 @@ string smmDFCReady() {
 SmmDFCResult smmDFCExecute(string taskId) {
 	boolean previous = smmMuseumSetCacheOnly(true);
 	boolean readOnly = smmSpendSetReadOnly(true);
+	string prevTier = smmPricegunSetContext("craft");
 	try {
 		if (smmDFCNormalizeMode(smmDSetting("freeCrafts")) == "act")
 			smmDFCNote(taskId, "act is locked; reporting only");
 		return smmDFCProcess(taskId, false);
 	} finally {
+		smmPricegunSetContext(prevTier);
 		smmSpendSetReadOnly(readOnly);
 		smmMuseumSetCacheOnly(previous);
 	}
@@ -1658,5 +2025,10 @@ SmmDFCResult smmDFCExecute(string taskId) {
 
 void smmDFCRun() {
 	try { smmDFCExecute("free.crafts"); }
-	finally { smmPricegunFlush(); }
+	finally {
+		if (!smmDIsDryRun()) {
+			smmPricegunMarkCraftTerminal();
+			smmPricegunFlush();
+		}
+	}
 }

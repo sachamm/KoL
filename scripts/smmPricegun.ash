@@ -20,12 +20,15 @@ import <smmExternal.ash> // smmExternalVisit
 string [int] smmPGResponses;   // item id -> answer; "" when Pricegun had none
 int smmPGUnsaved;              // answers not yet written to the file
 boolean smmPGFileLoaded;
+int smmPGWrites; // attempted preference and cache writes, observable by offline tests
 int smmPGRequests;             // live requests sent by this runtime, all days (tests read it)
 int smmPGRequestsToday;        // live requests sent by this runtime this KoL day
 int smmPGFailuresInARow;
 string kSmmPGLastKey = "_smm.pricegun.last"; // now_to_int() of the last live request
 string kSmmPGRequestsKey = "_smm.pricegun.requests"; // live requests today, this session's scripts
 string kSmmPGTornSeenKey = "_smm.pricegun.tornSeen"; // the cut day file a flush already left alone (any script)
+string kSmmPGCraftReleasedKey = "_smm.pricegun.craftReleased";
+string kSmmPGCraftUsedKey = "_smm.pricegun.craftUsed";
 string kSmmPGNormalUsedKey = "_smm.pricegun.normalUsed"; // day|count
 string kSmmPGFinishUsedKey = "_smm.pricegun.finishUsed"; // day|count
 string kSmmPGAuditUsedKey = "_smm.pricegun.auditUsed"; // day|count
@@ -38,7 +41,7 @@ int kSmmPGFinishMaxReserve = 10;
 int kSmmPGAuditDefaultReserve = 3;
 string smmPGLoadedDay;         // the KoL day smmPGResponses belongs to
 boolean [int] smmPGFailed;     // items whose request failed this run (not saved)
-string smmPGContext = "normal"; // active tier: normal | finish | audit | cacheonly
+string smmPGContext = "normal"; // active tier: normal | craft | finish | audit | cacheonly
 boolean smmPGLastDenied;        // true when last lookup returned "" due to cacheonly or tier/limit denial
 
 // Test seam: in fixture mode answers come from smmPGFixture and no request
@@ -51,6 +54,7 @@ string [string] smmPGTestProps; // fixture mode: preferences, since logged out n
 
 string smmPGProp(string key) { return smmPGFixtureMode ? smmPGTestProps[key] : get_property(key); }
 void smmPGSetProp(string key, string value) {
+	smmPGWrites += 1;
 	if (smmPGFixtureMode) smmPGTestProps[key] = value;
 	else set_property(key, value);
 }
@@ -138,6 +142,7 @@ void smmPricegunFlush() {
 	// Another runtime's real answer wins over this one's empty one.
 	foreach id, response in smmPGResponses
 		if (response != "" || !(merged contains id)) merged[id] = response;
+	smmPGWrites += 1;
 	if (smmPGWriteFile(merged, smmPGDay())) {
 		smmPGUnsaved = 0;
 		if (smmPGFileTorn) smmPGSetProp(kSmmPGTornSeenKey, ""); // repaired: a later cut copy starts afresh
@@ -148,7 +153,7 @@ void smmPricegunFlush() {
 string smmPricegunContext() { return smmPGContext; }
 string smmPricegunSetContext(string tier) {
 	string prev = smmPGContext;
-	smmPGContext = (tier == "normal" || tier == "finish" || tier == "audit" || tier == "cacheonly") ? tier : "normal";
+	smmPGContext = (tier == "craft" || tier == "normal" || tier == "finish" || tier == "audit" || tier == "cacheonly") ? tier : "normal";
 	return prev;
 }
 boolean smmPricegunLastThrottled() { return smmPGLastDenied; }
@@ -161,7 +166,7 @@ int smmPGParseDayCount(string raw, string day, int fallback) {
 }
 int smmPGTierUsedToday(string key) { return smmPGParseDayCount(smmPGProp(key), smmPGDay(), 0); }
 void smmPGBumpTierUsed(string tier) {
-	string key = tier == "finish" ? kSmmPGFinishUsedKey : (tier == "audit" ? kSmmPGAuditUsedKey : kSmmPGNormalUsedKey);
+	string key = tier == "craft" ? kSmmPGCraftUsedKey : tier == "finish" ? kSmmPGFinishUsedKey : (tier == "audit" ? kSmmPGAuditUsedKey : kSmmPGNormalUsedKey);
 	string day = smmPGDay();
 	smmPGSetProp(key, day + "|" + (smmPGParseDayCount(smmPGProp(key), day, 0) + 1));
 }
@@ -173,16 +178,32 @@ void smmPricegunMarkAuditTerminal() { smmPGSetProp(kSmmPGAuditDoneKey, smmPGDay(
 boolean smmPGFinishTerminalNow() { return smmPGDayMatches(smmPGProp(kSmmPGFinishReleasedKey), smmPGDay()); }
 boolean smmPGAuditTerminalNow() { return smmPGDayMatches(smmPGProp(kSmmPGAuditDoneKey), smmPGDay()); }
 
+int smmPGCraftReserveFrom(string retire, string mode) {
+	return retire == "true" || mode == "act" ? 60 : 30;
+}
+void smmPricegunMarkCraftTerminal() { smmPGSetProp(kSmmPGCraftReleasedKey, smmPGDay()); }
+boolean smmPGCraftTerminalNow() {
+	string task = smmPGProp("smm.daily.task.free.crafts");
+	return task == "off" || task == "dry" || smmPGProp("smm.daily.freeCrafts") == "off"
+		|| smmPGDayMatches(smmPGProp(kSmmPGCraftReleasedKey), smmPGDay());
+}
+
 int smmPGAdmitRemainingFrom(string tier, int totalUsed, int finishUsed, int auditUsed,
-		int finishReserve, int auditReserve, boolean finishTerminal, boolean auditTerminal, int dailyLimit) {
+		int finishReserve, int auditReserve, boolean finishTerminal, boolean auditTerminal, int craftUsed, int craftReserve, boolean craftTerminal, int dailyLimit) {
 	if (tier == "cacheonly") return 0;
 	int used = max(0, totalUsed);
 	if (used >= dailyLimit) return 0;
 	int finishHeld = finishTerminal ? 0 : max(0, max(0, finishReserve) - max(0, finishUsed));
 	int auditHeld = auditTerminal ? 0 : max(0, max(0, auditReserve) - max(0, auditUsed));
-	if (tier == "normal") return max(0, dailyLimit - used - finishHeld - auditHeld);
-	if (tier == "finish") return max(0, dailyLimit - used - auditHeld);
-	return tier == "audit" ? max(0, dailyLimit - used - finishHeld) : 0;
+	if (tier != "normal" && tier != "craft" && tier != "finish" && tier != "audit") return 0;
+	int craftHeld = craftTerminal ? 0 : max(0, craftReserve - max(0, craftUsed));
+	return max(0, dailyLimit - used - (tier == "finish" ? 0 : finishHeld)
+		- (tier == "audit" ? 0 : auditHeld) - (tier == "craft" ? 0 : craftHeld));
+}
+
+int smmPGAdmitRemainingFrom(string tier, int totalUsed, int finishUsed, int auditUsed,
+		int finishReserve, int auditReserve, boolean finishTerminal, boolean auditTerminal, int dailyLimit) {
+	return smmPGAdmitRemainingFrom(tier, totalUsed, finishUsed, auditUsed, finishReserve, auditReserve, finishTerminal, auditTerminal, 0, 0, true, dailyLimit);
 }
 
 int smmPGAdmitRemainingNow(string tier) {
@@ -191,7 +212,15 @@ int smmPGAdmitRemainingNow(string tier) {
 		smmPGTierUsedToday(kSmmPGFinishUsedKey), smmPGTierUsedToday(kSmmPGAuditUsedKey),
 		smmPGFinishReserveFrom(smmPGProp(kSmmPGFinishReserveKey), day),
 		smmPGAuditReserveFrom(smmPGProp(kSmmPGAuditReserveSettingKey)),
-		smmPGFinishTerminalNow(), smmPGAuditTerminalNow(), kSmmPGDailyRequests);
+		smmPGFinishTerminalNow(), smmPGAuditTerminalNow(), smmPGTierUsedToday(kSmmPGCraftUsedKey),
+		smmPGCraftReserveFrom(smmPGProp("smm.daily.retireLegacyFreeCrafting"), smmPGProp("smm.daily.freeCrafts")),
+		smmPGCraftTerminalNow(), kSmmPGDailyRequests);
+}
+
+boolean smmPGAdmitFrom(string tier, int totalUsed, int finishUsed, int auditUsed,
+		int finishReserve, int auditReserve, boolean finishTerminal, boolean auditTerminal, int craftUsed, int craftReserve, boolean craftTerminal, int dailyLimit) {
+	return smmPGAdmitRemainingFrom(tier, totalUsed, finishUsed, auditUsed, finishReserve, auditReserve, finishTerminal, auditTerminal,
+		craftUsed, craftReserve, craftTerminal, dailyLimit) > 0;
 }
 
 boolean smmPGAdmitFrom(string tier, int totalUsed, int finishUsed, int auditUsed,
@@ -200,14 +229,7 @@ boolean smmPGAdmitFrom(string tier, int totalUsed, int finishUsed, int auditUsed
 		finishReserve, auditReserve, finishTerminal, auditTerminal, dailyLimit) > 0;
 }
 
-boolean smmPGAdmitNow(string tier) {
-	string day = smmPGDay();
-	return smmPGAdmitFrom(tier, max(smmPGProp(kSmmPGRequestsKey).to_int(), smmPGRequestsToday),
-		smmPGTierUsedToday(kSmmPGFinishUsedKey), smmPGTierUsedToday(kSmmPGAuditUsedKey),
-		smmPGFinishReserveFrom(smmPGProp(kSmmPGFinishReserveKey), day),
-		smmPGAuditReserveFrom(smmPGProp(kSmmPGAuditReserveSettingKey)),
-		smmPGFinishTerminalNow(), smmPGAuditTerminalNow(), kSmmPGDailyRequests);
-}
+boolean smmPGAdmitNow(string tier) { return smmPGAdmitRemainingNow(tier) > 0; }
 
 // One live request, spaced and never retried by KoLmafia (smmExternalVisit).
 string smmPGFetch(item it) {

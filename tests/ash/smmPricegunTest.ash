@@ -158,6 +158,11 @@ void main() {
 	foreach it in $items[ketchup, Mountain Stream soda, fortune cookie, Cloaca-Cola, Dyspepsi-Cola]
 		check(smmPricegunResponse(it)=="" && smmPricegunLastThrottled(),"normal tier denial: " + it);
 	check(smmPGRequests==reqBefore && smmPGFailuresInARow==0 && count(smmPGFailed)==0,"tier denials bypass breaker/failed");
+	check(!smmPGAdmitNow("finish") && smmPGCraftReserveFrom("", "") == 30
+		&& smmPGCraftReserveFrom("true", "") == 60 && smmPGCraftReserveFrom("", "act") == 60, "craft holds against finish");
+	check(smmPGAdmitRemainingFrom("craft", 450, 0, 0, 10, 3, false, false, 0, 30, false, 500) == 37
+		&& !smmPGAdmitFrom("normal", 459, 0, 0, 10, 3, false, false, 2, 30, false, 500), "craft usage decrements only its reserve");
+	smmPricegunMarkCraftTerminal();
 	string prevCtx = smmPricegunSetContext("finish");
 	check(smmPricegunResponse($item[ketchup])==smmPGFixture[$item[ketchup]] && smmPGRequests==reqBefore+1 && !smmPricegunLastThrottled(),"finish fetches previously denied item");
 	smmPricegunSetContext(prevCtx);

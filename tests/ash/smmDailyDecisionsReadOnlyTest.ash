@@ -15,12 +15,40 @@ string [string] smmRoSnapshot() {
 }
 
 void main() {
+	smmDFCDigestFileOverride = "zz_decisions_craft_fixture.txt";
+	SmmDFCQuote [int] digest;
+	digest[0].epoch = smmDEpoch();
+	digest[0].playerClass = my_class().to_string();
+	digest[0].mixes = 3;
+	digest[$item[gimlet].to_int()].epoch = smmDEpoch();
+	digest[$item[gimlet].to_int()].mode = kSmmDFCModeMixing;
+	int today = now_to_int() / 86400000;
+	int id = $item[gimlet].to_int();
+	digest[id].day = today;
+	digest[id].band = 2;
+	digest[id].cost = 1000;
+	smmDFCTestHistorical[$item[gimlet]] = 5000;
+	string history;
+	for (int d = 2; d <= 5; d++)
+		history += (d > 2 ? "," : "") + '{"date":"' + timestamp_to_date((today - d) * 86400000 + 43200000, "yyyy-MM-dd") + 'T00:00:00Z","volume":40}';
+	digest[id].response = '{"itemId":' + id + ',"value":5000,"sales":[{"unitPrice":{"__decimal__":"5000"}}],"history":[' + history + ']}';
+	if (!smmDFCMarket(digest[id], $item[gimlet], today).valid) abort("invalid market fixture");
+	if (!map_to_file(digest, smmDFCDigestFile())) abort("could not seed craft digest");
 	string [string] before = smmRoSnapshot();
 	string [int] marker;
 	marker[0] = "decisions read-only marker";
 	if (!map_to_file(marker, "zz_decisions_ro_marker.txt")) abort("could not write the marker file");
 	wait(1); // a later write has a later modification time than the marker
 	boolean ran = cli_execute("smmdaily decisions");
+	// Exercise the populated path too. The CLI uses a separate ASH runtime.
+	int requests = smmPGRequests;
+	int writes = smmPGWrites + smmDFCDigestWrites;
+	int samples = smmDFCSamples;
+	SmmDFCScreen [int] rows = smmDDecFreeCrafts();
+	SmmDFCModel ranked = smmDFCModelFrom(rows, smmDFCReplayPools(digest[0]), 0, 2, false);
+	if (count(rows) != 1 || rows[0].product != $item[gimlet] || rows[0].net != 4000
+			|| round(ranked.net) != 6857) abort("expected gimlet at 4000/craft and 6857/day");
+	ran = ran && requests == smmPGRequests && writes == smmPGWrites + smmDFCDigestWrites && samples == smmDFCSamples;
 	// Also exercise the Museum cache-only guard on real displayable items known
 	// to r29462 and later that have no stored Museum ranking: neither the store path nor
 	// the vapor-cost path may trigger smmMuseumLookup or mutate prefs/cache.

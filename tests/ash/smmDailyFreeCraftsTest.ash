@@ -956,6 +956,120 @@ void testTaskRegistration() {
 		"free.crafts runs after close.book and before close.store");
 }
 
+void testMarket() {
+	check(kSmmDPGCraftReleasedKey == kSmmPGCraftReleasedKey, "engine and standalone tier share the release key");
+	check(smmDFCLaneEnd(30, 0) == 12 && smmDFCLaneEnd(30, 1) == 21 && smmDFCLaneEnd(30, 2) == 30, "cumulative lookup lanes");
+	check(smmDFCResaleCapacity(13, 0, 30, 0.15, 1) == 0 && smmDFCResaleCapacity(14, 0, 30, 0.15, 1) > 0
+		&& smmDFCResaleCapacity(140, 0, 0, 0.15, 1) == 0 && smmDFCResaleCapacity(140, 0, 30, 0, 1) == 0
+		&& smmDFCResaleCapacity(140, 45, 30, 0.15, 1) == 0, "resale volume, horizon, share and stock guards");
+	SmmDFCPools p;
+	p.oldSchool = 1;
+	p.rapid = 1;
+	p.cookbookbat = 5;
+	float fractional = smmDFCResaleCapacity(140, 44, 30, 0.15, 3);
+	check(fractional > 0.33 && fractional < 0.34, "fractional daily charges with one remaining sale and triple yield");
+	SmmDFCScreen [int] rows;
+	rows[0] = new SmmDFCScreen($item[teflon spatula], kSmmDFCModeGeneral, 1, 36805, 1, 12900, false);
+	rows[1] = new SmmDFCScreen($item[Jarlsberg's key lime pie], kSmmDFCModeCooking, 1, 1588, 1, (166 - 7) * 3433, false);
+	rows[2] = new SmmDFCScreen($item[basic meat helmet], kSmmDFCModeGeneral, 0, 605, 1, 0, false);
+	rows[3] = new SmmDFCScreen($item[gimlet], kSmmDFCModeMixing, 2, 540, 3, 0, false);
+	SmmDFCModel all = smmDFCModelFrom(rows, p, 15, 1, true);
+	check(all.unknown && all.fill == 558747 && all.used == 6, "one-time fills plus unknown gaps");
+	SmmDFCModel ranked = smmDFCModelFrom(rows, p, 0, 2, false);
+	check(!ranked.unknown && ranked.fill == 0 && ranked.net == 1080 && ranked.used == 2, "verified ranks only, cooking cannot fund mixing");
+	check(smmDFCModelFrom(rows, p, 0, 3, false).used == 0, "first-only model excludes top ten");
+	smmPGFixtureMode = true;
+	smmPGFileOverride = "zz_craft_prices.txt";
+	smmPGDateOverride = "20261227";
+	smmDFCDigestFileOverride = "zz_craft_digest.txt";
+	smmPricegunSetContext("craft");
+	clear(smmPGTestProps);
+	smmPGLoad();
+	clear(smmPGResponses);
+	clear(smmPGFailed);
+	SmmDFCQuote [int] quotes;
+	item [int] products;
+	products[0] = $item[gimlet];
+	products[1] = $item[teflon spatula];
+	boolean [item] projects;
+	foreach i, it in products smmPGFixture[it] = '{"itemId":' + it.to_int() + '}';
+	int start = smmPGRequests;
+	smmPGTestProps[kSmmPGRequestsKey] = "486";
+	smmDFCDiscover(quotes, products, projects, 40, 100);
+	check(smmPGRequests == start + 1 && quotes[0].cursor == 1 && smmPGTierUsedToday(kSmmPGCraftUsedKey) == 1, "one admitted lookup preserves the first denied product");
+	check(!smmMuseumPauseHoldsFrom("top10", 7, 166) && !smmDFCPostFillHold("", 7, 166), "pre-fill and unpaused listings allowed");
+	quotes[products[0].to_int()].blocked = smmDFCPostFillHold("top10", 7, 166);
+	quotes[0].general = 5;
+	quotes[0].blockedSmith = true;
+	quotes[0].inconsistent = true;
+	quotes[0].blockedGeneral = true;
+	quotes[0].playerClass = "Turtle Tamer";
+	quotes[products[0].to_int()].winner = true;
+	quotes[products[0].to_int()].mode = kSmmDFCModeMixing;
+	check(map_to_file(quotes, smmDFCDigestFile()), "persist digest");
+	clear(quotes);
+	smmPGDateOverride = "20261228";
+	clear(smmPGTestProps);
+	smmPGLoad();
+	check(file_to_map(smmDFCDigestFile(), quotes) && quotes[0].cursor == 1, "restore cursor tomorrow");
+	SmmDFCScreen [int] paused;
+	paused[0] = rows[1];
+	paused[0].blocked = quotes[products[0].to_int()].blocked;
+	foreach extra in $ints[0,15] {
+		SmmDFCModel held = smmDFCModelFrom(paused, p, extra, 1, true);
+		check(held.used == 0 && held.net == 0 && held.fill == 0, "post-fill listing pause survives replay with extra charges " + extra);
+	}
+	SmmDFCPools replay = smmDFCReplayPools(quotes[0]);
+	check(replay.inconsistent && replay.blockedSmith && replay.blockedGeneral && smmDFCModelFrom(rows, replay, 15, 1, true).used == 0, "pool blocks survive digest replay");
+	replay.inconsistent = false;
+	replay.blockedGeneral = false;
+	SmmDFCScreen [int] smith;
+	smith[0] = rows[0];
+	check(smmDFCModelFrom(smith, replay, 0, 1, true).used == 0, "smith block also excludes general charges");
+	smmDFCExpireWinners(quotes, 101, "Sauceror");
+	check(!quotes[products[0].to_int()].winner, "different class drops priority");
+	clear(quotes);
+	file_to_map(smmDFCDigestFile(), quotes);
+	smmDFCExpireWinners(quotes, 114, "Turtle Tamer");
+	check(!quotes[products[0].to_int()].winner, "old winner expires even for the same class");
+	smmDFCDiscover(quotes, products, projects, 1, 101);
+	check(quotes[products[0].to_int()].day == 100 && quotes[products[1].to_int()].day == 101 && smmPGRequests == start + 2, "discovery continues across days");
+	smmPGDateOverride = "20261229";
+	smmPGLoad();
+	item output = products[0];
+	smmPGFixture[output] = '{"itemId":' + output.to_int() + ',"value":5000,"sales":[{"unitPrice":{"__decimal__":"5000"}}],"history":[{"date":"1970-04-11T00:00:00Z","volume":9}]}';
+	foreach ing, qty in smmCraftInputs(output) smmPGFixture[ing] = '{"itemId":' + ing.to_int() + '}';
+	remove products[1];
+	start = smmPGRequests;
+	smmDFCDiscover(quotes, products, projects, 2, 102);
+	check(smmPGRequests == start + 1, "nine sales skips resale ingredient requests");
+	projects[output] = true;
+	smmDFCDiscover(quotes, products, projects, 1, 102);
+	check(smmPGRequests == start + 2, "cached output plus one Museum ingredient consumes one lookup");
+	// One request each day, cold Pricegun cache and a reloaded digest.
+	clear(quotes);
+	clear(projects);
+	products[1] = $item[teflon spatula];
+	smmPGFixture[output] = replace_string(smmPGFixture[output], '"volume":9', '"volume":90');
+	int [item] inputs = smmDFCResolvedInputs(output);
+	check(count(inputs) >= 2, "multi-ingredient discovery fixture");
+	for (int d = 0; d <= count(inputs); d++) {
+		smmPGDateOverride = (20270101 + d).to_string();
+		clear(smmPGTestProps);
+		smmPGLoad();
+		start = smmPGRequests;
+		smmDFCDiscover(quotes, products, projects, 1, 103 + d);
+		check(smmPGRequests == start + 1, "one admitted request on day " + d);
+		check(map_to_file(quotes, smmDFCDigestFile()), "save partial rotation");
+		clear(quotes);
+		check(file_to_map(smmDFCDigestFile(), quotes), "load partial rotation");
+	}
+	check(quotes[output.to_int()].day == 103 && quotes[0].cursor == 1, "resume inputs before advancing past product");
+	foreach ing, qty in inputs check(quotes[ing.to_int()].day > 103, "eventually cover " + ing);
+	smmPGFixtureMode = false;
+	smmPricegunSetContext("normal");
+}
+
 void main() {
 	testSources();
 	testPoolsAndModes();
@@ -964,6 +1078,7 @@ void main() {
 	testDeltaVerification();
 	testExecutionLoop();
 	testTaskRegistration();
+	testMarket();
 	if (failures == 0) print("PASS smmDailyFreeCraftsTest: " + checks + " checks");
 	else print("FAILED smmDailyFreeCraftsTest: " + failures + " of " + checks + " checks", "red");
 }

@@ -995,6 +995,7 @@ void smmDCriticalExhausted(SmmDTask t, string why) {
 }
 
 string kSmmDCapacityLockKey = "_smm.diet.capacityLock";
+string kSmmDPGCraftReleasedKey = "_smm.pricegun.craftReleased";
 string kSmmDPGFinishReleasedKey = "_smm.pricegun.finishReleased";
 boolean smmDCapacityLockedFrom(string lockVal, string epoch, int drunk, int limit) { return epoch != "" && lockVal == epoch && drunk <= limit; }
 boolean smmDCapacityLocked() { return smmDCapacityLockedFrom(smmDGet(kSmmDCapacityLockKey), smmDEpoch(), my_inebriety(), inebriety_limit()); }
@@ -1024,6 +1025,7 @@ boolean smmDCapacityLockAllowsTask(string taskId) {
 	return $strings[diet.finish, day.open, eudora, eudora.late, ask.fax, ask.crimbo, crimbo.notice, store.open, close.unfence, close.outfit, garden.close, close.book, crimbo.store.lab, crimbo.shop.close, crimbo.store, crimbo.close, close.store, close.spend, close.report] contains taskId;
 }
 void smmDReleaseFinishReserveIfReal(string taskId, string taskEpoch) {
+	if (!smmDIsDryRun() && taskId == "free.crafts" && taskEpoch != "") smmDSet(kSmmDPGCraftReleasedKey, taskEpoch);
 	if (!smmDIsDryRun() && taskId == "diet.finish" && taskEpoch != "") smmDSet(kSmmDPGFinishReleasedKey, taskEpoch);
 }
 
