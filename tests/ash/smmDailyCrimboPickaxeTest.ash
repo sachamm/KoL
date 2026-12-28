@@ -295,6 +295,7 @@ boolean fxNoted(string part) {
 string [int] fxGemCalls;
 string fxGemShopHtml;
 boolean fxGemRefreshOk;
+boolean fxGemGainStock;
 int fxGemHavePick;
 int [string] fxGemHave;
 int [string] fxGemSpare;
@@ -371,7 +372,9 @@ string fxGemIo(string op, string arg) {
 			fxGemMeat += fxGemBuyMeatDelta;
 			return fxGemBuyResponse;
 		}
-		case "refreshinv": return (fxGemBuys == 0 || fxGemRefreshOk).to_string();
+		case "refreshinv":
+			if (fxGemGainStock) fxGemHavePick += 1;
+			return (fxGemBuys == 0 || fxGemRefreshOk).to_string();
 		case "havepickaxe": return fxGemHavePick.to_string();
 		case "havegem": return fxGemHave[arg].to_string();
 		case "sparegem": return fxGemSpare[arg].to_string();
@@ -432,7 +435,7 @@ void fxGemReset(string ladderMode, string gemMode) {
 	smmDTestProps["smm.daily.crimboGemPickaxeMaxStock"] = "10";
 	smmDTestProps["smm.daily.crimboEventEnd"] = "20270109";
 	fxGemShopHtml = fxAllGemShopHtml();
-	fxGemRefreshOk = true;
+	fxGemRefreshOk = true; fxGemGainStock = false;
 	fxGemHavePick = 0;
 	clear(fxGemHave); clear(fxGemSpare);
 	fxGemHave["Hell amethyst"] = 1500;
@@ -535,6 +538,14 @@ void testGemPickaxePR4b() {
 		check(gr.plan.rowCopies["one"] == 0 && gr.plan.rawRemainder["Hell amethyst"] == 1500,
 			"changed quote also prevents consuming a gem in the stale competing recipe");
 		check(fxGemBuys == 0 && gr.ended.contains_text("market inputs"), "stale favorable mark cannot override fresh adverse quote");
+		fxGemReset("act", "act");
+		fxGemInShop = 9; fxGemGainStock = true;
+		gr = smmDCPGemPickaxeRun("crimbo.shop.close", "", fxGemSnap(true, false), noCompete, true);
+		check(fxGemBuys == 0 && gr.ended.contains_text("physical pickaxe"), "preflight detects an unrecorded pickaxe");
+		fxGemReset("act", "act");
+		fxGemInShop = 9; fxGemHavePick = 1;
+		gr = smmDCPGemPickaxeRun("crimbo.shop.close", "", fxGemSnap(true, false), noCompete, true);
+		check(fxGemBuys == 0 && gr.planned == 0, "count physical holdings outside the managed lots");
 		fxGemReset("act", "act");
 		fxGemInShop = 10;
 		gr = smmDCPGemPickaxeRun("crimbo.shop.close", "", fxGemSnap(true, false), noCompete, true);

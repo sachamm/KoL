@@ -86,6 +86,11 @@ void main() {
 		clear(rows);
 		file_to_map(file, rows);
 	}
+	string sample = "smm-checkpoint-test.txt";
+	SmmDCLVisit [string] saved;
+	check(map_to_file(rows, sample) && smmDCLBackup(sample) && buffer_to_file(broken, sample)
+		&& !smmDCLReadActions(sample, saved) && smmDCLReadActions(sample + ".prev.txt", saved)
+		&& count(saved) == 3, "interrupted rewrite retains the complete earlier generation");
 	int [string] observed;
 	foreach k in log observed[k] = 0;
 	float [string] prices;

@@ -1288,7 +1288,8 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 	string lotsText = smmDGet(kSmmPXLotsKey);
 	boolean lotsValid = smmPXLotsValidFrom(lotsText);
 	int heldRecorded = max(0, smmDGet(kSmmPXHeldKey).to_int());
-	int currentUnsold = inShop + heldRecorded;
+	int physical = smmDCPGemIoInt("havepickaxe");
+	int currentUnsold = inShop + max(physical, heldRecorded);
 	int today = smmDCPGemIoInt("today");
 	string epoch = smmDCPGemIo("epoch");
 	string dayKey = smmDCPGemDayKey(epoch, today);
@@ -1394,13 +1395,17 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 		elig.lotsValid = smmPXLotsValidFrom(curLots);
 		elig.madeValid = current.used.valid;
 		elig.madeTotal = current.used.total;
-		elig.currentUnsold = curInShop + curHeld;
+		int beforePick = smmDCPGemIoInt("havepickaxe");
+		if (beforePick != physical || beforePick < curHeld) {
+			run.ended = "physical pickaxe stock changed or missing";
+			break;
+		}
+		elig.currentUnsold = curInShop + beforePick;
 		string stepBlock = smmPXGemEligibleFrom(elig);
 		if (stepBlock != "") {
 			run.ended = stepBlock;
 			break;
 		}
-		int beforePick = smmDCPGemIoInt("havepickaxe");
 		int beforeGem = smmDCPGemIoInt("havegem", step.gem);
 		int beforeMeat = smmDCPGemIoInt("meat");
 		if (beforeGem < 1000) {

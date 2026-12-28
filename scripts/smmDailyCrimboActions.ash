@@ -91,8 +91,17 @@ string smmDCLRecoverFrom(string id, SmmDCLVisit a, SmmDCLTurn [string] log) {
 	return a.state == "result" ? "finish" : "ok";
 }
 
+// Preserve one verified generation for manual reconciliation. Never replay
+// the backup automatically: the newer request might have reached the server.
+boolean smmDCLBackup(string file) {
+	buffer prior = file_to_buffer(file);
+	if (length(prior) == 0) return true;
+	string backup = file + ".prev.txt";
+	return buffer_to_file(prior, backup) && file_to_buffer(backup).to_string() == prior.to_string();
+}
+
 boolean smmDCLPersistActions(string file, SmmDCLVisit [string] rows, string id) {
-	if (!map_to_file(rows, file)) return false;
+	if (!smmDCLBackup(file) || !map_to_file(rows, file)) return false;
 	SmmDCLVisit [string] saved;
 	return smmDCLReadActions(file, saved) && count(saved) == count(rows) && (saved contains id)
 		&& to_json(saved[id]) == to_json(rows[id]);
@@ -101,7 +110,7 @@ boolean smmDCLPersistActions(string file, SmmDCLVisit [string] rows, string id) 
 boolean smmDCLPersistTurn(string file, SmmDCLTurn [string] log, string key, SmmDCLTurn row) {
 	if (log contains key) return to_json(row) == to_json(log[key]);
 	log[key] = row;
-	if (!map_to_file(log, file)) { remove log[key]; return false; }
+	if (!smmDCLBackup(file) || !map_to_file(log, file)) { remove log[key]; return false; }
 	SmmDCLTurn [string] saved;
 	return file_to_map(file, saved) && count(saved) == count(log) && (saved contains key)
 		&& to_json(saved[key]) == to_json(row);
