@@ -51,7 +51,7 @@ void checkGoodNightRollover() {
 
  // Structural contract on good_night() in scripts/smmUnrestricted.ash.
  string src = file_to_buffer("scripts/smmUnrestricted.ash").to_string();
- string body = gnStripLineComments(gnExtractFunctionBody(src, "void good_night()"));
+ string body = gnStripLineComments(gnExtractFunctionBody(src, "void good_night(boolean legacyClose)"));
  gnCheck(body != "", "good_night() definition should be readable from scripts/smmUnrestricted.ash");
  gnCheck(!contains_text(body, "assert("), "good_night() must not assert on _bastilleGames or stop before rollover dressup");
  gnCheck(contains_text(body, "smmGoodNightBastilleWarning("), "good_night() should report missing Bastille games via smmGoodNightBastilleWarning()");
@@ -119,11 +119,11 @@ void checkGoodNightRollover() {
 
  // Structural contract on smmDLGoodNight() and plan-mode delegation (#263).
  string legacySrc = file_to_buffer("scripts/smmDailyLegacy.ash").to_string();
- string dlBody = gnStripLineComments(gnExtractFunctionBody(legacySrc, "void smmDLGoodNight()"));
+ string dlBody = gnStripLineComments(gnExtractFunctionBody(legacySrc, "void smmDLGoodNight(boolean legacyClose)"));
  gnCheck(dlBody != "", "smmDLGoodNight() definition should be readable from scripts/smmDailyLegacy.ash");
  gnCheck(!contains_text(dlBody, "finally"), "smmDLGoodNight() must not rely on ASH finally for rollover redress");
 
- int dlGoodNightPos = index_of(dlBody, "good_night()");
+ int dlGoodNightPos = index_of(dlBody, "good_night(legacyClose)");
  int dlTurnsBeforePos = index_of(dlBody, "total_turns_played()");
  int dlAdvBeforePos = index_of(dlBody, "my_adventures()");
  int dlOutfitBeforePos = index_of(dlBody, "smmDLGoodNightOutfitKey()");
@@ -163,8 +163,13 @@ void checkGoodNightRollover() {
  SmmDTask gnTask = smmDNewTask("goodnight", 6, "fixture");
  gnCheck(smmDIsCriticalTask(gnTask) && smmDIsTeardownTask(gnTask), "goodnight stays a teardown task: its problem blocks only itself, and the closing tasks still run");
 
+ gnCheck(contains_text(legacySrc, "void smmDLGoodNight() { smmDLGoodNight(true); }") && contains_text(src, "void good_night() { good_night(true); }"), "zero-argument calls preserve legacy close");
+ gnCheck(contains_text(body, "if (legacyClose) {\n\t\tstockStore(gkStoreHeartbeat);\n\t\tsmmSpendRun();\n\t}"), "legacy alone stocks and spends in goodnight");
+ gnCheck(contains_text(body, "if (legacyClose || !smmDFCRetiresLegacyBurn()) burnFreeCrafting();"), "legacy always burns and plan follows retirement");
+ gnCheck(!smmDFCRetiresLegacyBurnFrom("report", "false") && smmDFCRetiresLegacyBurnFrom("act", "false") && smmDFCRetiresLegacyBurnFrom("off", "true"), "plan retirement is opt-in or act");
+ gnCheck(smmDailyOutfitKey() == outfitKey1 && kSmmDRolloverDressedKey == kSmmGoodNightDressedKey && kSmmDRolloverDressedKey == "_smm.daily.rolloverDressed", "core and legacy share outfit evidence");
  string newSrc = gnStripLineComments(file_to_buffer("scripts/smmDailyNew.ash").to_string());
- gnCheck(contains_text(newSrc, "void smmDNGoodNight() { smmDLGoodNight(); }"), "plan-mode smmDNGoodNight() should delegate to smmDLGoodNight()");
+ gnCheck(contains_text(newSrc, "void smmDNGoodNight() { smmDLGoodNight(false); }"), "plan-mode smmDNGoodNight() should delegate to smmDLGoodNight()");
 
  string tasksSrc = gnStripLineComments(file_to_buffer("scripts/smmDailyTasks.ash").to_string());
  gnCheck(contains_text(tasksSrc, "\"goodnight\"") && contains_text(tasksSrc, "\"smmDNGoodNight\", \"smmDLGoodNight\""), "goodnight task should wire both plan and legacy profiles through smmDNGoodNight/smmDLGoodNight");

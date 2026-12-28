@@ -9002,7 +9002,6 @@ boolean smmGoodNightShouldDressRollover(int round, boolean inChoice) {
 
 // Every rollover dress-up records its result here, so smmdaily's goodnight task can tell whether
 // the last one of the night succeeded (#417).
-string kSmmGoodNightDressedKey = "_smm.daily.rolloverDressed";
 boolean smmGoodNightRecordDress(boolean dressed) {
 	set_property(kSmmGoodNightDressedKey, dressed.to_string());
 	return dressed;
@@ -9020,7 +9019,7 @@ boolean smmGoodNightDressRollover() {
 }
 
 // burn all remaining buffs and 0-adv stuff like free combats
-void good_night() {
+void good_night(boolean legacyClose) {
 	boolean unused;
 	if (!isOverdrunk()) abort("should be overdrunk before running good_night");
 
@@ -9039,8 +9038,10 @@ void good_night() {
 	if (bastilleWarning != "")
 		print(bastilleWarning, "orange");
 
-	stockStore(gkStoreHeartbeat);
-	smmSpendRun(); // tops up the day's budgeted buying with whatever was netted since dailyGrind
+	if (legacyClose) {
+		stockStore(gkStoreHeartbeat);
+		smmSpendRun();
+	}
 
 	useNashCrosbyStill();
 	burnBuffs();
@@ -9051,7 +9052,7 @@ void good_night() {
 	burnInstaKills();
 
 	burnFreeMP();
-	burnFreeCrafting();
+	if (legacyClose || !smmDFCRetiresLegacyBurn()) burnFreeCrafting();
 	burnFreeTurnGen();
 
 	if (smmGateMay("latte.refills", "the day's last latte"))
@@ -9071,6 +9072,8 @@ void good_night() {
 	if (!get_property("_guzzlrQuestAbandoned").to_boolean())
 		print("we haven't abandoned a Guzzlr quest today!!!!", "red");
 }
+
+void good_night() { good_night(true); }
 
 
 

@@ -1,6 +1,6 @@
 // smmDaily: daily free-crafting arbitrage worker (#732).
 //
-// Monetizes the 6 passive daily free-craft pools totaling 24 zero-turn crafts:
+// Reports candidate uses of six passive pools. Execution is locked.
 //   - _cookbookbatCrafting            (5/day, familiar Cookbookbat, COOKING only)
 //   - _elfGuardCookingUsed            (3/day, skill Elf Guard Cooking, COOKING only)
 //   - _oldSchoolCocktailCraftingUsed  (3/day, skill Old-School Cocktailcrafting, MIXING only)
@@ -12,17 +12,15 @@
 // smmNRMarketFrom) and smmDailyLiquidValue, respects smmSpendBudget() and Meat
 // reserves, strictly protects Museum-needed and smm.IR.keepItem.<id> copies
 // (never touching Display Case copies, obeying smm.dcAllowRemoval = false),
-// and verifies exact pool counter, adventure, and inventory deltas after each
-// craft (failing closed on any mismatch).
+// and retains the old delta checks for offline simulation.
 //
-// All game interactions go through smmDFCIo() / smmDFCReadPools(), which
+// The transaction loop uses smmDFCIo() / smmDFCReadPools(), which
 // offline tests replace with stand-ins.
 
 import <smmDailyGate.ash>
 
 boolean smmDFCSettings =
-	smmDDeclare("freeCrafts", "on", "daily free-crafting arbitrage worker: on, report (evaluate only), or off")
-	&& smmDDeclare("freeCraftsMinProfit", "500", "minimum net Meat profit per free craft to execute (default 500)")
+	smmDDeclare("freeCraftsMinProfit", "500", "minimum net Meat profit per free craft to execute (default 500)")
 	&& smmDDeclare("freeCraftsMaxLookups", "40", "maximum live Pricegun lookups per free.crafts run (default 40)")
 	&& smmDDeclare("freeCraftsMaxIngredientCost", "100000", "maximum total ingredient cost per single free craft (default 100000)");
 
@@ -30,9 +28,8 @@ string kSmmDFCModeCooking = "COOKING";
 string kSmmDFCModeMixing = "MIXING";
 string kSmmDFCModeGeneral = "GENERAL";
 
-string kSmmDFCSkippedKey = "_smm.daily.freeCraftsSkipped";
 string kSmmDFCMismatchKey = "_smm.daily.freeCraftsMismatch";
-string kSmmDFCFenceProps = "autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|autoSatisfyWithCloset|autoSatisfyWithStorage|autoSatisfyWithStash|buyScript|autoBuyPriceLimit";
+string kSmmDFCFenceProps = "autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|autoSatisfyWithCloset|autoSatisfyWithStorage|autoSatisfyWithStash|autoCraft|autoBuyPriceLimit|requireBoxServants|requireSewerTestItems";
 
 record SmmDFCPools {
 	int cookbookbat;   // _cookbookbatCrafting (limit 5, COOKING only)
@@ -99,12 +96,6 @@ record SmmDFCResult {
 
 // ---------------------------------------------------------------------------
 // Pure pool, mode, yield, protection, valuation, and delta helpers
-
-string smmDFCNormalizeMode(string raw) {
-	string s = replace_all(create_matcher("^\\s+|\\s+$", raw), "").to_lower_case();
-	if (s == "off" || s == "report") return s;
-	return "on";
-}
 
 int smmDFCPoolRemaining(boolean owned, int used, int limit) {
 	if (!owned || limit <= 0) return 0;
@@ -318,77 +309,35 @@ int smmDFCRecipeYield(item result, class playerClass) {
 	return (playerClass == $class[Sauceror] && smmDFCIsSaucerorTriplePotion(result)) ? 3 : 1;
 }
 
-// Copies of an owned inventory item that may be consumed by crafting without
-// touching Museum-protected stock, smm.IR.keepItem.<id>, run reserves,
-// dynamic inventory floors, or unranked displayable items.
-// Display Case copies are NEVER read as consumable (smm.dcAllowRemoval = false).
-int smmDFCProtectedCopiesFrom(
-		int invAmount,
-		int keepItem,
-		int runReserve,
-		int museumKeep,
-		int museumMinFloor,
-		int museumHold,
-		boolean museumEnabled,
-		boolean displayable,
-		boolean museumGoalKnown,
-		int museumDisplay,
-		int museumTarget,
-		boolean museumPauseStopsDeposits) {
+// Both rank policy and KoLUtils reserve across owned locations. Only their
+// unsatisfied inventory share competes with a craft. Inventory holds stay local.
+int smmDFCMuseumInvShareFrom(int totalNeed, int closet, int storage, int equipped) {
+	return max(0, totalNeed - max(0, closet) - max(0, storage) - max(0, equipped));
+}
+
+boolean smmDFCRestrictivePause(string pause) {
+	return pause != "" && pause != "buy" && pause != "top10"
+		&& pause != kSmmPauseKeepTen && pause != kSmmPauseSell;
+}
+
+int smmDFCProtectedCopiesFrom(int invAmount, int floorKeep, int held, string pause,
+		boolean spendAllowed, boolean known, int target, int displayed, int matrixReserve,
+		int closet, int storage, int equipped) {
 	if (invAmount <= 0) return 0;
-	int floorKeep = max(max(0, keepItem), max(max(0, runReserve), max(max(0, museumKeep), max(0, museumMinFloor))));
-	int museumReserved = 0;
-	if (museumEnabled && displayable) {
-		if (!museumGoalKnown) return invAmount; // unranked displayable item: keep all owned copies
-		if (!museumPauseStopsDeposits) museumReserved = max(0, museumTarget - max(0, museumDisplay));
+	if (smmDFCRestrictivePause(pause)) return invAmount;
+	int museumNeed = 0;
+	if (!spendAllowed) {
+		if (!known) return invAmount;
+		museumNeed = smmDFCMuseumInvShareFrom(max(0, target - displayed), closet, storage, equipped);
+		museumNeed = max(museumNeed, smmDFCMuseumInvShareFrom(matrixReserve, closet, storage, equipped));
 	}
-	int museumNeed = max(max(0, museumHold), museumReserved);
-	return floorKeep + museumNeed;
+	return max(0, floorKeep) + max(held, museumNeed);
 }
 
-int smmDFCConsumableOwnedFrom(
-		int invAmount,
-		int keepItem,
-		int runReserve,
-		int museumKeep,
-		int museumMinFloor,
-		int museumHold,
-		boolean museumEnabled,
-		boolean displayable,
-		boolean museumGoalKnown,
-		int museumDisplay,
-		int museumTarget,
-		boolean museumPauseStopsDeposits) {
-	int protectedCopies = smmDFCProtectedCopiesFrom(
-		invAmount, keepItem, runReserve, museumKeep, museumMinFloor, museumHold,
-		museumEnabled, displayable, museumGoalKnown, museumDisplay, museumTarget, museumPauseStopsDeposits);
-	return max(0, invAmount - protectedCopies);
-}
-
-// Project post-purchase inventory through the same protection rule BEFORE
-// authorizing any buy: prevents buying ingredients that would still sit below
-// the keep/Museum floor (or be fully protected under an unknown Museum ranking).
-boolean smmDFCPostBuyConsumableFrom(
-		int invAmount,
-		int toBuy,
-		int needed,
-		int keepItem,
-		int runReserve,
-		int museumKeep,
-		int museumMinFloor,
-		int museumHold,
-		boolean museumEnabled,
-		boolean displayable,
-		boolean museumGoalKnown,
-		int museumDisplay,
-		int museumTarget,
-		boolean museumPauseStopsDeposits) {
-	if (needed <= 0) return true;
-	int projectedInv = max(0, invAmount) + max(0, toBuy);
-	int consumableAfter = smmDFCConsumableOwnedFrom(
-		projectedInv, keepItem, runReserve, museumKeep, museumMinFloor, museumHold,
-		museumEnabled, displayable, museumGoalKnown, museumDisplay, museumTarget, museumPauseStopsDeposits);
-	return consumableAfter >= needed;
+// A purchased input may cover its own use even below the target. It must
+// leave every previously protected copy in inventory.
+boolean smmDFCFreshBuyConsumableFrom(int invBefore, int invAfter, int protectedBefore, int needed) {
+	return invAfter >= min(invBefore, protectedBefore) + needed;
 }
 
 // Eligible Museum deficit respecting per-item Museum pauses (smmMuseumPause).
@@ -724,26 +673,16 @@ int smmDFCLiveProtectedCopiesFor(item it, int inv) {
 	if (it == $item[none] || inv <= 0) return 0;
 	int keepItem = max(0, get_property("smm.IR.keepItem." + it.to_int()).to_int());
 	int runReserve = smmRunReserve(it);
-	int museumKeep = smmMuseumKeep(it);
-	int minFloor = smmMuseumMinInventoryFloor(it);
-	int museumHold = smmMuseumHeld(it);
-	boolean museumOn = smmMuseumEnabled();
-	boolean disp = is_displayable(it);
-	boolean known = false;
-	int dispAmt = 0;
-	int target = 0;
-	boolean pauseStops = false;
-	if (museumOn && disp) {
-		SmmMuseumGoal g = smmMuseumGoal(it);
-		known = g.known;
-		dispAmt = smmMuseumDisplay(it);
-		string pause = smmMuseumPause(it);
-		pauseStops = smmMuseumPauseStopsDeposits(pause);
-		if (known) target = max(g.first, g.keep);
-	}
-	return smmDFCProtectedCopiesFrom(
-		inv, keepItem, runReserve, museumKeep, minFloor, museumHold,
-		museumOn, disp, known, dispAmt, target, pauseStops);
+	int floorKeep = max(max(keepItem, runReserve), smmMuseumDepositKeep(it));
+	string pause = smmMuseumPause(it);
+	boolean exempt = !smmMuseumEnabled() || !is_displayable(it) || smmMuseumSpendAllowed(it);
+	SmmMuseumGoal g;
+	if (!exempt) g = smmMuseumGoal(it);
+	int displayed = exempt ? 0 : smmMuseumDisplay(it);
+	int target = smmMuseumPauseTargetFrom(pause, g.first, g.tenth, displayed);
+	return smmDFCProtectedCopiesFrom(inv, floorKeep, smmMuseumHeld(it), pause, exempt,
+		g.known, target, displayed, exempt ? 0 : smmMuseumReservedCopies(it, false),
+		closet_amount(it), storage_amount(it), equipped_amount(it));
 }
 
 int smmDFCLiveProtectedCopies(item it) {
@@ -760,8 +699,9 @@ int smmDFCLiveConsumableOwned(item it) {
 boolean smmDFCLivePostBuyConsumable(item it, int toBuy, int needed) {
 	if (needed <= 0) return true;
 	if (it == $item[none]) return false;
-	int projectedInv = max(0, item_amount(it)) + max(0, toBuy);
-	return (projectedInv - smmDFCLiveProtectedCopiesFor(it, projectedInv)) >= needed;
+	if (toBuy > 0 && (smmDFCRestrictivePause(smmMuseumPause(it)) || smmSpendBuyBlock(it) != "")) return false;
+	int inv = item_amount(it);
+	return smmDFCFreshBuyConsumableFrom(inv, inv + max(0, toBuy), smmDFCLiveProtectedCopiesFor(it, inv), needed);
 }
 
 int smmDFCLiveResaleStock(item it) {
@@ -769,22 +709,19 @@ int smmDFCLiveResaleStock(item it) {
 	return max(0, item_amount(it) + closet_amount(it) + storage_amount(it) + shop_amount(it) + equipped_amount(it, true));
 }
 
+void smmDFCSaveFence(string [string] saved) {
+	foreach i, prop in split_string(kSmmDFCFenceProps, "\\|")
+		saved[prop] = get_property(prop);
+}
+
 // Check 0-turn free creatability under the exact same autoSatisfyWith* fence
 // used by smmDFCFencedCreate() so preflight never disagrees with create().
 boolean smmDFCFencedCreatableFree(int qty, int turnsExpected, item product) {
 	if (qty < 1 || turnsExpected < 1 || product == $item[none]) return false;
 	string [string] saved;
-	foreach i, prop in split_string(kSmmDFCFenceProps, "\\|")
-		saved[prop] = get_property(prop);
+	smmDFCSaveFence(saved);
 	try {
-		set_property("autoSatisfyWithMall", "false");
-		set_property("autoSatisfyWithNPCs", "false");
-		set_property("autoSatisfyWithCoinmasters", "false");
-		set_property("autoSatisfyWithCloset", "false");
-		set_property("autoSatisfyWithStorage", "false");
-		set_property("autoSatisfyWithStash", "false");
-		set_property("buyScript", "");
-		set_property("autoBuyPriceLimit", "-1");
+		foreach prop in saved set_property(prop, smmDBuyFenceValue(prop));
 		return creatable_turns(product, qty, false) == turnsExpected
 			&& creatable_turns(product, qty, true) == 0
 			&& creatable_amount(product) >= qty;
@@ -798,17 +735,9 @@ boolean smmDFCFencedCreatableFree(int qty, int turnsExpected, item product) {
 boolean smmDFCFencedCreate(int qty, item product) {
 	if (qty < 1 || product == $item[none]) return false;
 	string [string] saved;
-	foreach i, prop in split_string(kSmmDFCFenceProps, "\\|")
-		saved[prop] = get_property(prop);
+	smmDFCSaveFence(saved);
 	try {
-		set_property("autoSatisfyWithMall", "false");
-		set_property("autoSatisfyWithNPCs", "false");
-		set_property("autoSatisfyWithCoinmasters", "false");
-		set_property("autoSatisfyWithCloset", "false");
-		set_property("autoSatisfyWithStorage", "false");
-		set_property("autoSatisfyWithStash", "false");
-		set_property("buyScript", "");
-		set_property("autoBuyPriceLimit", "-1");
+		foreach prop in saved set_property(prop, smmDBuyFenceValue(prop));
 		return create(qty, product);
 	} finally {
 		foreach prop, value in saved set_property(prop, value);
@@ -1070,6 +999,68 @@ SmmDFCCandidate smmDFCEvaluateLive(
 }
 
 // Select the best valid candidate for the requested pass (COOKING | MIXING | GENERAL).
+// Unmodelled compatible sources can consume a charge instead of the six
+// counters we track. A cooking-only interceptor need not block mixing.
+record SmmDFCInterceptors {
+	boolean general;
+	boolean cooking;
+	boolean smithing;
+};
+
+SmmDFCInterceptors smmDFCInterceptors() {
+	SmmDFCInterceptors x;
+	x.general = smmDFCInigosIntercepts(have_effect(to_effect(716)))
+		|| have_effect(to_effect(1989)) >= 5 || have_effect(to_effect(3133)) >= 5
+		|| smmDGet("homebodylCharges").to_int() > 0 || smmDGet("craftingPlansCharges").to_int() > 0;
+	x.cooking = have_effect(to_effect(2837)) >= 5
+		|| (item_amount(to_item(12223)) + equipped_amount(to_item(12223)) > 0 && smmDGet("_legendaryPastaWandCrafting").to_int() < 5);
+	x.smithing = smmDFCThorsIntercepts(have_equipped($item[Thor's Pliers]), smmDGet("_thorsPliersCrafting").to_int())
+		|| (get_workshed() == to_item(6965) && smmDGet("_warbearAutoAnvilCrafting").to_int() < 5)
+		|| (available_amount(to_item(4927)) > 0 && smmDGet("_legionJackhammerCrafting").to_int() < 3);
+	return x;
+}
+
+boolean smmDFCIntercepted(string craftType, SmmDFCInterceptors x) {
+	// Jewelry shares the general pool with smithing, but not its interceptors.
+	return x.general || (x.cooking && craftType.starts_with("Cooking (fancy)"))
+		|| (x.smithing && craftType.starts_with("Meatsmithing"));
+}
+
+// No market queries here. When purchases are gated, require a recipe whose
+// entire ingredient list is already available above inventory protections.
+boolean smmDFCHasAnyFeasibleLane(SmmDFCPools pools, boolean canBuy) {
+	if (smmDTestMode && smmDFCTestCandidatesOverride) {
+		foreach i, c in smmDFCTestCandidates
+			if (c.valid && (canBuy || c.cashCost == 0) && smmDFCModeRemaining(pools, c.mode) >= c.turnsPerCraft) return true;
+		return false;
+	}
+	SmmDFCInterceptors x = smmDFCInterceptors();
+	if (x.general) return false;
+	boolean repair = get_property("autoRepairBoxServants").to_boolean();
+	boolean cook = smmDFCFreeCookIntrinsic(have_chef(), repair);
+	boolean mix = smmDFCFreeMixIntrinsic(have_bartender(), have_skill($skill[Cocktail Magic]), repair);
+	SmmDFCPrereqs p = smmDFCSnapshotPrereqsLive();
+	foreach it in $items[] {
+		if (!it.tradeable) continue;
+		string ct = craft_type(it);
+		string mode = smmDFCCraftMode(ct, cook, mix, knoll_available());
+		if (mode == "" || smmDFCIntercepted(ct, x)) continue;
+		if (smmDFCModeRemaining(pools, mode) < smmDFCBaseTurns(ct, cook, mix, knoll_available())) continue;
+		if (!smmDFCHasRecipePrereqsFrom(ct, p.ownedSkills, p.hasRange, p.hasCocktailKit, p.hasHammer, p.hasPliers)) continue;
+		int [item] recipe = get_ingredients(it);
+		boolean feasible = count(recipe) > 0;
+		foreach ing, qty in recipe {
+			if (smmDFCLiveConsumableOwned(ing) >= qty) continue;
+			if (!canBuy || (!ing.tradeable && npc_price(ing) <= 0) || smmDFCRestrictivePause(smmMuseumPause(ing)) || smmSpendBuyBlock(ing) != "") {
+				feasible = false;
+				break;
+			}
+		}
+		if (feasible) return true;
+	}
+	return false;
+}
+
 SmmDFCCandidate smmDFCSelectBest(
 		string pass,
 		SmmDFCPools pools,
@@ -1165,8 +1156,7 @@ SmmDFCCandidate smmDFCSelectBest(
 	boolean autoRepair = to_boolean(get_property("autoRepairBoxServants"));
 	boolean freeCookIntrinsic = smmDFCFreeCookIntrinsic(have_chef(), autoRepair);
 	boolean freeMixIntrinsic = smmDFCFreeMixIntrinsic(have_bartender(), have_skill($skill[Cocktail Magic]), autoRepair);
-	boolean inigosActive = smmDFCInigosIntercepts(have_effect($effect[Inigo's Incantation of Inspiration]));
-	boolean thorsActive = smmDFCThorsIntercepts(have_equipped($item[Thor's Pliers]), smmDGet("_thorsPliersCrafting").to_int());
+	SmmDFCInterceptors interceptors = smmDFCInterceptors();
 	boolean knoll = knoll_available();
 	class playerClass = my_class();
 	SmmDFCPrereqs prereqs = smmDFCSnapshotPrereqsLive();
@@ -1182,8 +1172,8 @@ SmmDFCCandidate smmDFCSelectBest(
 		if (!it.tradeable) continue;
 		if (failedProducts contains it) continue;
 		string ct = craft_type(it);
-		string mode = smmDFCCraftMode(ct, freeCookIntrinsic, freeMixIntrinsic, knoll, inigosActive, thorsActive);
-		if (mode == "" || !smmDFCModeAllowedForPass(mode, pass)) continue;
+		string mode = smmDFCCraftMode(ct, freeCookIntrinsic, freeMixIntrinsic, knoll);
+		if (mode == "" || smmDFCIntercepted(ct, interceptors) || !smmDFCModeAllowedForPass(mode, pass)) continue;
 		if (!smmDFCHasRecipePrereqsFrom(ct, prereqs.ownedSkills, prereqs.hasRange, prereqs.hasCocktailKit, prereqs.hasHammer, prereqs.hasPliers)) continue;
 		int turns = smmDFCBaseTurns(ct, freeCookIntrinsic, freeMixIntrinsic, knoll);
 		if (turns <= 0 || smmDFCModeRemaining(pools, mode) < turns) continue;
@@ -1231,7 +1221,11 @@ SmmDFCCandidate smmDFCSelectBest(
 // ---------------------------------------------------------------------------
 // Execution
 
-SmmDFCResult smmDFCExecute(string taskId) {
+boolean smmDFCBuyFenced() {
+	return smmDGet(kSmmDBuyFenceKey) != "" || smmSpendDryRun() || smmDSpendReady() != "";
+}
+
+SmmDFCResult smmDFCProcess(string taskId, boolean simulate) {
 	SmmDFCResult res;
 	string modeSetting = smmDFCNormalizeMode(smmDSetting("freeCrafts"));
 	if (modeSetting == "off") {
@@ -1280,9 +1274,9 @@ SmmDFCResult smmDFCExecute(string taskId) {
 	boolean [item] mallLiveRefreshed;
 	boolean [item] failedProducts;
 	int reqStart = smmPGRequests;
-	boolean reportOnly = (modeSetting == "report");
-	boolean hadTransientFailure = false;
-	boolean sawBuyFence = false;
+	// Only the isolated offline fixtures may exercise the transaction loop.
+	boolean reportOnly = !simulate || !smmDTestMode || !smmDFCTestCandidatesOverride
+		|| !smmDFCTestPoolsOverride || smmDFCTestIo == "" || smmDIsDryRun() || smmSpendDryRun();
 	buffer reportBuf;
 
 	// Pass order: COOKING-only -> MIXING-only -> GENERAL (which can use any mode).
@@ -1309,8 +1303,7 @@ SmmDFCResult smmDFCExecute(string taskId) {
 
 			int spendBudget = smmDFCIo("spend_budget", "", "").to_int();
 			int myMeat = smmDFCIo("meat", "", "").to_int();
-			boolean buyFenced = smmDGet(kSmmDBuyFenceKey) != "" || (!smmDTestMode && smmSpendDryRun());
-			if (buyFenced) sawBuyFence = true;
+			boolean buyFenced = smmDFCBuyFenced();
 			int passLookups = max(0, passBudget - (smmPGRequests - passStartReq));
 
 			SmmDFCCandidate choice = smmDFCSelectBest(
@@ -1354,6 +1347,13 @@ SmmDFCResult smmDFCExecute(string taskId) {
 			// Acquire any missing ingredients cleanly within budget/reserve.
 			// Record actual observed Meat spend immediately so partial or
 			// aborted crafts are still reflected in totalCashSpent.
+			int [item] ingredientBefore;
+			int [item] protectedBefore;
+			foreach i, ip in choice.ingredients {
+				string id = ip.it.to_int().to_string();
+				ingredientBefore[ip.it] = smmDFCIo("inv", id, "").to_int();
+				protectedBefore[ip.it] = smmDFCIo("protected", id, "").to_int();
+			}
 			boolean acquired = true;
 			int cashThisCraft = 0;
 			foreach i, ip in choice.ingredients {
@@ -1383,7 +1383,6 @@ SmmDFCResult smmDFCExecute(string taskId) {
 			}
 			if (!acquired) {
 				failedProducts[choice.product] = true;
-				hadTransientFailure = true;
 				continue;
 			}
 
@@ -1393,7 +1392,7 @@ SmmDFCResult smmDFCExecute(string taskId) {
 				string ingId = ip.it.to_int().to_string();
 				int invNow = smmDFCIo("inv", ingId, "").to_int();
 				int protNow = smmDFCIo("protected", ingId, "").to_int();
-				if (invNow - protNow < ip.needed) {
+				if (!smmDFCFreshBuyConsumableFrom(ingredientBefore[ip.it], invNow, protectedBefore[ip.it], ip.needed)) {
 					smmDFCNote(taskId, "refused craft of " + choice.product + ": " + ip.it
 						+ " has only " + max(0, invNow - protNow) + " unprotected copies (need " + ip.needed + "); skipping candidate");
 					safe = false;
@@ -1402,7 +1401,6 @@ SmmDFCResult smmDFCExecute(string taskId) {
 			}
 			if (!safe) {
 				failedProducts[choice.product] = true;
-				hadTransientFailure = true;
 				continue;
 			}
 
@@ -1412,7 +1410,6 @@ SmmDFCResult smmDFCExecute(string taskId) {
 			if (smmDFCIo("creatable_free", prodId, choice.yieldQty + ":" + choice.turnsPerCraft) != "true") {
 				smmDFCNote(taskId, "recipe is no longer a verified 0-turn free craft: " + choice.product + "; skipping candidate");
 				failedProducts[choice.product] = true;
-				hadTransientFailure = true;
 				continue;
 			}
 
@@ -1457,7 +1454,6 @@ SmmDFCResult smmDFCExecute(string taskId) {
 			smmDFCNote(taskId, res.note);
 		}
 	} else if (!res.stoppedOnMismatch) {
-		if (!hadTransientFailure && !sawBuyFence && smmDFCTotalRemaining(smmDFCReadPools()) > 0) smmDSet(kSmmDFCSkippedKey, epoch);
 		if (res.crafted == 0) {
 			res.note = "no profitable Museum-safe free craft cleared threshold/budget";
 			smmDFCNote(taskId, res.note);
@@ -1473,19 +1469,44 @@ SmmDFCResult smmDFCExecute(string taskId) {
 // ---------------------------------------------------------------------------
 // Task hooks for smmDailyTasks.ash
 
-string smmDFCReady() {
-	if (smmDFCNormalizeMode(smmDSetting("freeCrafts")) == "off") return "smm.daily.freeCrafts is off";
-	string epoch = smmDEpoch();
-	if (smmDGet(kSmmDFCMismatchKey) == epoch) return "free.crafts halted today after a counter/inventory mismatch";
-	if (smmDFCTotalRemaining(smmDFCReadPools()) <= 0) return "all 6 daily free-craft pools are used";
+string smmDFCReadyFrom(string mode, boolean mismatch, SmmDFenceInspect fence, int rolloverAt,
+		int secondsLeft, int remaining, string spendProblem, boolean feasible) {
+	if (mode == "off") return "smm.daily.freeCrafts is off";
+	if (mismatch) return "free.crafts halted today after a counter/inventory mismatch";
+	if (!fence.ok) return fence.reason == "" ? "unsafe fence" : fence.reason;
+	if (rolloverAt <= 0 || secondsLeft <= 120) return "unknown or imminent rollover";
+	if (remaining <= 0) return "all 6 daily free-craft pools are used";
+	if (!feasible) return spendProblem != "" ? spendProblem : "no compatible free craft available";
 	return "";
 }
 
-boolean smmDFCDone() {
-	string epoch = smmDEpoch();
-	return smmDFCTotalRemaining(smmDFCReadPools()) <= 0
-		|| smmDGet(kSmmDFCSkippedKey) == epoch
-		|| smmDGet(kSmmDFCMismatchKey) == epoch;
+string smmDFCReady() {
+	string mode = smmDFCNormalizeMode(smmDSetting("freeCrafts"));
+	SmmDFenceInspect fence = smmDFenceInspect();
+	int at = smmDTestMode && smmDTestSecondsToRollover >= 0 ? 1 : rollover();
+	SmmDFCPools pools = smmDFCReadPools();
+	string reason = smmDFCReadyFrom(mode, smmDGet(kSmmDFCMismatchKey) == smmDEpoch(),
+		fence, at, smmDSecondsToRollover(), smmDFCTotalRemaining(pools), "", true);
+	if (reason != "") return reason;
+	boolean previous = smmMuseumSetCacheOnly(true);
+	try {
+		boolean feasible = smmDFCHasAnyFeasibleLane(pools, !smmDFCBuyFenced());
+		return smmDFCReadyFrom(mode, false, fence, at, smmDSecondsToRollover(), smmDFCTotalRemaining(pools),
+			smmDSpendReady(), feasible);
+	} finally { smmMuseumSetCacheOnly(previous); }
+}
+
+SmmDFCResult smmDFCExecute(string taskId) {
+	boolean previous = smmMuseumSetCacheOnly(true);
+	boolean readOnly = smmSpendSetReadOnly(true);
+	try {
+		if (smmDFCNormalizeMode(smmDSetting("freeCrafts")) == "act")
+			smmDFCNote(taskId, "act is locked; reporting only");
+		return smmDFCProcess(taskId, false);
+	} finally {
+		smmSpendSetReadOnly(readOnly);
+		smmMuseumSetCacheOnly(previous);
+	}
 }
 
 void smmDFCRun() {

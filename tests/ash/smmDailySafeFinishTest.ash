@@ -449,7 +449,7 @@ void testExcessBurn() {
 	string burn = bodyOf(legacy, "void smmDLBurnExcess(string task)");
 	check(burn.contains_text("gOverdrunkBurnMax = smmDBurnTurnsNow()") && burn.contains_text("adventures over the rollover cap lapse: ") && burn.contains_text("gOverdrunkBurnMax = -1") && !burn.contains_text("finally"),
 		"#542 goodnight.adv.excess and goodnight burn within the time left and journal what lapses");
-	check(bodyOf(legacy, "void smmDLGoodNightExcess()").contains_text("smmDLBurnExcess(\"goodnight.adv.excess\")") && bodyOf(legacy, "void smmDLGoodNight()").contains_text("smmDLBurnExcess(\"goodnight\")"),
+	check(bodyOf(legacy, "void smmDLGoodNightExcess()").contains_text("smmDLBurnExcess(\"goodnight.adv.excess\")") && bodyOf(legacy, "void smmDLGoodNight(boolean legacyClose)").contains_text("smmDLBurnExcess(\"goodnight\")"),
 		"#542 both burns go through it");
 	check(smmDTExcessTooLateFrom(12).contains_text("12 adventures over the rollover cap lapse") && smmDTExcessTooLateFrom(0) == "too close to rollover to spend turns",
 		"#542 goodnight.adv.excess inside the buffer says how many lapse");

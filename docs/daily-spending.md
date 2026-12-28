@@ -7,7 +7,7 @@ The code is in `scripts/smmSpend.ash`, with NPC resale planning in `scripts/smmN
 
 ## The day's ledger
 
-The day opens at the Meat (on hand, closet and storage) held when the spending step last finished, which is normally the previous night's `good_night()`. Shop sales made since then, including while logged out, therefore count as today's net. The very first run has no earlier figure and opens at the Meat held at that moment.
+The day opens at the Meat (on hand, closet and storage) held when the spending step last finished, which is normally the previous night's `close.spend` in the plan profile. Shop sales made since then, including while logged out, therefore count as today's net. The very first run has no earlier figure and opens at the Meat held at that moment.
 
 The day's net is the Meat held now, minus the opening figure, with this script's own purchases added back. The collection budget is half of the net, less this script's spending, operating purchases and actual diet purchases, and never more than the Meat on hand. A day that loses Meat has a collection budget of zero.
 
@@ -21,7 +21,7 @@ This observation window begins after login, so it cannot reconstruct overnight i
 
 ## The spending step
 
-`smmSpendRun()` runs at the end of `dailyGrind()` and again at the start of `good_night()`. It can run any number of times: each run spends only what the budget still allows.
+Plan `goodnight` leaves stocking to `close.store` and the final portfolio pass to `close.spend`. If `close.spend` is off, dry or waiting for garbo, there is no fallback pass and the last completed spending step remains the boundary. Legacy `dailyGrind()` and `good_night()` retain their spending calls. It can run any number of times: each run spends only what the budget still allows.
 
 1. **Positive return.** Reads `data/unrestricted_buy_map.txt` (item, what one copy is worth, how many to keep on hand). It buys an item when the mall price is under that worth, never paying more than the average sale price plus 10%, best return per Meat first. When Pricegun has no verified average, it skips the purchase. It buys only the shortfall against copies on hand, and copies listed in our own shop count as held, so it never buys an item it is selling.
 2. **NPC resale.** Screens the installed KoLmafia NPC catalog for supported, accessible Meat shops. Compares pants-only batches with batches using one sleaze jelly, ranks profitable offers by projected profit per Meat committed, and recalculates quantity against the remaining daily budget immediately before buying. See the details below.
@@ -173,7 +173,7 @@ The Oasis block now keeps banishes back only for the banisher grinds still to do
 
 ## November 26 accounting and allocation corrections
 
-Every `smmSpend` allowance decision during an active daily run first refreshes operating purchases from the session log, including the spending inside `good_night`. Its common purchase boundary requires a verified average and clamps each caller's limit. Sacha's standing policy is that daily garbo runs unguarded: it buys at its own limits, and its purchases are booked to `_smm.spend.garbo` from the session log between the `smmDaily garbo BEGIN` and `END` markers, outside the shared allowance. The optional guard that could cap garbo's buys was never turned back on and was retired in [#545](https://github.com/sachamm/KoL/issues/545). Direct URLs and delegated third-party code are outside the common boundary and rely on the closing audit. The diet also fails closed on unknown mall averages; NPC purchases retain their documented treatment.
+Every `smmSpend` allowance decision during an active daily run first refreshes operating purchases from the session log, including purchases before `close.spend` and inside legacy `good_night`. Its common purchase boundary requires a verified average and clamps each caller's limit. Sacha's standing policy is that daily garbo runs unguarded: it buys at its own limits, and its purchases are booked to `_smm.spend.garbo` from the session log between the `smmDaily garbo BEGIN` and `END` markers, outside the shared allowance. The optional guard that could cap garbo's buys was never turned back on and was retired in [#545](https://github.com/sachamm/KoL/issues/545). Direct URLs and delegated third-party code are outside the common boundary and rely on the closing audit. The diet also fails closed on unknown mall averages; NPC purchases retain their documented treatment.
 
 The closing price audit checks each mall request independently against an integer per-copy cap rounded down from its quoted average. Cheap purchases cannot cancel expensive requests for the same item. One quote per distinct item is reused; the default `smm.daily.priceCheckLookups` is 150. The report discloses unknown averages and unchecked items, so a lower explicit lookup limit cannot silently claim full coverage. Each audit keeps independent per-request evidence outside Git in `data/smm-price-audit-<date>-<ascension>-<player>-<journal-seq>.txt`, referenced by its journal notes; rerunning an audit does not erase earlier quotes.
 
