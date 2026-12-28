@@ -157,16 +157,19 @@ function decision(quotes, day, price, dropsAtStart) {
         const { x, y } = coords(room.pos);
         if (![room.ordinary, room.gemPrice, room.heal, room.banishCost].every(nonnegative)
             || ![0, 1, 2, 3].includes(room.gemLetters)) throw new Error('invalid room at ' + room.pos);
+        // The Q7 sample is conditional on fighting a Skeleton.
+        const exposure = room.skeletonProbability ?? 0;
+        if (!nonnegative(exposure) || exposure > 1) throw new Error('invalid Skeleton exposure');
         const noPickaxe = room.ordinary + room.gemPrice * room.gemLetters / 3 * gemRate(Math.hypot(x, y))
             - room.heal - room.banishCost;
         return { pos: room.pos, noPickaxe, versusBest: noPickaxe - alternatives,
             withFallback: price == null ? null : noPickaxe + Math.min(4500, price / 500),
             withPity: price == null || dropsAtStart == null ? null : noPickaxe + price / (300 + 20 * dropsAtStart),
-            withQ7: q7 ? noPickaxe + 3000 * q7.bones / q7.fights : null };
+            withQ7: q7 ? noPickaxe + exposure * 3000 * q7.bones / q7.fights : null };
     }).sort((a, b) => b.noPickaxe - a.noPickaxe || a.pos.localeCompare(b.pos));
     // #526 is a trigger to consider a report, never permission to act.
     const lowVein = quotes.bestVein < 6000;
-    const boneLead = Boolean(q7?.bones && rooms.some(room => room.withQ7 > quotes.bestVein + 1000));
+    const boneLead = Boolean(q7?.bones && rooms.some(room => room.withQ7 > room.noPickaxe && room.withQ7 > quotes.bestVein + 1000));
     return { alternatives, rooms, lowVein, boneLead, december28Review: day === '20261228' && (lowVein || boneLead) };
 }
 
@@ -178,12 +181,18 @@ function report(args) {
     const rows = r.parseTurns(read(args.turns), r.WRITER_FIELDS).filter(row => row.day <= day);
     if (rows.some(row => !gameDay(row.day)) || !rows.some(row => row.day === day)) throw new Error('invalid or absent holdout day');
     const observed = args.actions ? r.attachActions(rows, read(args.actions), { through: day }) : rows;
+    // A verified first action establishes the start of companion coverage.
+    // Earlier days remain usable for training only. Never infer a start from
+    // a partial file, or count missing actions within the coverage window.
+    const firstDay = observed.find(row => row.action?.id.endsWith('|1'))?.day;
+    const samples = firstDay ? observed.map(row =>
+        row.day < firstDay && row.action === null ? { ...row, action: undefined } : row) : observed;
     const joined = r.joinDays(observed);
     const evidence = joined.at(-1).evidence;
     const result = {
         day, reportOnly: true, holdoutEvidence: evidence ?? null,
-        veins: veinReport(observed, day),
-        rooms: [false, true].flatMap(free => [false, true].map(exclude => roomReport(observed, day, exclude, free))),
+        veins: veinReport(samples, day),
+        rooms: [false, true].flatMap(free => [false, true].map(exclude => roomReport(samples, day, exclude, free))),
     };
     if (args.piles) result.piles = pileReport(parsePileCache(read(args.piles)),
         args['next-piles'] ? parsePileCache(read(args['next-piles'])) : null, day);
@@ -195,7 +204,7 @@ function report(args) {
         }
         const verified = evidence && !evidence.unobserved && !evidence.unknownOutcomes && !evidence.failed;
         const later = observed.filter(row => row.day === day && ['freekill', 'fight'].includes(row.kind)
-            && row.outcome !== 'failed').reduce((sum, row) => sum + (row.itemMap['Crimbonium pickaxe'] || 0), 0);
+            && row.outcome === 'collected').reduce((sum, row) => sum + (row.itemMap['Crimbonium pickaxe'] || 0), 0);
         result.decision = decision(JSON.parse(read(args.quotes)), day, price == null ? null : +price,
             verified && anchor !== undefined ? +anchor + later : null);
     }

@@ -80,13 +80,19 @@ test('#750: room forecasts use eligible prior-day observations, hold out locatio
 });
 
 test('#750: strict Dec 28 trigger, eligibility, conservative room value and sensitivity', () => {
-    const room = { pos: '10,1', safe: true, executable: true, ordinary: 7000, gemLetters: 0, gemPrice: 1000, heal: 100, banishCost: 200 };
+    const room = { pos: '10,1', skeletonProbability: 1, safe: true, executable: true, ordinary: 7000, gemLetters: 0, gemPrice: 1000, heal: 100, banishCost: 200 };
     const input = { day, fresh: true, bestVein: 6000, bestPile: 6200, marginalGarbo: 6500,
         q7: { fights: 10, bones: 1 }, rooms: [room, { ...room, safe: false }, { ...room, executable: false }] };
     const first = s.decision(input, day, 3000000, 0);
     assert.equal(first.december28Review, false); // exactly 1000 above the best vein
     assert.deepEqual(first.rooms, [{ pos: room.pos, noPickaxe: 6700, versusBest: 200, withFallback: 11200,
         withPity: 16700, withQ7: 7000 }]);
+    const other = { ...room, skeletonProbability: undefined, ordinary: 7100 };
+    const none = s.decision({ ...input, rooms: [other] }, day);
+    assert.equal(none.rooms[0].withQ7, 6800);
+    assert.equal(none.boneLead, false);
+    assert.equal(s.decision({ ...input, rooms: [{ ...other, skeletonProbability: 0.5 }] }, day).rooms[0].withQ7, 6950);
+    assert.throws(() => s.decision({ ...input, rooms: [{ ...other, skeletonProbability: 2 }] }, day), /exposure/);
     const higher = s.decision({ ...input, q7: { fights: 10, bones: 2 } }, day);
     assert.equal(higher.december28Review, true);
     assert.equal(higher.rooms[0].withPity, null);

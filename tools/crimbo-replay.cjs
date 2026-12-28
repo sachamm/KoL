@@ -154,6 +154,8 @@ function attachActions(rows, text, { day, player, through } = {}) {
         if (!row || row.epoch !== match[1] || row.pos !== pos || row.turnsPlayed !== +turnBefore + +turns
             || fields[19] !== pos || row.legacy !== fields.slice(18).join('\t') || row.kind === 'dead')
             throw new Error('unmatched action ' + id);
+        if (['fight', 'freekill'].includes(row.kind) && ['confirmed_spent', 'resistance_short'].includes(row.outcome))
+            throw new Error('invalid combat outcome at ' + key);
         actions.set(key, { id, phase, source, turns: +turns, adventures: +adventures, effect,
             durationBefore: +durationBefore, durationAfter: +durationAfter,
             unitPrice: +unitPrice, model, expected: +expected, alternative: +alternative });
@@ -418,7 +420,7 @@ function joinDays(rows, map) {
                 if (row.kind === 'failed' || row.outcome === 'failed') evidence.failed++;
                 else if (!row.outcome || ['unknown', 'unsafe'].includes(row.outcome)) evidence.unknownOutcomes++;
                 else if (row.kind === 'banish') evidence.banishes++;
-                else if (['fight', 'freekill'].includes(row.kind) && !paid) evidence.freeWins++;
+                else if (['fight', 'freekill'].includes(row.kind) && row.outcome === 'collected' && !paid) evidence.freeWins++;
                 if (row.kind === 'tub') evidence.setupTurns += paid;
                 if ([row.action.unitPrice, row.action.expected, row.action.alternative].some(v => v < 0)) evidence.missingCosts++;
             }

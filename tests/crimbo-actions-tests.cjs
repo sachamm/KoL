@@ -87,6 +87,29 @@ test('#750: incomplete, corrupt and conflicting actions never establish a compar
     assert.throws(() => f.join([]), /no matching/);
 });
 
+test('#750: only days before the verified first action train as legacy history', t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-training-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const turns = path.join(dir, 'turns.txt'), actions = path.join(dir, 'actions.txt');
+    const f = fixture();
+    f.visit('vein', '1,1', 1, 'Hell diamond:4');
+    const prior = Array.from({ length: 30 }, (_, i) =>
+        f.turns[0].replace('20261227', '20261226').replaceAll('1,1', (i + 1) + ',2'));
+    fs.writeFileSync(turns, [...prior, ...f.turns].join('\n'));
+    fs.writeFileSync(actions, f.actions[0]);
+    const { report } = require('../tools/crimbo-shadow.cjs');
+    const args = { day: '20261227', turns };
+    assert.equal(report(args).veins[0].training, 30);
+    assert.deepEqual(report({ ...args, actions }).veins, report(args).veins);
+    fs.writeFileSync(actions, f.actions[0].replace(epoch + '|1', epoch + '|2'));
+    assert.equal(report({ ...args, actions }).veins[0].training, 0);
+    for (const outcome of ['confirmed_spent', 'resistance_short']) {
+        const bad = fixture();
+        bad.visit('fight', '1,1', 0, '', outcome);
+        assert.throws(() => bad.join(), /combat outcome/);
+    }
+});
+
 test('#750: actions CLI joins only the requested day, shadow updates a verified combat baseline', t => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-actions-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
