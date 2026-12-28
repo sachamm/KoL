@@ -16,6 +16,9 @@ void main() {
 	string epoch = "20261227:1:1";
 	string id = epoch + "|1";
 	string base = epoch + "|42|-3,5";
+	string old = base + "\tfight\t-3,5\n";
+	check(smmDCLUniqueTurns(old + base + "|2\tvein\t-3,5") && !smmDCLUniqueTurns(old + old),
+		"legacy short rows retain distinct suffixes and reject duplicate keys");
 	string file = "smm-action-test.txt";
 	string legacy = "smm-turn-test.txt";
 	SmmDCLTurn [string] log;

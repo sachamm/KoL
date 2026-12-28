@@ -1352,7 +1352,8 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 		return run;
 	}
 
-	// Execute planned crafts one at a time with crash-safe pre-tx pending marker.
+	// A changed or missing quote invalidates competing recipes for that gem too.
+	string staleGem;
 	foreach idx, step in run.plan.steps {
 		// Re-check invariants before EACH single craft.
 		if (smmDCPGemIo("refreshshop") != "true" || smmDCPGemIo("refreshinv") != "true") {
@@ -1363,6 +1364,7 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 		int curHeld = max(0, smmDGet(kSmmPXHeldKey).to_int());
 		int curInShop = smmDCPGemIoInt("inshop");
 		int newAsk = smmDCPGemIoInt("checkask", step.gem);
+		if (newAsk != gemAsks[step.gem]) staleGem = step.gem;
 		int curPrice = curInShop > 0 ? smmDCPGemIoInt("shopprice") : 0;
 		int curLimit = curInShop > 0 ? smmDCPGemIoInt("shoplimit") : 0;
 		int curMall = smmDCPGemPickaxeMallExclOwn(smmDCPGemIo("mallsearch"), curPrice, smmDCGemOwnQtyFrom(curInShop, curLimit));
@@ -1492,7 +1494,9 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 	// consumes the only daily slot. Recompute the resale plan on actual stock.
 	if (!run.haltedPending) {
 		foreach gemName, rowId in rowMap availGems[gemName] = smmDCPGemIoInt("sparegem", gemName);
-		SmmPXGemPlan replan = smmPXAllocateGemPlan(availGems, gemAsks, profits, rowVerified, compete, made, 0, currentUnsold, maxStock);
+		SmmPXCompeteRow [int] fresh;
+		foreach i, r in compete if (r.gem != staleGem) fresh[i] = r;
+		SmmPXGemPlan replan = smmPXAllocateGemPlan(availGems, gemAsks, profits, rowVerified, fresh, made, 0, currentUnsold, maxStock);
 		run.plan.rowCopies = replan.rowCopies;
 		run.plan.rawRemainder = replan.rawRemainder;
 	}

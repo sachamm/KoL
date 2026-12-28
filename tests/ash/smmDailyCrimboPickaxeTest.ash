@@ -528,7 +528,12 @@ void testGemPickaxePR4b() {
 		check(fxGemBuys == 0 && gr.plan.rawRemainder["Hell amethyst"] == 1500, "withdrawn row releases reserved gems before submission");
 		fxGemReset("act", "act");
 		fxGemUpdatedAsk = 1600;
-		gr = smmDCPGemPickaxeRun("crimbo.shop.close", "", fxGemSnap(true, false), noCompete, true);
+		SmmPXCompeteRow [int] resale;
+		resale[0].name = "one"; resale[0].gem = "Hell amethyst"; resale[0].gemCost = 1;
+		resale[0].netProceeds = 1045; resale[0].maxCopies = 1;
+		gr = smmDCPGemPickaxeRun("crimbo.shop.close", "", fxGemSnap(true, false), resale, true);
+		check(gr.plan.rowCopies["one"] == 0 && gr.plan.rawRemainder["Hell amethyst"] == 1500,
+			"changed quote also prevents consuming a gem in the stale competing recipe");
 		check(fxGemBuys == 0 && gr.ended.contains_text("market inputs"), "stale favorable mark cannot override fresh adverse quote");
 		fxGemReset("act", "act");
 		fxGemInShop = 10;

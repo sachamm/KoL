@@ -673,9 +673,24 @@ string smmDCLPlaceKey(string place) {
 SmmDCLTurn [string] smmDCLLog;
 boolean smmDCLLogRead;
 boolean smmDCLLogDamaged;
+// Rows of different historical widths are valid. A duplicate key is not:
+// file_to_map would silently collapse two visits before the next write.
+boolean smmDCLUniqueTurns(string wire) {
+	boolean [string] seen;
+	foreach i, line in split_string(wire, "\\r?\\n") {
+		if (line == "" || line.starts_with("#")) continue;
+		int tab = index_of(line, "\t");
+		if (tab <= 0) return false;
+		string key = substring(line, 0, tab);
+		if (seen contains key) return false;
+		seen[key] = true;
+	}
+	return true;
+}
 void smmDCLReadLog() {
 	if (smmDCLLogRead) return;
-	if (!file_to_map(kSmmDCLLogFile, smmDCLLog)) smmDCLLogDamaged = length(file_to_buffer(kSmmDCLLogFile)) > 0;
+	string raw = file_to_buffer(kSmmDCLLogFile).to_string();
+	smmDCLLogDamaged = !smmDCLUniqueTurns(raw) || (!file_to_map(kSmmDCLLogFile, smmDCLLog) && raw != "");
 	smmDCLLogRead = true;
 }
 void smmDCLStop(string why, boolean problem);
@@ -4459,6 +4474,13 @@ int smmDCLPileNeed(string page) {
 	return m.find() ? m.group(1).to_int() : 0;
 }
 
+// Keep the raw requirement for choice safety, but never promote an unrelated
+// response into a resistance cutoff or a recorded observation.
+int smmDCLObservedNeed(string page, int choiceId, string elem, int need) {
+	if (need <= 0 || (choiceId != 0 && choiceId != 1652) || smmDCLPileElement(page) != elem) return 0;
+	return page.to_lower_case().contains_text("(requires " + need + " " + elem + " resistance)") ? need : 0;
+}
+
 // A disabled pile can show the normal label on a formless type=button
 // (KoL spells its disabled attribute "disable"). Parse just one active
 // choice form. Tokenize the attributes so an attribute value, a data-*
@@ -4656,9 +4678,13 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	boolean looted = picked && acquiredCount > 0;
 	string outcome = smmDCLClassifyPile(first + "\n" + page, opened, choiceId, optsText, need, have,
 		looted ? acquiredCount : 0, current_round(), have_effect($effect[Beaten Up]) > 0, my_hp(), hpFloor, handling_choice());
+	if (!pile.giant && need > 0) {
+		need = smmDCLObservedNeed(first, choiceId, pile.element, need);
+		if (need == 0 && outcome == "resistance_short") outcome = "unknown";
+	}
 	boolean isShort = outcome == "resistance_short";
 	if (isShort) {
-		if (!pile.giant && (choiceId == 1652 || !opened) && need > 0 && smmDCLPileElement(first) == pile.element) smmDCPList[pile.pos] = need;
+		if (!pile.giant && need > 0) smmDCPList[pile.pos] = need;
 		string shortKey = (pile.giant ? "giant:" : "") + pile.element;
 		smmDLog("crimbo.labyrinth", "NOTE", "the " + (pile.giant ? "Giant Vein" : pile.element + " pile") + " at " + pile.pos + " needs " + need + " " + pile.element + " resistance, the outfit has " + have.to_int());
 		// distance says nothing about a listed pile's need, so only unlisted ones set the cutoff
