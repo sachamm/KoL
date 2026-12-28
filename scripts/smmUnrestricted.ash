@@ -2358,6 +2358,10 @@ record FreeCraftingChoice {
     int collectionNeed;
     int salesUnits14d;
     int salesDays14d;
+    // A Display Case copy nobody has sold lately: chosen by cost alone.
+    boolean unsupported;
+    float cost;
+    float purchaseCost; // the part of the ingredients still to be bought
 };
 
 // Batch yields from the installed KoLmafia recipe data. New recipes default
@@ -2527,17 +2531,24 @@ string freeCraftingMethod(item result) {
 	return freeCraftingMethods[result];
 }
 
+// While set, recipes are chosen as if one more cast of Inigo's were active, so
+// the song is cast only once a craft that needs it is ready.
+boolean freeCraftingAssumeInigos;
+int freeCraftingTurnsLeft(string type) {
+	return availableFreeCraftTurns(type) + (freeCraftingAssumeInigos ? 1 : 0);
+}
+
 int freeCraftingRecipeTurns(item result) {
 	string method = freeCraftingMethod(result);
 	if (method == "SMITH" || method == "SSMITH") {
 		if (method == "SMITH" && knoll_available()) return 0;
-		return availableFreeCraftTurns("universal") > 0 ? 1 : 0;
+		return freeCraftingTurnsLeft("paste") > 0 ? 1 : 0;
 	}
 	// Servants make these crafts intrinsically free; they don't burn free turns.
 	if (method == "COOK_FANCY" && !have_chef() && !to_boolean(get_property("autoRepairBoxServants")))
-		return availableFreeCraftTurns("food") > 0 ? 1 : 0;
+		return freeCraftingTurnsLeft("food") > 0 ? 1 : 0;
 	if (method == "MIX_FANCY" && !have_bartender() && !have_skill($skill[Cocktail Magic]) && !to_boolean(get_property("autoRepairBoxServants")))
-		return availableFreeCraftTurns("drink") > 0 ? 1 : 0;
+		return freeCraftingTurnsLeft("drink") > 0 ? 1 : 0;
 	return 0;
 }
 
@@ -2558,7 +2569,7 @@ boolean acquireFreeCraftingIngredients(FreeCraftingChoice choice, int [item] pri
 		if (missing > 0) {
 			int limit = freeCraftingIngredientPrice(ingredient, prices);
 			if (limit <= 0 || smmAcquisitionBuy(missing, ingredient, limit) < missing) {
-				print("Could not buy " + ingredient + " at the ranked price; stopping free crafting.", "orange");
+				print("Could not buy " + ingredient + " at the ranked price; trying another recipe.", "orange");
 				return false;
 			}
 		}
@@ -2596,6 +2607,43 @@ int freeCraftingSetting(string key, int defaultValue) {
 boolean freeCraftingRegularSales(item result) {
     return freeCraftingSalesUnits[result] >= freeCraftingSetting("smm.FreeCraftingMinSales14d", 14)
         && freeCraftingSalesDays[result] >= freeCraftingSetting("smm.FreeCraftingMinActiveDays14d", 7);
+}
+
+// Held back out of total copies for a target; all of them without a ranking.
+int freeCraftingReservedFrom(int total, int target, int displayed) {
+    return target < 0 ? total : max(0, min(total, target - displayed));
+}
+
+// Copies of an ingredient the Museum would still hold back out of total owned:
+// KoLUtils' smmMuseumReservedCopies, for a count we don't have yet.
+int freeCraftingReservedOf(item it, int total) {
+    if (total <= 0 || get_property("smm.IR.museum") == "false" || !is_displayable(it)) return 0;
+    if (get_property("smm.IR.museumSpend." + it.to_int()) == "true") return 0;
+    string keepTo = smmMuseumKeepTo(it);
+    if (keepTo == "none") return 0;
+    if (keepTo != "") {
+        int [int,string] ranks = smmMuseumCachedCollection(it);
+        boolean ranked = isValidTop10List(ranks);
+        return smmMuseumKeepToReserve(keepTo, total, ranked || smmMuseumNobodyHas(it), ranked ? smmMuseumTenthTarget(ranks) : 1, display_amount(it));
+    }
+    return freeCraftingReservedFrom(total, smmMuseumKeepTarget(it, true), display_amount(it));
+}
+
+// museumSafeCreate refuses a craft whose ingredients the Museum still needs,
+// even fresh ones. Know that before buying them.
+boolean freeCraftingInputsSpare(int [item] ingredients) {
+    foreach ingredient, amount in ingredients {
+        int total = smmMuseumOwnedCopies(ingredient) + max(0, amount - freeCraftingOwned(ingredient));
+        if (total - freeCraftingReservedOf(ingredient, total) < amount) return false;
+    }
+    return true;
+}
+
+// What a Display Case craft saves per free turn over buying the copies needed.
+// Only a price recent sales support counts; an asking price alone is no saving.
+float freeCraftingCollectionScore(float askingPrice, float salePrice, int copies, float cost, int turns) {
+    if (askingPrice <= 0 || salePrice <= 0 || turns < 1) return 0;
+    return (min(askingPrice, salePrice) * to_float(copies) - cost) / turns;
 }
 
 // A bounded liquidity weight keeps the score in meat per free turn. Reward
@@ -2656,14 +2704,47 @@ float freeCraftingBestUnit(item result, int [item] prices) {
     return max(to_float(freeCraftingPrice(result, prices)), to_float(freeCraftingIngredientPrice(result, prices)));
 }
 
+// Copies of a fallback result first place needs; 0 when its ingredients can't
+// be spared. A stand-in replaces it in the offline tests.
+int freeCraftingFallbackNeed(item result) {
+    int needed = freeCraftingCollectionNeed(result);
+    return needed > 0 && freeCraftingInputsSpare(get_ingredients(result)) ? needed : 0;
+}
+string freeCraftingFallbackNeeds = "freeCraftingFallbackNeed";
+
+// The candidate that costs least per copy needed: surplus copies of a batch
+// count for nothing. Needs are looked up only while a cheaper one is possible.
+item freeCraftingCheapest(item [int] candidates, float [item] costs, int [item] yields) {
+    item [int] order;
+    foreach i, result in candidates order[count(order)] = result;
+    sort order by costs[value] / yields[value];
+    item best;
+    float bestUnit;
+    foreach i, result in order {
+        if (best != $item[none] && costs[result] / yields[result] >= bestUnit) break;
+        string needs = freeCraftingFallbackNeeds;
+        int needed = call int needs(result);
+        if (needed <= 0) continue;
+        float unit = costs[result] / min(yields[result], needed);
+        if (best != $item[none] && unit >= bestUnit) continue;
+        best = result;
+        bestUnit = unit;
+    }
+    return best;
+}
+
+// Recipes that failed in this run, never tried again until the next one.
+boolean [item] freeCraftingRejected;
+
 FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) {
     FreeCraftingChoice bestSale;
     float [item] costs;
+    float [item] purchases;
     int [item] turnsFor;
     // First establish the best regularly selling alternative. Collection savings
     // are compared with this volume-adjusted opportunity, not an asking-price gain.
     foreach result, quantity in yields {
-        if (!result.tradeable || quantity <= 0) continue;
+        if (!result.tradeable || quantity <= 0 || (freeCraftingRejected contains result)) continue;
         int turns = freeCraftingRecipeTurns(result);
         if (turns <= 0) continue;
         int [item] ingredients = get_ingredients(result);
@@ -2713,15 +2794,17 @@ FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) 
         }
         if (!ready || cost > kFreeCraftingMaxCost || purchaseCost > my_meat() || bestValue <= cost) continue;
         costs[result] = cost;
+        purchases[result] = purchaseCost;
         turnsFor[result] = turns;
         float salePrice = min(to_float(marketPrice), freeCraftingExpectedSalePrice(result));
         if (!freeCraftingRegularSales(result)) continue;
         float profit = salePrice * quantity - cost;
         if (profit <= 0 || !freeCraftingWellStocked(result, marketPrice)) continue;
         float score = freeCraftingSalesScore(result, quantity, profit / turns);
-        if (score > bestSale.score) {
+        if (score > bestSale.score && freeCraftingInputsSpare(ingredients)) {
             bestSale = new FreeCraftingChoice(result, quantity, turns, profit, profit / turns);
             bestSale.score = score;
+            bestSale.purchaseCost = purchaseCost;
             bestSale.salesUnits14d = freeCraftingSalesUnits[result];
             bestSale.salesDays14d = freeCraftingSalesDays[result];
         }
@@ -2730,28 +2813,41 @@ FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) 
     foreach result, cost in costs {
         int quantity = yields[result];
         int turns = turnsFor[result];
-        float buyPrice = freeCraftingIngredientPrice(result, prices);
-        if (buyPrice <= 0) continue;
         // A thin market's high asking quote must not manufacture a collection
         // saving when recent completed sales show the item can be much cheaper.
-        if (freeCraftingSalePrices[result] > 0)
-            buyPrice = min(buyPrice, freeCraftingSalePrices[result]);
+        float buyPrice = freeCraftingIngredientPrice(result, prices);
+        float salePrice = freeCraftingSalePrices[result];
         // Skip Museum requests when even a full needed batch cannot beat selling.
-        if ((buyPrice * to_float(quantity) - cost) / turns <= best.score) continue;
+        if (freeCraftingCollectionScore(buyPrice, salePrice, quantity, cost, turns) <= best.score) continue;
         int needed = freeCraftingCollectionNeed(result);
         if (needed <= 0) continue;
         // Value only the units still needed; bonus batch output gets no credit.
-        float saving = buyPrice * to_float(min(quantity, needed)) - cost;
-        float score = saving / turns;
-        if (score <= best.score) continue;
+        float score = freeCraftingCollectionScore(buyPrice, salePrice, min(quantity, needed), cost, turns);
+        if (score <= best.score || !freeCraftingInputsSpare(get_ingredients(result))) continue;
         best = new FreeCraftingChoice(result, quantity, turns, 0, 0);
         best.score = score;
+        best.purchaseCost = purchases[result];
         best.forDisplayCase = true;
         best.collectionTarget = freeCraftingCollectionTargets[result];
         best.collectionNeed = needed;
         best.salesUnits14d = freeCraftingSalesUnits[result];
         best.salesDays14d = freeCraftingSalesDays[result];
     }
+    if (best.result != $item[none]) return best;
+    // Nothing pays by recent sales. A free turn can still make a copy first
+    // place needs: take the cheapest per copy, whatever sellers ask for it.
+    item [int] unsold;
+    foreach result in costs
+        if (freeCraftingSalePrices[result] <= 0) unsold[count(unsold)] = result;
+    item cheapest = freeCraftingCheapest(unsold, costs, yields);
+    if (cheapest == $item[none]) return best;
+    best = new FreeCraftingChoice(cheapest, yields[cheapest], turnsFor[cheapest], 0, 0);
+    best.forDisplayCase = true;
+    best.unsupported = true;
+    best.cost = costs[cheapest];
+    best.purchaseCost = purchases[cheapest];
+    best.collectionNeed = freeCraftingCollectionNeed(cheapest);
+    best.collectionTarget = freeCraftingCollectionTargets[cheapest];
     return best;
 }
 
@@ -2760,67 +2856,192 @@ FreeCraftingChoice bestFreeCrafting(int [item] yields, int [item] prices) {
     finally { smmPricegunFlush(); } // saved even when a lookup aborts
 }
 
+// The settings museumSafeCreate crafts under: nothing bought, and nothing
+// fetched from the closet, Hagnk's or the shop. Without them KoLmafia counts a
+// copy of the result in Hagnk's as already made (zero turns, not creatable), and
+// permits recipes by assuming it may buy the tool they need.
+void freeCraftingFence(string [string] saved) {
+	foreach pref in $strings[autoSatisfyWithMall, autoSatisfyWithNPCs, autoSatisfyWithCoinmasters, autoSatisfyWithCloset, autoSatisfyWithStorage, autoSatisfyWithStash, autoSatisfyWithShop, autoRepairBoxServants, buyScript]
+		saved[pref] = smmMuseumCraftProperty(pref);
+	foreach pref in saved smmMuseumCraftSetProperty(pref, pref == "buyScript" ? "" : "false");
+}
+void freeCraftingUnfence(string [string] saved) {
+	foreach pref, value in saved smmMuseumCraftSetProperty(pref, value);
+}
+
+int [item] freeCraftingFencedYields() {
+	string [string] saved;
+	try { freeCraftingFence(saved); return freeCraftingYields(); }
+	finally { freeCraftingUnfence(saved); }
+}
+
+// With every direct ingredient in inventory: a craft the free charges cover.
+boolean freeCraftingReadyFrom(int turnsBeforeFree, int turnsAfterFree, int creatable, int quantity) {
+	return turnsBeforeFree > 0 && turnsAfterFree == 0 && quantity > 0 && creatable >= quantity;
+}
+boolean freeCraftingReady(item result, int quantity) {
+	string [string] saved;
+	try {
+		freeCraftingFence(saved);
+		return freeCraftingReadyFrom(creatable_turns(result, quantity, false), creatable_turns(result, quantity, true), creatable_amount(result), quantity);
+	} finally { freeCraftingUnfence(saved); }
+}
+
+// What a create attempt proved: "made", "skip" (nothing happened, so another
+// recipe may be tried) or "stop" (something moved that shouldn't have).
+string freeCraftingOutcome(boolean created, int made, int turnsUsed, boolean inputsMoved) {
+	if (created && made > 0) return turnsUsed > 0 ? "made" : "stop";
+	return !created && made == 0 && turnsUsed == 0 && !inputsMoved ? "skip" : "stop";
+}
+
+boolean freeCraftingInigosReady(int casts, boolean known, int universalTurns) {
+	return known && casts < 5 && universalTurns <= 0;
+}
+
+// Casts Inigo's once; true when it left a free turn to craft with.
+boolean freeCraftingCastInigos() {
+	skill inigos = $skill[Inigo's Incantation of Inspiration];
+	smmRestoreMP(100);
+	ensureSongRoom(inigos);
+	if (!smmRPUseSkill(1, inigos)) {
+		print("Could not cast Inigo's; stopping free crafting.", "orange");
+		return false;
+	}
+	return availableFreeCraftTurns("universal") > 0;
+}
+
+// Meat this run spent on ingredients of recipes that then failed.
+int freeCraftingWasted;
+string freeCraftingSkip(int spent) {
+	freeCraftingWasted += max(0, spent);
+	return "skip";
+}
+
+// One recipe, from its ingredients to its Display Case deposit. Returns "made",
+// "skip" or "stop". Spending an adventure aborts, as nothing here may.
+string freeCraftingAttempt(FreeCraftingChoice choice, boolean castInigos, int [item] prices, int [item] receipt) {
+	if (choice.unsupported)
+		print("Free crafting for Display Case: " + choice.quantity + " " + choice.result
+			+ "; rank-1 target " + choice.collectionTarget + ", still need " + choice.collectionNeed
+			+ "; no recent sales to value it by, ingredients cost " + choice.cost + " meat", "green");
+	else if (choice.forDisplayCase)
+		print("Free crafting for Display Case: " + choice.quantity + " " + choice.result
+			+ "; rank-1 target " + choice.collectionTarget + ", still need " + choice.collectionNeed
+			+ "; acquisition cost avoided " + choice.score + " meat per free turn", "green");
+	else
+		print("Free crafting for sales: " + choice.quantity + " " + choice.result
+			+ "; expected profit " + choice.profitPerTurn + " meat per free turn, volume-adjusted score "
+			+ choice.score + "; " + choice.salesUnits14d + " units on " + choice.salesDays14d + "/14 days", "green");
+	int adventuresBefore = my_adventures();
+	int meatBefore = my_meat();
+	boolean acquired = acquireFreeCraftingIngredients(choice, prices);
+	assert(my_adventures() == adventuresBefore, "burnFreeCrafting spent adventures acquiring ingredients");
+	int spent = meatBefore - my_meat();
+	if (!acquired) return freeCraftingSkip(spent);
+	if (castInigos && !freeCraftingCastInigos()) return "stop";
+	// Now that all direct ingredients are in inventory, Mafia's calculation
+	// cannot include hypothetical crafts of missing subingredients.
+	if (!freeCraftingReady(choice.result, choice.quantity)) {
+		print("Not an available free craft: " + choice.result + "; trying another recipe.", "orange");
+		return freeCraftingSkip(spent);
+	}
+	int amountBefore = item_amount(choice.result);
+	int turnsBefore = availableFreeCraftTurns("all");
+	int [item] inputsBefore;
+	foreach ingredient in get_ingredients(choice.result) inputsBefore[ingredient] = item_amount(ingredient);
+	boolean created = museumSafeCreate(choice.quantity, choice.result);
+	assert(my_adventures() == adventuresBefore, "burnFreeCrafting spent adventures crafting " + choice.result);
+	int made = item_amount(choice.result) - amountBefore;
+	boolean inputsMoved = false;
+	foreach ingredient, amount in inputsBefore if (item_amount(ingredient) != amount) inputsMoved = true;
+	if (made > 0) receipt[choice.result] += made;
+	if (made > 0 && choice.forDisplayCase && !cli_execute("dc top1 " + to_int(choice.result))) {
+		print("dc could not update the Display Case; stopping.", "red");
+		return "stop";
+	}
+	// Mafia counts skill charges from the craft's own text, but Inigo's only from
+	// the effect: read that again before calling a craft unpaid.
+	if (made > 0 && availableFreeCraftTurns("all") >= turnsBefore) refresh_status();
+	string outcome = freeCraftingOutcome(created, made, turnsBefore - availableFreeCraftTurns("all"), inputsMoved);
+	if (outcome == "skip") {
+		print("Failed creating " + choice.result + "; trying another recipe.", "orange");
+		return freeCraftingSkip(spent);
+	}
+	if (outcome == "stop") print("Unexpected result creating " + choice.result + "; stopping free crafting.", "red");
+	return outcome;
+}
+
+// Recipes that may fail in one run, and the Meat their ingredients may cost.
+int kFreeCraftingMaxFailures = 20;
+boolean freeCraftingMayRetry(int failures, int wasted) {
+	return failures < kFreeCraftingMaxFailures && wasted < kFreeCraftingMaxCost;
+}
+// Were this recipe to fail too, would the waste stay within the limit?
+boolean freeCraftingMayBuy(float purchaseCost, int wasted) {
+	return purchaseCost <= kFreeCraftingMaxCost - wasted;
+}
+
+// Stand-ins for the offline tests.
+string freeCraftingChooser = "bestFreeCrafting";
+string freeCraftingAttempter = "freeCraftingAttempt";
+string freeCraftingInigosCheck = "freeCraftingInigosLive";
+boolean freeCraftingInigosLive() {
+	return freeCraftingInigosReady(to_int(get_property("_inigosCasts")), have_skill($skill[Inigo's Incantation of Inspiration]), availableFreeCraftTurns("universal"));
+}
+
+// Tries recipes, best first, until none is left, one ends unexpectedly or too
+// many fail. A failed recipe is dropped for the rest of the run.
+void freeCraftingRun(int [item] yields, int maxCrafts, int [item] receipt) {
+	int [item] prices;
+	int crafts;
+	int failures;
+	freeCraftingWasted = 0;
+	while (crafts < maxCrafts) {
+		string chooser = freeCraftingChooser;
+		FreeCraftingChoice choice = call FreeCraftingChoice chooser(yields, prices);
+		boolean castInigos = false;
+		if (choice.result == $item[none]) {
+			string inigosCheck = freeCraftingInigosCheck;
+			castInigos = call boolean inigosCheck();
+			if (castInigos) {
+				freeCraftingAssumeInigos = true;
+				try { choice = call FreeCraftingChoice chooser(yields, prices); }
+				finally { freeCraftingAssumeInigos = false; }
+			}
+		}
+		if (choice.result == $item[none]) {
+			print("No affordable recipes worth a free crafting turn.", "orange");
+			return;
+		}
+		string outcome = "skip";
+		if (freeCraftingMayBuy(choice.purchaseCost, freeCraftingWasted)) {
+			string attempter = freeCraftingAttempter;
+			outcome = call string attempter(choice, castInigos, prices, receipt);
+		}
+		if (outcome == "made") { crafts += 1; continue; }
+		if (outcome != "skip") return;
+		freeCraftingRejected[choice.result] = true;
+		failures += 1;
+		if (!freeCraftingMayRetry(failures, freeCraftingWasted)) {
+			print("Free crafting: " + failures + " recipes failed, " + freeCraftingWasted + " meat of ingredients unused; stopping.", "orange");
+			return;
+		}
+	}
+}
+
 int [item] burnFreeCrafting() {
 	int [item] receipt;
-	int inigosCasts = max(0, 5 - to_int(get_property("_inigosCasts")));
-	if (inigosCasts > 0) {
-		smmRestoreMP(100 * inigosCasts);
-		ensureSongRoom($skill[Inigo's Incantation of Inspiration]);
-		if (!smmRPUseSkill(inigosCasts, $skill[Inigo's Incantation of Inspiration]))
-			abort("failed casting inigo's");
-	}
 	clear(freeCraftingStockChecks);
 	clear(freeCraftingThinMall);
 	clear(freeCraftingSalePrices);
-    clear(freeCraftingSalesUnits);
-    clear(freeCraftingSalesDays);
-    clear(freeCraftingCollectionTargets);
-	int [item] yields = freeCraftingYields();
-	int [item] prices;
-	// Each selected recipe must consume at least one free turn. The bound also
-	// protects against recipes whose actual behavior differs from Mafia's model.
-	int tries = availableFreeCraftTurns("all") + 3;
-	while (tries-- > 0) {
-		FreeCraftingChoice choice = bestFreeCrafting(yields, prices);
-		if (choice.result == $item[none]) {
-			print("No affordable profitable recipes with sufficient free crafting turns.", "orange");
-			break;
-		}
-        if (choice.forDisplayCase)
-            print("Free crafting for Display Case: " + choice.quantity + " " + choice.result
-                + "; rank-1 target " + choice.collectionTarget + ", still need " + choice.collectionNeed
-                + "; acquisition cost avoided " + choice.score + " meat per free turn", "green");
-        else
-            print("Free crafting for sales: " + choice.quantity + " " + choice.result
-                + "; expected profit " + choice.profitPerTurn + " meat per free turn, volume-adjusted score "
-                + choice.score + "; " + choice.salesUnits14d + " units on " + choice.salesDays14d + "/14 days", "green");
-		int adventuresBefore = my_adventures();
-		if (!acquireFreeCraftingIngredients(choice, prices)) break;
-		assert(my_adventures() == adventuresBefore, "burnFreeCrafting spent adventures acquiring ingredients");
-		// Now that all direct ingredients are in inventory, Mafia's calculation
-		// cannot include hypothetical crafts of missing subingredients.
-		if (creatable_turns(choice.result, choice.quantity, false) <= 0
-			|| creatable_turns(choice.result, choice.quantity, true) != 0
-			|| creatable_amount(choice.result) < choice.quantity) {
-			print("Recipe is no longer an available free craft: " + choice.result, "orange");
-			break;
-		}
-		int amountBefore = item_amount(choice.result);
-		boolean created = museumSafeCreate(choice.quantity, choice.result);
-		assert(my_adventures() == adventuresBefore, "burnFreeCrafting spent adventures crafting " + choice.result);
-		int made = item_amount(choice.result) - amountBefore;
-		if (made > 0) receipt[choice.result] += made;
-        if (made > 0 && choice.forDisplayCase) {
-            if (!cli_execute("dc top1 " + to_int(choice.result))) {
-                print("dc could not update the Display Case; stopping.", "red");
-                break;
-            }
-        }
-		if (!created || made <= 0) {
-			print("Failed creating " + choice.result + "; stopping free crafting.", "red");
-			break;
-		}
-	}
+	clear(freeCraftingSalesUnits);
+	clear(freeCraftingSalesDays);
+	clear(freeCraftingCollectionTargets);
+	clear(freeCraftingRejected);
+	// Every craft uses up at least one free turn. The bound also protects
+	// against recipes whose actual behavior differs from Mafia's model.
+	int inigosTurns = max(0, 5 - to_int(get_property("_inigosCasts"))) * turns_per_cast($skill[Inigo's Incantation of Inspiration]) / 5;
+	freeCraftingRun(freeCraftingFencedYields(), availableFreeCraftTurns("all") + max(0, inigosTurns) + 3, receipt);
 	print("items created using burnFreeCrafting:", "green");
 	printReceipt(receipt);
 	return receipt;

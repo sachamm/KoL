@@ -9,6 +9,52 @@ int ownedDailyUses;
 item lastOwnedDailyUse;
 boolean smmTestOwnedDailyUse(item it) { ownedDailyUses += 1; lastOwnedDailyUse = it; return true; }
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
+// #759: scripted chooser and attempts for the free-crafting loop.
+FreeCraftingChoice [int] fcChoices; // offered in order, skipping rejected recipes
+string [item] fcOutcomes;
+string fcTrail;
+boolean fcInigos;
+boolean fcCastNeeded;
+FreeCraftingChoice smmTestFcChooser(int [item] yields, int [item] prices) {
+ FreeCraftingChoice none;
+ if (fcCastNeeded && !freeCraftingAssumeInigos) return none;
+ foreach i, c in fcChoices if (!(freeCraftingRejected contains c.result)) return c;
+ return none;
+}
+string smmTestFcAttempt(FreeCraftingChoice choice, boolean castInigos, int [item] prices, int [item] receipt) {
+ fcTrail += (castInigos ? "+" : "") + choice.result.to_int() + ":" + fcOutcomes[choice.result] + " ";
+ if (castInigos && fcOutcomes[choice.result] == "made") fcCastNeeded = false;
+ if (fcOutcomes[choice.result] == "made") { receipt[choice.result] += 1; freeCraftingRejected[choice.result] = true; }
+ return fcOutcomes[choice.result];
+}
+FreeCraftingChoice smmTestFcCostly(int [item] yields, int [item] prices) {
+ FreeCraftingChoice none;
+ int [int] costs = {6000,3999,4001,1};
+ foreach i, cost in costs {
+  FreeCraftingChoice c; c.result = to_item(i + 1); c.quantity = 1; c.purchaseCost = cost;
+  if (!(freeCraftingRejected contains c.result)) return c;
+ }
+ return none;
+}
+string smmTestFcWaste(FreeCraftingChoice choice, boolean castInigos, int [item] prices, int [item] receipt) {
+ fcTrail += choice.result.to_int() + " ";
+ return freeCraftingSkip(to_int(choice.purchaseCost));
+}
+int [item] fcNeeds;
+int smmTestFcNeed(item result) { return fcNeeds[result]; }
+boolean smmTestFcInigos() { return fcInigos; }
+int [item] smmTestFcRun(string outcomes, int maxCrafts, boolean castNeeded, boolean inigos) {
+ clear(fcChoices); clear(fcOutcomes); clear(freeCraftingRejected);
+ fcTrail = ""; fcCastNeeded = castNeeded; fcInigos = inigos;
+ foreach i, o in split_string(outcomes, ",") {
+  item it = to_item(i + 1);
+  FreeCraftingChoice c; c.result = it; c.quantity = 1; c.turns = 1;
+  fcChoices[i] = c; fcOutcomes[it] = o;
+ }
+ int [item] none; int [item] receipt;
+ freeCraftingRun(none, maxCrafts, receipt);
+ return receipt;
+}
 void main() {
  check(smmSynthesisWithinCost(30,1,300,0,10),"a complete thirty-turn cast can exactly meet its cost ceiling");
  check(!smmSynthesisWithinCost(30,1,301,0,10),"a candy pair above the ceiling is refused");
@@ -42,6 +88,81 @@ void main() {
  check(freeCraftingIngredientCost(100,90,3,1)==290 && freeCraftingIngredientCost(100,90,2,5)==180 && freeCraftingIngredientCost(100,100,3,0)==300,"missing copies cost the buy price, copies on hand their mall value");
  int [item] none;
  check(!freeCraftingHistoricallyUnprofitable($item[seal tooth],1,none),"a recipe with no known ingredient cost is never screened out");
+ // #759: one failed recipe no longer ends the night's free crafting.
+ string fcChooserBefore = freeCraftingChooser; string fcAttempterBefore = freeCraftingAttempter; string fcInigosBefore = freeCraftingInigosCheck;
+ try {
+  freeCraftingChooser = "smmTestFcChooser"; freeCraftingAttempter = "smmTestFcAttempt"; freeCraftingInigosCheck = "smmTestFcInigos";
+  int [item] fcMade = smmTestFcRun("skip,made,made", 9, false, false);
+  check(fcTrail == "1:skip 2:made 3:made " && count(fcMade) == 2,"a recipe that can't be made is dropped and the next ones are crafted: " + fcTrail);
+  fcMade = smmTestFcRun("made,stop,made", 9, false, false);
+  check(fcTrail == "1:made 2:stop " && count(fcMade) == 1,"an unexpected result ends the run: " + fcTrail);
+  fcMade = smmTestFcRun("made,made,made", 2, false, false);
+  check(count(fcMade) == 2,"the craft bound holds");
+  string fcMany = "skip"; for i from 2 to 30 fcMany += ",skip";
+  fcMade = smmTestFcRun(fcMany, 99, false, false);
+  check(count(freeCraftingRejected) == kFreeCraftingMaxFailures && count(fcMade) == 0,"failures are bounded");
+  fcMade = smmTestFcRun("skip,made,made", 9, true, true);
+  check(fcTrail == "+1:skip +2:made 3:made ","Inigo's is offered to the craft that needs it, and to none after its turns arrive: " + fcTrail);
+  check(!freeCraftingAssumeInigos,"the assumed cast never outlives the choice");
+  fcMade = smmTestFcRun("made", 9, true, false);
+  check(fcTrail == "" && count(fcMade) == 0,"without a cast left, nothing needing one is tried");
+  fcMade = smmTestFcRun("stop", 9, true, true);
+  check(fcTrail == "+1:stop ","a refused cast ends the run");
+  // Buying stops before the waste limit is passed, not after.
+  freeCraftingChooser = "smmTestFcCostly"; freeCraftingAttempter = "smmTestFcWaste";
+  clear(freeCraftingRejected); fcTrail = ""; fcInigos = false;
+  int [item] fcNoYields; int [item] fcNoReceipt;
+  freeCraftingRun(fcNoYields, 9, fcNoReceipt);
+  check(fcTrail == "1 2 4 " && freeCraftingWasted == kFreeCraftingMaxCost,"with 9,999 Meat wasted, a 4,001 Meat recipe is not bought but a 1 Meat one is: " + fcTrail + freeCraftingWasted);
+ } finally { freeCraftingChooser = fcChooserBefore; freeCraftingAttempter = fcAttempterBefore; freeCraftingInigosCheck = fcInigosBefore; clear(freeCraftingRejected); }
+ check(freeCraftingOutcome(true,1,1,true)=="made" && freeCraftingOutcome(true,3,1,true)=="made","a craft paid by a free turn counts");
+ check(freeCraftingOutcome(true,1,0,true)=="stop","a craft that used no free turn stops the run");
+ check(freeCraftingOutcome(false,0,0,false)=="skip","a refused craft that moved nothing may be skipped");
+ check(freeCraftingOutcome(false,1,1,true)=="stop" && freeCraftingOutcome(false,0,1,false)=="stop" && freeCraftingOutcome(false,0,0,true)=="stop" && freeCraftingOutcome(true,0,0,false)=="stop","any half-done craft stops the run");
+ check(freeCraftingReadyFrom(1,0,1,1) && !freeCraftingReadyFrom(0,0,1,1) && !freeCraftingReadyFrom(1,1,1,1) && !freeCraftingReadyFrom(1,0,2,3),"ready means a turn covered in full and the whole batch creatable");
+ check(freeCraftingInigosReady(4,true,0) && !freeCraftingInigosReady(5,true,0) && !freeCraftingInigosReady(0,false,0) && !freeCraftingInigosReady(0,true,1),"Inigo's waits until the general charges are gone");
+ check(freeCraftingMayRetry(19,9999) && !freeCraftingMayRetry(20,0) && !freeCraftingMayRetry(1,10000),"failed recipes and their unused ingredients are both bounded");
+ // The fallback divides by the copies needed, not by the whole batch.
+ string fcNeedsBefore = freeCraftingFallbackNeeds;
+ try {
+  freeCraftingFallbackNeeds = "smmTestFcNeed";
+  item batch = to_item(1); item single = to_item(2);
+  item [int] fcCandidates; fcCandidates[0] = batch; fcCandidates[1] = single;
+  float [item] fcCosts; fcCosts[batch] = 900; fcCosts[single] = 400;
+  int [item] fcYields; fcYields[batch] = 3; fcYields[single] = 1;
+  fcNeeds[batch] = 1; fcNeeds[single] = 1;
+  check(freeCraftingCheapest(fcCandidates,fcCosts,fcYields)==single,"surplus copies of a batch don't make it the cheapest");
+  fcNeeds[batch] = 3;
+  check(freeCraftingCheapest(fcCandidates,fcCosts,fcYields)==batch,"a batch needed in full is cheaper per copy");
+  fcNeeds[batch] = 0;
+  check(freeCraftingCheapest(fcCandidates,fcCosts,fcYields)==single,"a result nobody needs, or without spare ingredients, is passed over");
+  fcNeeds[single] = 0;
+  check(freeCraftingCheapest(fcCandidates,fcCosts,fcYields)==$item[none],"with nothing needed, nothing is made");
+ } finally { freeCraftingFallbackNeeds = fcNeedsBefore; }
+ check(freeCraftingMayBuy(10000,0) && !freeCraftingMayBuy(1,10000) && freeCraftingMayBuy(1,9999) && !freeCraftingMayBuy(2,9999),"each purchase must fit what is left of the waste limit");
+ check(freeCraftingCollectionScore(999999999,0,1,391,1)==0,"an asking price nobody pays is worth nothing (asparagus lo mein, 2026-12-18)");
+ check(freeCraftingCollectionScore(999999999,1500,1,500,1)==1000 && freeCraftingCollectionScore(1200,1500,1,500,1)==700,"a saving is measured at the lower of the asking and recent sale price");
+ check(freeCraftingCollectionScore(1000,1000,1,1500,1)<0,"a craft dearer than its sale price saves nothing");
+ boolean assumed = freeCraftingAssumeInigos;
+ check(freeCraftingRecipeTurns($item[furry kilt])==0,"smithing without a charge is not offered");
+ freeCraftingAssumeInigos = true;
+ check(freeCraftingRecipeTurns($item[furry kilt])==1,"smithing is offered when Inigo's could be cast");
+ freeCraftingAssumeInigos = assumed;
+ // The fence puts every setting back.
+ boolean craftTestBefore = smmMuseumCraftTestMode; string [string] craftPropsBefore = smmMuseumCraftTestProperties;
+ try {
+  smmMuseumCraftTestMode = true;
+  string [string] props; props["autoSatisfyWithMall"] = "true"; props["autoSatisfyWithStorage"] = "true"; props["buyScript"] = "mine.ash";
+  smmMuseumCraftTestProperties = props;
+  string [string] fcSaved; freeCraftingFence(fcSaved);
+  check(smmMuseumCraftProperty("autoSatisfyWithMall")=="false" && smmMuseumCraftProperty("autoSatisfyWithStorage")=="false" && smmMuseumCraftProperty("buyScript")=="","recipes are checked with buying and pulling off");
+  freeCraftingUnfence(fcSaved);
+  check(smmMuseumCraftProperty("autoSatisfyWithMall")=="true" && smmMuseumCraftProperty("autoSatisfyWithStorage")=="true" && smmMuseumCraftProperty("buyScript")=="mine.ash","and the settings come back");
+  check(!freeCraftingReady($item[furry kilt],1) && smmMuseumCraftProperty("autoSatisfyWithStorage")=="true","the ready check restores them too");
+ } finally { smmMuseumCraftTestMode = craftTestBefore; smmMuseumCraftTestProperties = craftPropsBefore; }
+ // An ingredient first place still needs can't be spent, even a bought copy.
+ check(freeCraftingReservedFrom(1,2015,938)==1 && freeCraftingReservedFrom(1,-1,50)==1,"a short or unranked ingredient is held back whole (teflon ore)");
+ check(freeCraftingReservedFrom(1,100,100)==0 && freeCraftingReservedFrom(6,105,100)==5,"past first place, or past what it still needs, copies are free to use");
  check(!smmTrySkillBuff($skill[Visit your Favorite Bird]),"optional bird buff returns false without aborting when unavailable");
  check(smmTrySkillBuff($skill[none],1) && smmTrySkillBuff($skill[Visit your Favorite Bird],0),"no-op skill buff requests succeed without casting");
  check(smmBuffReachableDuration(100, 50, max(0, 6 - 6), 10) == 50 && smmBuffReachableDuration(100, 0, max(0, 6 - 5), 10) == 10, "Seek Out a Bird caps at 6 daily casts instead of escalating to 320+ MP");
