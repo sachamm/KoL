@@ -1368,6 +1368,9 @@ record SmmDFCQuote {
 	int smiths;
 	int general;
 	int extra;
+	boolean inconsistent;
+	boolean blockedGeneral;
+	boolean blockedSmith;
 };
 int smmDFCDigestWrites;
 int smmDFCSamples;
@@ -1402,6 +1405,16 @@ boolean smmDFCRefreshQuote(SmmDFCQuote [int] quotes, item it, int today, int sto
 	quotes[id].day = today;
 	quotes[id].response = answer;
 	return true;
+}
+
+// Expire priority before merging today's cache. A new price alone is not
+// a new profitability observation. Ineligible products lose their priority.
+void smmDFCExpireWinners(SmmDFCQuote [int] quotes, int today, string playerClass) {
+	foreach id, q in quotes {
+		if (q.mode == "" || q.day > today || today - q.day >= 14 || quotes[0].playerClass != playerClass)
+			q.winner = false;
+		q.mode = "";
+	}
 }
 
 void smmDFCDiscover(SmmDFCQuote [int] quotes, item [int] products, boolean [item] projects, int budget, int today) {
@@ -1541,7 +1554,6 @@ void smmDFCCollect(SmmDFCQuote [int] quotes, SmmDFCPools pools, int today) {
 	SmmDFCPrereqs p = smmDFCSnapshotPrereqsLive();
 	SmmDFCInterceptors x = smmDFCInterceptors(pools);
 	string [item] modes;
-	foreach id, old in quotes quotes[id].mode = "";
 	foreach it, meta in smmCraftRecipes {
 		if (!it.tradeable || !smmDFCMethodSafe(it, pools)) continue;
 		string ct = craft_type(it);
@@ -1553,6 +1565,7 @@ void smmDFCCollect(SmmDFCQuote [int] quotes, SmmDFCPools pools, int today) {
 		SmmMuseumGoal g = smmMuseumGoal(it);
 		projects[it] = g.known && smmMuseumDisplay(it) + smmMuseumStock(it) < g.first;
 	}
+	foreach id, old in quotes if (id > 0 && !(modes contains to_item(id))) old.winner = false;
 	smmDFCDiscover(quotes, products, projects, min(500, max(0, smmDSettingInt("freeCraftsMaxLookups"))), today);
 	int budget = smmSpendBudget();
 	boolean fenced = smmDFCBuyFenced();
@@ -1561,6 +1574,9 @@ void smmDFCCollect(SmmDFCQuote [int] quotes, SmmDFCPools pools, int today) {
 	header.cursor = quotes[0].cursor;
 	header.epoch = smmDEpoch();
 	header.playerClass = my_class().to_string();
+	header.inconsistent = pools.inconsistent;
+	header.blockedGeneral = pools.blockedGeneral;
+	header.blockedSmith = pools.blockedSmith;
 	header.cooks = smmDFCCookingOnlyRemaining(pools);
 	header.mixes = smmDFCMixingOnlyRemaining(pools);
 	header.smiths = pools.blockedSmith ? 0 : smmDFCSmithRemaining(pools);
@@ -1570,17 +1586,26 @@ void smmDFCCollect(SmmDFCQuote [int] quotes, SmmDFCPools pools, int today) {
 	quotes[0] = header;
 }
 
-void smmDFCShowMarket(SmmDFCQuote [int] quotes, int today) {
-	SmmDFCQuote h = quotes[0];
+SmmDFCPools smmDFCReplayPools(SmmDFCQuote h) {
 	SmmDFCPools pools;
+	pools.inconsistent = h.inconsistent;
+	pools.blockedGeneral = h.blockedGeneral;
+	pools.blockedSmith = h.blockedSmith;
 	pools.cookbookbat = h.cooks;
 	pools.oldSchool = h.mixes;
 	pools.anvil = h.smiths;
 	pools.rapid = h.general;
+	return pools;
+}
+
+void smmDFCShowMarket(SmmDFCQuote [int] quotes, int today) {
+	SmmDFCQuote h = quotes[0];
+	SmmDFCPools pools = smmDFCReplayPools(h);
 	SmmDFCScreen [int] rows;
 	int [int] bands;
 	int screened = 0;
 	int projects = 0;
+	int blocked = 0;
 	foreach it, meta in smmCraftRecipes {
 		SmmDFCQuote q = quotes[it.to_int()];
 		if (q.mode == "" || q.epoch != smmDEpoch() || q.band < 0 || q.band > 3 || q.cost < 0) continue;
@@ -1600,6 +1625,7 @@ void smmDFCShowMarket(SmmDFCQuote [int] quotes, int today) {
 		if (!m.valid) continue;
 		float demand = smmDFCResaleCapacity(m.volume, q.stock, smmEconLiquidHorizonDays(), smmEconMarketShare(), copies);
 		if (demand <= 0) continue;
+		if (q.blocked) blocked += 1;
 		quotes[it.to_int()].winner = !q.blocked;
 		float fill = ((q.gap + copies - 1) / copies) * q.cost;
 		rows[count(rows)] = new SmmDFCScreen(it, q.mode, q.band, net, demand, fill, q.blocked);
@@ -1607,7 +1633,7 @@ void smmDFCShowMarket(SmmDFCQuote [int] quotes, int today) {
 			+ " | fill " + (q.band == 0 ? "unknown" : round(fill).to_string()) + (q.blocked ? " | blocked" : ""));
 	}
 	print("Free crafts " + my_class() + " screening estimate " + screened + " (unknown / below ten / top ten / first: "
-		+ bands[0] + "/" + bands[1] + "/" + bands[2] + "/" + bands[3] + "), steady " + count(rows) + ", Museum projects " + projects);
+		+ bands[0] + "/" + bands[1] + "/" + bands[2] + "/" + bands[3] + "), steady eligible " + (count(rows) - blocked) + ", blocked " + blocked + ", Museum projects " + projects);
 	smmDFCScenarios(rows, pools, h.extra);
 	SmmDFCScreen [int] withoutPie;
 	foreach i, row in rows {
@@ -1628,6 +1654,7 @@ void smmDFCMarketReport(boolean discover) {
 	if (!smmCraftLoad()) { print("Free crafts: missing recipe data"); return; }
 	if (discover) {
 		smmDFCSamples += 1;
+		smmDFCExpireWinners(quotes, today, my_class().to_string());
 		smmPGLoad();
 		smmPGMergeDisk();
 		foreach id, response in smmPGResponses {

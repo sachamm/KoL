@@ -22,6 +22,15 @@ void main() {
 	digest[0].mixes = 3;
 	digest[$item[gimlet].to_int()].epoch = smmDEpoch();
 	digest[$item[gimlet].to_int()].mode = kSmmDFCModeMixing;
+	int today = now_to_int() / 86400000;
+	int id = $item[gimlet].to_int();
+	digest[id].day = today;
+	digest[id].band = 2;
+	string history;
+	for (int d = 2; d <= 5; d++)
+		history += (d > 2 ? "," : "") + '{"date":"' + timestamp_to_date((today - d) * 86400000 + 43200000, "yyyy-MM-dd") + 'T00:00:00Z","volume":40}';
+	digest[id].response = '{"itemId":' + id + ',"value":5000,"sales":[{"unitPrice":{"__decimal__":"5000"}}],"history":[' + history + ']}';
+	if (!smmDFCMarket(digest[id], $item[gimlet], today).valid) abort("invalid market fixture");
 	if (!map_to_file(digest, smmDFCDigestFile())) abort("could not seed craft digest");
 	string [string] before = smmRoSnapshot();
 	string [int] marker;
