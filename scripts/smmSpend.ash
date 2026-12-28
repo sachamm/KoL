@@ -647,7 +647,12 @@ boolean smmSpendLibraryCast(skill sk) {
 boolean smmSpendLibraryCraft(int quantity,item product) {
  string epoch=smmSpendAcquisitionEpoch();
  if (my_id()<1 || quantity<1 || product==$item[none] || get_property("smm.daily.active")!=epoch || current_round()>0 || handling_choice()) return false;
- boolean allowed=smmDailyOwnedCraftMethod(craft_type(product),quantity,creatable_turns(product,quantity,false),free_cooks(),free_mixes(),knoll_available(),stills_available());
+ // creatable_turns(..., false) is the cost before free crafts, so on its own it
+ // refuses every craft a free charge would pay for (#759).
+ string method=craft_type(product);
+ int turns=creatable_turns(product,quantity,false);
+ boolean allowed=smmDailyOwnedCraftMethod(method,quantity,turns,free_cooks(),free_mixes(),knoll_available(),stills_available())
+  || smmDailyFreeTurnCraftMethod(method,turns,creatable_turns(product,quantity,true),free_cooks(),free_mixes(),free_smiths(),free_crafts());
  if (!allowed) print("Daily crafting held for "+product+": recipe fees, turns or special methods need an explicit model; an owned ingredient list alone is insufficient.","orange");
  return allowed && epoch==smmSpendAcquisitionEpoch() && get_property("smm.daily.active")==epoch;
 }

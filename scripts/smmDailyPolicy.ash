@@ -132,6 +132,19 @@ boolean smmDailyOwnedCraftMethod(string method,int quantity,int paidTurns,int co
  return false;
 }
 
+// A craft that costs turns before free crafts, and none after them: the free
+// charges that apply to its method must cover all of those turns. General
+// charges (Inigo's, crafting skills) pay for any of these three methods.
+boolean smmDailyFreeTurnCraftMethod(string method,int turns,int paidTurns,int cooks,int mixes,int smiths,int general) {
+ if (turns<1 || paidTurns!=0) return false;
+ int dedicated;
+ if (method.starts_with("Cooking (fancy)")) dedicated=cooks;
+ else if (method.starts_with("Mixing (fancy)")) dedicated=mixes;
+ else if (method.starts_with("Meatsmithing")) dedicated=smiths;
+ else return false;
+ return max(0,dedicated)+max(0,general)>=turns;
+}
+
 boolean smmDailyCombatItemReady(boolean reusable, int physical, int spare) {
  return physical > 0 && (reusable || spare > 0);
 }

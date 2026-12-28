@@ -52,6 +52,12 @@ void main() {
  check(smmDailyOwnedCraftMethod("Nash Crosby's Still",2,0,0,0,false,2) && !smmDailyOwnedCraftMethod("Nash Crosby's Still",3,0,0,0,false,2),"the known free still method is bounded by its remaining uses");
  check(!smmDailyOwnedCraftMethod("Jewelry-making pliers",1,0,10,10,true,10),"unmodeled native fees remain outside a free recipe authorization");
  check(smmDailyOwnedCraftMethod("Cooking (fancy) (Advanced Saucecrafting)",1,0,1,0,false,0) && !smmDailyOwnedCraftMethod("Cooking (fancy) (Advanced Saucecrafting)",1,0,0,0,false,0),"native skill suffixes retain the fancy crafting capacity check");
+ // #759: the guard refused every craft that a free charge pays for.
+ check(smmDailyFreeTurnCraftMethod("Meatsmithing (not Innabox) (Super-Advanced Meatsmithing)",1,0,0,0,0,1) && smmDailyFreeTurnCraftMethod("Meatsmithing",2,0,0,0,1,1),"smithing is allowed when smithing and general charges cover every turn");
+ check(!smmDailyFreeTurnCraftMethod("Meatsmithing",1,1,0,0,1,1) && !smmDailyFreeTurnCraftMethod("Meatsmithing",2,0,0,0,1,0),"smithing that would cost an adventure, or more charges than are left, stays refused");
+ check(!smmDailyFreeTurnCraftMethod("Meatsmithing",1,0,5,5,0,0) && !smmDailyFreeTurnCraftMethod("Cooking (fancy)",1,0,0,5,5,0) && !smmDailyFreeTurnCraftMethod("Mixing (fancy)",1,0,5,0,5,0),"charges for another method pay for nothing");
+ check(smmDailyFreeTurnCraftMethod("Cooking (fancy) (Pastamastery)",1,0,0,0,0,1) && smmDailyFreeTurnCraftMethod("Mixing (fancy)",1,0,0,1,0,0),"general and matching charges pay for fancy cooking and mixing");
+ check(!smmDailyFreeTurnCraftMethod("Meatsmithing",0,0,0,0,9,9) && !smmDailyFreeTurnCraftMethod("Jewelry-making pliers",1,0,9,9,9,9) && !smmDailyFreeTurnCraftMethod("Sausage Grinder",1,0,9,9,9,9) && !smmDailyFreeTurnCraftMethod("",1,0,9,9,9,9),"a recipe KoLmafia prices at no turn, and fee or unknown methods, are not covered here");
  check(!smmSpendLibraryCraft(1,$item[meat paste]),"a logged-out interpreter cannot authorize daily crafting");
  check(smmDailyEndpointProblem("Spacegate",20,0,0,true,true)=="","observed zero energy completes a full Spacegate block");
  check(smmDailyEndpointProblem("Spacegate",20,1,0,true,true)!="","an early return with energy left remains incomplete");
