@@ -15,6 +15,7 @@ string [string] smmRoSnapshot() {
 }
 
 void main() {
+	smmDFCDigestFileOverride = "zz_decisions_craft_fixture.txt";
 	SmmDFCQuote [int] digest;
 	digest[0].epoch = smmDEpoch();
 	digest[0].playerClass = my_class().to_string();

@@ -1383,7 +1383,7 @@ int smmDFCLaneEnd(int budget, int lane) {
 float smmDFCResaleCapacity(int volume, int stock, int horizon, float share, int copies) {
 	if (share <= 0 || horizon <= 0 || copies <= 0 || volume < 14) return 0.0;
 	int capacity = smmDailyLiquidCapacity(volume, horizon, share);
-	return min(volume * min(0.25, share) / 14.0 / copies, max(0, capacity - stock) / copies);
+	return min(volume * min(0.25, share) / 14.0 / copies, max(0, capacity - stock) / to_float(copies));
 }
 
 SmmNRMarket smmDFCMarket(SmmDFCQuote q, item it, int today) {
@@ -1406,6 +1406,8 @@ boolean smmDFCRefreshQuote(SmmDFCQuote [int] quotes, item it, int today, int sto
 
 void smmDFCDiscover(SmmDFCQuote [int] quotes, item [int] products, boolean [item] projects, int budget, int today) {
 	int start = smmPGRequests;
+	// Divide only the allowance actually available after the other tiers.
+	budget = min(budget, smmPGAdmitRemainingNow("craft"));
 	int n = count(products);
 	if (budget <= 0 || n == 0) return;
 	int cursor = max(0, quotes[0].cursor) % n;
@@ -1416,8 +1418,12 @@ void smmDFCDiscover(SmmDFCQuote [int] quotes, item [int] products, boolean [item
 			item it = products[pos];
 			if (lane == 0 && !quotes[it.to_int()].winner) continue;
 			if (lane == 1 && !projects[it]) continue;
+			boolean answered = smmDFCRefreshQuote(quotes, it, today, stopAt);
+			// A breaker or external runtime can consume the remaining allowance.
+			// Leave the first denied product at the head of the next rotation.
+			if (!answered && smmPricegunLastThrottled()) return;
 			if (lane == 2) quotes[0].cursor = (pos + 1) % n;
-			if (!smmDFCRefreshQuote(quotes, it, today, stopAt)) continue;
+			if (!answered) continue;
 			SmmNRMarket m = smmDFCMarket(quotes[it.to_int()], it, today);
 			if (m.volume < (projects[it] ? 5 : 14)) continue;
 			foreach ing, qty in smmDFCResolvedInputs(it)

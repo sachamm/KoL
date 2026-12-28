@@ -966,6 +966,8 @@ void testMarket() {
 	p.oldSchool = 1;
 	p.rapid = 1;
 	p.cookbookbat = 5;
+	float fractional = smmDFCResaleCapacity(140, 44, 30, 0.15, 3);
+	check(fractional > 0.33 && fractional < 0.34, "fractional daily charges with one remaining sale and triple yield");
 	SmmDFCScreen [int] rows;
 	rows[0] = new SmmDFCScreen($item[teflon spatula], kSmmDFCModeGeneral, 1, 36805, 1, 12900, false);
 	rows[1] = new SmmDFCScreen($item[Jarlsberg's key lime pie], kSmmDFCModeCooking, 1, 1588, 1, (166 - 7) * 3433, false);
@@ -992,11 +994,13 @@ void testMarket() {
 	boolean [item] projects;
 	foreach i, it in products smmPGFixture[it] = '{"itemId":' + it.to_int() + '}';
 	int start = smmPGRequests;
-	smmDFCDiscover(quotes, products, projects, 1, 100);
-	check(smmPGRequests == start + 1 && quotes[0].cursor == 1 && smmPGTierUsedToday(kSmmPGCraftUsedKey) == 1, "unused shares roll to cursor");
+	smmPGTestProps[kSmmPGRequestsKey] = "486";
+	smmDFCDiscover(quotes, products, projects, 40, 100);
+	check(smmPGRequests == start + 1 && quotes[0].cursor == 1 && smmPGTierUsedToday(kSmmPGCraftUsedKey) == 1, "one admitted lookup preserves the first denied product");
 	check(map_to_file(quotes, smmDFCDigestFile()), "persist digest");
 	clear(quotes);
 	smmPGDateOverride = "20261228";
+	clear(smmPGTestProps);
 	smmPGLoad();
 	check(file_to_map(smmDFCDigestFile(), quotes) && quotes[0].cursor == 1, "restore cursor tomorrow");
 	smmDFCDiscover(quotes, products, projects, 1, 101);
