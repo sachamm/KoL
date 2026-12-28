@@ -9026,6 +9026,7 @@ boolean smmGoodNightDressRollover() {
 }
 
 // burn all remaining buffs and 0-adv stuff like free combats
+string gGoodNightMPReserveHook = "";
 void good_night(boolean legacyClose) {
 	boolean unused;
 	if (!isOverdrunk()) abort("should be overdrunk before running good_night");
@@ -9051,6 +9052,7 @@ void good_night(boolean legacyClose) {
 	}
 
 	useNashCrosbyStill();
+	if (!legacyClose && gGoodNightMPReserveHook != "") call void gGoodNightMPReserveHook();
 	burnBuffs();
 	burnSpleen();
 	burnFreeUseItems();

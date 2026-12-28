@@ -1199,7 +1199,41 @@ void testTransactions() {
         smmDFCRestockingPrice(899,1000,1000)==0 && smmDFCRestockingPrice(1101,1000,1000)==0,"restock and park boundaries");
 }
 
+void testLazyInigo() {
+    SmmDFCPools pools;
+    pools.cookbookbat=3; pools.rapid=1;
+    SmmDFCInigoDemand d=new SmmDFCInigoDemand($item[gimlet],kSmmDFCModeMixing,1);
+    check(!smmDFCNeedsInigo(d,pools,false),"compatible general charge covers demand");
+    d.crafts=2;
+    check(smmDFCNeedsInigo(d,pools,false) && !smmDFCNeedsInigo(d,pools,true),"reserve early but cast lazily");
+    pools.rapid=0;
+    check(smmDFCNeedsInigo(d,pools,true),"cook charges cannot cover mixing");
+    pools.tea=1;
+    check(!smmDFCNeedsInigo(d,pools,true),"interceptor veto");
+    check(!smmCraftTransport("cast"),"unproven transport stays disabled");
+    check(smmDFCInigoGear($item[none]) && !smmDFCInigoGear($item[opera mask]) &&
+        !smmDFCInigoGear($item[jewel-eyed wizard hat]) && !smmDFCInigoGear($item[replica jewel-eyed wizard hat]) &&
+        !smmDFCInigoGear($item[dilapidated wizard hat]),"unsafe cast gear");
+    boolean [effect] prior;
+    boolean [effect] post;
+    prior[$effect[Ode to Booze]]=true;
+    post[kDFCInigoEffect]=true;
+    check(!smmDFCExactSongs(prior,post),"existing song lost");
+    post[$effect[Polka of Plenty]]=true;
+    check(!smmDFCExactSongs(prior,post),"equal count replacement");
+    post[$effect[Ode to Booze]]=true;
+    check(!smmDFCExactSongs(prior,post),"unexpected extra song");
+    remove post[$effect[Polka of Plenty]];
+    check(smmDFCVerifyInigo(true,prior,post,true,$item[none],15,15,100,100,1,true),"verified single cast");
+    check(!smmDFCVerifyInigo(false,prior,post,true,$item[none],15,15,100,100,1,true),"lost reply remains uncertain");
+    check(!smmDFCVerifyInigo(true,prior,post,true,$item[none],15,15,100,100,2,true),"duplicate cast");
+    check(!smmDFCVerifyInigo(true,prior,post,false,$item[none],15,15,100,100,1,true),"changed gear");
+    check(smmDFCExactSongs(prior,post) && smmDFCExactSongs(post,post),"exact union or extension");
+    check(!smmDFCExactSongs(prior,prior),"missing Inigo");
+}
+
 void main() {
+    testLazyInigo();
     testTransactions();
 	testSources();
 	testPoolsAndModes();

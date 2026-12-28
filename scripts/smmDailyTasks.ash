@@ -1902,12 +1902,20 @@ boolean smmDFCRecoverPending() {
     if (!smmCraftRead(state)) return smmDFCRecoveryStop("missing or inconsistent ledger generation");
     if (count(state)==0) return false;
     boolean same=state["epoch"]==smmDEpoch();
-    boolean pending=smmCraftBlocked(state) || state["candidate"]!="";
+    boolean pending=smmCraftBlocked(state) || state["candidate"]!="" || smmDFCMPLease(state);
     if (smmSpendDryRun()) {
         if (pending) print("Craft recovery paused for spending dry run","orange");
         return pending;
     }
     if (pending && smmDFCUnsafeOutfit()) return smmDFCRecoveryStop("unsafe encounter, capacity or fence");
+    if (smmDFCMPLease(state)) {
+        if (same && smmDFCNormalizeMode(smmDSetting("freeCrafts"))!="act") {
+            print("Craft MP lease awaiting authorized recovery","orange");
+            return true;
+        }
+        if (!smmDFCRestoreMP(state)) return smmDFCRecoveryStop("cannot verify craft MP lease");
+        pending=smmCraftBlocked(state) || state["candidate"]!="";
+    }
     if (!smmDFCRestoreLease(state) || !smmCraftReplay(state,same))
         return smmDFCRecoveryStop("unexplained preference divergence");
     if (state["halt"]!="" || state["active"]!="")
@@ -2701,7 +2709,10 @@ void smmDTRunStart() {
 // The legacy clean-up must run even when the correspondent's counts cannot be saved.
 void smmDTRunEnd() {
 	try { smmDESaveCounts(); }
-	finally { smmDLRunEnd(); }
+	finally {
+		try { smmDFCReleaseMPReserve(); }
+		finally { smmDLRunEnd(); }
+	}
 }
 
 boolean smmDTRegisterAll() {
@@ -2819,6 +2830,7 @@ boolean smmDTRegisterAll() {
 
 	smmDHookCraftEnd = "smmDFCNormalEnd";
     smmDHookCraftRecovery = "smmDFCRecoverPending";
+    gGoodNightMPReserveHook = "smmDFCReserveMP";
     smmSpendCraftDiscoverHook = "smmDFCDiscoverOffers";
     smmSpendCraftDispatchHook = "smmDFCDispatchOffer";
     gStockStorePendingOutputHook = "smmDFCHasPendingOutput";

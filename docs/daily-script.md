@@ -132,7 +132,11 @@ In the plan profile, `close.store` stocks the shop and `close.spend` runs the sp
 
 `smm.daily.freeCrafts` defaults to `report`. Use `off` to skip it. Blank, unrecognized and old `on` values mean report. Even `act` only reports and logs the lock. Plan goodnight still runs its old crafting burn unless `smm.daily.retireLegacyFreeCrafting=true` (default `false`) or `freeCrafts=act`, which retires that burn even while execution is locked. This can leave charges unused.
 
-The offline draft declares four additional settings under `smm.daily.`. They do not authorize execution. `freeCraftsMuseum` defaults to `report`, `freeCraftsSellBelowFirst` to `false`, `freeCraftsMaxDailyCash` to 250,000 Meat and `freeCraftsUntradeableBudget` to zero. The per-recipe ceiling remains 100,000 Meat. All policy exceptions and spending changes await approval.
+The offline draft settings under `smm.daily.` do not authorize execution. `freeCraftsMuseum` defaults to `report`, `freeCraftsSellBelowFirst` to `false`, `freeCraftsMaxDailyCash` to 250,000 Meat and `freeCraftsUntradeableBudget` to zero. The per-recipe ceiling remains 100,000 Meat. All policy exceptions and spending changes await approval.
+
+`smm.daily.freeCraftsInigos` defaults to `off`. Even with both this setting and `freeCrafts` set to `act`, live MP reservations and casts remain disabled. No executable demand provider or verified single-submission cast adapter is installed. The offline model reserves MP for one cast before plan goodnight burns buffs only when verified demand exceeds compatible passive charges. It defers casting until those charges run out. The December 27 Turtle Tamer example used 8.1 of 29 passive charges and modeled no additional resale income from Inigo’s.
+
+Normal cleanup releases only the MP reserved by that invocation. A same-day restart can release a matching durable lease only with `freeCrafts=act` and both dry modes off. Report and dry runs leave the reservation untouched. Changed quantities require reconciliation. A missing reply, unexpected song change or outfit drift leaves a cast unverified.
 
 Before ordinary run-start work, Daily checks for interrupted craft transactions. A same-day recovery invocation can only finish the originating checkpoint and recover the rollover outfit when safe and authorized. Disabled recovery, a conflicting ledger or an uncertain outcome requires intervention. A dry run cannot resolve it. See [daily spending](daily-spending.md#free-craft-allocation-and-recovery-offline-draft).
 

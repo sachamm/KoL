@@ -14,7 +14,8 @@ import <smmDailyGate.ash>
 import <smmCraftRecipes.ash>
 
 boolean smmDFCSettings =
-	smmDDeclare("freeCraftsMinProfit", "500", "minimum net Meat profit per free craft to execute (default 500)")
+	smmDDeclare("freeCraftsInigos", "off", "off or act, advisory MP hold and lazy cast (transport locked)")
+	&& smmDDeclare("freeCraftsMinProfit", "500", "minimum net Meat profit per free craft to execute (default 500)")
 	&& smmDDeclare("freeCraftsMaxLookups", "40", "maximum live Pricegun lookups per free.crafts run (default 40)")
 	&& smmDDeclare("freeCraftsMaxIngredientCost", "100000", "maximum total ingredient cost per single free craft (default 100000)");
 
@@ -2223,7 +2224,202 @@ boolean smmDFCRestoreLease(string [string] state) {
     return smmCraftSave(state);
 }
 
+// The planner reservation is advisory. It never grants permission to cast.
+// Keep its lease separate from the temporary crafting preference fence.
+string kDFCMPResource = "mp.current";
+string kDFCMPHandle = "daily.freecraft.inigo";
+boolean gDFCAcquiredMPReserve=false;
+int gDFCMPUnits;
+int smmDFCPlannerWrites;
+
+boolean smmDFCMPLease(string [string] state) {
+    return state contains "mpReserveOwned" || state contains "mpUnits" || state contains "mpEpoch";
+}
+
+int smmDFCMPHeld(SmmRPReservation [int] entries) {
+    int held;
+    foreach i, entry in entries if (entry.resource==kDFCMPResource && entry.owner==kDFCMPHandle) {
+        if (held!=0 || entry.units<=0) return -1;
+        held=entry.units;
+    }
+    return held;
+}
+
+boolean smmDFCMPFixture() {
+    return smmDTestMode && smmRPLedgerTestMode && smmCraftFileOverride!="" && my_id().to_int()<1;
+}
+
+boolean smmDFCRestoreMP(string [string] state) {
+    if (!smmDFCMPLease(state)) return true;
+    int units=state["mpUnits"].to_int();
+    if (state["mpReserveOwned"]!="true" || units<=0 || state["mpUnits"]!=units.to_string() ||
+        state["mpEpoch"]=="" || state["mpEpoch"]!=state["epoch"]) return false;
+    // The planner expires entries on rollover. Never release a new day's hold.
+    if (state["mpEpoch"]==smmDEpoch()) {
+        if (smmDIsDryRun() || smmSpendDryRun() || smmDFCNormalizeMode(smmDSetting("freeCrafts"))!="act") return false;
+        SmmRPReservation [int] entries=smmRPReservations();
+        int held=smmDFCMPHeld(entries);
+        if (held!=0 && held!=units) return false;
+        if (held>0) {
+            foreach i, entry in entries if (entry.resource==kDFCMPResource && entry.owner==kDFCMPHandle)
+                entries[i].units=0;
+            smmDFCPlannerWrites+=1;
+            smmRPSaveReservations(entries);
+            if (smmDFCMPHeld(smmRPReservations())!=0) return false;
+        }
+    }
+    remove state["mpReserveOwned"];
+    remove state["mpUnits"];
+    remove state["mpEpoch"];
+    return smmCraftSave(state);
+}
+
+void smmDFCReleaseMPReserve() {
+    if (!gDFCAcquiredMPReserve) return;
+    gDFCAcquiredMPReserve=false;
+    string [string] state;
+    if (!smmCraftRead(state) || state["mpEpoch"]!=smmDEpoch() ||
+        state["mpUnits"]!=gDFCMPUnits.to_string() || !smmDFCRestoreMP(state))
+        abort("Craft MP lease changed. Reconcile before resuming.");
+}
+
+boolean smmDFCInigoEnabled() {
+    return smmDFCNormalizeMode(smmDSetting("freeCrafts"))=="act" &&
+        smmDSetting("freeCraftsInigos")=="act" && !smmDIsDryRun() && !smmSpendDryRun() &&
+        !smmSpendReadOnly && !smmSpendAbortPortfolio && smmDStopRun=="" && !smmDCapacityLocked();
+}
+
+boolean smmDFCAcquireMP(int units) {
+    if (!smmDFCInigoEnabled() || units<=0 || gDFCAcquiredMPReserve ||
+        (!smmDFCMPFixture() && (!smmCraftTransport("cast") || !smmCraftTransport("create")))) return false;
+    string [string] state;
+    SmmRPReservation [int] entries=smmRPReservations();
+    if (!smmCraftRead(state) || smmCraftBlocked(state) || state["candidate"]!="" ||
+        (state["epoch"]!="" && state["epoch"]!=smmDEpoch()) || smmDFCMPLease(state) ||
+        smmDFCMPHeld(entries)!=0) return false;
+    state["epoch"]=smmDEpoch();
+    state["mpEpoch"]=state["epoch"];
+    state["mpUnits"]=units.to_string();
+    state["mpReserveOwned"]="true";
+    if (!smmCraftSave(state)) abort("Cannot persist craft MP lease");
+    if (smmDFCMPFixture()) {
+        entries[count(entries)]=new SmmRPReservation(kDFCMPResource,kDFCMPHandle,units);
+        smmRPSaveReservations(entries);
+    } else if (!smmRPReserve(kDFCMPResource,kDFCMPHandle,units)) {
+        if (!smmDFCRestoreMP(state)) abort("Cannot unwind refused craft MP lease");
+        return false;
+    }
+    smmDFCPlannerWrites+=1;
+    gDFCMPUnits=units;
+    gDFCAcquiredMPReserve=true;
+    if (smmDFCMPHeld(smmRPReservations())!=units) abort("Cannot confirm craft MP reservation");
+    return true;
+}
+
+// Only revalidated executable demand can request a cast. The offline market
+// screen is not evidence of a sale. No live provider is installed.
+record SmmDFCInigoDemand {
+    item product;
+    string mode;
+    int crafts;
+};
+string smmDFCInigoDemandHook;
+int smmDFCTestInigoCost;
+skill kDFCInigoSkill=$skill[Inigo's Incantation of Inspiration];
+effect kDFCInigoEffect=to_effect(716);
+
+boolean smmDFCNeedsInigo(SmmDFCInigoDemand demand, SmmDFCPools pools, boolean casting) {
+    if (demand.product==$item[none] || demand.crafts<=0 || pools.inconsistent || pools.blockedGeneral ||
+        smmDFCReservedGeneral(pools)>0) return false;
+    int passive=smmDFCGeneralRemaining(pools);
+    if (demand.mode==kSmmDFCModeCooking) passive+=smmDFCCookingOnlyRemaining(pools);
+    else if (demand.mode==kSmmDFCModeMixing) passive+=smmDFCMixingOnlyRemaining(pools);
+    else if (demand.mode==kSmmDFCModeGeneral && !pools.blockedSmith) passive+=smmDFCSmithRemaining(pools);
+    else return false;
+    return casting ? passive==0 : demand.crafts>passive;
+}
+
+boolean smmDFCInigoGear(item hat) {
+    return hat!=$item[jewel-eyed wizard hat] && hat!=$item[replica jewel-eyed wizard hat] &&
+        hat!=$item[dilapidated wizard hat] && hat!=$item[opera mask];
+}
+
+boolean [effect] smmDFCSongs() {
+    boolean [effect] songs;
+    foreach e,n in my_effects() if (n>0 && (isATSong(e) || e==kDFCInigoEffect ||
+        e==$effect[Rolando's Rondo of Resisto])) songs[e]=true;
+    return songs;
+}
+
+boolean smmDFCExactSongs(boolean [effect] prior, boolean [effect] post) {
+    if (!post[kDFCInigoEffect]) return false;
+    foreach e in prior if (!post[e]) return false;
+    foreach e in post if (e!=kDFCInigoEffect && !prior[e]) return false;
+    return true;
+}
+
+boolean smmDFCVerifyInigo(boolean accepted, boolean [effect] songs, boolean [effect] post,
+        boolean sameOutfit, item hat, int turnsGained, int duration, int mpUsed, int cost,
+        int castsAdded, boolean sameResources) {
+    return accepted && smmDFCExactSongs(songs,post) && sameOutfit && smmDFCInigoGear(hat) &&
+        duration>0 && turnsGained==duration && cost>0 && mpUsed==cost && castsAdded==1 && sameResources;
+}
+
+void smmDFCInigo(boolean casting) {
+    if (!smmDFCInigoEnabled() || smmDFCInigoDemandHook=="" || smmDGet(kSmmDFCMismatchKey)==smmDEpoch() ||
+        !(smmDTaskIndex contains "free.crafts") || smmDMode(smmDTasks[smmDTaskIndex["free.crafts"]])!="on") return;
+    boolean fixture=!casting && smmDFCMPFixture() && smmDFCTestPoolsOverride && smmDFCTestInigoCost>0;
+    if (!fixture && (!smmCraftTransport("cast") || !smmCraftTransport("create") ||
+        !smmDFenceInspect().ok || smmDInEncounter() || rollover()<=0 || smmDSecondsToRollover()<=120)) return;
+    SmmDFCInigoDemand demand=call SmmDFCInigoDemand smmDFCInigoDemandHook();
+    if (!smmDFCNeedsInigo(demand,smmDFCReadPools(),casting)) return;
+    if (fixture) { smmDFCAcquireMP(smmDFCTestInigoCost); return; }
+    if (!have_skill(kDFCInigoSkill) ||
+        !is_unrestricted(kDFCInigoSkill) || !smmDFCInigoGear(equipped_item($slot[hat])) ||
+        available_amount($item[jewel-eyed wizard hat])>0 || available_amount($item[replica jewel-eyed wizard hat])>0 ||
+        get_property("_inigosCasts").to_int()>=5 || smmRPCastAdapter!="") return;
+    boolean [effect] songs=smmDFCSongs();
+    if (!songs[kDFCInigoEffect] && count(songs)>=maxAccordionSongs()) return;
+    int cost=mp_cost(kDFCInigoSkill);
+    int duration=turns_per_cast(kDFCInigoSkill);
+    int turns=have_effect(kDFCInigoEffect);
+    if (cost<=0 || turns+duration<5 || my_mp()<cost) return;
+    if (!casting) { smmDFCAcquireMP(cost); return; }
+
+    smmDFCReleaseMPReserve();
+    if (smmDFCMPHeld(smmRPReservations())!=0 ||
+        smmRPSpendable(kDFCMPResource,kDFCMPHandle,smmRPLiveResources(),smmRPReservations())<cost) return;
+    string [string] state;
+    int begin=smmDJournalOpenSeq();
+    if (!smmCraftRead(state) || smmDFCMPLease(state) || begin<1 || smmDJournal[begin].task!="free.crafts") return;
+    int mp=my_mp();
+    int casts=get_property("_inigosCasts").to_int();
+    string outfit=smmDailyOutfitKey();
+    string id=smmCraftBegin(state,smmDEpoch(),"free.crafts",begin,"inigo",demand.product,1,0,
+        outfit,mp+"/"+casts+"/"+turns);
+    if (id=="") abort("Cannot persist Inigo cast intent");
+    boolean accepted=smmCraftTransport("cast") && smmRPUseSkill(1,kDFCInigoSkill);
+    boolean verified=smmDFCVerifyInigo(accepted,songs,smmDFCSongs(),smmDailyOutfitKey()==outfit,
+        equipped_item($slot[hat]),have_effect(kDFCInigoEffect)-turns,duration,mp-my_mp(),cost,
+        get_property("_inigosCasts").to_int()-casts,my_adventures()==state[id+".adv"].to_int() &&
+        my_meat()==state[id+".meat"].to_int());
+    if (!verified) {
+        smmSpendAbortPortfolio=true;
+        smmDSetHaltKind("INVARIANT");
+        abort("Unverified Inigo cast. Pending receipt requires reconciliation.");
+    }
+    state[id+".status"]="verified";
+    remove state["active"];
+    // The qualifying craft still remains. A cast alone cannot clear its checkpoint.
+    if (!smmCraftSave(state)) abort("Cannot persist Inigo cast result");
+}
+
+void smmDFCReserveMP() {
+    smmDFCInigo(false);
+}
+
 SmmDFCResult smmDFCExecute(string taskId) {
+	if (taskId=="free.crafts") smmDFCInigo(true);
 	boolean previous = smmMuseumSetCacheOnly(true);
 	SmmDFCAuth auth=smmDFCAuthorize(false);
 	boolean readOnly = smmSpendSetReadOnly(true);
