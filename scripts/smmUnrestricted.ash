@@ -2361,6 +2361,7 @@ record FreeCraftingChoice {
     // A Display Case copy nobody has sold lately: chosen by cost alone.
     boolean unsupported;
     float cost;
+    float purchaseCost; // the part of the ingredients still to be bought
 };
 
 // Batch yields from the installed KoLmafia recipe data. New recipes default
@@ -2703,12 +2704,42 @@ float freeCraftingBestUnit(item result, int [item] prices) {
     return max(to_float(freeCraftingPrice(result, prices)), to_float(freeCraftingIngredientPrice(result, prices)));
 }
 
+// Copies of a fallback result first place needs; 0 when its ingredients can't
+// be spared. A stand-in replaces it in the offline tests.
+int freeCraftingFallbackNeed(item result) {
+    int needed = freeCraftingCollectionNeed(result);
+    return needed > 0 && freeCraftingInputsSpare(get_ingredients(result)) ? needed : 0;
+}
+string freeCraftingFallbackNeeds = "freeCraftingFallbackNeed";
+
+// The candidate that costs least per copy needed: surplus copies of a batch
+// count for nothing. Needs are looked up only while a cheaper one is possible.
+item freeCraftingCheapest(item [int] candidates, float [item] costs, int [item] yields) {
+    item [int] order;
+    foreach i, result in candidates order[count(order)] = result;
+    sort order by costs[value] / yields[value];
+    item best;
+    float bestUnit;
+    foreach i, result in order {
+        if (best != $item[none] && costs[result] / yields[result] >= bestUnit) break;
+        string needs = freeCraftingFallbackNeeds;
+        int needed = call int needs(result);
+        if (needed <= 0) continue;
+        float unit = costs[result] / min(yields[result], needed);
+        if (best != $item[none] && unit >= bestUnit) continue;
+        best = result;
+        bestUnit = unit;
+    }
+    return best;
+}
+
 // Recipes that failed in this run, never tried again until the next one.
 boolean [item] freeCraftingRejected;
 
 FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) {
     FreeCraftingChoice bestSale;
     float [item] costs;
+    float [item] purchases;
     int [item] turnsFor;
     // First establish the best regularly selling alternative. Collection savings
     // are compared with this volume-adjusted opportunity, not an asking-price gain.
@@ -2763,6 +2794,7 @@ FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) 
         }
         if (!ready || cost > kFreeCraftingMaxCost || purchaseCost > my_meat() || bestValue <= cost) continue;
         costs[result] = cost;
+        purchases[result] = purchaseCost;
         turnsFor[result] = turns;
         float salePrice = min(to_float(marketPrice), freeCraftingExpectedSalePrice(result));
         if (!freeCraftingRegularSales(result)) continue;
@@ -2772,6 +2804,7 @@ FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) 
         if (score > bestSale.score && freeCraftingInputsSpare(ingredients)) {
             bestSale = new FreeCraftingChoice(result, quantity, turns, profit, profit / turns);
             bestSale.score = score;
+            bestSale.purchaseCost = purchaseCost;
             bestSale.salesUnits14d = freeCraftingSalesUnits[result];
             bestSale.salesDays14d = freeCraftingSalesDays[result];
         }
@@ -2793,6 +2826,7 @@ FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) 
         if (score <= best.score || !freeCraftingInputsSpare(get_ingredients(result))) continue;
         best = new FreeCraftingChoice(result, quantity, turns, 0, 0);
         best.score = score;
+        best.purchaseCost = purchases[result];
         best.forDisplayCase = true;
         best.collectionTarget = freeCraftingCollectionTargets[result];
         best.collectionNeed = needed;
@@ -2802,21 +2836,18 @@ FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) 
     if (best.result != $item[none]) return best;
     // Nothing pays by recent sales. A free turn can still make a copy first
     // place needs: take the cheapest per copy, whatever sellers ask for it.
-    item [int] cheapest;
+    item [int] unsold;
     foreach result in costs
-        if (freeCraftingSalePrices[result] <= 0) cheapest[count(cheapest)] = result;
-    sort cheapest by costs[value] / yields[value];
-    foreach i, result in cheapest {
-        int needed = freeCraftingCollectionNeed(result);
-        if (needed <= 0 || !freeCraftingInputsSpare(get_ingredients(result))) continue;
-        best = new FreeCraftingChoice(result, yields[result], turnsFor[result], 0, 0);
-        best.forDisplayCase = true;
-        best.unsupported = true;
-        best.cost = costs[result];
-        best.collectionTarget = freeCraftingCollectionTargets[result];
-        best.collectionNeed = needed;
-        break;
-    }
+        if (freeCraftingSalePrices[result] <= 0) unsold[count(unsold)] = result;
+    item cheapest = freeCraftingCheapest(unsold, costs, yields);
+    if (cheapest == $item[none]) return best;
+    best = new FreeCraftingChoice(cheapest, yields[cheapest], turnsFor[cheapest], 0, 0);
+    best.forDisplayCase = true;
+    best.unsupported = true;
+    best.cost = costs[cheapest];
+    best.purchaseCost = purchases[cheapest];
+    best.collectionNeed = freeCraftingCollectionNeed(cheapest);
+    best.collectionTarget = freeCraftingCollectionTargets[cheapest];
     return best;
 }
 
@@ -2879,6 +2910,13 @@ boolean freeCraftingCastInigos() {
 	return availableFreeCraftTurns("universal") > 0;
 }
 
+// Meat this run spent on ingredients of recipes that then failed.
+int freeCraftingWasted;
+string freeCraftingSkip(int spent) {
+	freeCraftingWasted += max(0, spent);
+	return "skip";
+}
+
 // One recipe, from its ingredients to its Display Case deposit. Returns "made",
 // "skip" or "stop". Spending an adventure aborts, as nothing here may.
 string freeCraftingAttempt(FreeCraftingChoice choice, boolean castInigos, int [item] prices, int [item] receipt) {
@@ -2895,15 +2933,17 @@ string freeCraftingAttempt(FreeCraftingChoice choice, boolean castInigos, int [i
 			+ "; expected profit " + choice.profitPerTurn + " meat per free turn, volume-adjusted score "
 			+ choice.score + "; " + choice.salesUnits14d + " units on " + choice.salesDays14d + "/14 days", "green");
 	int adventuresBefore = my_adventures();
+	int meatBefore = my_meat();
 	boolean acquired = acquireFreeCraftingIngredients(choice, prices);
 	assert(my_adventures() == adventuresBefore, "burnFreeCrafting spent adventures acquiring ingredients");
-	if (!acquired) return "skip";
+	int spent = meatBefore - my_meat();
+	if (!acquired) return freeCraftingSkip(spent);
 	if (castInigos && !freeCraftingCastInigos()) return "stop";
 	// Now that all direct ingredients are in inventory, Mafia's calculation
 	// cannot include hypothetical crafts of missing subingredients.
 	if (!freeCraftingReady(choice.result, choice.quantity)) {
 		print("Not an available free craft: " + choice.result + "; trying another recipe.", "orange");
-		return "skip";
+		return freeCraftingSkip(spent);
 	}
 	int amountBefore = item_amount(choice.result);
 	int turnsBefore = availableFreeCraftTurns("all");
@@ -2923,7 +2963,10 @@ string freeCraftingAttempt(FreeCraftingChoice choice, boolean castInigos, int [i
 	// the effect: read that again before calling a craft unpaid.
 	if (made > 0 && availableFreeCraftTurns("all") >= turnsBefore) refresh_status();
 	string outcome = freeCraftingOutcome(created, made, turnsBefore - availableFreeCraftTurns("all"), inputsMoved);
-	if (outcome == "skip") print("Failed creating " + choice.result + "; trying another recipe.", "orange");
+	if (outcome == "skip") {
+		print("Failed creating " + choice.result + "; trying another recipe.", "orange");
+		return freeCraftingSkip(spent);
+	}
 	if (outcome == "stop") print("Unexpected result creating " + choice.result + "; stopping free crafting.", "red");
 	return outcome;
 }
@@ -2932,6 +2975,10 @@ string freeCraftingAttempt(FreeCraftingChoice choice, boolean castInigos, int [i
 int kFreeCraftingMaxFailures = 20;
 boolean freeCraftingMayRetry(int failures, int wasted) {
 	return failures < kFreeCraftingMaxFailures && wasted < kFreeCraftingMaxCost;
+}
+// Were this recipe to fail too, would the waste stay within the limit?
+boolean freeCraftingMayBuy(float purchaseCost, int wasted) {
+	return purchaseCost <= kFreeCraftingMaxCost - wasted;
 }
 
 // Stand-ins for the offline tests.
@@ -2948,7 +2995,7 @@ void freeCraftingRun(int [item] yields, int maxCrafts, int [item] receipt) {
 	int [item] prices;
 	int crafts;
 	int failures;
-	int wasted;
+	freeCraftingWasted = 0;
 	while (crafts < maxCrafts) {
 		string chooser = freeCraftingChooser;
 		FreeCraftingChoice choice = call FreeCraftingChoice chooser(yields, prices);
@@ -2966,16 +3013,17 @@ void freeCraftingRun(int [item] yields, int maxCrafts, int [item] receipt) {
 			print("No affordable recipes worth a free crafting turn.", "orange");
 			return;
 		}
-		int meatBefore = my_meat();
-		string attempter = freeCraftingAttempter;
-		string outcome = call string attempter(choice, castInigos, prices, receipt);
+		string outcome = "skip";
+		if (freeCraftingMayBuy(choice.purchaseCost, freeCraftingWasted)) {
+			string attempter = freeCraftingAttempter;
+			outcome = call string attempter(choice, castInigos, prices, receipt);
+		}
 		if (outcome == "made") { crafts += 1; continue; }
 		if (outcome != "skip") return;
 		freeCraftingRejected[choice.result] = true;
 		failures += 1;
-		wasted += max(0, meatBefore - my_meat());
-		if (!freeCraftingMayRetry(failures, wasted)) {
-			print("Free crafting: " + failures + " recipes failed, " + wasted + " meat of ingredients unused; stopping.", "orange");
+		if (!freeCraftingMayRetry(failures, freeCraftingWasted)) {
+			print("Free crafting: " + failures + " recipes failed, " + freeCraftingWasted + " meat of ingredients unused; stopping.", "orange");
 			return;
 		}
 	}
