@@ -190,3 +190,9 @@ returns false or only part of the request moved. A success flag without a case
 change yields no receipt. Museum policy still keeps existing case copies unless
 removal was explicitly enabled. The offline fixture exercises all transfer CLI
 paths and refused, partial and stalled requests using synthetic stock.
+
+## Proposed crafted-copy exception (disabled)
+
+A modeled sale after reaching the top ten assumes explicit permission to sell verified non-scarce crafted surplus below first place. The existing first-place target remains in force. Unknown ranks never authorize a sale. Scarce stock, tested-item rules, pauses, sale keeps and unplaced holds remain protected. Recheck listing eligibility after a deposit because a top-ten pause can begin holding stock at that point.
+
+The draft separates direct Museum and retained copies from sale copies. Only the first two add to both craft and Museum holds. A verified deposit releases the matching quantity once. A depleted hold must stay released when new stock arrives. Ordinary route holds still allow genuine surplus to be listed.

@@ -179,7 +179,7 @@ void smmDCCRefreshRankings(string task) {
 boolean smmDCCDeposit(item it, int n) {
 	if (n <= 0) return true;
 	int before = display_amount(it);
-	return put_display(n, it) && display_amount(it) >= before + n;
+	return smmMuseumPut(n, it) && display_amount(it) >= before + n;
 }
 
 // Tests only: hooks for offline top-up reservation & concurrent-sale tests (#703).

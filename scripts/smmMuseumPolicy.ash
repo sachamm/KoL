@@ -1,3 +1,4 @@
+import <smmCraftLedger.ash>
 import <smmUtils.ash>
 import <smmRunReserve.ash>
 import <smmResourcePlanner.ash>
@@ -40,7 +41,7 @@ int smmMuseumDisplay(item it) { return smmMuseumTestMode ? smmMuseumTestDisplay[
 boolean smmMuseumEnabled() { return get_property("smm.IR.museum")!="false"; }
 
 int [int,string] smmMuseumLookup(item it) { return lookupCollection(it,false); }
-boolean smmMuseumPut(int quantity, item it) { return put_display(quantity,it); }
+
 
 SmmMuseumGoal smmMuseumBounds(int [int,string] rankings, string player, int buffer_size) {
     SmmMuseumGoal goal;
@@ -531,6 +532,17 @@ int smmMuseumHeldFrom(int inventory, int recorded, boolean known, int target, in
     return pausedUnranked ? 0 : held;
 }
 
+int smmMuseumCraftHeld(item it) {
+    int raw=get_property(smmCraftHoldKey(it)).to_int();
+    if (raw==0) return get_property("smm.daily.craftLedgerPresent")=="true" && smmCraftNeedsSync(it) ? item_amount(it) : 0;
+    SmmMuseumGoal goal=smmMuseumGoal(it);
+    string pause=smmMuseumPause(it);
+    boolean paused=!goal.known && smmMuseumPauseStopsDeposits(pause) && !smmMuseumPauseToTen(pause);
+    int held=smmMuseumHeldFrom(item_amount(it),max(0,raw),goal.known,goal.known ? smmMuseumPauseTarget(it,goal) : 0,smmMuseumDisplay(it),paused);
+    if (!smmMuseumCacheOnly && raw!=held && !smmCraftSetHolds(it,held,get_property(smmCraftMuseumKey(it)).to_int())) return item_amount(it);
+    return held;
+}
+
 int smmMuseumHeld(item it) {
     if (!smmMuseumEnabled()) return 0;
     int recorded=get_property("smm.IR.museumHold."+it.to_int()).to_int();
@@ -540,7 +552,7 @@ int smmMuseumHeld(item it) {
     boolean pausedUnranked=!goal.known && smmMuseumPauseStopsDeposits(pause) && !smmMuseumPauseToTen(pause);
     int held=smmMuseumHeldFrom(item_amount(it),recorded,goal.known,goal.known ? smmMuseumPauseTarget(it,goal) : 0,smmMuseumDisplay(it),pausedUnranked);
     // Write only a change: this runs inside the portfolio's candidate loop.
-    if ((goal.known || pausedUnranked) && !smmMuseumCacheOnly && recorded!=held) set_property("smm.IR.museumHold."+it.to_int(),held);
+    if (!smmMuseumCacheOnly && recorded!=held && !smmCraftSetHolds(it,get_property(smmCraftHoldKey(it)).to_int(),held)) return item_amount(it);
     return held;
 }
 
@@ -596,24 +608,48 @@ boolean smmMuseumDepositConfirmed(int quantity, int case_before, int case_after,
 
 // Books a confirmed deposit: releases the copies held for it and appends it
 // to the day's deposit record.
-void smmMuseumBookDeposit(item it, int quantity) {
-    if (quantity<1) return;
-    set_property("smm.IR.museumHold."+it.to_int(),max(0,get_property("smm.IR.museumHold."+it.to_int()).to_int()-quantity));
+boolean smmMuseumBookDeposit(string [string] state, string id, item it, int quantity) {
+    if (id=="" || quantity<1 || state[id+".item"]!=it.to_int().to_string() || state[id+".qty"].to_int()!=quantity) return false;
+    if (state[id+".status"]=="deposited") return smmCraftReplay(state,false);
+    if (state["active"]!=id || state[id+".kind"]!="deposit" ||
+        smmMuseumDisplay(it)!=state[id+".case"].to_int()+quantity ||
+        item_amount(it)!=state[id+".inventory"].to_int()-quantity) return false;
+    int craft=state[id+".craft"].to_int();
+    int museum=state[id+".museum"].to_int();
+    if (!smmCraftHoldTargets(state,id,it,craft,museum,craft-quantity,museum-quantity)) return false;
+    state[id+".status"]="deposited";
+    remove state["active"];
+    return smmCraftSave(state) && smmCraftReplay(state,false);
+}
+
+// All deposit routes enter here. Existing non-craft transfers keep their
+// original adapter. An affected transfer needs a verified single submission.
+boolean smmMuseumPut(int quantity, item it) {
+    if (quantity<1 || item_amount(it)<quantity) return false;
+    int previous=smmMuseumDisplay(it); int stock=item_amount(it);
+    string [string] state;
+    if (!smmCraftRead(state) || smmCraftBlocked(state)) return false;
+    string id;
+    if (smmCraftNeedsSync(it)) {
+        if (!smmCraftTransport("deposit")) return false;
+        id=smmCraftBegin(state,state["epoch"],"deposit",state["lastSeq"].to_int()+1,"deposit",it,quantity,0,"","");
+        if (id=="") return false;
+        state[id+".craft"]=get_property(smmCraftHoldKey(it)).to_int().to_string();
+        state[id+".museum"]=get_property(smmCraftMuseumKey(it)).to_int().to_string();
+        if (!smmCraftSave(state) || !smmCraftTransport("deposit")) return false;
+    }
+    boolean submitted=put_display(quantity,it);
+    if (smmMuseumDisplay(it)!=previous+quantity || item_amount(it)!=stock-quantity) smmMuseumRecount();
+    if (!submitted || smmMuseumDisplay(it)!=previous+quantity || item_amount(it)!=stock-quantity) return false;
+    if (id!="") {
+        if (!smmMuseumBookDeposit(state,id,it,quantity)) return false;
+    } else if (!smmCraftSetHolds(it,0,max(0,get_property(smmCraftMuseumKey(it)).to_int()-quantity))) return false;
     set_property("smm.IR.lastMuseumDeposit",get_property("smm.IR.lastMuseumDeposit")+it.to_int()+":"+quantity+";");
-    print("Museum: added "+quantity+" "+it+"; case now "+smmMuseumDisplay(it),"blue");
+    return true;
 }
 
 boolean smmMuseumDeposit(item it, int quantity) {
-    if (quantity<1 || quantity>smmMuseumDepositAmount(it)) return false;
-    int previous=smmMuseumDisplay(it); int stock=item_amount(it);
-    if (!smmMuseumPut(quantity,it)) return false;
-    if (smmMuseumDisplay(it)<previous+quantity) {
-        // Judge a short readback on the game's counts, not KoLmafia's booking.
-        smmMuseumRecount();
-        if (!smmMuseumDepositConfirmed(quantity,previous,smmMuseumDisplay(it),stock,item_amount(it))) return false;
-    }
-    smmMuseumBookDeposit(it,quantity);
-    return true;
+    return quantity>0 && quantity<=smmMuseumDepositAmount(it) && smmMuseumPut(quantity,it);
 }
 
 void smmMuseumRetainGains(int [item] before) {
@@ -629,7 +665,7 @@ void smmMuseumRetainGains(int [item] before) {
         if (goal.known && smmMuseumDisplay(it)>=target) continue; // surplus stays available for Meat funding
         int held=previous_hold+gained;
         if (goal.known) held=min(held,max(0,target-smmMuseumDisplay(it)));
-        set_property("smm.IR.museumHold."+it.to_int(),min(item_amount(it),held));
+        if (!smmCraftSetHolds(it,get_property(smmCraftHoldKey(it)).to_int(),min(item_amount(it),held))) abort("Museum hold requires reconciliation");
         // Placement is a competing worker in the next solve. Do not deposit
         // noodles/ingredients before comparing their more valuable conversions.
     }

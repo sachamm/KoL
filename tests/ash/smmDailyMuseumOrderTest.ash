@@ -8,6 +8,12 @@ SmmSpendGap gap(item it, int quantity, int estimate, int limit, boolean ten) {
  return g;
 }
 void main() {
+ string spendSource=file_to_buffer("scripts/smmSpend.ash").to_string();
+ int startPortfolio=spendSource.index_of("void smmSpendPortfolio()");
+ string bodyPortfolio=spendSource.substring(startPortfolio);
+ check(bodyPortfolio.index_of("call boolean smmSpendCraftDiscoverHook")>=0 && bodyPortfolio.index_of("call boolean smmSpendCraftDiscoverHook")<bodyPortfolio.index_of("!it.tradeable"),"discover crafts before tradeability and budget filters");
+ check(bodyPortfolio.index_of("if (choice.craft)")>=0 && bodyPortfolio.index_of("if (choice.craft)")<bodyPortfolio.index_of("choice.limit<=0"),"dispatch zero-cash before buy limits");
+ check(bodyPortfolio.contains_text("smmPortfolioPlan(offers,smmSpendCollectionBudget(),craftCtx)") && bodyPortfolio.contains_text("smmPortfolioPlan(offers,smmSpendCollectionBudget())"),"daily and standalone paths");
  SmmSpendGap [int] candidates;
  candidates[0] = gap($item[seal tooth], 10, 10, 100, true);
  candidates[1] = gap($item[helmet turtle], 2, 4000, 10, true);

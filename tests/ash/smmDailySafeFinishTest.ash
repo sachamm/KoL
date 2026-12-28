@@ -92,7 +92,9 @@ void testHelpers() {
 		"the labyrinth stops waiting for garbo once garbo is marked failed, or this run skipped it");
 	same(smmDTCrimboReadyFrom("garbo has not finished today", true, false, "on", ""), "", "garbo failed: the labyrinth is ready");
 	same(smmDTCrimboReadyFrom("garbo has not finished today", false, false, "on", ""), "garbo has not finished today", "garbo pending: the labyrinth waits");
-	same(smmDTRolloverOutfitReadyFrom(false, false), "", "no goodnight yet: the outfit goes on");
+	same(smmDTRolloverOutfitReadyFrom(true,false,"false"),"","redress even after goodnight");
+    check(smmDTRolloverOutfitReadyFrom(true,true,"false")!="","fence outranks redress");
+    same(smmDTRolloverOutfitReadyFrom(false, false), "", "no goodnight yet: the outfit goes on");
 	check(smmDTRolloverOutfitReadyFrom(true, false) != "", "goodnight dressed for rollover itself");
 	check(smmDTRolloverOutfitReadyFrom(false, true) != "", "no gear change while fenced items are out");
 }
@@ -656,11 +658,59 @@ void testEngine() {
 	check(!order.contains_text("storelab") && journalCount("crimbo.store.lab", "SKIP", "not a labyrinth day") == 1, "outside a labyrinth day the store pass waits: " + order);
 }
 
+int dressAttempts;
+boolean testCraftDress() {
+    dressAttempts+=1;
+    smmDSet(kSmmDRolloverDressedKey,(dressAttempts>=3).to_string());
+    return dressAttempts>=3;
+}
+
+void testCraftStartup() {
+    freshProps();
+    smmCraftFileOverride="test-recovery-"+now_to_int()+"-"+random(999999);
+    smmDFCHookRedress="testCraftDress";
+    smmDSet("smm.daily.freeCrafts","act");
+    smmDLog("close.spend","BEGIN","test");
+    int begin=smmDJournalOpenSeq();
+    string origin=smmDEpoch()+"/close.spend/"+begin;
+    string [string] state;
+    state["epoch"]=smmDEpoch(); state["candidate"]=origin;
+    state["checkpointPending"]=origin; state["remaining"]="false";
+    state["lastSeq"]="1"; state["op.1.origin"]=origin;
+    state["op.1.status"]="filled"; state["op.1.outfit"]="before";
+    check(smmCraftSave(state),"fixture persisted before startup");
+    check(smmDFCRecoverPending() && smmDGet(kSmmDHaltKindKey)=="TASK_ABORT" && smmDStopRun=="","drift stops before ordinary work");
+    smmDSet(kSmmDRolloverDressedKey,"true");
+    smmDStopRun="workshed intervention";
+    check(smmDFCRecoverPending() && dressAttempts==0 && smmDStopRun=="workshed intervention","preserve workshed stop");
+    smmDStopRun="";
+    smmDSet("smm.daily.task.close.outfit","off");
+    check(smmDFCRecoverPending() && dressAttempts==0,"disabled outfit leaves obligation");
+    smmDSet("smm.daily.task.close.outfit","on");
+    for i from 1 upto 2 {
+        check(smmDFCRecoverPending() && smmCraftRead(state) && state["redress"]==origin && dressAttempts==i,"repeated dressing failure "+i);
+        smmDSet(kSmmDRolloverDressedKey,"true");
+    }
+    check(smmDFCRecoverPending() && dressAttempts==3 && smmCraftRead(state) && state["redress"]=="" && state["candidate"]=="","successful recovery retires only this attempt");
+    check(!smmDFCRecoverPending() && journalCount("close.spend","NOTE","craft recovery settled")==1,"next startup cannot duplicate NOTE");
+    smmDRecoverState();
+    same(smmDGet("_smm.daily.error.close.spend"),"","no resurrected error");
+    smmDLog("close.spend","BEGIN","next");
+    state["candidate"]=smmDEpoch()+"/close.spend/"+smmDJournalOpenSeq();
+    smmDCheckpoint("close.spend","END","finished",1,false,false,0,"");
+    check(smmCraftSave(state),"normal checkpoint");
+    smmDFCNormalEnd("close.spend");
+    check(!smmDFCRecoverPending() && journalCount("close.spend","NOTE","craft recovery settled")==1,"normal END needs no clearing NOTE");
+    smmDFCHookRedress=""; smmCraftFileOverride=""; smmSpendAbortPortfolio=false;
+    freshProps();
+}
+
 void main() {
 	smmDTestMode = true;
 	smmDJournalOverride = "smm-daily-test-safefinish.txt";
 	testHelpers();
 	testWiring();
+	testCraftStartup();
 	string hookBefore = smmDTestCommandHook;
 	try {
 		testRunner();

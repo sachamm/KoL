@@ -268,7 +268,7 @@ void testBuyBlock() {
 
 	// Every function that can send a purchase asks first.
 	string src = file_to_buffer("scripts/smmSpend.ash").to_string();
-	foreach i, sig in split_string("int smmSpendBuy(|int smmSpendGuardedBuy(|void smmSpendPositiveReturn(|boolean smmSpendNPCResale(|SmmSpendWant smmSpendWanted(", "\\|") {
+	foreach i, sig in split_string("SmmSpendReceipt smmSpendBuyMallReceipt(|SmmSpendReceipt smmSpendBuyNPCReceipt(|int smmSpendBuy(|int smmSpendGuardedBuy(|void smmSpendPositiveReturn(|boolean smmSpendNPCResale(|SmmSpendWant smmSpendWanted(", "\\|") {
 		int at = src.index_of("\n" + sig);
 		check(at >= 0 && src.substring(at, src.index_of("\n}", at)).contains_text("smmSpendBuyBlock("), sig + ") asks smmSpendBuyBlock");
 	}
@@ -479,7 +479,79 @@ void testPendingGemBuyBlock() {
 	}
 }
 
+void testCraftPlan() {
+    item ing=$item[seal tooth];
+    SmmPortfolioCraftState ctx;
+    ctx.dailyCraftCashLeft=250000; ctx.ingredientCap=200000;
+    ctx.minDiscount=0.2; ctx.poolLeft["mix"]=3; ctx.poolLeft["general"]=13;
+    ctx.ownedSpare[ing]=1; ctx.proceeds[ing]=800;
+    SmmPortfolioOffer a;
+    a.it=$item[gimlet]; a.craft=true; a.missing=1; a.yieldQty=1;
+    a.recipe[ing]=1; a.toTen=true; a.average=1000.0; a.absent=true; a.poolKey="mix";
+    SmmPortfolioOffer [int] offers;
+    offers[0]=a;
+    SmmPortfolioOffer [int] plan=smmPortfolioPlan(offers,0,ctx);
+    check(count(plan)==1 && plan[0].tier==1 && plan[0].discount>=0.2 && plan[0].economicCost==800,"800/1000 exact 20%, zero cash");
+    check(ctx.ownedSpare[ing]==1 && ctx.poolLeft["mix"]==3,"planner does not mutate caller");
+    ctx.minDiscount=0.30; ctx.proceeds[ing]=750;
+    check(count(smmPortfolioPlan(offers,0,ctx))==0,"75% fails 30% discount");
+    ctx.rankPass=true;
+    check(smmPortfolioPlan(offers,0,ctx)[0].tier==3,"rank pass never promotes a subthreshold sale");
+    ctx.minDiscount=0.2;
+    foreach cost in $ints[650,750,850,1010] {
+        ctx.proceeds[ing]=cost;
+        plan=smmPortfolioPlan(offers,0,ctx);
+        check(cost>1000 ? count(plan)==0 : plan[0].tier==(cost<=800 ? 1 : 3),"rank and discount bounds "+cost);
+    }
+    ctx.proceeds[ing]=500;
+    a.absent=false;
+    check(count(smmPortfolioPlan(offers,0,ctx))==0,"unknown competing supply refused");
+    a.buyPrice=400;
+    check(count(smmPortfolioPlan(offers,0,ctx))==0,"cheaper buy wins");
+    a.buyPrice=1000;
+    SmmPortfolioOffer sale;
+    sale.it=ing; sale.sell=true; sale.limit=500; sale.quantity=1;
+    offers[1]=sale;
+    plan=smmPortfolioPlan(offers,0,ctx);
+    check(count(plan)==1 && plan[0].sell,"tier zero listing consumes the only spare");
+    remove offers[1];
+    a.untradeable=true; ctx.untradeableCashLeft=1;
+    check(count(smmPortfolioPlan(offers,0,ctx))==0,"untradeable needs utility");
+    a.utility=2000;
+    check(smmPortfolioPlan(offers,0,ctx)[0].tier==3,"utility cannot enter sale tiers");
+    a.untradeable=false;
+    a.missing=6; a.wholeOnly=true;
+    ctx.ceiling[ing]=200000;
+    ctx.depth[0]=new SmmPortfolioDepth(ing,17,500,5);
+    ctx.storeLeft[ing,17]=5;
+    check(count(smmPortfolioPlan(offers,1500,ctx))==0,"one spare plus three buys cannot fill six");
+    a.wholeOnly=false;
+    plan=smmPortfolioPlan(offers,1500,ctx);
+    check(plan[0].quantity==4 && !plan[0].whole && plan[0].cashCost==1500,"priced prefix excludes missing depth");
+    check(smmPortfolioPlan(offers,2500,ctx)[0].whole,"one plus five completes the whole gap");
+    a.missing=1; ctx.ownedSpare[ing]=0;
+    SmmPortfolioOffer b;
+    b.it=$item[seal-clubbing club]; b.craft=true; b.missing=1; b.yieldQty=1;
+    b.recipe[ing]=1; b.average=1000; b.absent=true; b.poolKey="mix";
+    offers[1]=b;
+    ctx.depth[0].stock=1;
+    ctx.depth[1]=new SmmPortfolioDepth(ing,18,1100,10);
+    ctx.storeLeft[ing,18]=10;
+    check(count(smmPortfolioPlan(offers,5000,ctx))==1,"cheap listing cannot be reused");
+    ctx.depth[0].stock=5; ctx.storeLeft[ing,17]=1;
+    check(count(smmPortfolioPlan(offers,5000,ctx))==1,"shared store limit");
+    remove ctx.depth[1]; ctx.storeLeft[ing,17]=5; ctx.depth[0].price=150000;
+    a.average=200000; b.average=200000; a.buyPrice=200000;
+    check(count(smmPortfolioPlan(offers,400000,ctx))==1,"separate 250k cash ceiling");
+    ctx.dailyCraftCashLeft=100000; ctx.depth[0].price=50000;
+    check(count(smmPortfolioPlan(offers,100000,ctx))==2,"two 50k batches charge cash once each");
+    a.missing=17; remove offers[1]; ctx.ownedSpare[ing]=17;
+    check(smmPortfolioPlan(offers,0,ctx)[0].quantity==16,"three mixing plus thirteen general");
+    check(smmPortfolioCraftCount(1,3)==1 && smmPortfolioCraftCount(3,3)==1 && smmPortfolioCraftCount(7,3)==3,"integer ceiling");
+}
+
 void main() {
+    testCraftPlan();
 	testKeepOrSell();
 	testBuyBlock();
 	testPendingGemBuyBlock();

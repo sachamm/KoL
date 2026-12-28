@@ -400,7 +400,7 @@ float smmIRInputValue(item it) { return smmIRInputValue(it,1); }
 int smmIRConsumeKeep(item it) {
     int keep=max(0,smmIRSetting("keepItem."+it.to_int(),0).to_int());
     if (smmMuseumEnabled()) keep=max(keep,max(smmMuseumConsumptionReserve(it),smmMuseumKeep(it)));
-    return keep;
+    return max(keep,smmMuseumCraftHeld(it));
 }
 boolean smmIRMayConsume(item it, int amount) {
     if (it==$item[none]) return false;

@@ -256,6 +256,7 @@ void smmDMMNote(string taskId, string text) {
 // smmSpendLoggedSpentFrom() does not offset unrelated session-log buys.
 void smmDMMBookOrderCost(int cost) {
 	if (cost <= 0) return;
+	if (!smmDTestMode) { smmSpendBookShared(cost,-cost); return; }
 	smmDSet(kSmmSpendSpentKey, (smmDGet(kSmmSpendSpentKey).to_int() + cost).to_string());
 	smmDSet(kSmmSpendLogAdjustmentKey, (smmDGet(kSmmSpendLogAdjustmentKey).to_int() - cost).to_string());
 }
