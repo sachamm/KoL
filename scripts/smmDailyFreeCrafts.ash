@@ -358,7 +358,7 @@ boolean smmDFCOutputListBlockedFrom(boolean spendListBlocked, boolean museumEnab
 // positive mall listing price exists).
 int smmDFCRestockingPrice(int listing, int mall, int saleUnit) {
     if (mall<=0 || saleUnit<=0 || listing<0 || listing>=1000000 ||
-        (listing>0 && (listing<0.90*mall || listing>1.25*mall || listing>1.10*mall))) return 0;
+        (listing>0 && (listing<0.90*mall || listing>1.10*mall))) return 0;
     return listing==0 ? saleUnit : min(saleUnit,listing);
 }
 
@@ -2009,6 +2009,11 @@ string smmDFCPendingProblem() {
     return "";
 }
 
+string smmDFCDepositOrigin() {
+    int begin=smmDJournalOpenSeq();
+    return begin>0 ? smmDEpoch()+"/"+smmDJournal[begin].task+"/"+begin : "";
+}
+
 boolean smmDFCHasPendingOutput(item it) {
     return smmCraftNeedsSync(it);
 }
@@ -2130,13 +2135,14 @@ boolean smmDFCFinishCheckpoint(string [string] state) {
     if (smmDJournalOpenSeq()==begin) smmDCloseInterrupted();
     string note="craft recovery settled "+origin;
     int latest;
-    boolean ended; boolean noted;
+    boolean ended; boolean noted; boolean otherFailure;
     foreach seq,line in smmDJournal if (line.task==task) {
         if (line.event=="BEGIN") latest=seq;
         if (seq>begin && line.event=="END") ended=true;
-        if (seq>begin && (line.event=="FAIL" || line.event=="RETRY")) return false;
+        if (seq>begin && (line.event=="FAIL" || line.event=="RETRY")) otherFailure=true;
         if (seq>begin && line.event=="NOTE" && line.note.starts_with(note+"; engine-v1 ")) noted=true;
     }
+    if (latest==begin && otherFailure) return false;
     boolean complete=state["remaining"]=="false" && state["checkpointPending"]==origin;
     foreach key,v in state if (key.ends_with(".origin") && v==origin) {
         string status=state[key.substring(0,key.length()-7)+".status"];

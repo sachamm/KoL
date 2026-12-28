@@ -1916,7 +1916,7 @@ boolean smmDFCRecoverPending() {
         // Keep unresolved records. Never redress or replay daily cash from another epoch.
         if (state["candidate"]!="") state["closed."+state["candidate"]]="archive";
         boolean [string] discard;
-        foreach key in state if (key.starts_with("mirror._") || key.starts_with("known._")) discard[key]=true;
+        foreach key in state if (key.starts_with("mirror._") || key.starts_with("known._") || key.starts_with("historyBefore.") || key=="historyTarget") discard[key]=true;
         foreach key in discard remove state[key];
         remove state["candidate"]; remove state["remaining"]; remove state["redress"]; remove state["checkpointPending"];
         state["epoch"]=smmDEpoch();
@@ -1927,7 +1927,7 @@ boolean smmDFCRecoverPending() {
     string origin=state["candidate"];
     string last="op."+state["lastSeq"];
     string baseline=url_decode(state[last+".outfit"]);
-    if (state["redress"]=="" && state[last+".origin"]==origin && baseline!="" && baseline!=smmDailyOutfitKey())
+    if (state["redress"]=="" && state[last+".kind"]!="deposit" && state[last+".origin"]==origin && baseline!="" && baseline!=smmDailyOutfitKey())
         return smmDFCRecordDrift(state,origin,true);
     if (state["redress"]!="") {
         smmSpendAbortPortfolio=true;
@@ -2814,6 +2814,7 @@ boolean smmDTRegisterAll() {
     smmSpendCraftDiscoverHook = "smmDFCDiscoverOffers";
     smmSpendCraftDispatchHook = "smmDFCDispatchOffer";
     gStockStorePendingOutputHook = "smmDFCHasPendingOutput";
+    smmMuseumDepositOriginHook = "smmDFCDepositOrigin";
     smmDHookRunStart = "smmDTRunStart";
 	smmDHookRunEnd = "smmDTRunEnd";
 	smmDHookInterrupted = "smmCOnInterrupted";

@@ -540,6 +540,12 @@ void testCraftPlan() {
     check(count(smmPortfolioPlan(offers,5000,ctx))==1,"cheap listing cannot be reused");
     ctx.depth[0].stock=5; ctx.storeLeft[ing,17]=1;
     check(count(smmPortfolioPlan(offers,5000,ctx))==1,"shared store limit");
+    ctx.depth[0].stock=1; ctx.depth[0].price=700;
+    ctx.depth[1].price=1100; a.missing=2;
+    b.recipe[ing]=1; b.average=900;
+    plan=smmPortfolioPlan(offers,1800,ctx);
+    check(count(plan)>0 && plan[0].it==a.it && plan[0].tier==1 && !plan[0].whole && plan[0].quantity==1,"a 700 sale prefix outranks the 900 average whole rank fill");
+    a.missing=1; ctx.depth[0].stock=5;
     remove ctx.depth[1]; ctx.storeLeft[ing,17]=5; ctx.depth[0].price=150000;
     a.average=200000; b.average=200000; a.buyPrice=200000;
     check(count(smmPortfolioPlan(offers,400000,ctx))==1,"separate 250k cash ceiling");

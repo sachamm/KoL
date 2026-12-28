@@ -1136,6 +1136,15 @@ void testTransactions() {
             check(!smmCraftRead(state),"reject corrupt redundant copy");
         }
     }
+    smmCraftFileOverride="test-craft-later-"+now_to_int()+"-"+random(1000000);
+    clear(smmCraftFixturePrefs);
+    int [int] laterSent;
+    SmmCraftReply [int] later;
+    later[0]=ok;
+    SmmSpendReceipt lostSecond=smmCraftFixtureOrder(epoch,7,it,2,214,rows,later,laterSent);
+    string [string] pending;
+    check(lostSecond.freeze && lostSecond.id=="op.2" && smmCraftRead(pending) && pending["active"]=="op.2" &&
+        pending["op.1.status"]=="filled" && smmCraftFixturePrefs["_smm.spend.spent"]=="107","second lost reply never returns first receipt");
     smmCraftFileOverride="test-craft-yield-"+now_to_int()+"-"+random(1000000);
     clear(smmCraftFixturePrefs);
     string [string] ledger;

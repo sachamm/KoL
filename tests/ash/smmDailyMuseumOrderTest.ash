@@ -7,7 +7,37 @@ SmmSpendGap gap(item it, int quantity, int estimate, int limit, boolean ten) {
  g.it = it; g.quantity = quantity; g.estimate = estimate; g.limit = limit; g.toTen = ten;
  return g;
 }
+void testCraftTransfers() {
+ item it=$item[gimlet];
+ string key=smmCraftMuseumKey(it);
+ string history="smm.IR.lastMuseumDeposit";
+ string [string] state;
+ smmCraftFileOverride="test-ordinary-"+now_to_int();
+ smmCraftFixturePrefs[key]="5";
+ check(!smmMuseumFinishDeposit(state,"",it,5,true,0,3,5,2) && smmCraftFixturePrefs[key]=="2" &&
+    smmCraftFixturePrefs[history]==it.to_int()+":3;","partial confirmed transfer releases only moved copies");
+ check(smmMuseumFinishDeposit(state,"",it,2,false,3,5,2,0) && smmCraftFixturePrefs[key]=="0" &&
+    smmCraftFixturePrefs[history]==it.to_int()+":3;"+it.to_int()+":2;","false submission with confirmed movement is booked");
+ foreach routeName in $strings[standalone,daily] {
+    smmCraftFileOverride="test-deposit-"+routeName+"-"+now_to_int()+"-"+random(1000000);
+    clear(state); clear(smmCraftFixturePrefs);
+    state["epoch"]=smmDEpoch();
+    string origin=routeName=="daily" ? smmDEpoch()+"/close.spend/9" : "";
+    if (origin!="") state["candidate"]=origin;
+    smmCraftFixturePrefs[key]="5"; smmCraftFixturePrefs[smmCraftHoldKey(it)]="5";
+    string id=smmMuseumBeginDeposit(state,it,2,origin);
+    state[id+".inventory"]="5";
+    check(id!="" && smmCraftSave(state) && smmCraftRead(state) && smmCraftBlocked(state),"deposit intent blocks at crash "+routeName);
+    check(smmMuseumFinishDeposit(state,id,it,2,true,0,2,5,3) && smmCraftRead(state) &&
+        smmMuseumBookDeposit(state,id,it,2) && smmCraftFixturePrefs[key]=="3" &&
+        smmCraftFixturePrefs[smmCraftHoldKey(it)]=="3" && smmCraftFixturePrefs[history]==it.to_int()+":2;","idempotent hold and history "+routeName);
+    check(!smmCraftBlocked(state) && state["candidate"]==origin && smmCraftReplay(state,true),"startup has no synthetic checkpoint "+routeName);
+ }
+ smmCraftFileOverride=""; clear(smmCraftFixturePrefs);
+}
+
 void main() {
+ testCraftTransfers();
  string spendSource=file_to_buffer("scripts/smmSpend.ash").to_string();
  int startPortfolio=spendSource.index_of("void smmSpendPortfolio()");
  string bodyPortfolio=spendSource.substring(startPortfolio);

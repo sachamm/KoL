@@ -170,7 +170,9 @@ SmmPortfolioOffer smmPortfolioPrice(SmmPortfolioOffer src, SmmPortfolioCraftStat
             SmmPortfolioDepth row=ctx.depth[i];
             result.depthIdentity[i]=row.it.to_int()+"/"+row.store+"/"+row.price;
         }
-        best=result;
+        // Prefer a qualifying sale prefix to a lower-priority rank fill.
+        // Within one tier keep the longest affordable prefix.
+        if (best.quantity==0 || result.tier<=best.tier) best=result;
     }
     return best;
 }

@@ -1,3 +1,4 @@
+import <smmResourcePlanner.ash>
 // Shared by Daily and standalone Museum callers. No Daily imports.
 // Persist only evidence and identifiers, never request URLs or session data.
 string smmCraftFileOverride;
@@ -85,6 +86,10 @@ boolean smmCraftReplay(string [string] state, boolean sameDay) {
         if ((raw!="" && !raw.is_integer()) || !v.is_integer() || !smmCraftProven(state,key,raw.to_int())) return false;
         if (raw.to_int()!=v.to_int()) pending[key]=true;
     }
+    string historyKey="smm.IR.lastMuseumDeposit";
+    string history=smmCraftPref(historyKey);
+    boolean restoreHistory=sameDay && state["historyTarget"]!="" && history!=url_decode(state["historyTarget"]);
+    if (restoreHistory && state["historyBefore."+url_encode(history)]!="1") return false;
     foreach key in pending {
         if (smmCraftFileOverride!="") {
             if (smmCraftStopAfter==0) return false;
@@ -92,6 +97,12 @@ boolean smmCraftReplay(string [string] state, boolean sameDay) {
             smmCraftFixturePrefs[key]=state["mirror."+key];
         } else set_property(key,state["mirror."+key]);
         if (smmCraftPref(key)!=state["mirror."+key]) return false;
+    }
+    if (restoreHistory) {
+        string target=url_decode(state["historyTarget"]);
+        if (smmCraftFileOverride!="") smmCraftFixturePrefs[historyKey]=target;
+        else set_property(historyKey,target);
+        if (smmCraftPref(historyKey)!=target) return false;
     }
     return true;
 }
@@ -110,6 +121,7 @@ boolean smmCraftSetHolds(item it, int craft, int museum) {
         set_property(smmCraftMuseumKey(it),museum);
         return get_property(smmCraftMuseumKey(it)).to_int()==museum;
     }
+    if (state["epoch"]=="") state["epoch"]=smmGameDate()+":"+my_ascensions()+":"+my_id();
     return smmCraftHoldTargets(state,"hold."+(state["generation"].to_int()+1),it,old,held,craft,museum)
         && smmCraftSave(state) && smmCraftReplay(state,false);
 }
@@ -149,25 +161,29 @@ SmmSpendReceipt smmCraftObserve(string id, int requested, int price, string evid
 
 string smmCraftBegin(string [string] state, string epoch, string task, int begin, string kind, item it,
         int qty, int limit, string outfit, string fingerprint) {
-    if (smmCraftBlocked(state) || epoch=="" || task=="" || begin<1 || qty<1 || limit<0 ||
+    boolean standalone=kind=="deposit" && task=="" && begin==0;
+    if (smmCraftBlocked(state) || epoch=="" || (!standalone && (task=="" || begin<1)) || qty<1 || limit<0 ||
         (state["epoch"]!="" && state["epoch"]!=epoch) || qty*to_float(limit)>2147483647) return "";
-    string origin=epoch+"/"+task+"/"+begin;
+    string origin=standalone ? "" : epoch+"/"+task+"/"+begin;
     if (state["candidate"]!="" && state["candidate"]!=origin) return "";
-    state["candidate"]=origin;
-    state["remaining"]="true";
-    state["checkpointPending"]=origin;
+    if (!standalone) {
+        state["candidate"]=origin;
+        state["remaining"]="true";
+        state["checkpointPending"]=origin;
+    }
     state["epoch"]=epoch;
     int seq=state["lastSeq"].to_int()+1;
     state["lastSeq"]=seq.to_string();
     string id="op."+seq;
     state["active"]=id;
-    state[id+".origin"]=origin;
+    state[id+".origin"]=standalone ? "standalone" : origin;
     state[id+".marker"]=epoch+"/"+seq;
     state[id+".kind"]=kind;
     state[id+".item"]=it.to_int().to_string();
     state[id+".qty"]=qty.to_string();
     state[id+".limit"]=limit.to_string();
     state[id+".maximum"]=(limit*qty).to_string();
+    if (kind=="deposit") state[id+".history"]="v"+url_encode(smmCraftPref("smm.IR.lastMuseumDeposit"));
     state[id+".craft"]=smmCraftPref(smmCraftHoldKey(it)).to_int().to_string();
     state[id+".museum"]=smmCraftPref(smmCraftMuseumKey(it)).to_int().to_string();
     state[id+".inventory"]=item_amount(it).to_string();
@@ -269,10 +285,14 @@ SmmSpendReceipt smmCraftFixtureOrder(string epoch, int begin, item it, int reque
     foreach i,row in rows {
         int qty=smmCraftOrderQty(row,remaining,budget);
         if (qty<=0) continue;
+        result=new SmmSpendReceipt();
+        result.freeze=true;
+        result.status="ambiguous";
         string [string] state;
         if (!smmCraftRead(state) || smmCraftBlocked(state) || !smmCraftReplay(state,true)) return result;
         string id=smmCraftBegin(state,epoch,"close.spend",begin,"mall",it,qty,row.price,"fixture",row.store.to_string());
         if (id=="") return result;
+        result.id=id;
         submissions[count(submissions)]=qty;
         if (!(replies contains i)) return result;
         int prior=state[id+".adjustBefore"].to_int();
