@@ -606,11 +606,12 @@ void testExecutionLoop() {
 	smmDSet("_garboCompleted", "true");
 	SmmDFCInterceptors x;
 	x.cooking = true;
-	check(smmDFCIntercepted(kSmmDFCModeCooking, x) && !smmDFCIntercepted(kSmmDFCModeMixing, x), "cooking intercept only");
+	check(smmDFCIntercepted("Cooking (fancy)", x) && !smmDFCIntercepted("Mixing (fancy)", x), "cooking intercept only");
 	x.smithing = true;
-	check(smmDFCIntercepted(kSmmDFCModeGeneral, x) && !smmDFCIntercepted(kSmmDFCModeMixing, x), "smith intercept only");
+	check(smmDFCIntercepted("Meatsmithing", x) && smmDFCIntercepted("Meatsmithing (not Innabox)", x), "both smithing methods intercepted");
+	check(!smmDFCIntercepted("Jewelry-making pliers", x) && !smmDFCIntercepted("Mixing (fancy)", x), "smithing charges leave jewelry and mixing eligible");
 	x.general = true;
-	check(smmDFCIntercepted(kSmmDFCModeMixing, x), "general intercept covers mixing");
+	check(smmDFCIntercepted("Mixing (fancy)", x) && smmDFCIntercepted("Jewelry-making pliers", x), "general intercept covers mixing and jewelry");
 
 	SmmDFCResult r1 = smmDFCProcess("free.crafts", true);
 	check(r1.crafted == 4 && !r1.stoppedOnMismatch && r1.problem == "",

@@ -1020,8 +1020,10 @@ SmmDFCInterceptors smmDFCInterceptors() {
 	return x;
 }
 
-boolean smmDFCIntercepted(string mode, SmmDFCInterceptors x) {
-	return x.general || (mode == kSmmDFCModeCooking && x.cooking) || (mode == kSmmDFCModeGeneral && x.smithing);
+boolean smmDFCIntercepted(string craftType, SmmDFCInterceptors x) {
+	// Jewelry shares the general pool with smithing, but not its interceptors.
+	return x.general || (x.cooking && craftType.starts_with("Cooking (fancy)"))
+		|| (x.smithing && craftType.starts_with("Meatsmithing"));
 }
 
 // No market queries here. When purchases are gated, require a recipe whose
@@ -1042,7 +1044,7 @@ boolean smmDFCHasAnyFeasibleLane(SmmDFCPools pools, boolean canBuy) {
 		if (!it.tradeable) continue;
 		string ct = craft_type(it);
 		string mode = smmDFCCraftMode(ct, cook, mix, knoll_available());
-		if (mode == "" || smmDFCIntercepted(mode, x)) continue;
+		if (mode == "" || smmDFCIntercepted(ct, x)) continue;
 		if (smmDFCModeRemaining(pools, mode) < smmDFCBaseTurns(ct, cook, mix, knoll_available())) continue;
 		if (!smmDFCHasRecipePrereqsFrom(ct, p.ownedSkills, p.hasRange, p.hasCocktailKit, p.hasHammer, p.hasPliers)) continue;
 		int [item] recipe = get_ingredients(it);
@@ -1171,7 +1173,7 @@ SmmDFCCandidate smmDFCSelectBest(
 		if (failedProducts contains it) continue;
 		string ct = craft_type(it);
 		string mode = smmDFCCraftMode(ct, freeCookIntrinsic, freeMixIntrinsic, knoll);
-		if (mode == "" || smmDFCIntercepted(mode, interceptors) || !smmDFCModeAllowedForPass(mode, pass)) continue;
+		if (mode == "" || smmDFCIntercepted(ct, interceptors) || !smmDFCModeAllowedForPass(mode, pass)) continue;
 		if (!smmDFCHasRecipePrereqsFrom(ct, prereqs.ownedSkills, prereqs.hasRange, prereqs.hasCocktailKit, prereqs.hasHammer, prereqs.hasPliers)) continue;
 		int turns = smmDFCBaseTurns(ct, freeCookIntrinsic, freeMixIntrinsic, knoll);
 		if (turns <= 0 || smmDFCModeRemaining(pools, mode) < turns) continue;
