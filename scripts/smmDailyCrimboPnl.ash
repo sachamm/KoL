@@ -766,7 +766,8 @@ void smmDCPnlReport(string sessionLog) {
 	boolean verified = smmDCLLoadActions(false);
 	SmmDCPnlLab lab = smmDCPnlLabFrom(smmDCLLog, epoch, gemValues, floorValue, smmDCLObservedTurns);
 	foreach id, action in smmDCLActions
-		if (id.starts_with(epoch + "|") && action.state == "complete") lab.adventures += action.adventures;
+		if (id.starts_with(epoch + "|") && (smmDCLObservedTurns contains action.legacyKey)
+			&& smmDCLRecoverFrom(id, action, smmDCLLog) == "ok") lab.adventures += action.adventures;
 	string evidence = "Crimbo observations: " + lab.turns + " turns, " + lab.adventures + " observed adventures, "
 		+ lab.setupTurns + " setup/tower/failed turns, " + lab.freeGems["physical"] + " free diamonds (outside pile and vein totals)";
 	if (!verified || lab.unobserved > 0 || lab.unresolved > 0 || smmDCLActionId != "")

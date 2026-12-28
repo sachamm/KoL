@@ -95,6 +95,15 @@ string smmDCLRecoverFrom(string id, SmmDCLVisit a, SmmDCLTurn [string] log) {
 	return a.state == "result" ? "finish" : "ok";
 }
 
+// On restart a parseable prefix must never replace a complete backup.
+boolean smmDCLHasHistory(string file, SmmDCLTurn [string] log) {
+	string backup = file + ".prev.txt";
+	SmmDCLTurn [string] prior;
+	if (!file_to_map(backup, prior)) return length(file_to_buffer(backup)) == 0;
+	foreach key, row in prior if (!(log contains key) || to_json(log[key]) != to_json(row)) return false;
+	return true;
+}
+
 // Preserve one verified generation for manual reconciliation. Never replay
 // the backup automatically: the newer request might have reached the server.
 boolean smmDCLBackup(string file) {

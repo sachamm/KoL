@@ -691,7 +691,8 @@ void smmDCLReadLog() {
 	if (smmDCLLogRead) return;
 	string raw = file_to_buffer(kSmmDCLLogFile).to_string();
 	smmDCLLoadedWire[kSmmDCLLogFile] = raw;
-	smmDCLLogDamaged = !smmDCLUniqueTurns(raw) || (!file_to_map(kSmmDCLLogFile, smmDCLLog) && raw != "");
+	smmDCLLogDamaged = !smmDCLUniqueTurns(raw) || (!file_to_map(kSmmDCLLogFile, smmDCLLog) && raw != "")
+		|| !smmDCLHasHistory(kSmmDCLLogFile, smmDCLLog);
 	smmDCLLogRead = true;
 }
 void smmDCLStop(string why, boolean problem);
@@ -710,6 +711,11 @@ string smmDCLActionError;
 boolean smmDCLActionReady;
 string smmDCLHostTask;
 
+void smmDCLMeasurements(string player, SmmDCLVisit [string] visits, SmmDCLTurn [string] log, int [string] costs) {
+	foreach id, a in visits if (id.contains_text(":" + player + "|") && smmDCLRecoverFrom(id, a, log) == "ok")
+		costs[a.legacyKey] = a.turns;
+}
+
 // Only the exclusive run owner writes. A missing file after an earlier
 // successful write is different from a new player with no recorded actions.
 boolean smmDCLLoadActions(boolean recover) {
@@ -725,6 +731,8 @@ boolean smmDCLLoadActions(boolean recover) {
 	int previous = smmDGet("smm.crimbo.actionCount").to_int();
 	if (!loaded || previous > count(smmDCLActions))
 		smmDCLActionError = "missing or unreadable companion";
+	// Retain individually verified costs even if another visit blocks recovery.
+	if (loaded) smmDCLMeasurements(my_id(), smmDCLActions, smmDCLLog, smmDCLObservedTurns);
 	boolean [string] linked;
 	boolean [int] sequences;
 	foreach id, a in smmDCLActions {

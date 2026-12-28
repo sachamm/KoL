@@ -95,8 +95,15 @@ void main() {
 	smmDCLLoadedWire[changed] = "";
 	check(map_to_file(log, changed) && !smmDCLPersistTurn(changed, log, base + "|4", a.row)
 		&& count(log) == 3, "intervening turn file changes prevent a stale write");
+	SmmDCLTurn [string] prefix;
+	prefix[base] = log[base];
+	remove smmDCLLoadedWire[changed];
+	check(smmDCLBackup(changed) && map_to_file(prefix, changed) && !smmDCLHasHistory(changed, prefix)
+		&& smmDCLHasHistory(changed, log), "a parseable prefix cannot replace three historical rows after restart");
 	int [string] observed;
-	foreach k in log observed[k] = 0;
+	rows[epoch + "|4"].state = "intent";
+	smmDCLMeasurements("1", rows, log, observed);
+	check(count(observed) == 3 && observed[base] == 0, "later intent does not erase confirmed free wins");
 	float [string] prices;
 	SmmDCPnlLab lab = smmDCPnlLabFrom(log, epoch, prices, 4500.0, observed);
 	check(lab.freeKills == 3 && lab.turns == 0 && lab.freeGems["physical"] == 1 && lab.unobserved == 0, "three free wins, one additional diamond");
