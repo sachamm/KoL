@@ -141,9 +141,11 @@ function attachActions(rows, text, { day, player, through } = {}) {
             effect, durationBefore, durationAfter, unitPrice, model, expected, alternative] = fields;
         const match = /^((\d{8}):\d+:(\d+))\|([1-9]\d*)$/.exec(id);
         if (!match || version !== '1' || !['intent', 'result', 'complete'].includes(state)) throw new Error('invalid action header');
-        if ((owner && match[3] !== owner) || (through && match[2] > through)) continue;
+        if (owner && match[3] !== owner) continue;
+        // A later header can reveal a missing last visit at rollover.
+        // Only selected action bodies are eligible to join or score.
         headers.push({ id, day: match[2], seq: +match[4], key });
-        if (day && match[2] !== day) continue;
+        if ((day && match[2] !== day) || (through && match[2] > through)) continue;
         if (ids.has(id)) throw new Error('duplicate action id ' + id);
         ids.add(id);
         if (state !== 'complete') throw new Error('unresolved action ' + id + ' (' + state + ')');

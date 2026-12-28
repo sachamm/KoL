@@ -13,7 +13,12 @@ const epoch = '20261227:1:1';
 test('#750: the ASH writer preserves three free wins at the same turn and position', () => {
     const wire = require('./fixtures/crimbo-replay/ash-writer-v1.json');
     const rows = replay.parseTurns(wire.turns.join('\n'), replay.WRITER_FIELDS);
-    const [result] = replay.joinDays(replay.attachActions(rows, wire.actions.join('\n')));
+    const linked = replay.attachActions(rows, wire.actions.join('\n'));
+    const [result] = replay.joinDays(linked);
+    const { roomReport } = require('../tools/crimbo-shadow.cjs');
+    const free = roomReport(linked, '20261227', false, true);
+    assert.deepEqual([free.observed, free.missingMetadata, free.scored], [3, 3, 0]);
+    assert.equal(roomReport(linked, '20261227', false, false).missingMetadata, 0);
     const e = result.evidence;
     assert.deepEqual([e.matched, e.observedTurns, e.freeWins, e.freeDiamonds], [3, 0, 3, 1]);
 });
@@ -122,6 +127,37 @@ test('#750: day selection preserves a gap at rollover without rejecting a standa
     assert.equal(filtered(text).staleUnder10, null);
     assert.deepEqual(filtered(text), replay.joinDays(all)[1]);
     assert.equal(filtered(now).staleUnder10, true);
+});
+
+test('#750: a later header exposes a missing final visit without leaking future drops', t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-boundary-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const turns = path.join(dir, 'turns.txt'), actions = path.join(dir, 'actions.txt');
+    const quotes = path.join(dir, 'quotes.json');
+    const day = '20261227';
+    fs.writeFileSync(quotes, JSON.stringify({ day, fresh: true, bestVein: 6500, bestPile: 5000, marginalGarbo: 4500,
+        rooms: [{ pos: '10,1', safe: true, executable: true, ordinary: 1000, gemPrice: 500, gemLetters: 0, heal: 0, banishCost: 0 }] }));
+    const f = fixture();
+    for (let n = 1; n <= 10; n++) f.visit('fight', n + ',1', 1);
+    const tomorrow = line => line.replaceAll(day, '20261228');
+    const next = fixture();
+    next.visit('fight', '11,1', 1, 'Crimbonium pickaxe:1');
+    const all = [...f.turns, tomorrow(next.turns[0])].join('\n');
+    fs.writeFileSync(turns, all);
+    const sample = seq => {
+        const line = tomorrow(next.actions[0]).replace('20261228:1:1|1', '20261228:1:1|' + seq);
+        const wire = [...f.actions, line].join('\n');
+        fs.writeFileSync(actions, wire);
+        const rows = replay.parseTurns(all, replay.WRITER_FIELDS);
+        const [full] = replay.joinDays(replay.attachActions(rows, wire));
+        const result = require('../tools/crimbo-shadow.cjs').report({ day, turns, actions, quotes,
+            'pickaxe-price': '1500000', 'drops-at-start': '0' });
+        assert.equal(result.holdoutEvidence.matched, 10);
+        assert.equal(result.holdoutEvidence.sequenceGap, full.evidence.sequenceGap);
+        return [result.holdoutEvidence.contiguous, result.decision.rooms[0].withPity];
+    };
+    assert.deepEqual(sample(11), [true, 6000]);
+    assert.deepEqual(sample(12), [false, null]);
 });
 
 test('#750: actions CLI joins only the requested day, shadow updates a verified combat baseline', t => {

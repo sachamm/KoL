@@ -109,20 +109,24 @@ function roomReport(rows, day, excludeAnomaly, free) {
     const training = new Map();
     const seen = new Set();
     const baseline = [], candidate = [];
-    let observed = 0, eligible = 0, unseen = 0;
+    let observed = 0, missingMetadata = 0, eligible = 0, unseen = 0;
     for (const row of r.chrono(rows)) {
         if (row.day > day || !['fight', 'freekill', 'banish', 'failed'].includes(row.kind)) continue;
         // A prior visit disqualifies the location even if the fight type or
         // outcome differed. Never train or score an unmatched companion row.
         if (row.day < day) seen.add(row.pos);
-        if (!['fight', 'freekill'].includes(row.kind) || !row.monster || !row.room || !collected(row)
+        if (!['fight', 'freekill'].includes(row.kind) || !collected(row)
             || (excludeAnomaly && row.pos === '504,-578')) continue;
         const isFree = row.action ? row.action.turns === 0 : row.kind === 'freekill';
         if (isFree !== free) continue;
+        if (row.day === day) observed++;
+        if (!row.monster?.trim() || !row.room?.trim()) {
+            if (row.day === day) missingMetadata++;
+            continue;
+        }
         const { x, y } = coords(row.pos);
         const d = Math.hypot(x, y);
         const band = Math.floor(d / 100);
-        if (row.day === day) observed++;
         const words = row.room.match(/^The (\S+) (\S+) (\S+)$/);
         if (!words || !/^[tqu]/i.test(row.monster) || !words.slice(1).some(w => w[0].toLowerCase() === row.monster[0].toLowerCase())) continue;
         const hit = Number(r.gemsOf(row) > 0);
@@ -141,7 +145,7 @@ function roomReport(rows, day, excludeAnomaly, free) {
         baseline.push((gemRate(d) - hit) ** 2);
         candidate.push((past.hits / past.n - hit) ** 2);
     }
-    return { free, excludeAnomaly, observed, eligible, unseen, scored: candidate.length,
+    return { free, excludeAnomaly, observed, missingMetadata, eligible, unseen, scored: candidate.length,
         distanceBrier: mean(baseline), empiricalBandBrier: mean(candidate) };
 }
 
@@ -196,7 +200,7 @@ function report(args) {
     if (evidence) {
         const seq = observed.filter(row => row.action).map(row => Number(row.action.id.split('|')[1]))
             .sort((a, b) => a - b);
-        evidence.contiguous = seq.length > 0 && seq.every((n, i) => n === i + 1);
+        evidence.contiguous = !evidence.sequenceGap && seq.length > 0 && seq.every((n, i) => n === i + 1);
     }
     const result = {
         day, reportOnly: true, combatCosts: args.actions ? 'observed' : 'inferred', holdoutEvidence: evidence ?? null,
