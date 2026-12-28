@@ -41,83 +41,86 @@ void testTubsAndHelletype() {
 	check(smmDCLTubEstResist(0.0) == 6 && smmDCLTubEstResist(770.0) == 22 && smmDCLTubEstResist(875.0) == 25 && smmDCLTubEstResist(950.0) == 25,
 		"tub resistance scales monotonically from +6 to +25 on outer rim");
 
-	// 2. Outer-rim tub selection for Stench 51-res piles when outfit has 45 res
 	SmmDCLMapRow [string] rows;
 	rows["-600,600"] = new SmmDCLMapRow(1, -600, 600, 848.5, "sleaze", "abc", "The A B C", "hottub", "A Sleaze Tub", false, false, false);
 	rows["100,100"] = new SmmDCLMapRow(2, 100, 100, 141.4, "cold", "abc", "The A B C", "hottub", "A Cold Tub", false, false, false);
+	rows["-620,610"] = new SmmDCLMapRow(3, -620, 610, 870.0, "stench", "abc", "", "trial", "A Pile of Stench Gems", false, false, false);
+	rows["-610,605"] = new SmmDCLMapRow(4, -610, 605, 859.0, "stench", "abc", "", "trial", "A Pile of Stench Gems", false, false, false);
 	SmmDCLPile [int] piles;
-	int [string] listNeeds;
 	piles[0] = new SmmDCLPile("-620,610", "stench", 870.0, false, 38000.0, 102.0);
-	listNeeds["-620,610"] = 51;
 	piles[1] = new SmmDCLPile("-610,605", "stench", 859.0, false, 36000.0, 102.0);
-	listNeeds["-610,605"] = 51;
-	boolean [string] noneInv;
-	boolean [string] noneEff;
-	SmmDCLTubPlan plan = smmDCLChooseTubFrom(rows, piles, listNeeds, "stench", 45, 51, 5000.0, 10, noneInv, noneEff, false);
-	check(plan.pos == "-600,600" && plan.tubElement == "sleaze" && plan.effectName == "Waters of Cocytus"
-		&& !plan.isHelletype && plan.unlockedPiles == 2 && plan.estBonus == 24 && round(plan.netGain) == 59000,
-		"outer-rim Sleaze Tub unlocks both 51-res stench piles with netGain=(38k-5k)+(36k-5k)-5k=59k");
-
-	// 3. Rejects tub when net gain <= 0 (1 pile worth 8,000 at 5,000 floor: 2 turns for 8k < 10k)
-	SmmDCLPile [int] lowPiles;
-	lowPiles[0] = new SmmDCLPile("-620,610", "stench", 870.0, false, 8000.0, 102.0);
-	SmmDCLTubPlan lowPlan = smmDCLChooseTubFrom(rows, lowPiles, listNeeds, "stench", 45, 51, 5000.0, 10, noneInv, noneEff, false);
-	check(lowPlan.pos == "", "skips tub when unlocked pile value does not beat 1-turn opportunity cost");
-
-	// 4. Budget < 2 cannot visit tub + pick pile
-	check(smmDCLChooseTubFrom(rows, piles, listNeeds, "stench", 45, 51, 5000.0, 1, noneInv, noneEff, false).pos == "",
-		"requires budget >= 2 (1 for tub + >=1 for unlocked pile)");
-
-	// 5. Skips tub whose Waters effect is already active; picks alternate tub if available
-	boolean [string] activeCocytus;
-	activeCocytus["Waters of Cocytus"] = true;
-	SmmDCLTubPlan altPlan = smmDCLChooseTubFrom(rows, piles, listNeeds, "stench", 45, 51, 5000.0, 10, noneInv, activeCocytus, false);
-	check(altPlan.pos == "100,100" && altPlan.tubElement == "cold" && altPlan.effectName == "Waters of Lethe",
-		"skips already-active Waters of Cocytus and picks Cold Tub (+6 covers 45->51)");
-
-	// 6. Invalid piles are excluded from tub valuation
-	boolean [string] invBoth;
-	invBoth["-620,610"] = true;
-	invBoth["-610,605"] = true;
-	check(smmDCLChooseTubFrom(rows, piles, listNeeds, "stench", 45, 51, 5000.0, 10, invBoth, noneEff, false).pos == "",
-		"skips tub when all candidate unlocked piles are already invalid/spent");
-
-	// 7. Helletype Terminal fallback when no tub available for cold/spooky/sleaze
-	SmmDCLMapRow [string] noTubs;
-	SmmDCLPile [int] coldPiles;
-	int [string] coldNeeds;
-	coldPiles[0] = new SmmDCLPile("500,500", "cold", 707.0, false, 28000.0, 96.0);
-	coldNeeds["500,500"] = 48;
-	SmmDCLTubPlan htPlan = smmDCLChooseTubFrom(noTubs, coldPiles, coldNeeds, "cold", 40, 48, 5000.0, 5, noneInv, noneEff, false);
-	check(htPlan.pos == "-9,0" && htPlan.isHelletype && htPlan.helletypeCmd == "PYROTECHNY" && htPlan.effectName == "Hot Stuff" && htPlan.estBonus == 10,
-		"Helletype PYROTECHNY fallback unlocks cold pile (+10 res)");
-	check(smmDCLChooseTubFrom(noTubs, coldPiles, coldNeeds, "cold", 40, 48, 5000.0, 5, noneInv, noneEff, true).pos == "",
-		"Helletype skipped when already used today");
-	boolean [string] invHt;
-	invHt["-9,0"] = true;
-	check(smmDCLChooseTubFrom(noTubs, coldPiles, coldNeeds, "cold", 40, 48, 5000.0, 5, invHt, noneEff, false).pos == "",
-		"Helletype skipped when -9,0 is invalidated for today");
-	check(smmDCLHelletypeCmdFor("sleaze") == "BOO" && smmDCLHelletypeEffectFor("BOO") == "Enigmaphobia" && smmDCLHelletypeCmdFor("hot") == "",
-		"Helletype command mapping for sleaze vs unsupported hot");
-
-	// 8. Positive choice/page matchers reject unexpected choices, unrelated terminal pages, and non-entry tub labels
-	string [int] tubOpts = { 1: "Soak in the waters", 2: "Leave the tub" };
-	string [int] leaveTubOpts = { 1: "Leave the tub", 2: "Walk away from the waters" };
-	string [int] nonEntryTubOpts = { 1: "Inspect the tub", 2: "Stare at the waters" };
-	string [int] oddOpts = { 1: "Pull the mysterious lever", 2: "Walk away" };
-	check(smmDCLTubChoiceOptionFrom(tubOpts) == 1 && smmDCLTubChoiceOptionFrom(leaveTubOpts) == 0
-		&& smmDCLTubChoiceOptionFrom(nonEntryTubOpts) == 0 && smmDCLTubChoiceOptionFrom(oddOpts) == 0,
-		"smmDCLTubChoiceOptionFrom requires affirmative entry wording and rejects leave/non-entry/unrelated choices");
-	check(smmDCLHelletypePageOk("<b>The Helletype Terminal</b><input name=\"word\">")
-		&& !smmDCLHelletypePageOk("<b>Source Terminal</b><input name=\"word\">")
-		&& !smmDCLHelletypePageOk("<b>An Unrelated Encounter</b>"),
-		"smmDCLHelletypePageOk requires distinctive Helletype encounter identity");
-
-	// 9. Overdrunk 2-turn opportunity cost: 12k short pile + tub vs 8k/turn combat or accessible 8k piles -> rejects tub
-	SmmDCLPile [int] single12k;
-	single12k[0] = new SmmDCLPile("-620,610", "stench", 870.0, false, 12000.0, 102.0);
-	check(smmDCLChooseTubFrom(rows, single12k, listNeeds, "stench", 45, 51, 8000.0, 2, noneInv, noneEff, false).pos == "",
-		"rejects tub for single 12k pile when competing 8k/turn combat or accessible POIs yield 16k over 2 turns");
+	int [string] needs = { "-620,610": 51, "-610,605": 51 };
+	int [string] res = { "stench": 45, "sleaze": 50 };
+	boolean [string] invalid;
+	boolean [string] blocked;
+	SmmDCLTubPlan plan = smmDCLChooseTubFrom(rows, piles, needs, res, 0, 5000.0, 10, invalid, blocked, true, true, 0.0);
+	check(plan.pos == "-600,600" && plan.effectName == "Waters of Cocytus" && !plan.isHelletype
+		&& plan.unlockedPiles == 2 && plan.estBonus == 24 && round(plan.netGain) == 59000,
+		"prefer stronger bath for tied gain, both stench piles net 59k");
+	check(smmDCLChooseTubFrom(rows, piles, needs, res, 0, 5000.0, 1, invalid, blocked, true, true, 0.0).pos == "",
+		"budget must cover setup and at least one pile");
+	blocked["Waters of Cocytus"] = true;
+	check(smmDCLChooseTubFrom(rows, piles, needs, res, 0, 5000.0, 10, invalid, blocked, true, false, 0.0).pos == "100,100",
+		"skip pre-existing Waters and use different bath");
+	clear(blocked);
+	invalid["-620,610"] = true;
+	rows["-610,605"].spent = true;
+	check(smmDCLChooseTubFrom(rows, piles, needs, res, 0, 5000.0, 10, invalid, blocked, true, false, 0.0).pos == "",
+		"spent and invalidated piles must not count");
+	clear(invalid);
+	rows["-610,605"].spent = false;
+	check(smmDCLChooseTubFrom(rows, piles, needs, res, 0, 5000.0, 10, invalid, blocked, false, true, 0.0).pos == "",
+		"no terminal without mapped unlocked POI");
+	rows["-9,0"] = new SmmDCLMapRow(5, -9, 0, 9.0, "physical", "abc", "", "helletype", "The Helletype Terminal", false, false, false);
+	rows["20,30"] = new SmmDCLMapRow(6, 20, 30, 36.0, "sleaze", "abc", "", "trial", "A Pile of Sleaze Gems", false, false, false);
+	piles[2] = new SmmDCLPile("20,30", "sleaze", 36.0, false, 42000.0, 102.0);
+	needs["20,30"] = 51;
+	piles[3] = piles[2];
+	plan = smmDCLChooseTubFrom(rows, piles, needs, res, 0, 5000.0, 5, invalid, blocked, false, true, 5000.0);
+	check(plan.isHelletype && plan.helletypeCmd == "CRYOQUENCH" && plan.effectName == "Cool Puzz" && plan.unlockedPiles == 3
+		&& round(plan.netGain) == 91000, "CRYOQUENCH covers two elements once each with an extra 5k option reserve");
+	check(smmDCLHelletypeCovers("BOO", "cold") && smmDCLHelletypeCovers("BOO", "sleaze")
+		&& smmDCLHelletypeCovers("PYROTECHNY", "cold") && smmDCLHelletypeCovers("PYROTECHNY", "spooky")
+		&& !smmDCLHelletypeCovers("RANDOM", "hot") && !smmDCLHelletypeCovers("CRYOQUENCH", "hot"), "terminal pairs only");
+	blocked["Cool Puzz"] = true;
+	check(smmDCLChooseTubFrom(rows, piles, needs, res, 2, 5000.0, 5, invalid, blocked, false, true, 0.0).pos == "",
+		"unsupported effect and free +2 to meet 51 make terminal unnecessary");
+	clear(blocked);
+	rows["-9,0"].spent = true;
+	check(smmDCLChooseTubFrom(rows, piles, needs, res, 0, 5000.0, 5, invalid, blocked, false, true, 0.0).pos == "",
+		"spent terminal has no value");
+	rows["-9,0"].spent = false;
+	check(smmDCLChooseTubFrom(rows, piles, needs, res, 2, 5000.0, 2, invalid, blocked, true, true, 0.0).pos == "",
+		"two turns displace an accessible 42k pile, so 38k after setup loses");
+	check(smmDCLChooseTubFrom(rows, piles, needs, res, 0, 21000.0, 2, invalid, blocked, true, true, 0.0).pos == "",
+		"gain must strictly exceed two displaced turns");
+	check(smmDCLTerminalHeld("20261227:213:77", "20261227", "77") && smmDCLTerminalHeld("20261227:77", "20261227", "77")
+		&& !smmDCLTerminalHeld("20261226:213:77", "20261227", "77") && !smmDCLTerminalHeld("20261227:213:88", "20261227", "77")
+		&& smmDCLTerminalHeld("uncertain", "20261227", "77"), "ascension-independent day, old marker, other player, unknown");
+	string form = "<form action=\"choice.php\" method=\"post\"><input type=\"hidden\" name=\"whichchoice\" value=\"1646\">"
+		+ "<input type=\"hidden\" name=\"option\" value=\"7\"><input type=\"submit\" value=\"Why not! (1 Adventure)\"></form>";
+	SmmDCLMapRow tub = rows["-600,600"];
+	check(smmDCLSetupOptionFrom(tub, "-600,600", 1646, tub.poiTitle, form, "", true, false) == 7, "exact 1646 tub fixture, arbitrary option");
+	check(smmDCLSetupOptionFrom(tub, "-600,600", 1646, "A Meat Mound", form, "", true, false) == 0
+		&& smmDCLSetupOptionFrom(tub, "-600,600", 1646, tub.poiTitle, form + form, "", true, false) == 0
+		&& smmDCLSetupOptionFrom(tub, "-600,600", 1646, tub.poiTitle, form.replace_string("submit\"", "submit\" disabled"), "", true, false) == 0
+		&& smmDCLSetupOptionFrom(tub, "-600,601", 1646, tub.poiTitle, form, "", true, false) == 0
+		&& smmDCLSetupOptionFrom(tub, "-600,600", 1646, tub.poiTitle, form, "", false, false) == 0
+		&& smmDCLSetupOptionFrom(tub, "-600,600", 1646, tub.poiTitle, form, "", true, true) == 0,
+		"reject shared-ID mound, ambiguity, disabled, sibling, stale and automatic choices");
+	string tf = form.replace_string("1646", "1661").replace_string("Why not!", "Press Enter")
+		.replace_string("<input type=\"submit\"", "<input type=\"text\" name=\"example\"><input type=\"submit\"");
+	SmmDCLMapRow t = rows["-9,0"];
+	check(smmDCLSetupOptionFrom(t, "-9,0", 1661, t.poiTitle, tf, "example", true, false) == 7
+		&& smmDCLSetupOptionFrom(t, "-9,0", 1661, t.poiTitle, tf, "", true, false) == 0
+		&& smmDCLSetupOptionFrom(t, "-9,0", 1661, t.poiTitle, tf, "word", true, false) == 0,
+		"terminal requires independently established matching field");
+	// All six short-pile branches have a single report-only endpoint.
+	string src = file_to_buffer("scripts/smmDailyCrimboLabyrinth.ash").to_string();
+	string hook = src.substring(src.index_of("void smmDCLReportShortPile("), src.index_of("void smmDCLRunCore("));
+	check(!hook.contains_text("visit_url(") && !hook.contains_text("run_choice(") && !hook.contains_text("cli_execute(")
+		&& !src.contains_text("smmDCLVisitTub(") && !src.contains_text("url_encode(plan.helletypeCmd)")
+		&& count(split_string(src, "smmDCLReportShortPile\\(task,")) == 7, "zero setup request sites for normal, split and overdrunk paths");
 }
 
 void testRoomEvPityAndBanish() {

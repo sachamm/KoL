@@ -557,10 +557,26 @@ string smmDGTFightOne(string task, SmmDGTTower t) {
 		smmDGTAlert(task, "guard tower standing, not fought: " + where + ": " + why);
 		return "notready";
 	}
+	SmmDCLTurn visit;
+	int meatBefore = 0;
+	if (!smmDTestMode) {
+		if (!smmDCLBeginAction(task, "tower", t.pos, -1.0, "guard", -1.0, smmDCLFloorNow(), "")) return "notready";
+		visit = smmDCLNewTurn("tower", t.pos, "", t.element);
+		meatBefore = my_meat();
+	}
 	string [int] r = split_string(smmDGTResolveFight(t.pos), "\\|");
 	string outcome = count(r) > 0 ? r[0] : "nofight";
 	string mon = count(r) > 1 ? r[1] : "";
 	string got = count(r) > 2 ? r[2] : "";
+	if (!smmDTestMode) {
+		visit.poiType = "guardtower";
+		visit.items = got;
+		visit.monster = mon;
+		visit.outcome = outcome == "won" ? "collected" : (outcome == "lost" ? "failed" : "unknown");
+		visit.meat = my_meat() - meatBefore;
+		visit.hpAfter = my_hp();
+		smmDCLWrite(smmDEpoch() + "|" + my_turncount() + "|" + t.pos, visit);
+	}
 	string stamp = smmDGTIo("today");
 	string entry = stamp + ":" + t.pos + ":" + mon + ":" + outcome + ":" + got.replace_string("|", " ").replace_string(":", "=");
 	string kept = smmDGet(kSmmDGTFightsKey);
