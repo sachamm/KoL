@@ -675,6 +675,71 @@ boolean testCraftDress() {
     return dressAttempts>=3;
 }
 
+SmmDFCInigoDemand testInigoDemand() {
+    return new SmmDFCInigoDemand($item[gimlet],kSmmDFCModeMixing,1);
+}
+
+void testCraftMPLease() {
+    freshProps();
+    smmCraftFileOverride="test-inigo-"+now_to_int()+"-"+random(999999);
+    smmRPLedgerTestMode=true;
+    smmSpendTestMode=true;
+    smmSpendTestDryRun=false;
+    smmRPLedgerTestText="mp.current,other,7";
+    smmDSet("smm.daily.freeCrafts","act");
+    check(gGoodNightMPReserveHook=="smmDFCReserveMP" && smmDSetting("freeCraftsInigos")=="off",
+        "goodnight wired but Inigo off by default");
+    check(!smmDFCAcquireMP(25),"subsetting must opt in");
+    smmDSet("smm.daily.freeCraftsInigos","act");
+    smmDFCTestPoolsOverride=true;
+    smmDFCTestInigoCost=25;
+    smmDFCInigoDemandHook="testInigoDemand";
+    smmDFCTestPools.rapid=1;
+    call void gGoodNightMPReserveHook();
+    check(!gDFCAcquiredMPReserve,"no advisory hold when a passive charge covers demand");
+    smmDFCTestPools.rapid=0;
+    call void gGoodNightMPReserveHook();
+    check(gDFCAcquiredMPReserve && smmDFCMPHeld(smmRPReservations())==25,"durable goodnight acquisition");
+    smmDFCReleaseMPReserve();
+    check(!gDFCAcquiredMPReserve && smmRPLedgerTestText=="mp.current,other,7","release only our MP");
+    check(smmDFCAcquireMP(25),"acquire before crash");
+    gDFCAcquiredMPReserve=false;
+    string prior=smmRPLedgerTestText;
+    int writes=smmDFCPlannerWrites;
+    for i from 1 to 3 {
+        smmDSet("smm.daily.freeCrafts",i==1 ? "report" : "act");
+        smmSpendTestDryRun=i==2;
+        smmDForceDry=i==3;
+        check(!smmDFCInigoEnabled(),"master or dry veto "+i);
+        smmDFCReserveMP();
+        smmDFCRecoverPending();
+        smmDFCReleaseMPReserve();
+        check(smmDFCPlannerWrites==writes && smmRPLedgerTestText==prior,"zero planner writes "+i);
+    }
+    smmDForceDry=false;
+    check(!smmDFCRecoverPending() && !smmDFCRecoverPending() && smmDFCPlannerWrites==writes+1 &&
+        smmRPLedgerTestText=="mp.current,other,7","authorized restart clears once");
+    smmRPLedgerTestText=prior;
+    check(!smmDFCRecoverPending() && !smmDFCAcquireMP(25) && smmDFCPlannerWrites==writes+1 &&
+        smmRPLedgerTestText==prior,"never adopt an unleased reservation");
+    string [string] state;
+    check(smmCraftRead(state),"read retired lease");
+    state["mpReserveOwned"]="true"; state["mpEpoch"]=smmDEpoch(); state["mpUnits"]="24";
+    check(smmCraftSave(state) && !smmDFCRestoreMP(state) && smmRPLedgerTestText==prior,
+        "changed reservation needs reconciliation");
+    state["epoch"]="yesterday"; state["mpEpoch"]="yesterday";
+    check(smmCraftSave(state) && smmDFCRestoreMP(state) && smmRPLedgerTestText==prior &&
+        smmDFCPlannerWrites==writes+1,"rollover cannot clear today's hold");
+    smmRPLedgerTestMode=false;
+    smmDFCTestPoolsOverride=false;
+    smmDFCTestInigoCost=0;
+    smmDFCInigoDemandHook="";
+    smmRPLedgerTestText="";
+    smmSpendTestMode=false;
+    smmCraftFileOverride="";
+    freshProps();
+}
+
 void testCraftStartup() {
     freshProps();
     smmCraftFileOverride="test-recovery-"+now_to_int()+"-"+random(999999);
@@ -753,6 +818,7 @@ void main() {
 	smmDJournalOverride = "smm-daily-test-safefinish.txt";
 	testHelpers();
 	testWiring();
+	testCraftMPLease();
 	testCraftStartup();
 	string hookBefore = smmDTestCommandHook;
 	try {
