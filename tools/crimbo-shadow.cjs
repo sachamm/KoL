@@ -189,6 +189,11 @@ function report(args) {
         row.day < firstDay && row.action === null ? { ...row, action: undefined } : row) : observed;
     const joined = r.joinDays(observed);
     const evidence = joined.at(-1).evidence;
+    if (evidence) {
+        const seq = observed.filter(row => row.action).map(row => Number(row.action.id.split('|')[1]))
+            .sort((a, b) => a - b);
+        evidence.contiguous = seq.length > 0 && seq.every((n, i) => n === i + 1);
+    }
     const result = {
         day, reportOnly: true, holdoutEvidence: evidence ?? null,
         veins: veinReport(samples, day),
@@ -202,7 +207,7 @@ function report(args) {
         for (const option of [price, anchor]) {
             if (option !== undefined && (!/^\d+$/.test(option) || !Number.isSafeInteger(+option))) throw new Error('invalid pickaxe price or count');
         }
-        const verified = evidence && !evidence.unobserved && !evidence.unknownOutcomes && !evidence.failed;
+        const verified = evidence?.contiguous && !evidence.unobserved && !evidence.unknownOutcomes && !evidence.failed;
         const later = observed.filter(row => row.day === day && ['freekill', 'fight'].includes(row.kind)
             && row.outcome === 'collected').reduce((sum, row) => sum + (row.itemMap['Crimbonium pickaxe'] || 0), 0);
         result.decision = decision(JSON.parse(read(args.quotes)), day, price == null ? null : +price,

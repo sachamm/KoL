@@ -131,4 +131,13 @@ test('#750: actions CLI joins only the requested day, shadow updates a verified 
     const shadow = run('crimbo-shadow.cjs', ...args, '--quotes', quotes, '--pickaxe-price', '1600000', '--drops-at-start', '0');
     assert.equal(shadow.status, 0, shadow.stderr);
     assert.equal(JSON.parse(shadow.stdout).decision.rooms[0].withPity, 6000); // 1000 + 1.6M / (300 + 20)
+    f.visit('fight', '2,2', 1, 'Crimbonium pickaxe:1');
+    f.visit('fight', '2,3', 1);
+    fs.writeFileSync(turns, [f.turns[0], f.turns[2]].join('\n'));
+    fs.writeFileSync(actions, [f.actions[0], f.actions[2]].join('\n'));
+    const gap = run('crimbo-shadow.cjs', ...args, '--quotes', quotes, '--pickaxe-price', '1600000', '--drops-at-start', '0');
+    assert.equal(gap.status, 0, gap.stderr);
+    const report = JSON.parse(gap.stdout);
+    assert.equal(report.holdoutEvidence.contiguous, false);
+    assert.equal(report.decision.rooms[0].withPity, null);
 });
