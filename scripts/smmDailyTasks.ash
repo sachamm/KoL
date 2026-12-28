@@ -2581,6 +2581,11 @@ void smmDTDCVapor() {
 // first task, so any run (also `smmdaily run garbo`) puts the keeper back
 // (workshed plan 4.1, #611). A failed return is a warning, never an abort.
 void smmDTRunStart() {
+	if (!smmDIsDryRun() && smmDTaskIndex contains "free.crafts") {
+		string mode = smmDConfiguredMode(smmDTasks[smmDTaskIndex["free.crafts"]]);
+		if (mode == "off" || mode == "dry" || smmDSetting("freeCrafts") == "off")
+			smmPricegunMarkCraftTerminal();
+	}
 	smmDLRunStart();
 	smmDWVRunStart();
 }

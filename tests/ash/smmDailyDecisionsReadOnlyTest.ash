@@ -15,12 +15,25 @@ string [string] smmRoSnapshot() {
 }
 
 void main() {
+	SmmDFCQuote [int] digest;
+	digest[0].epoch = smmDEpoch();
+	digest[0].playerClass = my_class().to_string();
+	digest[0].mixes = 3;
+	digest[$item[gimlet].to_int()].epoch = smmDEpoch();
+	digest[$item[gimlet].to_int()].mode = kSmmDFCModeMixing;
+	if (!map_to_file(digest, smmDFCDigestFile())) abort("could not seed craft digest");
 	string [string] before = smmRoSnapshot();
 	string [int] marker;
 	marker[0] = "decisions read-only marker";
 	if (!map_to_file(marker, "zz_decisions_ro_marker.txt")) abort("could not write the marker file");
 	wait(1); // a later write has a later modification time than the marker
 	boolean ran = cli_execute("smmdaily decisions");
+	// Exercise the populated path too. The CLI uses a separate ASH runtime.
+	int requests = smmPGRequests;
+	int writes = smmPGWrites + smmDFCDigestWrites;
+	int samples = smmDFCSamples;
+	smmDDecFreeCrafts();
+	ran = ran && requests == smmPGRequests && writes == smmPGWrites + smmDFCDigestWrites && samples == smmDFCSamples;
 	// Also exercise the Museum cache-only guard on real displayable items known
 	// to r29462 and later that have no stored Museum ranking: neither the store path nor
 	// the vapor-cost path may trigger smmMuseumLookup or mutate prefs/cache.
