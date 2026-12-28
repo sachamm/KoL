@@ -726,6 +726,26 @@ void testCraftStartup() {
         smmDGet("_smm.daily.error.close.spend")=="unrelated","superseded attempt never changes gear or clears later error");
     smmDFCHookRedress=""; smmCraftFileOverride=""; smmSpendAbortPortfolio=false;
     freshProps();
+    smmCraftFileOverride="test-final-deposit-"+now_to_int()+"-"+random(999999);
+    clear(state);
+    clear(smmCraftFixturePrefs);
+    state["epoch"]=smmDEpoch();
+    smmDLog("close.spend","BEGIN","deposit test");
+    string depositOrigin=smmDEpoch()+"/close.spend/"+smmDJournalOpenSeq();
+    for step from 1 upto 2 {
+        string id=smmMuseumBeginDeposit(state,$item[gimlet],1,depositOrigin);
+        state[id+".inventory"]="1";
+        check(id!="" && smmCraftSave(state) && smmMuseumFinishDeposit(state,id,$item[gimlet],1,true,0,1,1,0,step==2),
+            "confirmed Daily deposit "+step);
+        check(smmCraftRead(state) && smmDFCChildrenComplete(state,depositOrigin)==(step==2),"only final deposit completes work");
+    }
+    // Simulate termination after settlement and before the ordinary END.
+    clear(smmDJournal); smmDJournalLoaded=false;
+    check(smmDFCRecoverPending() && !smmDFCRecoverPending() && smmCraftRead(state) && state["candidate"]=="" &&
+        journalCount("close.spend","NOTE","craft recovery settled")==1 && smmDGet("_smm.daily.error.close.spend")=="",
+        "final deposit recovers exactly once before END");
+    smmCraftFileOverride=""; clear(smmCraftFixturePrefs);
+    freshProps();
 }
 
 void main() {

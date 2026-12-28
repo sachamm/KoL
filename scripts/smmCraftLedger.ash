@@ -296,7 +296,10 @@ SmmSpendReceipt smmCraftFixtureOrder(string epoch, int begin, item it, int reque
     SmmSpendReceipt result;
     result.freeze=true;
     if (!smmCraftFileOverride.starts_with("test-craft-") || my_id().to_int()>0) return result;
+    string [string] initial;
+    if (!smmCraftRead(initial) || smmCraftBlocked(initial)) return result;
     int remaining=requested;
+    int charged;
     foreach i,row in rows {
         int qty=smmCraftOrderQty(row,remaining,budget);
         if (qty<=0) continue;
@@ -317,7 +320,15 @@ SmmSpendReceipt smmCraftFixtureOrder(string epoch, int begin, item it, int reque
         if (result.freeze) return result;
         remaining-=result.received;
         budget-=result.charged;
-        if (remaining==0 || result.status=="partial") return result;
+        charged+=result.charged;
+        if (remaining==0 || result.status=="partial") break;
+    }
+    // Individual store receipts remain unchanged. Report the entire order.
+    if (requested>0) {
+        result.received=requested-remaining;
+        result.charged=charged;
+        result.status=remaining==0 ? "filled" : "partial";
+        result.freeze=false;
     }
     return result;
 }

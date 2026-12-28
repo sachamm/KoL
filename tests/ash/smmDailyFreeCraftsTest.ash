@@ -1084,6 +1084,22 @@ void testTransactions() {
     // Minimal sanitized fields from r29564 test_mall_buy_not_ronin.html.
     string success='rel="id=1650&s=36&q=0&d=1&g=0&t=1&n=1&m=0&p=0&u=u">You acquire an item: <b>milk of magnesium</b> You spent 107 Meat.';
     SmmCraftReply ok=new SmmCraftReply(success,1,107,107,false);
+    foreach constraint in $strings[depth,budget,complete] {
+        smmCraftFileOverride="test-craft-order-"+constraint+"-"+now_to_int()+"-"+random(1000000);
+        clear(smmCraftFixturePrefs);
+        SmmCraftStore [int] limitedRows;
+        limitedRows[0]=rows[0];
+        if (constraint!="depth") limitedRows[1]=rows[1];
+        SmmCraftReply [int] answers;
+        answers[0]=ok; answers[1]=ok;
+        int [int] attempts;
+        SmmSpendReceipt order=smmCraftFixtureOrder(epoch,7,it,2,constraint=="budget" ? 107 : 214,limitedRows,answers,attempts);
+        int expectedCopies=constraint=="complete" ? 2 : 1;
+        string [string] savedOrder;
+        check(!order.freeze && order.status==(expectedCopies==2 ? "filled" : "partial") && order.received==expectedCopies &&
+            order.charged==107*expectedCopies && count(attempts)==expectedCopies && smmCraftRead(savedOrder) &&
+            savedOrder["op.1.status"]=="filled" && savedOrder["op.1.received"]=="1","aggregate order preserves receipts "+constraint);
+    }
     check(!smmCraftParse("r",it,1,107,ok,0).freeze,"matched purchase");
     check(smmCraftParse("r",it,2,107,ok,0).status=="partial","verified partial triggers replan");
     check(smmCraftParse("r",it,1,107,new SmmCraftReply(success,2,214,214,false),0).status=="invariant","overfill");

@@ -626,7 +626,7 @@ int smmMuseumMoved(int requested, int beforeCase, int afterCase, int beforeInven
     return delta>0 && delta<=requested && beforeInventory-afterInventory==delta ? delta : 0;
 }
 
-boolean smmMuseumBookDeposit(string [string] state, string id, item it, int moved) {
+boolean smmMuseumBookDeposit(string [string] state, string id, item it, int moved, boolean lastChild) {
     if (id=="" || moved<1 || state[id+".item"]!=it.to_int().to_string() || state[id+".qty"].to_int()<moved) return false;
     if (state[id+".status"]=="deposited") return state[id+".moved"].to_int()==moved && smmCraftReplay(state,true);
     if (state["active"]!=id || state[id+".kind"]!="deposit" || state[id+".status"]!="pending") return false;
@@ -638,20 +638,31 @@ boolean smmMuseumBookDeposit(string [string] state, string id, item it, int move
     state["historyTarget"]=url_encode(before+it.to_int()+":"+moved+";");
     state[id+".moved"]=moved.to_string();
     state[id+".status"]="deposited";
+    // A full transfer alone cannot establish that the enclosing task is done.
+    if (state[id+".origin"]!="standalone") {
+        if (state[id+".origin"]!=state["candidate"] || state["checkpointPending"]!=state["candidate"]) return false;
+        boolean finalDeposit=lastChild && moved==state[id+".qty"].to_int() && state["halt"]=="";
+        state[id+".lastChild"]=finalDeposit.to_string();
+        state["remaining"]=(!finalDeposit).to_string();
+    }
     remove state["active"];
     return smmCraftSave(state) && smmCraftReplay(state,true);
+}
+
+boolean smmMuseumBookDeposit(string [string] state, string id, item it, int moved) {
+    return smmMuseumBookDeposit(state,id,it,moved,false);
 }
 
 // An ordinary transfer may return false even though some copies arrived.
 // Confirm the quantity from both sides, and book it once at this boundary.
 boolean smmMuseumFinishDeposit(string [string] state, string id, item it, int requested, boolean submitted,
-        int beforeCase, int afterCase, int beforeInventory, int afterInventory) {
+        int beforeCase, int afterCase, int beforeInventory, int afterInventory, boolean lastChild) {
     int moved=smmMuseumMoved(requested,beforeCase,afterCase,beforeInventory,afterInventory);
     if (moved==0) return false;
     if (id!="") {
         if (state[id+".case"].to_int()!=beforeCase || state[id+".inventory"].to_int()!=beforeInventory) return false;
         if (!submitted || moved!=requested) state["halt"]=id;
-        if (!smmMuseumBookDeposit(state,id,it,moved)) return false;
+        if (!smmMuseumBookDeposit(state,id,it,moved,lastChild && submitted)) return false;
     } else {
         int held=max(0,smmCraftPref(smmCraftMuseumKey(it)).to_int()-moved);
         string history=smmCraftPref("smm.IR.lastMuseumDeposit")+it.to_int()+":"+moved+";";
@@ -673,7 +684,12 @@ boolean smmMuseumFinishDeposit(string [string] state, string id, item it, int re
     return moved==requested && (id=="" || submitted);
 }
 
-boolean smmMuseumPut(int quantity, item it) {
+boolean smmMuseumFinishDeposit(string [string] state, string id, item it, int requested, boolean submitted,
+        int beforeCase, int afterCase, int beforeInventory, int afterInventory) {
+    return smmMuseumFinishDeposit(state,id,it,requested,submitted,beforeCase,afterCase,beforeInventory,afterInventory,false);
+}
+
+boolean smmMuseumPut(int quantity, item it, boolean lastChild) {
     if (quantity<1 || item_amount(it)<quantity) return false;
     int previous=smmMuseumDisplay(it); int stock=item_amount(it);
     string [string] state;
@@ -688,10 +704,12 @@ boolean smmMuseumPut(int quantity, item it) {
     }
     boolean submitted=put_display(quantity,it);
     if (smmMuseumDisplay(it)!=previous+quantity || item_amount(it)!=stock-quantity) smmMuseumRecount();
-    boolean complete=smmMuseumFinishDeposit(state,id,it,quantity,submitted,previous,smmMuseumDisplay(it),stock,item_amount(it));
+    boolean complete=smmMuseumFinishDeposit(state,id,it,quantity,submitted,previous,smmMuseumDisplay(it),stock,item_amount(it),lastChild);
     if (id!="" && !complete) abort("Craft deposit requires reconciliation");
     return complete;
 }
+
+boolean smmMuseumPut(int quantity, item it) { return smmMuseumPut(quantity,it,false); }
 
 boolean smmMuseumDeposit(item it, int quantity) {
     return quantity>0 && quantity<=smmMuseumDepositAmount(it) && smmMuseumPut(quantity,it);
