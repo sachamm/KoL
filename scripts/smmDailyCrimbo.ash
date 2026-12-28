@@ -1950,15 +1950,6 @@ void smmDCCNoteTattooNow() {
 	if (tattoo != $item[none] && smmDGet(kSmmDCCTattooSeenKey) == "" && smmDCCHeld(tattoo) > 0) smmDSet(kSmmDCCTattooSeenKey, smmDCCTodayNow());
 }
 
-// Read the same held locations as the close list. No crafting, use or valuation.
-void smmDCNoteShakerHeld(string task, int held) {
-	string today = smmDCCTodayNow();
-	string key = "_smm.daily.crimboShakerReported";
-	if (held <= 0 || today == "" || smmDGet(key) == today) return;
-	smmDLog(task, "NOTE", "infernal shaker held: " + held + " (manual use only, reported daily reward: 1 infernal jigsaw puzzle piece and 66 turns of Infernally Yours)");
-	smmDSet(key, today);
-}
-
 record SmmDCStoreSnapshot {
 	boolean ready;
 	boolean shopRefreshed;
@@ -2050,7 +2041,6 @@ SmmDCStoreSnapshot smmDCStoreSnapshotNow(string task) {
 // the two runs as accrued (#404) and takes no second chisel out.
 void smmDCStoreAs(string task, SmmDCStoreSnapshot snap) {
 	smmDCCNoteTattooNow();
-	smmDCNoteShakerHeld(task, smmDCCHeld(smmDCItem("infernal shaker")));
 	smmDCNoteStoreClosedNow();
 	smmDCReserveReportNow();
 	string pending = smmDGet(kSmmPXGemPendingKey);

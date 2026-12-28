@@ -1332,6 +1332,7 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 	string eligBlock = smmPXGemEligibleFrom(elig);
 	if (eligBlock == "")
 		run.conditional = smmPXAllocateGemPlan(availGems, gemAsks, profits, rowVerified, compete, made, effCap, currentUnsold, maxStock);
+	if (eligBlock == "" && !smmDCGemAskMallOn()) eligBlock = "report only: mall quotes disabled";
 	if (eligBlock == "" && history.block != "") eligBlock = "report only: " + history.block;
 	elig.effectiveDailyCap = min(1, effCap);
 	if (eligBlock == "") eligBlock = smmPXGemEligibleFrom(elig);

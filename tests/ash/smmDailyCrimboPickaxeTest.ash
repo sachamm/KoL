@@ -539,6 +539,11 @@ void testGemPickaxePR4b() {
 			"changed quote also prevents consuming a gem in the stale competing recipe");
 		check(fxGemBuys == 0 && gr.ended.contains_text("market inputs"), "stale favorable mark cannot override fresh adverse quote");
 		fxGemReset("act", "act");
+		smmDTestProps["smm.daily.crimboGemAskMall"] = "false";
+		gr = smmDCPGemPickaxeRun("crimbo.shop.close", "", fxGemSnap(true, false), resale, true);
+		check(fxGemBuys == 0 && gr.plan.rowCopies["one"] == 1, "rolling resale survives disabled pickaxe quotes");
+		remove smmDTestProps["smm.daily.crimboGemAskMall"];
+		fxGemReset("act", "act");
 		fxGemInShop = 9; fxGemGainStock = true;
 		gr = smmDCPGemPickaxeRun("crimbo.shop.close", "", fxGemSnap(true, false), noCompete, true);
 		check(fxGemBuys == 0 && gr.ended.contains_text("physical pickaxe"), "preflight detects an unrecorded pickaxe");

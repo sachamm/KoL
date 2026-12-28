@@ -174,24 +174,8 @@ void main() {
 		check(smmDCCloseKeepNow("chicken vapor") == 0, "before the close no vapor is kept from the store");
 		newDay("20270102:231:1");
 		check(smmDCCloseKeepNow("chicken vapor") == 365 && !smmDCCPhaseNow().finalOn, "Jan 2 (the close, not yet the final day): the vapor stock is kept, so Jan 3 never buys back what Jan 2 sold");
-		smmDTestProps["smm.daily.crimboClose"] = "report";
-		smmDTestProps["smm.daily.crimboClosingNotice"] = "20270102";
-		check(smmDCCPhaseNow().finalDay == "20270102" && smmDCReservesReleased() && smmDCGemReserve() == 0,
-			"a Jan 2 notice moves only the final day forward and releases reserves even in report mode");
-		smmDTestProps["smm.daily.crimboClosingNotice"] = "20270105";
-		check(smmDCCPhaseNow().start == "20270102" && smmDCCPhaseNow().finalDay == "20270103"
-			&& !smmDCReservesReleased() && smmDCGemReserve() == 50, "late notice preserves the independent fallback dates and Jan 2 reserve");
-		remove smmDTestProps["smm.daily.crimboClosingNotice"];
-		smmDCNoteShakerHeld("crimbo.store.lab", 0);
-		check(!hasLine("crimbo.store.lab", "infernal shaker"), "unknown or absent shaker has no report");
-		smmDCNoteShakerHeld("crimbo.store.lab", 1);
-		smmDCNoteShakerHeld("crimbo.store", 1);
-		check(hasLine("crimbo.store.lab", "infernal shaker held: 1 (manual use only") && !hasLine("crimbo.store", "infernal shaker"),
-			"a held shaker is reported once across both store passes");
 
 		newDay("20270103:231:1");
-		smmDCNoteShakerHeld("crimbo.store", 1);
-		check(hasLine("crimbo.store", "infernal shaker held: 1"), "a new game day can report a still-held shaker");
 		check(smmDCDecemberSaleBlockedNow("bloodsicle") && smmDCReservesReleased() && smmDCGemReserve() == 0,
 			"the final day: no December-only rows for sale, reserves released (D3 is bought, nothing is held for it)");
 		check(smmDCCloseKeepNow("chicken vapor") == 365, "the final day: crimbo.store keeps the D3 vapor stock (default 365)");

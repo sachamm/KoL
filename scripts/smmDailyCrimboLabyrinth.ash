@@ -4067,7 +4067,8 @@ void smmDCFreeKills() {
 			string trailBefore = get_property("lastAdventureTrail");
 			SmmDCLTurn fkTurn = smmDCLNewTurn("freekill", pickPos, pickRow.name, pickRow.element);
 			fkTurn.freeKillSource = fk;
-			fkTurn.expectedEV = ev;
+			float pity = smmDCLPickaxePityTerm(smmDCLPickaxesDroppedNow(), smmDCValue(smmDCItem("Crimbonium pickaxe")));
+			fkTurn.expectedEV = max(0.0, ev - pity + (pickRow.element == "physical" ? 0 : max(0, smmDSettingInt("crimboHealCost"))));
 			fkTurn.distance = smmDCLRoomDistanceNow(pickPos);
 			int fkMeat = my_meat();
 			float fkGem = smmDCLRoomGemValueNow(pickRow.element);
