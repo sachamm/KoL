@@ -1353,6 +1353,7 @@ record SmmDFCQuote {
 	int day;
 	string response;
 	boolean winner;
+	boolean partial;
 	int cursor;
 	string epoch;
 	string playerClass;
@@ -1417,6 +1418,12 @@ void smmDFCExpireWinners(SmmDFCQuote [int] quotes, int today, string playerClass
 	}
 }
 
+// Resume a split batch from the digest without changing the original quote
+// date or putting old evidence in the live Pricegun cache.
+boolean smmDFCRecentQuote(SmmDFCQuote q, item it, int today) {
+	return q.day <= today && today - q.day < 14 && smmPGUsable(it.to_int(), q.response);
+}
+
 void smmDFCDiscover(SmmDFCQuote [int] quotes, item [int] products, boolean [item] projects, int budget, int today) {
 	int start = smmPGRequests;
 	// Divide only the allowance actually available after the other tiers.
@@ -1431,16 +1438,30 @@ void smmDFCDiscover(SmmDFCQuote [int] quotes, item [int] products, boolean [item
 			item it = products[pos];
 			if (lane == 0 && !quotes[it.to_int()].winner) continue;
 			if (lane == 1 && !projects[it]) continue;
-			boolean answered = smmDFCRefreshQuote(quotes, it, today, stopAt);
+			int id = it.to_int();
+			boolean resume = quotes[id].partial && smmDFCRecentQuote(quotes[id], it, today);
+			boolean answered = resume || smmDFCRefreshQuote(quotes, it, today, stopAt);
 			// A breaker or external runtime can consume the remaining allowance.
 			// Leave the first denied product at the head of the next rotation.
 			if (!answered && smmPricegunLastThrottled()) return;
 			if (lane == 2) quotes[0].cursor = (pos + 1) % n;
 			if (!answered) continue;
-			SmmNRMarket m = smmDFCMarket(quotes[it.to_int()], it, today);
+			quotes[id].partial = false;
+			SmmNRMarket m = smmDFCMarket(quotes[id], it, today);
 			if (m.volume < (projects[it] ? 5 : 14)) continue;
-			foreach ing, qty in smmDFCResolvedInputs(it)
-				if (!smmDFCRefreshQuote(quotes, ing, today, stopAt)) break;
+			foreach ing, qty in smmDFCResolvedInputs(it) {
+				if (resume && smmDFCRecentQuote(quotes[ing.to_int()], ing, today)) continue;
+				if (smmDFCRefreshQuote(quotes, ing, today, stopAt)) continue;
+				quotes[id].partial = true;
+				// Retry budget-limited work first. A failed request must not
+				// pin the rotation indefinitely to an unavailable ingredient.
+				if (lane == 2 && (smmPGRequests >= stopAt && !(smmPGFailed contains ing.to_int())
+						|| smmPricegunLastThrottled())) {
+					quotes[0].cursor = pos;
+					return;
+				}
+				break;
+			}
 		}
 	}
 }
@@ -1598,7 +1619,8 @@ SmmDFCPools smmDFCReplayPools(SmmDFCQuote h) {
 	return pools;
 }
 
-void smmDFCShowMarket(SmmDFCQuote [int] quotes, int today) {
+int [item] smmDFCTestHistorical;
+SmmDFCScreen [int] smmDFCShowMarket(SmmDFCQuote [int] quotes, int today) {
 	SmmDFCQuote h = quotes[0];
 	SmmDFCPools pools = smmDFCReplayPools(h);
 	SmmDFCScreen [int] rows;
@@ -1610,7 +1632,8 @@ void smmDFCShowMarket(SmmDFCQuote [int] quotes, int today) {
 		SmmDFCQuote q = quotes[it.to_int()];
 		if (q.mode == "" || q.epoch != smmDEpoch() || q.band < 0 || q.band > 3 || q.cost < 0) continue;
 		SmmNRMarket m = smmDFCMarket(q, it, today);
-		int ask = historical_price(it);
+		int ask = smmDFCDigestFileOverride != "" && smmDFCTestHistorical contains it
+			? smmDFCTestHistorical[it] : historical_price(it);
 		if (q.gap > 0 && m.volume >= 5 && m.price > 0) {
 			projects += 1;
 			print("Museum project " + it + " | top-ten gap " + q.gap + " | cost/craft " + round(q.cost));
@@ -1645,13 +1668,15 @@ void smmDFCShowMarket(SmmDFCQuote [int] quotes, int today) {
 		print(smmDFCScenario("2 excluding pie", smmDFCModelFrom(withoutPie, pools, 0, 1, true), smmDFCAuditRemaining(pools)));
 	print("Verify spatula demand and inputs, then unknown ranks. dc refresh enrolls purchases and requires separate authorization.");
 	if (my_class() != $class[Sauceror]) print("SX3 uses base yield here. Only a Sauceror would receive triple yield.");
+	return rows;
 }
 
-void smmDFCMarketReport(boolean discover) {
+SmmDFCScreen [int] smmDFCMarketReport(boolean discover) {
+	SmmDFCScreen [int] rows;
 	SmmDFCQuote [int] quotes;
 	file_to_map(smmDFCDigestFile(), quotes);
 	int today = now_to_int() / 86400000;
-	if (!smmCraftLoad()) { print("Free crafts: missing recipe data"); return; }
+	if (!smmCraftLoad()) { print("Free crafts: missing recipe data"); return rows; }
 	if (discover) {
 		smmDFCSamples += 1;
 		smmDFCExpireWinners(quotes, today, my_class().to_string());
@@ -1666,12 +1691,13 @@ void smmDFCMarketReport(boolean discover) {
 		print("Free crafts: same-day report snapshot, historical prices only. No ranking refresh or purchases.");
 		if (quotes[0].epoch != smmDEpoch() || quotes[0].playerClass != my_class().to_string()) {
 			print("No same-day craft observations. Estimates unavailable. Report income 0.");
-			return;
+			return rows;
 		}
 	}
-	smmDFCShowMarket(quotes, today);
+	rows = smmDFCShowMarket(quotes, today);
 	if (discover) smmDFCDigestWrites += 1;
 	if (discover && !map_to_file(quotes, smmDFCDigestFile())) print("Could not persist craft market digest", "red");
+	return rows;
 }
 
 SmmDFCResult smmDFCProcess(string taskId, boolean simulate) {

@@ -26,6 +26,8 @@ void main() {
 	int id = $item[gimlet].to_int();
 	digest[id].day = today;
 	digest[id].band = 2;
+	digest[id].cost = 1000;
+	smmDFCTestHistorical[$item[gimlet]] = 5000;
 	string history;
 	for (int d = 2; d <= 5; d++)
 		history += (d > 2 ? "," : "") + '{"date":"' + timestamp_to_date((today - d) * 86400000 + 43200000, "yyyy-MM-dd") + 'T00:00:00Z","volume":40}';
@@ -42,7 +44,10 @@ void main() {
 	int requests = smmPGRequests;
 	int writes = smmPGWrites + smmDFCDigestWrites;
 	int samples = smmDFCSamples;
-	smmDDecFreeCrafts();
+	SmmDFCScreen [int] rows = smmDDecFreeCrafts();
+	SmmDFCModel ranked = smmDFCModelFrom(rows, smmDFCReplayPools(digest[0]), 0, 2, false);
+	if (count(rows) != 1 || rows[0].product != $item[gimlet] || rows[0].net != 4000
+			|| round(ranked.net) != 6857) abort("expected gimlet at 4000/craft and 6857/day");
 	ran = ran && requests == smmPGRequests && writes == smmPGWrites + smmDFCDigestWrites && samples == smmDFCSamples;
 	// Also exercise the Museum cache-only guard on real displayable items known
 	// to r29462 and later that have no stored Museum ranking: neither the store path nor

@@ -1037,6 +1037,26 @@ void testMarket() {
 	projects[output] = true;
 	smmDFCDiscover(quotes, products, projects, 1, 102);
 	check(smmPGRequests == start + 2, "cached output plus one Museum ingredient consumes one lookup");
+	// One request each day, cold Pricegun cache and a reloaded digest.
+	clear(quotes);
+	clear(projects);
+	products[1] = $item[teflon spatula];
+	smmPGFixture[output] = replace_string(smmPGFixture[output], '"volume":9', '"volume":90');
+	int [item] inputs = smmDFCResolvedInputs(output);
+	check(count(inputs) >= 2, "multi-ingredient discovery fixture");
+	for (int d = 0; d <= count(inputs); d++) {
+		smmPGDateOverride = (20270101 + d).to_string();
+		clear(smmPGTestProps);
+		smmPGLoad();
+		start = smmPGRequests;
+		smmDFCDiscover(quotes, products, projects, 1, 103 + d);
+		check(smmPGRequests == start + 1, "one admitted request on day " + d);
+		check(map_to_file(quotes, smmDFCDigestFile()), "save partial rotation");
+		clear(quotes);
+		check(file_to_map(smmDFCDigestFile(), quotes), "load partial rotation");
+	}
+	check(quotes[output.to_int()].day == 103 && quotes[0].cursor == 1, "resume inputs before advancing past product");
+	foreach ing, qty in inputs check(quotes[ing.to_int()].day > 103, "eventually cover " + ing);
 	smmPGFixtureMode = false;
 	smmPricegunSetContext("normal");
 }

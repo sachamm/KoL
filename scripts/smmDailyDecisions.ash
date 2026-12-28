@@ -267,15 +267,16 @@ void smmDDecSwitches() {
 // The store section reads KoLmafia's cached mall price (historical_price). The
 // valuation readers shared with the tasks still call KoLmafia's mall_price,
 // which searches the mall when its cache is stale, as a dry run does (split review P2).
-void smmDDecFreeCrafts() {
+SmmDFCScreen [int] smmDDecFreeCrafts() {
 	int requests = smmPGRequests;
 	int writes = smmPGWrites + smmDFCDigestWrites;
 	int samples = smmDFCSamples;
 	SmmDFenceInspect fence = smmDFenceInspect();
 	if (!fence.ok) smmDDecLine("Free crafts blocked by fence: " + fence.reason);
-	smmDFCMarketReport(false);
+	SmmDFCScreen [int] rows = smmDFCMarketReport(false);
 	if (requests != smmPGRequests || writes != smmPGWrites + smmDFCDigestWrites || samples != smmDFCSamples)
 		abort("Free craft decisions attempted live collection or a write");
+	return rows;
 }
 
 void smmDDecisionsBody() {
