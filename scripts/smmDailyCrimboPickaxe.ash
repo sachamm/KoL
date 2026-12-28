@@ -30,8 +30,8 @@ boolean smmDCPSettings =
 	smmDDeclare("crimboPickaxeResale", "off", "Crimbo 2026 pickaxe ladder at Uncle P's Antiques (plan v5 3.1): off (default), report (reads and logs what it would buy and list; no purchase, coupon or listing) or act")
 	&& smmDDeclare("crimboPickaxeFloat", "14000000", "pickaxe ladder: the most Meat tied up at once, today's outlay (pickaxes and coupons) plus the cost of pickaxes still unsold (decision D1)")
 	&& smmDDeclare("crimboPickaxeClosingNotice", "false", "pickaxe ladder: set true once the game has posted Crimbo's closing notice; the ladder then buys only on a day that starts with no unsold pickaxe")
-	&& smmDDeclare("crimboGemPickaxe", "report", "Crimbo 2026 gem-to-pickaxe crafting at A Demonic Store (ROW1794-1798, v6): off, report (default; verifies rows and logs plan without crafting), or act (requires crimboPickaxeResale=act)")
-	&& smmDDeclare("crimboGemPickaxeMaxPerDay", "5", "gem-to-pickaxe: maximum pickaxes crafted from elemental Hell gems per game day (also capped at floor(weekDailyVolume / 4))")
+	&& smmDDeclare("crimboGemPickaxe", "report", "Crimbo 2026 gem-to-pickaxe crafting at A Demonic Store (ROW1794-1798): off, report (default; verifies rows and logs plan without crafting), or act (requires crimboPickaxeResale=act, crimboGemAskMall and complete logged history)")
+	&& smmDDeclare("crimboGemPickaxeMaxPerDay", "5", "gem-to-pickaxe: configured ceiling, capped at floor(weekDailyVolume / 4). One exchange total per game day pending verified independent limits")
 	&& smmDDeclare("crimboGemPickaxeMaxStock", "10", "gem-to-pickaxe: maximum total unsold pickaxes (shop + held) before halting new gem crafts");
 
 string kSmmDCPShopUrl = "shop.php?whichshop=unclep";
@@ -620,7 +620,7 @@ string smmDCPSalesMarginTextFrom(int salesUnits, int saleMeat, int gone, int gon
 		return "; gem cash receipts " + saleMeat + ", forgone basis " + goneGemForgone + ", realised economic uplift " + (saleMeat - goneGemForgone);
 	}
 	if (salesUnits != gone) {
-		return "; the counts differ, realised margin not exact: " + (saleMeat - goneCost);
+		return "; sale and stock counts differ, receipts unattributed and margin unknown";
 	}
 	return "; mixed or uncertain pool (attribution not exact; paid cost " + goneCost + ", gem forgone " + goneGemForgone
 		+ (heldLost > 0 ? ", held lost " + heldLost : "") + ")";
@@ -1028,6 +1028,22 @@ string smmDCPGemIo(string op, string arg) {
 	switch (op) {
 		case "today": return smmGameDate();
 		case "epoch": return smmDEpoch();
+		case "player": return my_name();
+		case "session": {
+			// Bypass any earlier spend snapshot. Manual activity can precede either store pass.
+			string marker = "smmDaily gem exchange preflight " + now_to_int();
+			if (arg == "verify") logprint(marker);
+			string [int] logs = session_logs(1);
+			if (count(logs) != 1 || (arg == "verify" && !logs[0].contains_text(marker))) return "";
+			return logs[0];
+		}
+		case "refreshshop": return refresh_shop().to_string();
+		case "checkask": {
+			item gem = smmDCItem(arg);
+			if (gem == $item[none] || !smmDCGemAskMallOn()) return "0";
+			SmmDCGemAsk a = smmDCGemAskSearchNow(gem);
+			return a.parked || a.block != "" ? "0" : a.ask.to_string();
+		}
 		case "shop": return visit_url(kSmmDCPGemShopUrl);
 		case "buy": return visit_url(kSmmDCPGemBuyUrl + arg + "&pwd=" + my_hash());
 		case "refreshinv": return cli_execute("refresh inventory").to_string();
@@ -1163,8 +1179,26 @@ record SmmDCPGemRun {
 	boolean haltedPending;
 	boolean stoppedNoop;
 	SmmPXGemPlan plan;
+	SmmPXGemPlan conditional;  // independent colors, never reserved or executed
 	string ended;
 };
+
+string smmDCPGemDayKey(string epoch, int today) {
+	matcher m = create_matcher("^" + today + ":[0-9]+:([1-9][0-9]*)$", epoch);
+	return m.find() ? m.group(1) + ":" + today : "";
+}
+
+SmmPXGemHistory smmDCPGemHistory(string dayKey, boolean verify) {
+	return smmPXGemHistoryFrom(dayKey, smmDGet(kSmmPXGemUsedKey), smmDGet(kSmmPXGemMadeKey),
+		smmDCPGemIo("session", verify ? "verify" : ""), smmDCPGemIo("player"), smmDGet("lastCounterDay"));
+}
+
+string smmDCPGemConditionalText(SmmPXGemPlan plan) {
+	buffer b;
+	b.append("; conditional only if independent: " + plan.totalPickaxes);
+	foreach i, step in plan.steps b.append(" " + step.elem);
+	return b.to_string();
+}
 
 SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot snap, SmmPXCompeteRow [int] competeOverride, boolean useCompeteOverride) {
 	SmmDCPGemRun run;
@@ -1253,10 +1287,15 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 
 	string lotsText = smmDGet(kSmmPXLotsKey);
 	boolean lotsValid = smmPXLotsValidFrom(lotsText);
-	SmmPXGemMade made = smmPXParseGemMadeFrom(smmDGet(kSmmPXGemMadeKey));
 	int heldRecorded = max(0, smmDGet(kSmmPXHeldKey).to_int());
 	int currentUnsold = inShop + heldRecorded;
 	int today = smmDCPGemIoInt("today");
+	string epoch = smmDCPGemIo("epoch");
+	string dayKey = smmDCPGemDayKey(epoch, today);
+	SmmPXGemHistory history = smmDCPGemHistory(dayKey, false);
+	SmmPXGemMade made = history.used;
+	if (!reportOnly && history.block == "" && made.total > 0)
+		smmDSet(kSmmPXGemUsedKey, dayKey + ":" + smmPXFormatGemMade(made));
 	string eventEnd = smmDSetting("crimboEventEnd");
 	boolean validEnd = smmDCSValidDateFrom(eventEnd);
 	int daysLeft = validEnd ? smmDCSDaysBetweenFrom(today.to_string(), eventEnd) : 0;
@@ -1280,7 +1319,7 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 	elig.closeOn = phase.closeOn;
 	elig.closingNotice = smmDCPClosingNoticeNow();
 	elig.carried = carried;
-	elig.shopRefreshed = snap.shopRefreshed;
+	elig.shopRefreshed = snap.ready && snap.today == today && snap.shopRefreshed;
 	elig.rowVerified = anyRowOk;
 	elig.marketOk = anyMarketOk;
 	elig.effectiveDailyCap = effCap;
@@ -1290,21 +1329,23 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 
 	SmmPXCompeteRow [int] compete = useCompeteOverride ? competeOverride : smmDCPGemCompeteRowsNow(reportOnly);
 	string eligBlock = smmPXGemEligibleFrom(elig);
-	int remCap = max(0, effCap - made.total);
-	if (eligBlock == "") {
-		run.plan = smmPXAllocateGemPlan(availGems, gemAsks, profits, rowVerified, compete, remCap, currentUnsold, maxStock);
-		run.planned = run.plan.totalPickaxes;
-	} else {
-		// Still compute optimal competing resale rows with 0 pickaxes so caller can run them safely.
-		run.plan = smmPXAllocateGemPlan(availGems, gemAsks, profits, rowVerified, compete, 0, currentUnsold, maxStock);
-		run.ended = eligBlock;
-	}
+	if (eligBlock == "")
+		run.conditional = smmPXAllocateGemPlan(availGems, gemAsks, profits, rowVerified, compete, made, effCap, currentUnsold, maxStock);
+	if (eligBlock == "" && history.block != "") eligBlock = "report only: " + history.block;
+	elig.effectiveDailyCap = min(1, effCap);
+	if (eligBlock == "") eligBlock = smmPXGemEligibleFrom(elig);
+	// Blocked crafts cannot reserve gems against the caller's competing rows.
+	run.plan = smmPXAllocateGemPlan(availGems, gemAsks, profits, rowVerified, compete, made,
+		eligBlock == "" ? elig.effectiveDailyCap : 0, currentUnsold, maxStock);
+	run.planned = run.plan.totalPickaxes;
+	run.ended = eligBlock;
 
 	if (reportOnly || eligBlock != "" || run.planned <= 0) {
 		if (run.ended == "") run.ended = reportOnly ? "report only" : "no profitable gem batch";
 		string summary = "gem-pickaxe [" + gemMode + (reportOnly ? "/report" : "") + "]: rows " + rowSummary.to_string()
 			+ "; ratios " + ratioSummary.to_string()
-			+ "; planned " + run.planned + " (cap " + made.total + "/" + effCap + ", stock " + currentUnsold + "/" + maxStock + ")"
+			+ "; planned " + run.planned + " (used " + made.total + "/" + elig.effectiveDailyCap + ", stock " + currentUnsold + "/" + maxStock + ")"
+			+ smmDCPGemConditionalText(run.conditional)
 			+ "; " + run.ended;
 		smmDSet(kSmmPXGemReportKey, summary);
 		smmDCPTaskNote(task, summary);
@@ -1312,19 +1353,45 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 	}
 
 	// Execute planned crafts one at a time with crash-safe pre-tx pending marker.
-	string epoch = smmDCPGemIo("epoch");
 	foreach idx, step in run.plan.steps {
 		// Re-check invariants before EACH single craft.
+		if (smmDCPGemIo("refreshshop") != "true" || smmDCPGemIo("refreshinv") != "true") {
+			run.ended = "preflight shop or inventory refresh incomplete";
+			break;
+		}
 		string curLots = smmDGet(kSmmPXLotsKey);
-		SmmPXGemMade curMade = smmPXParseGemMadeFrom(smmDGet(kSmmPXGemMadeKey));
 		int curHeld = max(0, smmDGet(kSmmPXHeldKey).to_int());
 		int curInShop = smmDCPGemIoInt("inshop");
+		int newAsk = smmDCPGemIoInt("checkask", step.gem);
+		int curPrice = curInShop > 0 ? smmDCPGemIoInt("shopprice") : 0;
+		int curLimit = curInShop > 0 ? smmDCPGemIoInt("shoplimit") : 0;
+		int curMall = smmDCPGemPickaxeMallExclOwn(smmDCPGemIo("mallsearch"), curPrice, smmDCGemOwnQtyFrom(curInShop, curLimit));
+		SmmPXGemProfit margin = smmPXGemProfitFrom(newAsk, snap.gemYesterdayAvg[smmDCItem(step.gem)], curMall,
+			snap.pickaxeDayAvg, smmDGet(kSmmDCPLastSaleKey).to_int(), snap.pickaxeTrend);
+		elig.marketOk = margin.ok && newAsk == gemAsks[step.gem] && margin.netProceeds > step.forgone;
+		elig.rowVerified = smmPXGemRowOkFrom(smmDCPGemIo("shop"), step.rowId, step.gem, smmDCPGemIo("gemdescid", step.gem));
+		SmmPXGemHistory current = smmDCPGemHistory(dayKey, true);
+		if (current.block != "" || current.used.byElem[step.elem] > 0 || epoch != smmDCPGemIo("epoch")
+				|| today != smmDCPGemIoInt("today") || curLots != lotsText || curHeld != heldRecorded || curInShop != inShop
+				|| smmDCPGemIoInt("sparegem", step.gem) != availGems[step.gem]) {
+			run.ended = current.block != "" ? current.block : "exchange, day or stock changed during preflight";
+			break;
+		}
+		elig.ladderMode = smmDCPMode();
+		elig.gemMode = smmDCPGemMode();
+		elig.externalBuyFence = smmDBuyFenceExternalFor(task);
+		elig.dryRun = smmSpendDryRun();
+		elig.eventEnded = smmDCEventEnded();
+		elig.closeOn = smmDCCPhaseNow().closeOn;
+		elig.closingNotice = smmDCPClosingNoticeNow();
+		elig.effectiveDailyCap = min(1, smmPXGemEffectiveDailyCapFrom(smmDSettingInt("crimboGemPickaxeMaxPerDay"),
+			smmDCPGemWeekVolFloorFrom(smmDCPGemIo("weekvol").to_float())));
+		elig.maxStock = smmDSettingInt("crimboGemPickaxeMaxStock");
 		elig.pending = smmDGet(kSmmPXGemPendingKey);
 		elig.stopWhy = smmDGet(kSmmPXGemStopKey);
 		elig.lotsValid = smmPXLotsValidFrom(curLots);
-		elig.madeValid = curMade.valid;
-		elig.rowVerified = rowVerified[step.gem];
-		elig.madeTotal = curMade.total;
+		elig.madeValid = current.used.valid;
+		elig.madeTotal = current.used.total;
 		elig.currentUnsold = curInShop + curHeld;
 		string stepBlock = smmPXGemEligibleFrom(elig);
 		if (stepBlock != "") {
@@ -1343,8 +1410,13 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 		string pendingRec = smmPXGemPendingFormat(epoch, step.rowId, step.gem, step.elem, step.forgone,
 			beforePick, beforeGem, beforeMeat, curLots, curHeld, prevUnlisted, prevMadeRaw);
 		smmDSet(kSmmPXGemPendingKey, pendingRec);
-
-		smmDCPGemIo("buy", step.rowId.to_string());
+		if (smmDGet(kSmmPXGemPendingKey) != pendingRec) {
+			run.haltedPending = true;
+			run.ended = "pending record not verified, no purchase";
+			smmDCPGemAlert(task, run.ended);
+			break;
+		}
+		string response = smmDCPGemIo("buy", step.rowId.to_string());
 		boolean refreshed = (smmDCPGemIo("refreshinv") == "true");
 		if (!refreshed) {
 			smmDSet(kSmmPXGemStopKey, "inventory refresh incomplete after row " + step.rowId + " craft");
@@ -1356,7 +1428,16 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 		int afterPick = smmDCPGemIoInt("havepickaxe");
 		int afterGem = smmDCPGemIoInt("havegem", step.gem);
 		int afterMeat = smmDCPGemIoInt("meat");
-		if (afterPick == beforePick + 1 && afterGem == beforeGem - 1000 && afterMeat >= beforeMeat) {
+		if (response == "" || smmDCPGemIo("refreshshop") != "true" || smmDCPGemIoInt("inshop") != curInShop
+				|| smmDCPGemIo("epoch") != epoch || smmDGet(kSmmPXGemPendingKey) != pendingRec) {
+			run.haltedPending = true;
+			run.ended = "ambiguous exchange response, sale or rollover on row " + step.rowId;
+			smmDSet(kSmmPXGemStopKey, run.ended);
+			smmDCPGemAlert(task, run.ended + "; reconcile smm.crimbo.gemPickaxePending");
+			break;
+		}
+		if (afterPick == beforePick + 1 && afterGem == beforeGem - 1000 && afterMeat == beforeMeat
+				&& create_matcher("(?i)You acquire an item:\\s*(?:<b>)?Crimbonium pickaxe\\b", response).find()) {
 			SmmPXLot [int] lots = smmPXParseLots(curLots);
 			SmmPXLot gLot;
 			gLot.day = today;
@@ -1369,13 +1450,25 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 			smmDSet(kSmmPXLotsKey, smmPXFormatLots(lots));
 			smmDSet(kSmmPXHeldKey, (curHeld + 1).to_string());
 			smmDSet(kSmmDCPUnlistedKey, (prevUnlisted + 1).to_string());
-			smmDSet(kSmmPXGemMadeKey, smmPXGemMadeIncrement(prevMadeRaw, step.elem));
+			string postMade = smmPXGemMadeIncrement(prevMadeRaw, step.elem);
+			smmDSet(kSmmPXGemMadeKey, postMade);
+			smmDSet(kSmmPXGemUsedKey, dayKey + ":" + postMade);
+			if (smmDGet(kSmmPXLotsKey) != smmPXFormatLots(lots) || smmDGet(kSmmPXHeldKey).to_int() != curHeld + 1
+					|| smmDGet(kSmmDCPUnlistedKey).to_int() != prevUnlisted + 1 || smmDGet(kSmmPXGemMadeKey) != postMade
+					|| smmDGet(kSmmPXGemUsedKey) != dayKey + ":" + postMade) {
+				run.haltedPending = true;
+				run.ended = "incomplete exchange bookkeeping";
+				smmDCPGemAlert(task, run.ended + "; reconcile smm.crimbo.gemPickaxePending");
+				break;
+			}
 			smmDSet(kSmmPXGemPendingKey, "");
 			run.crafted += 1;
 			smmDCPTaskNote(task, "made 1 Crimbonium pickaxe from 1000 " + step.gem + " (ROW" + step.rowId + ", forgone " + step.forgone + ")");
-		} else if (afterPick == beforePick && afterGem == beforeGem && afterMeat >= beforeMeat) {
-			smmDSet(kSmmPXGemPendingKey, "");
+		} else if (afterPick == beforePick && afterGem == beforeGem && afterMeat == beforeMeat
+				&& !create_matcher("(?i)You acquire", response).find()
+				&& create_matcher("(?i)already (?:bought|purchased|traded)[^.\\r\\n]*today", response).find()) {
 			smmDSet(kSmmPXGemStopKey, "row " + step.rowId + " returned no pickaxe (confirmed no-op)");
+			smmDSet(kSmmPXGemPendingKey, "");
 			smmDCPGemAlert(task, "row " + step.rowId + " returned no pickaxe (confirmed no-op); crafting stopped for today");
 			run.stoppedNoop = true;
 			run.ended = "confirmed no-op on row " + step.rowId;
@@ -1395,18 +1488,18 @@ SmmDCPGemRun smmDCPGemPickaxeRun(string task, string shopWhy, SmmDCStoreSnapshot
 		}
 	}
 
-	// If stopped early on confirmed no-op (not pending quarantine), replan competing
-	// resale rows against remaining inventory so unspent gems can still be used.
-	if (run.stoppedNoop && !run.haltedPending) {
+	// A stopped preflight or no-op must not reserve gems. A successful craft
+	// consumes the only daily slot. Recompute the resale plan on actual stock.
+	if (!run.haltedPending) {
 		foreach gemName, rowId in rowMap availGems[gemName] = smmDCPGemIoInt("sparegem", gemName);
-		SmmPXGemPlan replan = smmPXAllocateGemPlan(availGems, gemAsks, profits, rowVerified, compete, 0, currentUnsold, maxStock);
+		SmmPXGemPlan replan = smmPXAllocateGemPlan(availGems, gemAsks, profits, rowVerified, compete, made, 0, currentUnsold, maxStock);
 		run.plan.rowCopies = replan.rowCopies;
 		run.plan.rawRemainder = replan.rawRemainder;
 	}
 
 	if (run.ended == "") run.ended = "crafted " + run.crafted + " of " + run.planned;
 	string summary = "gem-pickaxe [" + gemMode + "]: rows " + rowSummary.to_string()
-		+ "; crafted " + run.crafted + "/" + run.planned + "; " + run.ended;
+		+ "; crafted " + run.crafted + "/" + run.planned + smmDCPGemConditionalText(run.conditional) + "; " + run.ended;
 	smmDSet(kSmmPXGemReportKey, summary);
 	smmDCPTaskNote(task, summary);
 	return run;
@@ -1509,7 +1602,7 @@ string [int] smmDCPGemDecisionLines() {
 	string ladderMode = smmDCPMode();
 	SmmPXGemGate gate = smmPXGemGateFrom(ladderMode, gemMode, smmDGet(kSmmPXLotsKey));
 	lines[count(lines)] = "smm.daily.crimboGemPickaxe = " + gemMode + " (ladder " + ladderMode + "; canCraft " + (gate.canCraft ? "yes" : "no")
-		+ "); maxPerDay " + max(0, smmDSettingInt("crimboGemPickaxeMaxPerDay"))
+		+ "); shared limit 1/day, fresh history and quotes required; configured maxPerDay " + max(0, smmDSettingInt("crimboGemPickaxeMaxPerDay"))
 		+ ", maxStock " + max(0, smmDSettingInt("crimboGemPickaxeMaxStock"));
 	SmmPXGemMade made = smmPXParseGemMadeFrom(smmDGet(kSmmPXGemMadeKey));
 	string pending = smmDGet(kSmmPXGemPendingKey);
