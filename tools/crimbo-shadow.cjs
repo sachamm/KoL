@@ -177,6 +177,10 @@ function report(args) {
     const read = path => fs.readFileSync(path, 'utf8');
     const day = args.day;
     if (!gameDay(day) || !args.turns) throw new Error('supply --turns FILE and --day YYYYMMDD');
+    for (const file of ['actions', 'piles', 'next-piles', 'quotes']) {
+        if (args[file] !== undefined && (typeof args[file] !== 'string' || !args[file].trim()))
+            throw new Error('expected file for --' + file);
+    }
     if (args['next-piles'] && !args.piles) throw new Error('--next-piles requires --piles');
     const rows = r.parseTurns(read(args.turns), r.WRITER_FIELDS).filter(row => row.day <= day);
     if (rows.some(row => !gameDay(row.day)) || !rows.some(row => row.day === day)) throw new Error('invalid or absent holdout day');

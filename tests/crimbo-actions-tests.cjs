@@ -124,7 +124,10 @@ test('#750: actions CLI joins only the requested day, shadow updates a verified 
     const result = run('crimbo-replay.cjs', 'join', ...args);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(JSON.parse(result.stdout)[0].evidence.freeWins, 1);
-    assert.equal(run('crimbo-replay.cjs', 'optimum', ...args).status, 2);
+    const rejected = run('crimbo-replay.cjs', 'optimum', ...args, '--floor', '4500');
+    assert.equal(rejected.status, 2);
+    assert.match(rejected.stderr, /--actions requires join/);
+    assert.throws(() => require('../tools/crimbo-shadow.cjs').report({ turns, day: '20261227', actions: '' }), /file for --actions/);
     const quotes = path.join(dir, 'quotes.json');
     fs.writeFileSync(quotes, JSON.stringify({ day: '20261227', fresh: true, bestVein: 6500, bestPile: 5000, marginalGarbo: 4500,
         rooms: [{ pos: '10,1', safe: true, executable: true, ordinary: 1000, gemPrice: 500, gemLetters: 0, heal: 0, banishCost: 0 }] }));
@@ -135,6 +138,8 @@ test('#750: actions CLI joins only the requested day, shadow updates a verified 
     f.visit('fight', '2,3', 1);
     fs.writeFileSync(turns, [f.turns[0], f.turns[2]].join('\n'));
     fs.writeFileSync(actions, [f.actions[0], f.actions[2]].join('\n'));
+    const [partial] = JSON.parse(run('crimbo-replay.cjs', 'join', ...args).stdout);
+    assert.deepEqual([partial.evidence.sequenceGap, partial.staleUnder10, partial.pileWithin10], [true, null, null]);
     const gap = run('crimbo-shadow.cjs', ...args, '--quotes', quotes, '--pickaxe-price', '1600000', '--drops-at-start', '0');
     assert.equal(gap.status, 0, gap.stderr);
     const report = JSON.parse(gap.stdout);

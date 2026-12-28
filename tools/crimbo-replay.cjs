@@ -161,6 +161,14 @@ function attachActions(rows, text, { day, player, through } = {}) {
             unitPrice: +unitPrice, model, expected: +expected, alternative: +alternative });
     }
     if (!actions.size) throw new Error('no matching actions');
+    // A day-filtered extract can start above one. Internal gaps invalidate
+    // both bordering days even when both surviving ledgers match exactly.
+    const seq = action => Number(action.id.split('|')[1]);
+    const ordered = [...actions.values()].sort((a, b) => seq(a) - seq(b));
+    for (let i = 1; i < ordered.length; i++) {
+        if (seq(ordered[i]) !== seq(ordered[i - 1]) + 1)
+            ordered[i].sequenceGap = ordered[i - 1].sequenceGap = true;
+    }
     return rows.map(row => ({ ...row, action: actions.get(row.key) || null }));
 }
 
@@ -412,6 +420,7 @@ function joinDays(rows, map) {
             if (!row.action) evidence.unobserved++;
             else {
                 evidence.matched++;
+                if (row.action.sequenceGap) evidence.sequenceGap = true;
                 evidence.observedTurns += paid;
                 evidence.adventuresSpent += row.action.adventures;
                 const diamonds = row.itemMap['Hell diamond'] || 0;
@@ -466,7 +475,7 @@ function joinDays(rows, map) {
         d.pileWithin10 = d.pileModel > 0 && 10 * Math.abs(d.pileGems - d.pileModel) <= d.pileModel;
         d.veins.perVein = d.veins.count > 0 ? round2(d.veins.gems / d.veins.count) : null;
         d.staleUnder10 = d.skips + d.veinSkips < 10;
-        if (d.evidence && (d.evidence.unobserved || d.evidence.unknownOutcomes || d.evidence.failed)) {
+        if (d.evidence && (d.evidence.sequenceGap || d.evidence.unobserved || d.evidence.unknownOutcomes || d.evidence.failed)) {
             d.pileWithin10 = d.staleUnder10 = null;
         }
         out.push(d);
