@@ -24,16 +24,108 @@ SmmDCLTurn poi(string kind, string pos, string elem, string items, float distanc
 	return t;
 }
 
+void testPileControls() {
+	string title = "<b style='color: white'>A Pile of Stench Gems</b>";
+	string start = "<form style='display:inline' action=choice.php method=post>";
+	string id = "<input type=hidden name=whichchoice value=1652>";
+	string optionInput = "<input type='hidden' value=\"3\" name='option'>";
+	string pwdField = "<input type=hidden name=pwd value='redacted'>";
+	string submit = "<input class='button' type=submit value=\"Pick them Up (1)\">";
+	string leave = start + id + pwdField + optionInput.replace_string("3", "2") + "<input type=submit value='Leave'></form>";
+	string form = start + pwdField + id + optionInput + submit + "</form>";
+	string page = title + form;
+	string [int] opts = { 2: "Leave", 3: "Pick them Up (1)" };
+	check(smmDCLPileOptionFrom(page + leave, 1652, "stench", opts) == 3
+		&& smmDCLPileOptionFrom(title + leave + form, 1652, "stench", opts) == 3,
+		"1652 identifies option by its own enabled POST form despite neighboring leave forms");
+	string denied = title + "<input type=button class='button' disable=\"\" value=\"Pick them Up (1)\"> (requires 51 stench resistance)";
+	check(smmDCLPileNeed(denied) == 51 && smmDCLPileOptionFrom(denied, 1652, "stench", opts) == 0
+		&& smmDCLPileOptionFrom(title + submit, 1652, "stench", opts) == 0
+		&& smmDCLPileOptionFrom(page.replace_string("type=submit", "type=button disable"), 1652, "stench", opts) == 0
+		&& smmDCLPileOptionFrom(page.replace_string("type=submit", "type=submit disabled=''"), 1652, "stench", opts) == 0,
+		"formless, disabled and disable controls never submit");
+	check(smmDCLPileOptionFrom(page.replace_string(optionInput, "") + leave, 1652, "stench", opts) == 0
+		&& smmDCLPileOptionFrom(page.replace_string(id, "") + leave, 1652, "stench", opts) == 0
+		&& smmDCLPileOptionFrom(page.replace_string(pwdField, ""), 1652, "stench", opts) == 0
+		&& smmDCLPileOptionFrom(page.replace_string("1652", "1658"), 1652, "stench", opts) == 0
+		&& smmDCLPileOptionFrom(page.replace_string("choice.php", "shop.php"), 1652, "stench", opts) == 0
+		&& smmDCLPileOptionFrom(page.replace_string("name=whichchoice", "data-name=whichchoice"), 1652, "stench", opts) == 0,
+		"same form hidden values and exact action are required");
+	check(smmDCLPileOptionFrom(page + form, 1652, "stench", opts) == 0
+		&& smmDCLPileOptionFrom(page.replace_string(id, id + id), 1652, "stench", opts) == 0
+		&& smmDCLPileOptionFrom(page + leave.replace_string("value=\"2\"", "value=\"3\""), 1652, "stench", opts) == 0
+		&& smmDCLPileOptionFrom(page + submit.replace_string("type=submit", "type=button disable"), 1652, "stench", opts) == 0
+		&& smmDCLPileOptionFrom(page.replace_string("type=submit", "type=button type=submit"), 1652, "stench", opts) == 0
+		&& smmDCLPileOptionFrom(page, 1658, "stench", opts) == 0 && smmDCLPileOptionFrom(page, 1652, "hot", opts) == 0,
+		"duplicate forms, fields or attributes, Giant Vein and wrong title are not trusted");
+	opts[4] = "Pick them Up";
+	check(smmDCLPileOptionFrom(page, 1652, "stench", opts) == 0, "ambiguous choice options");
+	remove opts[3];
+	check(smmDCLPileOptionFrom(page, 1652, "stench", opts) == 0, "available option must agree with form");
+}
+
 void main() {
 	smmDTestMode = true;
 	clear(smmDTestProps);
+	testPileControls();
 
-	// reading the list
-	int [string] got = smmDCPParse("{\"piles\":[{\"x\":-637,\"y\":-603,\"element\":\"sleaze\",\"resist\":48}, {\"resist\": 5, \"y\": 7, \"x\": 0},"
-		+ "{\"x\":1.5,\"y\":2,\"resist\":9},{\"x\":1,\"y\":2},{\"x\":3,\"y\":4,\"resist\":0},{\"x\":3,\"y\":4,\"resist\":null}]}");
-	check(count(got) == 2 && got["-637,-603"] == 48 && got["0,7"] == 5, "whole entries in any key order; broken ones left out");
+	// Only complete, unambiguous feeds may replace the last good copy.
+	string first = "{\"x\":-637,\"y\":-603,\"element\":\"sleaze\",\"resist\":48}";
+	string second = "{\"resist\":5,\"element\":\"hot\",\"y\":7,\"x\":0}";
+	string sample = "{\"piles\":[" + first + ", " + second + "]}";
+	SmmDCPPileEntry [string] got = smmDCPParse(sample);
+	check(count(got) == 2 && got["-637,-603"].need == 48 && got["0,7"].element == "hot", "closed schema in any key order");
 	check(count(smmDCPParse("<html>502 Bad Gateway</html>")) == 0 && count(smmDCPParse("")) == 0, "an error page holds no piles");
+	check(count(smmDCPParse(sample.substring(0, length(sample) - 1))) == 0 && count(smmDCPParse(sample + " garbage")) == 0
+		&& count(smmDCPParse(sample.replace_string("]}", ",]}"))) == 0, "truncation, trailing garbage and trailing comma fail closed");
+	foreach i, broken in $strings[0, -1, null, 1.5, 05] {
+		check(count(smmDCPParse(sample.replace_string(":5,", ":" + broken + ","))) == 0, "reject invalid resistance " + broken);
+	}
+	check(count(smmDCPParse(sample.replace_string("-637", "-667"))) == 0 && count(smmDCPParse(sample.replace_string("hot", "heat"))) == 0
+		&& count(smmDCPParse(sample.replace_string("\"y\":7", "\"y\":7,\"y\":7"))) == 0, "grid limits, elements and unique keys");
+	check(count(smmDCPParse(sample.replace_string(second, first))) == 1 &&
+		count(smmDCPParse(sample.replace_string(second, first.replace_string("48", "47")))) == 0, "deduplicate equal rows, reject conflicting duplicates");
 	check(smmDCPAccept(2153, 0) && smmDCPAccept(2100, 2153) && !smmDCPAccept(900, 2153) && !smmDCPAccept(0, 0), "a short or empty reply never replaces the kept list");
+	string [string] mapped = { "-637,-603": "sleaze", "0,7": "hot", "1,2": "cold" };
+	check(smmDCPMatches(got, mapped), "partial overlap with verified element identity");
+	mapped["0,7"] = "cold";
+	check(!smmDCPMatches(got, mapped), "conflicting map rejects snapshot");
+	mapped["0,7"] = "hot";
+	got["@capture"] = new SmmDCPPileEntry("20261227 18:00:00", 2);
+	check(smmDCPCacheValid(got, "20261227") && !smmDCPCacheValid(got, "20261226"), "later captures cannot be used in an earlier replay");
+	SmmDCPPileEntry [string] reloaded;
+	check(map_to_file(got, "smm-crimbo-pile-cache-test.txt") && file_to_map("smm-crimbo-pile-cache-test.txt", reloaded)
+		&& smmDCPCacheValid(reloaded, "20261227") && reloaded["0,7"].need == 5, "dated v2 snapshot round trip");
+	got["@capture"].need = 3;
+	check(!smmDCPCacheValid(got, "20261227"), "truncated persisted cache");
+	remove got["@capture"];
+	smmDCPFeed = got;
+	smmDCPCaptured = "20261227 18:00:00";
+	smmDCPLegacy["1,2"] = 12;
+	smmDCPBind(mapped, "20261227");
+	check(smmDCPNeed("0,7") == 5 && smmDCPNeed("1,2") == 0 && smmDCLPileGems("1,2", 2.2) == 24.0, "legacy cache informs yield only");
+	smmDCPBind(mapped, "20261228");
+	check(smmDCPNeed("0,7") == 0 && smmDCLPileGems("0,7", 7.0) == 10.0, "stale cache retains estimate without gating visits");
+	mapped["0,7"] = "cold";
+	smmDCPBind(mapped, "20261227");
+	check(smmDCPNeed("0,7") == 0 && !(smmDCPHints contains "0,7"), "live map mismatch cannot contribute a stale hint");
+	smmDTestEpoch = "20261227:1:17";
+	smmDCLLogRead = true;
+	smmDCPLoaded = true;
+	smmDCLMapCache["0,7"] = row("0,7", 7.0, "trial", "A Pile of Hot Gems");
+	smmDCLLog[smmDTestEpoch + "|9|0,7"] = poi("skip", "0,7", "hot", "", 7.0, "pile", 50, 0.0, 60, 5.0, "resistance_short");
+	smmDCLLog[smmDTestEpoch + "|10|0,7|9"] = smmDCLLog[smmDTestEpoch + "|9|0,7"];
+	smmDCLLog[smmDTestEpoch + "|10|0,7|10"] = poi("skip", "0,7", "hot", "", 7.0, "pile", 50, 0.0, 51, 5.0, "resistance_short");
+	smmDCLLog["20261227:1:88|6|0,7"] = poi("skip", "0,7", "hot", "", 7.0, "pile", 10, 0.0, 13, 5.0, "resistance_short");
+	string pageHot = "A Pile of Hot Gems (requires 66 hot resistance)";
+	int wrong = smmDCLObservedNeed(pageHot, 1646, "hot", 66);
+	check(wrong == 0 && smmDCLObservedNeed(pageHot, 1652, "cold", 66) == 0
+		&& smmDCLObservedNeed(pageHot, 1652, "hot", 66) == 66, "verify choice and element before recording a requirement");
+	smmDCLLog[smmDTestEpoch + "|7|0,7"] = poi("skip", "0,7", "hot", "", 7.0, "pile", 50, 0.0, wrong, 5.0, "resistance_short");
+	smmDCLBindPileNeeds(false);
+	check(smmDCPNeed("0,7") == 51, "turn and visit 10 supersede 9 and feed after map reload");
+	clear(smmDCLLog); clear(smmDCLMapCache); smmDCLLogRead = false; smmDTestEpoch = "";
+	clear(smmDCPHints); clear(smmDCPLegacy); clear(smmDCPFeed); smmDCPCaptured = "";
 
 	// exact yield and need
 	smmDCPLoaded = true;

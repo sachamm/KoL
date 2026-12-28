@@ -22,6 +22,7 @@ string kSmmPXSaleSeenKey = "smm.crimbo.pickaxeSaleSeen";      // kept across day
 string kSmmPXLastSaleKey = "smm.crimbo.pickaxeLastSale";      // kept across days: Meat one pickaxe last sold for in the shop
 string kSmmPXGemPendingKey = "smm.crimbo.gemPickaxePending";  // kept across days: 12-field crash-recovery quarantine marker
 string kSmmPXGemMadeKey = "_smm.crimbo.gemPickaxeMade";       // cleared at rollover: canonical "total|sapphire:n,emerald:n,ruby:n,hematite:n,amethyst:n"
+string kSmmPXGemUsedKey = "smm.crimbo.gemPickaxeUsed";       // player:yyyyMMdd:canonical counts, including confirmed manual uses
 string kSmmPXGemStopKey = "_smm.crimbo.gemPickaxeStop";       // cleared at rollover: why gem-pickaxe crafting stopped today
 string kSmmPXGemReportKey = "_smm.crimbo.gemPickaxeReport";   // cleared at rollover: last gem-pickaxe run report line
 int kSmmPXAssumedCost = 1000000; // a pickaxe found in stock with no record: Uncle P's first price before discounts
@@ -138,6 +139,54 @@ string smmPXGemMadeIncrement(string raw, string elem) {
 	made.byElem[elem] += 1;
 	made.total += 1;
 	return smmPXFormatGemMade(made);
+}
+
+// The log and the script counter overlap. A trade line alone is written even
+// for a refused exchange. Count only an adjacent debit/acquisition pair and
+// merge per-color lower bounds, never turning a manual use into a sale lot.
+record SmmPXGemHistory {
+	SmmPXGemMade used;
+	string block;
+};
+
+SmmPXGemHistory smmPXGemHistoryFrom(string dayKey, string saved, string madeRaw, string log, string player, string rollover) {
+	SmmPXGemHistory h;
+	h.used = smmPXParseGemMadeFrom(madeRaw);
+	if (!h.used.valid) { h.block = "malformed gem craft counter"; return h; }
+	if (!create_matcher("^[1-9][0-9]*:[0-9]{8}$", dayKey).find()) {
+		h.block = "missing player or game date";
+		return h;
+	}
+	if (saved != "") {
+		matcher prior = create_matcher("^([1-9][0-9]*:[0-9]{8}):(.+)$", saved);
+		if (!prior.find()) { h.block = "malformed exchange record"; return h; }
+		if (prior.group(1) == dayKey) {
+			SmmPXGemMade prev = smmPXParseGemMadeFrom(prior.group(2));
+			if (!prev.valid) { h.block = "malformed exchange record"; return h; }
+			foreach elem, n in prev.byElem h.used.byElem[elem] = max(n, h.used.byElem[elem]);
+		}
+	}
+	// Today's player-specific file must include the start of this game day.
+	// A partial file, cached snapshot or visible shop row cannot grant a slot.
+	if (player == "" || !create_matcher("^[1-9][0-9]{9}$", rollover).find()
+			|| !create_matcher("(?i)^\\s*Initializing session for \\Q" + player + "\\E\\.\\.\\.", log).find()
+			|| !create_matcher("(?m)^Preference lastCounterDay changed from [0-9]+ to " + rollover + "\\s*$", log).find())
+		h.block = "incomplete game-day session history";
+	int [string] logged;
+	matcher trades = create_matcher("(?im)^trade\\b[^\\r\\n]*Crimbonium pickaxe[^\\r\\n]*(?:\\r?\\nYou acquire[^\\r\\n]*)?", log);
+	while (trades.find()) {
+		matcher pair = create_matcher("(?i)^trade (?:1000|1,000) Hell ((?:sapphire|emerald|hematite|amethyst)s?|ruby|rubies) for 1 Crimbonium pickaxe\\r?\\nYou acquire an item: Crimbonium pickaxe\\s*$", trades.group(0));
+		if (!pair.find()) { h.block = "unconfirmed gem exchange in session log"; continue; }
+		string elem = pair.group(1).to_lower_case();
+		if (elem.ends_with("s")) elem = elem == "rubies" ? "ruby" : elem.substring(0, elem.length() - 1);
+		logged[elem] += 1;
+	}
+	h.used.total = 0;
+	foreach elem, n in h.used.byElem {
+		h.used.byElem[elem] = max(n, logged[elem]);
+		h.used.total += h.used.byElem[elem];
+	}
+	return h;
 }
 
 // ---------------------------------------------------------------------------
@@ -1216,7 +1265,8 @@ SmmPXGemPlan smmPXAllocateGemPlan(
 	SmmPXGemProfit [string] profits,
 	boolean [string] rowVerified,
 	SmmPXCompeteRow [int] competeRows,
-	int remainingDailyCap,
+	SmmPXGemMade used,
+	int dailyCap,
 	int currentUnsold,
 	int maxStock
 ) {
@@ -1242,7 +1292,9 @@ SmmPXGemPlan smmPXAllocateGemPlan(
 	int [string] q;
 	foreach i, gem in order q[gem] = max(0, availGems[gem]);
 
-	int capLeft = max(0, remainingDailyCap);
+	// One independent marginal per color. Pick the largest positive deltas
+	// within the shared cap. Only the hypothetical report may set it above 1.
+	int capLeft = used.valid ? max(0, dailyCap - used.total) : 0;
 	int stockCap = max(0, maxStock);
 	while (plan.totalPickaxes < capLeft && currentUnsold + plan.totalPickaxes < stockCap) {
 		string bestGem = "";
@@ -1250,6 +1302,7 @@ SmmPXGemPlan smmPXAllocateGemPlan(
 		int bestForgone = 0;
 		foreach i, gem in order {
 			string elem = smmPXGemElemFrom(gem);
+			if (used.byElem[elem] > 0 || plan.pickaxes[gem] > 0) continue;
 			boolean verified = rowVerified[gem] || rowVerified[elem];
 			if (!verified || !profits[gem].ok || q[gem] < 1000) continue;
 			SmmPXElemOpt before = smmPXBestElemUse(q[gem], gemAsks[gem], max100[gem], net100[gem], max10[gem], net10[gem], max1[gem], net1[gem]);

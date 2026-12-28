@@ -46,9 +46,18 @@ void main() {
 		"the report line gives both means and what the floor uses (got " + vl + ")");
 	check(smmDCLVeinYieldGemsNow() == 4.0, "crimboVeinMeanYield off: veins are valued at 4 gems");
 	clear(smmDCLLog);
-	for n from 1 to 30 smmDCLLog["20261224:1:7|" + n + "|" + n + ",0"] = vein(n % 2 == 0 ? "Hell diamond:5" : "Hell diamond:4", "");
+	for n from 1 to 29 smmDCLLog["20261224:1:7|" + n + "|" + n + ",0"] = vein(n % 2 == 0 ? "Hell diamond:5" : "Hell diamond:4", "");
 	smmDCLLogRead = true;
 	smmDTestProps["smm.daily.crimboVeinMeanYield"] = "true";
+	float batchYield = smmDCLVeinYieldGemsNow();
+	string [int] batch = { 0: "1,1", 1: "1,2" };
+	string [int] elements = { 0: "physical", 1: "physical" };
+	float [string] batchAsk = { "physical": 1800.0 };
+	float [string] batchValues;
+	smmDCLVeinsByValueFrom(batch, elements, batchAsk, 4000.0, batchValues, batchYield);
+	smmDCLLog["20261224:1:7|30|30,0"] = vein("Hell diamond:5", "");
+	check(batchYield == 4.0 && batchValues["1,2"] / batchYield == 1800.0 && smmDCLVeinYieldGemsNow() == 4.5,
+		"sample 30 changes only the next batch, preserving the prior quote");
 	check(smmDCLVeinYieldGemsNow() == 4.5, "on, 30 veins without a tool (none owned offline): 4.5 gems");
 	string [int] veins = { 0: "1,1" };
 	string [int] elems = { 0: "physical" };

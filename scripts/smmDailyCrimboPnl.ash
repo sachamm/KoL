@@ -33,7 +33,12 @@ record SmmDCPnlLab {
 	int veins;
 	int skips;            // pile visits that spent no turn
 	int veinSkips;        // veins with nothing to mine (no turn; not a pile visit)
-	int fights;           // room fights, a turn each
+	int fights;           // room fights, including zero-turn wins
+	int unobserved;
+	int unresolved;
+	int setupTurns;
+	int adventures;
+	int [string] freeGems;
 	int freeKills;        // free-kill rows, no turn
 	int fightMeat;        // Meat gained in them (part of fightValue)
 	float fightValue;     // their Meat and items as the run valued them (realizedValue; pickaxes apart)
@@ -143,11 +148,17 @@ int smmDCPnlItemCount(string items, string name) {
 
 string kSmmDCPnlPickaxe = "Crimbonium pickaxe";
 
-SmmDCPnlLab smmDCPnlLabFrom(SmmDCLTurn [string] log, string epoch, float [string] gemValues, float floorValue) {
+SmmDCPnlLab smmDCPnlLabFrom(SmmDCLTurn [string] log, string epoch, float [string] gemValues, float floorValue, int [string] observed) {
 	SmmDCPnlLab lab;
 	string prefix = epoch + "|";
 	foreach key, t in log {
 		if (!key.starts_with(prefix)) continue;
+		boolean measured = observed contains key;
+		int paid = measured ? observed[key] : (t.kind == "fight" || t.kind == "pile" || t.kind == "vein" ? 1 : 0);
+		if (!measured && t.kind != "dead") lab.unobserved += 1;
+		if (measured && (t.outcome == "failed" || t.outcome == "unsafe" || t.outcome == "unknown" || t.outcome == "")) lab.unresolved += 1;
+		lab.turns += paid;
+		if (t.kind == "tub" || t.kind == "banish" || t.kind == "tower" || t.kind == "failed") lab.setupTurns += paid;
 		if (t.kind == "skip") {
 			// a vein with nothing to mine is written as a skip too; it is no pile visit (#433)
 			if (t.poiType == "vein") lab.veinSkips += 1;
@@ -157,8 +168,10 @@ SmmDCPnlLab smmDCPnlLabFrom(SmmDCLTurn [string] log, string epoch, float [string
 		if (t.kind == "fight" || t.kind == "freekill") {
 			// room fights (#433): the run's own figures for the fight, so both
 			// sides of "realised against modelled" are on one basis
-			if (t.kind == "fight") { lab.turns += 1; lab.fights += 1; }
+			if (t.kind == "fight") lab.fights += 1;
 			else lab.freeKills += 1;
+			if (paid == 0) foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze]
+				lab.freeGems[elem] += smmDCPnlItemCount(t.items, smmDCLElementGem(elem));
 			lab.fightMeat += max(0, t.meat);
 			lab.fightValue += t.realizedValue;
 			lab.fightModel += t.expectedEV;
@@ -179,17 +192,21 @@ SmmDCPnlLab smmDCPnlLabFrom(SmmDCLTurn [string] log, string epoch, float [string
 			lab.gems[elem] += qty.to_int();
 			rowValue += qty.to_int() * gemValues[elem];
 		}
-		lab.turns += 1;
 		lab.value += rowValue;
 		if (rowValue < floorValue) lab.belowFloor += 1;
 		if (t.kind == "vein") { lab.veins += 1; lab.veinGems += gems; continue; }
-		if (gems > 102) { lab.giants += 1; lab.giantGems += gems; continue; }
+		if (t.poiType == "giant" || (t.poiType == "" && gems > 102)) { lab.giants += 1; lab.giantGems += gems; continue; }
 		lab.piles += 1;
 		lab.pileGems += gems;
 		float dist = t.distance > 0 ? t.distance : smmDCPnlDistance(t.pos);
-		lab.pileModel += smmDCLPileGems(t.pos, dist);
+		lab.pileModel += t.yieldHalf > 0 ? 2.0 * t.yieldHalf : smmDCLPileGems(t.pos, dist);
 	}
 	return lab;
+}
+
+SmmDCPnlLab smmDCPnlLabFrom(SmmDCLTurn [string] log, string epoch, float [string] gemValues, float floorValue) {
+	int [string] legacy;
+	return smmDCPnlLabFrom(log, epoch, gemValues, floorValue, legacy);
 }
 
 int smmDCPnlInt(string digits) { return digits.replace_string(",", "").to_string().to_int(); }
@@ -746,7 +763,17 @@ void smmDCPnlReport(string sessionLog) {
 	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] gemValues[elem] = smmDCLGemValueCachedOnly(elem);
 	// O when the turn split is on and solved today; else max(crimboStopValue, the turn value), as before
 	float floorValue = smmDCLFloorNow();
-	SmmDCPnlLab lab = smmDCPnlLabFrom(smmDCLLog, epoch, gemValues, floorValue);
+	boolean verified = smmDCLLoadActions(false);
+	SmmDCPnlLab lab = smmDCPnlLabFrom(smmDCLLog, epoch, gemValues, floorValue, smmDCLObservedTurns);
+	foreach id, action in smmDCLActions
+		if (id.starts_with(epoch + "|") && (smmDCLObservedTurns contains action.legacyKey)
+			&& smmDCLRecoverFrom(id, action, smmDCLLog) == "ok") lab.adventures += action.adventures;
+	string evidence = "Crimbo observations: " + lab.turns + " turns, " + lab.adventures + " observed adventures, "
+		+ lab.setupTurns + " setup/tower/failed turns, " + lab.freeGems["physical"] + " free diamonds (outside pile and vein totals)";
+	if (!verified || lab.unobserved > 0 || lab.unresolved > 0 || smmDCLActionId != "")
+		evidence += ". INCOMPLETE, no model acceptance. Legacy/unlinked " + lab.unobserved + ", unresolved " + lab.unresolved + " " + smmDCLActionError;
+	smmDLog("close.report", "NOTE", evidence);
+	print(evidence);
 	float [string] itemValues;
 	float [string] itemSaleValues;
 	boolean [string] names;

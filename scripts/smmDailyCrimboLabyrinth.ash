@@ -47,6 +47,7 @@ import <smmSpend.ash>
 import <smmCompletion.ash>
 import <smmDailyCrimbo.ash>
 import <smmDailyCrimboSplit.ash>
+import <smmDailyCrimboActions.ash>
 import <smmDailyCrimboPiles.ash>
 import <smmDailyNoBarf.ash>
 
@@ -86,7 +87,8 @@ boolean smmDCLSettings =
 	&& smmDDeclare("crimboVeinTool", "true", "plan v5 2.3 (#471): before each vein, wield the first owned Mer-kin digpick, 7-Foot Dwarven mattock, cyber-mattock or dwarvish war mattock and closet any infernal chisel; false = mine as dressed")
 	&& smmDDeclare("crimboVeinMeanYield", "false", "plan v5 Definitions (#471): true = with crimboTurnSplit off, a vein is valued at the turns file's mean gems a mined vein, kept separately with and without a vein tool, once that class has 30 mined veins (4 gems until then); false = 4 gems. Each labyrinth run logs both means either way")
 	&& smmDDeclare("crimboGiantRankOrder", "false", "plan v5 2.1 (#471): true = once the turns file has three Giant Vein takes with a first-seen age, and their looter ranks follow distance more closely than first-seen age, Giant Veins are tried farthest first without the newest-first stamp order; false = newest first, then farthest. Each labyrinth run logs the comparison either way")
-	&& smmDDeclare("crimboTubs", "true", "#715: visit an outer-rim Elemental Tub (Waters of *, +22-25 res to 2 elements for 100t) or The Helletype Terminal (-9,0) before deferring resistance-short gem piles when net positive")
+	&& smmDDeclare("crimboTubs", "false", "#750: report estimated bath gains for resistance-short gem piles. Never visits or submits a bath.")
+	&& smmDDeclare("crimboHelletype", "false", "#750: include terminal words in the resistance report. Never visits or submits a terminal.")
 	&& smmDDeclare("crimboPickaxesDropped", "-1", "#715: explicit season baseline of Crimbonium pickaxes dropped this Crimbo for the 300 + 20*n pity EV model (-1 = unknown season total, use safe fallback cap; >= 0 = max(baseline, logged))")
 	&& smmDDeclare("crimboBanishRooms", "true", "#715: evaluate and use 1-banish on 2-letter T/Q/U rooms via free banishers or spare pamphlet of banishing")
 	&& smmDDeclare("crimboBanishCap", "5", "#715: maximum labyrinth room banishes per day")
@@ -210,21 +212,17 @@ int smmDCLTubEstResist(float distance) {
 	return min(25, max(6, floor(max(0.0, distance) / 35.0)));
 }
 
-// The Helletype Terminal (-9,0, 1/day, 1 adv, works overdrunk):
-// PYROTECHNY -> Hot Stuff (+10 Cold/Spooky, +5 Fam Weight, 66t)
-// BOO -> Enigmaphobia (+10 Cold/Sleaze, +50% Init, 66t)
-string smmDCLHelletypeCmdFor(string targetElem) {
-	switch (targetElem.to_lower_case()) {
-	case "cold": return "PYROTECHNY";
-	case "spooky": return "PYROTECHNY";
-	case "sleaze": return "BOO";
-	}
-	return "";
+// Report only. RANDOM grants no resistances and is never a candidate.
+boolean smmDCLHelletypeCovers(string cmd, string elem) {
+	if (cmd == "PYROTECHNY") return elem == "cold" || elem == "spooky";
+	if (cmd == "BOO") return elem == "cold" || elem == "sleaze";
+	return cmd == "CRYOQUENCH" && (elem == "stench" || elem == "sleaze");
 }
 
 string smmDCLHelletypeEffectFor(string cmd) {
 	if (cmd == "PYROTECHNY") return "Hot Stuff";
 	if (cmd == "BOO") return "Enigmaphobia";
+	if (cmd == "CRYOQUENCH") return "Cool Puzz";
 	return "";
 }
 
@@ -384,7 +382,7 @@ float smmDCLPickaxeTerm(int finds, int fights, float pickaxeValue) {
 	return fights >= 1000 ? raw : min(raw, kSmmDCLPickaxeEvCap);
 }
 
-// Spaded Crimbonium pickaxe pity EV (#715): guaranteed at 300 + (20 * n) combats
+// Spaded Crimbonium pickaxe pity EV (#715): estimate of 300 + (20 * n) combats
 // where n = pickaxes dropped this Crimbo. When n < 0 (unknown), uses a safe
 // fallback divisor (500 combats) capped at kSmmDCLPickaxeUnknownCap (4,500).
 float smmDCLPickaxePityTerm(int pickaxesDropped, float pickaxeValue) {
@@ -672,39 +670,29 @@ string smmDCLPlaceKey(string place) {
 	return place;
 }
 
-// The turn log: "date|turnsPlayed|pos" -> the turn.
-// Original 11 fields remain in their exact positional order for backward
-// compatibility with existing smm-crimbo26-turns.txt rows; new fields are
-// appended at the end (#370).
-record SmmDCLTurn {
-	string kind;     // fight, freekill, vein, pile, mound, tower, tub, sober, skip
-	string pos;
-	string room;
-	string element;
-	string monster;
-	string items;    // name:count,name:count
-	int meat;
-	string familiar;
-	int itemDrop;
-	int hpBefore;
-	int hpAfter;
-	float distance;
-	string poiType;
-	int elemRes;
-	string freeKillSource;
-	float expectedEV;
-	float realizedValue;
-	int need;         // #392 5.3: the resistance the page asked for (0: none named)
-	float yieldHalf;  // modelled gems / 2 (the distance model's requirement)
-	string outcome;   // collected | resistance_short | confirmed_spent | unsafe | unknown | dead
-	string tool;      // plan v5 2.3 (#471): the vein tool wielded for a vein ("" none, or a row from before)
-	string seenAge;   // plan v5 2.1 (#471): a Giant Vein's first-seen age in game days ("" unknown)
-};
 SmmDCLTurn [string] smmDCLLog;
 boolean smmDCLLogRead;
+boolean smmDCLLogDamaged;
+// Rows of different historical widths are valid. A duplicate key is not:
+// file_to_map would silently collapse two visits before the next write.
+boolean smmDCLUniqueTurns(string wire) {
+	boolean [string] seen;
+	foreach i, line in split_string(wire, "\\r?\\n") {
+		if (line == "" || line.starts_with("#")) continue;
+		int tab = index_of(line, "\t");
+		if (tab <= 0) return false;
+		string key = substring(line, 0, tab);
+		if (seen contains key) return false;
+		seen[key] = true;
+	}
+	return true;
+}
 void smmDCLReadLog() {
 	if (smmDCLLogRead) return;
-	file_to_map(kSmmDCLLogFile, smmDCLLog);
+	string raw = file_to_buffer(kSmmDCLLogFile).to_string();
+	smmDCLLoadedWire[kSmmDCLLogFile] = raw;
+	smmDCLLogDamaged = !smmDCLUniqueTurns(raw) || (!file_to_map(kSmmDCLLogFile, smmDCLLog) && raw != "")
+		|| !smmDCLHasHistory(kSmmDCLLogFile, smmDCLLog);
 	smmDCLLogRead = true;
 }
 void smmDCLStop(string why, boolean problem);
@@ -716,22 +704,134 @@ string smmDCLFreeKeyFrom(SmmDCLTurn [string] log, string base) {
 	while (log contains (base + "|" + n)) n += 1;
 	return base + "|" + n;
 }
-void smmDCLWriteFree(string base, SmmDCLTurn turn) {
-	smmDCLLogRead = false;
-	smmDCLReadLog(); // another run may have written since
-	smmDCLLog[smmDCLFreeKeyFrom(smmDCLLog, base)] = turn;
-	if (!map_to_file(smmDCLLog, kSmmDCLLogFile))
-		smmDCLStop("could not write data/" + kSmmDCLLogFile + " (KoLmafia refused the file)", false);
+SmmDCLVisit [string] smmDCLActions;
+int [string] smmDCLObservedTurns;
+string smmDCLActionId;
+string smmDCLActionError;
+boolean smmDCLActionReady;
+string smmDCLHostTask;
+
+void smmDCLMeasurements(string player, SmmDCLVisit [string] visits, SmmDCLTurn [string] log, int [string] costs) {
+	foreach id, a in visits if (id.contains_text(":" + player + "|") && smmDCLRecoverFrom(id, a, log) == "ok")
+		costs[a.legacyKey] = a.turns;
 }
-// A turn row KoLmafia will not write stops the labyrinth softly for the day
-// (plan 1.2, #391): the run goes on, the turns go to garbo.final.
-void smmDCLWrite(string key, SmmDCLTurn turn) {
-	smmDCLLogRead = false;
-	smmDCLReadLog(); // another run may have written since
-	smmDCLLog[key] = turn;
-	if (!map_to_file(smmDCLLog, kSmmDCLLogFile))
-		smmDCLStop("could not write data/" + kSmmDCLLogFile + " (KoLmafia refused the file)", false);
+
+// Only the exclusive run owner writes. A missing file after an earlier
+// successful write is different from a new player with no recorded actions.
+boolean smmDCLLoadActions(boolean recover) {
+	if (smmDCLActionReady) return smmDCLActionError == "";
+	if (smmDTestMode) return true;
+	smmDCLActionError = "";
+	clear(smmDCLActions);
+	clear(smmDCLObservedTurns);
+	smmDCLReadLog();
+	if (smmDCLLogDamaged) { smmDCLActionError = "turn ledger unreadable"; return false; }
+	string file = smmDCLActionFile(my_id());
+	boolean loaded = smmDCLReadActions(file, smmDCLActions);
+	int previous = smmDGet("smm.crimbo.actionCount").to_int();
+	if (!loaded || previous > count(smmDCLActions))
+		smmDCLActionError = "missing or unreadable companion";
+	// Retain individually verified costs even if another visit blocks recovery.
+	if (loaded) smmDCLMeasurements(my_id(), smmDCLActions, smmDCLLog, smmDCLObservedTurns);
+	boolean [string] linked;
+	boolean [int] sequences;
+	foreach id, a in smmDCLActions {
+		if (smmDCLActionError != "") break;
+		string how = smmDCLRecoverFrom(id, a, smmDCLLog);
+		int seq = substring(id, index_of(id, "|") + 1).to_int();
+		if (!id.contains_text(":" + my_id() + "|") || (linked contains a.legacyKey)
+			|| seq <= 0 || seq > count(smmDCLActions) || (sequences contains seq)) how = "invalid link";
+		sequences[seq] = true;
+		if (how != "ok" && !(recover && (how == "restore" || how == "finish"))) {
+			smmDCLActionError = how + " action " + id;
+			break;
+		}
+		linked[a.legacyKey] = true;
+	}
+	// Validate every link first. A later conflict must not let us rewrite the file.
+	if (smmDCLActionError == "") foreach id, a in smmDCLActions {
+		if (a.state == "result" && !smmDCLCommitResult(file, kSmmDCLLogFile, smmDCLActions, id, smmDCLLog)) {
+			smmDCLActionError = "could not recover action " + id;
+			break;
+		}
+		smmDCLObservedTurns[a.legacyKey] = a.turns;
+	}
+	// A read-only report must not consume the next writer’s recovery opportunity.
+	smmDCLActionReady = recover || smmDCLActionError == "";
+	return smmDCLActionError == "";
 }
+
+boolean smmDCLHoldAction(string reason) {
+	smmDCLActionError = reason;
+	string detail = reason + ". Reconcile the action and turns files before resuming.";
+	print("SMM_DAILY_ALERT crimbo.action: " + detail, "red");
+	smmDCLStop(detail, false);
+	return false;
+}
+
+boolean smmDCLBeginAction(string phase, string source, string pos, float price, string model,
+		float expected, float alternative, string effectName) {
+	if (smmDTestMode) return true;
+	if (!smmDCLLoadActions(true)) return smmDCLHoldAction(smmDCLActionError);
+	if (smmDCLActionId != "") return smmDCLHoldAction("unfinished action " + smmDCLActionId);
+	int seq = count(smmDCLActions) + 1;
+	string id = smmDEpoch() + "|" + seq;
+	if (smmDCLActions contains id) return smmDCLHoldAction("duplicate action " + id);
+	SmmDCLVisit a;
+	a.version = 1;
+	a.state = "intent";
+	a.phase = smmDCLHostTask == "" ? phase : smmDCLHostTask;
+	a.source = source;
+	a.pos = pos;
+	a.turnBefore = my_turncount();
+	a.advBefore = my_adventures();
+	a.effectName = effectName;
+	if (effectName != "" && effectName.to_effect() != $effect[none]) a.durationBefore = have_effect(effectName.to_effect());
+	a.unitPrice = price;
+	a.model = model;
+	a.expected = expected;
+	a.alternative = alternative;
+	smmDCLActionId = id;
+	smmDCLActions[id] = a;
+	if (!smmDCLPersistActions(smmDCLActionFile(my_id()), smmDCLActions, id))
+		return smmDCLHoldAction("could not verify intent " + id);
+	smmDSet("smm.crimbo.actionCount", seq.to_string());
+	return true;
+}
+
+void smmDCLWrite(string base, SmmDCLTurn turn) {
+	if (smmDTestMode) return;
+	string id = smmDCLActionId;
+	if (turn.kind == "dead") {
+		if (!smmDCLLoadActions(true) || smmDCLActionId != "") return;
+		if (!(smmDCLLog contains base) && !smmDCLPersistTurn(kSmmDCLLogFile, smmDCLLog, base, turn))
+			smmDCLHoldAction("could not verify dead marker");
+		return;
+	}
+	if (id == "" || !(smmDCLActions contains id)) { smmDCLHoldAction("missing action intent"); return; }
+	SmmDCLVisit a = smmDCLActions[id];
+	if (a.state != "intent" || a.pos != turn.pos || !id.starts_with(smmDEpoch() + "|")) {
+		smmDCLHoldAction("intent mismatch " + id);
+		return;
+	}
+	a.legacyKey = smmDCLFreeKeyFrom(smmDCLLog, base);
+	a.turns = my_turncount() - a.turnBefore;
+	a.adventures = a.advBefore - my_adventures();
+	if (a.effectName != "" && a.effectName.to_effect() != $effect[none]) a.durationAfter = have_effect(a.effectName.to_effect());
+	a.row = turn;
+	a.state = "result";
+	smmDCLActions[id] = a;
+	string file = smmDCLActionFile(my_id());
+	if (!smmDCLPersistActions(file, smmDCLActions, id)
+		|| !smmDCLCommitResult(file, kSmmDCLLogFile, smmDCLActions, id, smmDCLLog)) {
+		smmDCLHoldAction("could not verify result " + id);
+		return;
+	}
+	smmDCLObservedTurns[a.legacyKey] = a.turns;
+	smmDCLActionId = "";
+}
+
+void smmDCLWriteFree(string base, SmmDCLTurn turn) { smmDCLWrite(base, turn); }
 
 // Pooled fights and drops per place word (the 16 Dec prior plus the log), and
 // pooled pickaxe finds counted from the trial on (the log only).
@@ -1331,6 +1431,38 @@ void smmDCLFeedWatchLog() {
 	smmDLog("crimbo.labyrinth", "NOTE", "feed watch: " + w);
 }
 
+// "A Pile of Hot Gems" -> "hot"; "" for anything else.
+string smmDCLPileElement(string title) {
+	matcher m = create_matcher("(?i)\\bPile of (Hot|Cold|Stench|Spooky|Sleaze|Physical) Gems\\b", title);
+	return m.find() ? m.group(1).to_lower_case() : "";
+}
+
+void smmDCLBindPileNeeds(boolean allowFetch) {
+	string [string] mapped;
+	foreach pos, row in smmDCLMapCache {
+		if (row.poiKey != "trial" || !smmDCPValidPosition(pos)) continue;
+		string elem = smmDCLPileElement(row.poiTitle);
+		if (elem != "" && elem == row.element) mapped[pos] = elem;
+	}
+	smmDCPRefresh(mapped, allowFetch);
+	// Use this character's observed requirements even when a later feed differs.
+	smmDCLReadLog();
+	string epochPrefix = smmDEpoch() + "|";
+	int [string] latestTurn;
+	int [string] latestVisit;
+	foreach key, t in smmDCLLog {
+		if (!key.starts_with(epochPrefix) || t.outcome != "resistance_short" || t.poiType != "pile" || t.need <= 0) continue;
+		if (!(mapped contains t.pos) || mapped[t.pos] != t.element) continue;
+		string [int] parts = split_string(key, "\\|");
+		int turn = parts[1].to_int();
+		int visit = count(parts) > 3 ? parts[3].to_int() : 1;
+		if (turn < latestTurn[t.pos] || (turn == latestTurn[t.pos] && visit <= latestVisit[t.pos])) continue;
+		latestTurn[t.pos] = turn;
+		latestVisit[t.pos] = visit;
+		smmDCPList[t.pos] = t.need;
+	}
+}
+
 void smmDCLApplyInvalidations() {
 	// plan v5 2.1 (#504 review): positions gone from the whole map leave the seen file (before
 	// the run's own invalid positions are taken out of the cache below)
@@ -1382,8 +1514,10 @@ boolean smmDCLRefreshMap(boolean full) {
 	smmDCLSpentSharedLoaded = false;
 	if (smmDGet("_smm.crimbo.mapEpoch") != epoch || smmDGet("_smm.crimbo.mapStatus") != "ok") return false;
 	smmDCLFeedWatchLog();
-	smmDCPRefresh();
 	file_to_map(smmDCLMapFile(), smmDCLMapCache);
+	// Restore a finished request locally before deriving any unused targets.
+	if (!smmDReadOnly && !smmDCLLoadActions(true)) return smmDCLHoldAction(smmDCLActionError);
+	smmDCLBindPileNeeds(true);
 	smmDCLApplyInvalidations();
 	smmDCLMapLoaded = true;
 	return true;
@@ -1393,6 +1527,7 @@ SmmDCLMapRow [string] smmDCLMapRows() {
 	if (!smmDCLMapLoaded && !smmDTestMode && my_id().to_int() > 0
 			&& smmDGet("_smm.crimbo.mapEpoch") == smmDEpoch() && smmDGet("_smm.crimbo.mapStatus") == "ok") {
 		file_to_map(smmDCLMapFile(), smmDCLMapCache);
+		smmDCLBindPileNeeds(false);
 		smmDCLApplyInvalidations();
 		smmDCLMapLoaded = true;
 	}
@@ -1561,12 +1696,6 @@ record SmmDCLPile {
 	float gems;
 };
 
-// "A Pile of Hot Gems" -> "hot"; "" for anything else.
-string smmDCLPileElement(string title) {
-	matcher m = create_matcher("(?i)\\bPile of (Hot|Cold|Stench|Spooky|Sleaze|Physical) Gems\\b", title);
-	return m.find() ? m.group(1).to_lower_case() : "";
-}
-
 // Pile yield: twice the resistance the shared list names (#411). For a pile it
 // does not have, the quadrant-calibrated estimate (Workstream B.5):
 // ++ quadrant (x > 0 && y > 0): min(102, round(0.137*d + 4)); others: min(102, round(0.115*d)).
@@ -1579,6 +1708,7 @@ boolean smmDCLIsPlusPlusQuad(string pos) {
 float smmDCLPileGems(string pos, float distance) {
 	int listed = smmDCPNeed(pos);
 	if (listed > 0) return 2.0 * listed; // exact (#411)
+	if (smmDCPHints contains pos) return 2.0 * smmDCPHints[pos]; // estimate, never a resistance gate
 	float d = max(0.0, distance);
 	float raw = smmDCLIsPlusPlusQuad(pos) ? (0.137 * d + 4.0) : (0.115 * d);
 	return min(102.0, round(raw).to_float());
@@ -1588,73 +1718,73 @@ float smmDCLPileGems(float distance) {
 	return min(102.0, round(0.115 * max(0.0, distance)).to_float());
 }
 
-// Pure Elemental Tub (and optional Helletype Terminal) planner (#715):
-// Before deferring a resistance-short gem pile, checks whether visiting an
-// outer-rim Elemental Tub (paired via Waters of *, +6..+25 res for 100t) or
-// The Helletype Terminal (-9,0, +10 cold/spooky or cold/sleaze for 66t, 1/day)
-// unlocks enough value in targetElem piles to beat the 1-turn opportunity cost
-// (sum(pile.value - turnFloor) > turnFloor, i.e., netGain > 0).
-SmmDCLTubPlan smmDCLChooseTubFrom(SmmDCLMapRow [string] rows, SmmDCLPile [int] piles, int [string] listNeeds,
-		string targetElem, int haveRes, int needRes, float turnFloor, int budget,
-		boolean [string] invalid, boolean [string] activeEffects, boolean helletypeUsed) {
+// v7: a comparison only. Price one setup and up to duration remaining
+// collections against the same number of turns without it. Free boosts
+// are part of the baseline. The caller supplies the value of reserving
+// today's one terminal attempt. Unmeasured piles cannot justify setup.
+SmmDCLTubPlan smmDCLChooseTubFrom(SmmDCLMapRow [string] rows, SmmDCLPile [int] piles, int [string] needs,
+		int [string] dressed, int freeBonus, float turnFloor, int budget, boolean [string] invalid,
+		boolean [string] blocked, boolean baths, boolean terminal, float reserveValue) {
 	SmmDCLTubPlan best;
-	string low = targetElem.to_lower_case();
-	if (low == "" || low == "physical" || needRes <= haveRes || budget < 2) return best;
-	// 1. Evaluate outer-rim Elemental Tubs covering targetElem.
-	foreach tubElem in $strings[sleaze, hot, stench, cold, spooky] {
-		if (!smmDCLTubCovers(tubElem, low)) continue;
-		string effName = smmDCLTubEffectName(tubElem);
-		if (effName == "" || (activeEffects contains effName)) continue;
-		string bestPos = "";
-		float bestDist = -1.0;
+	if (budget < 2 || turnFloor < 0) return best;
+	SmmDCLTubPlan [int] candidates;
+	if (baths) {
+		SmmDCLTubPlan [string] byType;
 		foreach pos, row in rows {
-			if (row.spent || row.poiKey != "hottub" || !smmDCLPosOk(pos) || (invalid contains pos)) continue;
-			string rElem = row.element != "" ? row.element.to_lower_case() : smmDCLTubTitleElement(row.poiTitle);
-			if (rElem != tubElem) continue;
-			if (row.distance > bestDist) { bestDist = row.distance; bestPos = pos; }
+			if (row.spent || row.poiKey != "hottub" || !smmDCPValidPosition(pos) || (invalid contains pos)) continue;
+			string elem = smmDCLTubTitleElement(row.poiTitle);
+			if (elem == "" || elem != row.element || row.x + "," + row.y != pos) continue;
+			string name = smmDCLTubEffectName(elem);
+			if ((blocked contains name) || ((byType contains elem) && byType[elem].distance >= row.distance)) continue;
+			byType[elem] = new SmmDCLTubPlan(pos, elem, name, row.distance, smmDCLTubEstResist(row.distance), 0.0, 0, false, "");
 		}
-		if (bestPos == "") continue;
-		int estBonus = smmDCLTubEstResist(bestDist);
-		if (haveRes + estBonus < needRes) continue;
-		float [int] unlockedVals;
-		foreach i, p in piles {
-			if (p.giant || p.element.to_lower_case() != low || p.value < turnFloor || (invalid contains p.pos)) continue;
-			int pNeed = (listNeeds contains p.pos) && listNeeds[p.pos] > 0 ? listNeeds[p.pos] : smmDCLPileRequiredRes(p.distance, 0);
-			if (pNeed <= haveRes || pNeed > haveRes + estBonus) continue;
-			unlockedVals[count(unlockedVals)] = p.value;
-		}
-		if (count(unlockedVals) == 0) continue;
-		sort unlockedVals by -value;
-		int usable = min(count(unlockedVals), min(100, budget - 1));
-		float gain = -turnFloor; // 1-turn opportunity cost of visiting the tub
-		for (int k = 0; k < usable; k++) gain += unlockedVals[k] - turnFloor;
-		if (gain <= 0.0) continue;
-		if (best.pos == "" || gain > best.netGain + 0.0001
-				|| (gain >= best.netGain - 0.0001 && (estBonus > best.estBonus || (estBonus == best.estBonus && bestDist > best.distance)))) {
-			best = new SmmDCLTubPlan(bestPos, tubElem, effName, bestDist, estBonus, gain, usable, false, "");
+		foreach elem, tub in byType candidates[count(candidates)] = tub;
+	}
+	if (terminal && (rows contains "-9,0") && !(invalid contains "-9,0")) {
+		SmmDCLMapRow t = rows["-9,0"];
+		if (!t.spent && t.x == -9 && t.y == 0 && t.poiKey == "helletype" && t.poiTitle == "The Helletype Terminal") {
+			string [int] words = { 0: "PYROTECHNY", 1: "BOO", 2: "CRYOQUENCH" };
+			foreach i, cmd in words {
+				string name = smmDCLHelletypeEffectFor(cmd);
+				if (!(blocked contains name)) candidates[count(candidates)] = new SmmDCLTubPlan("-9,0", "", name, 9.0, 10, 0.0, 0, true, cmd);
+			}
 		}
 	}
-	if (best.pos != "") return best;
-	// 2. Optional Helletype Terminal (-9,0) when still short and unused today.
-	if (!helletypeUsed && !(invalid contains "-9,0") && smmDCLPosOk("-9,0")) {
-		string cmd = smmDCLHelletypeCmdFor(low);
-		string effName = smmDCLHelletypeEffectFor(cmd);
-		if (cmd != "" && effName != "" && !(activeEffects contains effName) && haveRes + 10 >= needRes) {
-			float [int] unlockedVals;
-			foreach i, p in piles {
-				if (p.giant || p.element.to_lower_case() != low || p.value < turnFloor || (invalid contains p.pos)) continue;
-				int pNeed = (listNeeds contains p.pos) && listNeeds[p.pos] > 0 ? listNeeds[p.pos] : smmDCLPileRequiredRes(p.distance, 0);
-				if (pNeed <= haveRes || pNeed > haveRes + 10) continue;
-				unlockedVals[count(unlockedVals)] = p.value;
-			}
-			if (count(unlockedVals) > 0) {
-				sort unlockedVals by -value;
-				int usable = min(count(unlockedVals), min(66, budget - 1));
-				float gain = -turnFloor;
-				for (int k = 0; k < usable; k++) gain += unlockedVals[k] - turnFloor;
-				if (gain > 0.0)
-					return new SmmDCLTubPlan("-9,0", low, effName, 9.0, 10, gain, usable, true, cmd);
-			}
+	float [int] baseline;
+	SmmDCLPile [string] shortPiles;
+	boolean [string] seen;
+	foreach i, p in piles {
+		if (p.giant || p.value <= turnFloor || (seen contains p.pos) || (invalid contains p.pos)
+				|| !(dressed contains p.element) || !(needs contains p.pos) || needs[p.pos] <= 0 || !(rows contains p.pos)) continue;
+		SmmDCLMapRow row = rows[p.pos];
+		if (row.spent || row.poiKey != "trial" || smmDCLPileElement(row.poiTitle) != p.element || row.element != p.element) continue;
+		seen[p.pos] = true;
+		if (needs[p.pos] <= dressed[p.element] + freeBonus) baseline[count(baseline)] = p.value;
+		else shortPiles[p.pos] = p;
+	}
+	sort baseline by -value;
+	foreach j, setup in candidates {
+		float [int] unlock;
+		foreach pos, p in shortPiles {
+			boolean covers = setup.isHelletype ? smmDCLHelletypeCovers(setup.helletypeCmd, p.element) : smmDCLTubCovers(setup.tubElement, p.element);
+			if (covers && needs[pos] <= dressed[p.element] + freeBonus + setup.estBonus) unlock[count(unlock)] = p.value;
+		}
+		sort unlock by -value;
+		int usable = min(count(unlock), min(setup.isHelletype ? 66 : 100, budget - 1));
+		float gain = -(budget <= count(baseline) ? baseline[budget - 1] : turnFloor);
+		if (setup.isHelletype) gain -= max(0.0, reserveValue);
+		for (int k = 0; k < usable; k++) {
+			int idx = budget - 2 - k;
+			float displaced = idx < count(baseline) ? baseline[idx] : turnFloor;
+			if (unlock[k] <= displaced) break;
+			gain += unlock[k] - displaced;
+			setup.unlockedPiles += 1;
+		}
+		if (gain <= 0.0) continue;
+		// On ties preserve the terminal, then prefer the stronger bath.
+		if (gain > best.netGain + 0.0001 || (gain >= best.netGain - 0.0001 && !setup.isHelletype && setup.estBonus > best.estBonus)) {
+			setup.netGain = gain;
+			best = setup;
 		}
 	}
 	return best;
@@ -1734,7 +1864,8 @@ boolean [string] smmDCLRunVisited;
 boolean [string] smmDCLRunUnknown;
 int smmDCLRunPileVisits;
 int smmDCLRunVisitsAtRefresh;
-void smmDCLRunReset() { clear(smmDCLRunVisited); clear(smmDCLRunUnknown); smmDCLRunPileVisits = 0; smmDCLRunVisitsAtRefresh = 0; smmDCLZeroConsec = 0; smmDCLZeroRun = 0; smmDCLGiantMissIn = 0; smmDCLGiantMissOut = 0; }
+boolean [string] smmDCLSetupReported;
+void smmDCLRunReset() { clear(smmDCLSetupReported); clear(smmDCLRunVisited); clear(smmDCLRunUnknown); smmDCLRunPileVisits = 0; smmDCLRunVisitsAtRefresh = 0; smmDCLZeroConsec = 0; smmDCLZeroRun = 0; smmDCLGiantMissIn = 0; smmDCLGiantMissOut = 0; }
 // #392 2.1: daily resistance ceiling per element ("epoch|elem:have,...").
 string kSmmDCLResCeilingKey = "_smm.daily.crimboResCeiling";
 int [string] smmDCLResCeilings() {
@@ -2047,10 +2178,13 @@ return false;
 // Plan v5 2.2 (#471): with the turn split off, veins worth-most first and only at or above the floor.
 // A vein is worth kSmmDCSVeinGems x its gem's ask; vals gets each priced vein's value by position. A
 // vein with no element or no price is left out, as with the split on.
-string [int] smmDCLVeinsByValueFrom(string [int] veins,string [int] elems,float [string] ask,float floor,float [string] vals){
-float [int] vV;float g=smmDCLVeinYieldGemsNow();
+string [int] smmDCLVeinsByValueFrom(string [int] veins,string [int] elems,float [string] ask,float floor,float [string] vals,float g){
+float [int] vV;
 foreach i,pos in veins {string e=(elems contains i)?elems[i]:"";if (e==""||!(ask contains e)||ask[e]<=0.0) continue;vV[i]=smmDCLVeinValue(g,ask[e]);vals[pos]=vV[i];}
 return smmDCSRankVeinsFrom(veins,vV,floor,false);
+}
+string [int] smmDCLVeinsByValueFrom(string [int] veins,string [int] elems,float [string] ask,float floor,float [string] vals){
+	return smmDCLVeinsByValueFrom(veins,elems,ask,floor,vals,smmDCLVeinYieldGemsNow());
 }
 int [string] smmDCLTMNeed;float [string] smmDCLTRepl;int [string] smmDCLTPPrice;int [string] smmDCLTEff;
 int smmDCLMuseumNeedNow(string e){if (smmDTestMode&&(smmDCLTMNeed contains e)) return max(0,smmDCLTMNeed[e]);item g=smmDCItem(smmDCLElementGem(e));return g==$item[none]?0:max(0,smmDCMuseumGap(g));}
@@ -2861,7 +2995,7 @@ boolean smmDCLUseBanishForScoring(int gemMonsters, boolean alreadyBanished, bool
 }
 
 // #715: total Crimbonium pickaxes dropped this Crimbo for the 300 + 20*n pity
-// model. Only uses the exact formula when an explicit season baseline
+// model. Only uses the community estimate when an explicit season baseline
 // (crimboPickaxesDropped >= 0) is set; otherwise returns -1 so partial logs
 // stay on the conservative unknown fallback.
 int smmDCLPickaxesDroppedNow() {
@@ -3749,6 +3883,26 @@ string smmDCLMissingLocketLetters() { return smmDCLMissingLocketLetters(true); }
 void smmDCLLeave();
 string smmDCLMacro();
 void smmDCLCount(int before);
+SmmDCLTurn smmDCLNewTurn(string kind, string pos, string room, string elem);
+string smmDCLAcquiredText(int [string] got);
+
+void smmDCLFinishFree(SmmDCLTurn turn, string page, int meatBefore, float gemPrice, boolean won) {
+	if (!won) turn.kind = "failed";
+	turn.outcome = won ? "collected" : "failed";
+	turn.monster = last_monster().to_string();
+	turn.hpAfter = my_hp();
+	turn.meat = my_meat() - meatBefore;
+	int [string] got = smmDCLAcquired(page);
+	turn.items = smmDCLAcquiredText(got);
+	turn.realizedValue = max(0, turn.meat);
+	foreach name, qty in got {
+		if (name == "Crimbonium pickaxe") continue;
+		string elem = smmDCLGemNameToElement(name);
+		turn.realizedValue += qty * (elem == turn.element ? gemPrice : smmDCLItemValue(smmDCItem(name)));
+	}
+	smmDCLWrite(smmDEpoch() + "|" + my_turncount() + "|" + turn.pos, turn);
+}
+
 void smmDCLPrepCombatFamiliar(string task);
 string smmDCLCombatMaxSpecNow(string elem, boolean forFreeKill, boolean forLocket, string fkSource, boolean overdrunkWineglass);
 
@@ -3929,12 +4083,21 @@ void smmDCFreeKills() {
 			int turnsBefore = my_turncount();
 			int advBefore = my_adventures();
 			string trailBefore = get_property("lastAdventureTrail");
+			SmmDCLTurn fkTurn = smmDCLNewTurn("freekill", pickPos, pickRow.name, pickRow.element);
+			fkTurn.freeKillSource = fk;
+			float pity = smmDCLPickaxePityTerm(smmDCLPickaxesDroppedNow(), smmDCValue(smmDCItem("Crimbonium pickaxe")));
+			fkTurn.expectedEV = max(0.0, ev - pity + (pickRow.element == "physical" ? 0 : max(0, smmDSettingInt("crimboHealCost"))));
+			fkTurn.distance = smmDCLRoomDistanceNow(pickPos);
+			int fkMeat = my_meat();
+			float fkGem = smmDCLRoomGemValueNow(pickRow.element);
+			if (!smmDCLBeginAction(task, "freekill", pickPos, fkGem, forLocket ? "locket" : "free", ev, garboBase, "")) break;
 			string page = visit_url("crimbo26.php?action=adventure&pos=" + pickPos, false);
 			if (current_round() == 0 && !smmDCLWon(page) && !page.contains_text("fight.php")) {
 				smmDCLInvalidatePos(pickPos);
 				if (handling_choice()) smmDCLLeave();
 				boolean spentTurn = my_turncount() > turnsBefore || my_adventures() < advBefore;
 				if (spentTurn) smmDCLCount(turnsBefore);
+				smmDCLFinishFree(fkTurn, page, fkMeat, fkGem, false);
 				smmDCLFkStop("room " + pickPos + " did not start a fight", current_round() != 0 || handling_choice() || spentTurn);
 				break;
 			}
@@ -3942,6 +4105,7 @@ void smmDCFreeKills() {
 			// unapproved paid turn; stop with task problem so garbo does not run mid-combat (#370).
 			if (!smmDCLIsCrimboMonster(last_monster())) {
 				if (my_turncount() > turnsBefore || my_adventures() < advBefore) smmDCLCount(turnsBefore);
+				smmDCLFinishFree(fkTurn, page, fkMeat, fkGem, false);
 				smmDCLFkStop("unexpected non-Crimbo monster (" + last_monster() + ") at " + pickPos + "; stopping without spending a paid turn", true);
 				break;
 			}
@@ -3955,9 +4119,11 @@ void smmDCFreeKills() {
 			}
 			if (current_round() != 0 || handling_choice() || !smmDCLWon(page)) {
 				if (my_turncount() > turnsBefore || my_adventures() < advBefore) smmDCLCount(turnsBefore);
+				smmDCLFinishFree(fkTurn, page, fkMeat, fkGem, false);
 				smmDCLFkStop("combat did not finish cleanly at " + pickPos, true);
 				break;
 			}
+			smmDCLFinishFree(fkTurn, page, fkMeat, fkGem, true);
 			if (my_turncount() > turnsBefore || my_adventures() < advBefore) {
 				smmDCLCount(turnsBefore); // account for any unavoidable paid turn before stopping
 				smmDCLFkStop("unexpected paid turn spent during free kill (" + fk + "); stopping immediately", true);
@@ -4057,7 +4223,7 @@ boolean smmDCLDone() {
 
 // The host task while the labyrinth runs as a spend-down inside garbo.final or
 // diet.finish; "" in crimbo.labyrinth itself (#429).
-string smmDCLHostTask;
+
 // Whether a problem stop is charged to the running task (smmDTaskProblem). In
 // crimbo.labyrinth: always. Inside a host: only with a fight or choice open,
 // which garbo must not start on top of. Otherwise the stop key has already
@@ -4269,7 +4435,7 @@ void smmDCLLeave() {
 	}
 }
 
-boolean smmDCLMine(string pos, float rankedValue) {
+boolean smmDCLMine(string pos, float rankedValue, float yieldGems) {
 	int before = my_turncount();
 	int meat = my_meat();
 	SmmDCLTurn turn = smmDCLNewTurn("vein", pos, "", "");
@@ -4280,6 +4446,10 @@ boolean smmDCLMine(string pos, float rankedValue) {
 		smmDCLStop("an infernal chisel could not be taken off or closeted, and a vein would use it up; the labyrinth stops for today (closet or sell it by hand)", false);
 		return false;
 	}
+	string veinElem = (smmDCLMapCache contains pos) ? smmDCLMapCache[pos].element : "";
+	float price = rankedValue >= 0.0 && yieldGems > 0.0 ? rankedValue / yieldGems : (veinElem == "" ? -1.0 : smmDCLGemValue(veinElem));
+	float expected = rankedValue >= 0.0 ? rankedValue : (price > 0.0 ? price * yieldGems : -1.0);
+	if (!smmDCLBeginAction("crimbo.labyrinth", "vein", pos, price, "vein-" + yieldGems, expected, smmDCLFloorNow(), "")) return false;
 	visit_url("crimbo26.php?action=poi&pos=" + pos, false);
 	boolean mined = false;
 	string page = "";
@@ -4299,13 +4469,12 @@ boolean smmDCLMine(string pos, float rankedValue) {
 	turn.hpAfter = my_hp();
 	turn.poiType = "vein";
 	turn.tool = mined ? tool : ""; // plan v5 Definitions: the vein mean is kept with and without a tool
-	turn.yieldHalf = kSmmDCSVeinGems / 2.0;
+	turn.yieldHalf = yieldGems / 2.0;
 	turn.outcome = mined ? "collected" : "unknown";
 	if (smmDCLMapCache contains pos) {
 		turn.distance = smmDCLMapCache[pos].distance;
 		turn.element = smmDCLMapCache[pos].element;
-		float gv = turn.element != "" ? smmDCLGemValue(turn.element) : 0.0;
-		turn.expectedEV = rankedValue >= 0.0 ? rankedValue : (gv > 0.0 ? smmDCLVeinValue(kSmmDCSVeinGems, gv) : 0.0);
+		turn.expectedEV = max(0.0, expected);
 	}
 	if (!mined) turn.kind = "skip";
 	smmDCLWrite(smmDEpoch() + "|" + my_turncount() + "|" + pos, turn);
@@ -4314,7 +4483,7 @@ boolean smmDCLMine(string pos, float rankedValue) {
 	smmDCLNoteVisitTurns(my_turncount() > before); // plan v5 1.13
 	return mined;
 }
-boolean smmDCLMine(string pos) { return smmDCLMine(pos, -1.0); }
+boolean smmDCLMine(string pos) { return smmDCLMine(pos, -1.0, smmDCLVeinYieldGemsNow()); }
 
 int smmDCLGiantMisses; // Giant Vein coordinates with nothing there, this run
 float [string] smmDCLPileShort; // element -> nearest distance this run's outfit fell short at
@@ -4322,6 +4491,91 @@ float [string] smmDCLPileShort; // element -> nearest distance this run's outfit
 int smmDCLPileNeed(string page) {
 	matcher m = create_matcher("(?i)\\(requires ([0-9]+) [a-z]+ resistance\\)", page);
 	return m.find() ? m.group(1).to_int() : 0;
+}
+
+// Keep the raw requirement for choice safety, but never promote an unrelated
+// response into a resistance cutoff or a recorded observation.
+int smmDCLObservedNeed(string page, int choiceId, string elem, int need) {
+	if (need <= 0 || (choiceId != 0 && choiceId != 1652) || smmDCLPileElement(page) != elem) return 0;
+	return page.to_lower_case().contains_text("(requires " + need + " " + elem + " resistance)") ? need : 0;
+}
+
+// A disabled pile can show the normal label on a formless type=button
+// (KoL spells its disabled attribute "disable"). Parse just one active
+// choice form. Tokenize the attributes so an attribute value, a data-*
+// name or an input in a neighboring form can't supply any missing field.
+string [string] smmDCLPileAttrs(string raw) {
+	string [string] attrs;
+	string [string] invalid;
+	matcher m = create_matcher("\\G\\s+([a-zA-Z_:][-a-zA-Z_:0-9.]*)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'=<>]+))", raw);
+	int endAt = 0;
+	while (m.find()) {
+		string key = m.group(1).to_lower_case();
+		if ((attrs contains key) || key == "disable" || key == "disabled" || key.starts_with("form") || key.starts_with("on")) return invalid;
+		attrs[key] = m.group(2) + m.group(3) + m.group(4);
+		endAt = m.end();
+	}
+	if (!create_matcher("^\\s*/?\\s*$", raw.substring(endAt)).find()) return invalid;
+	return attrs;
+}
+
+boolean smmDCLPileLabel(string label) {
+	return create_matcher("(?i)^pick them up(?: \\(1(?: adventure)?\\))?$", label).find();
+}
+
+int smmDCLPileOptionFrom(string page, int choiceId, string elem, string [int] options) {
+	if (choiceId != 1652 || elem == "" || smmDCLPileNeed(page) > 0) return 0;
+	// Exclude examples and script text, and refuse unsupported disabled containers.
+	string html = replace_all(create_matcher("(?is)<!--.*?-->|<script\\b[^>]*>.*?</script>", page), "");
+	matcher title = create_matcher("(?i)\\bA Pile of (Hot|Cold|Stench|Spooky|Sleaze) Gems\\b", html);
+	if (!title.find() || title.group(1).to_lower_case() != elem || title.find() || create_matcher("(?is)<(?:fieldset|template)\\b", html).find()) return 0;
+	matcher labels = create_matcher("(?is)<(?:input|button)\\b[^>]*\\bpick them up\\b", html);
+	if (!labels.find() || labels.find()) return 0;
+	matcher tags = create_matcher("(?is)<(/?form|input|button)\\b([^>]*)>", html);
+	boolean inside = false;
+	boolean valid = false;
+	string [string] hidden;
+	boolean [string] seenOptions;
+	int pick = 0;
+	boolean positive = false;
+	while (tags.find()) {
+		string tag = tags.group(1).to_lower_case();
+		if (tag == "form") {
+			if (inside) return 0;
+			inside = true;
+			clear(hidden);
+			string [string] attrs = smmDCLPileAttrs(tags.group(2));
+			valid = (attrs["action"] == "choice.php" || attrs["action"] == "/choice.php") && attrs["method"].to_lower_case() == "post";
+			positive = false;
+		} else if (tag == "/form") {
+			if (!inside) return 0;
+			if (hidden contains "option") {
+				if (seenOptions contains hidden["option"]) return 0;
+				seenOptions[hidden["option"]] = true;
+			}
+			if (positive) {
+				if (!valid || pick > 0 || hidden["pwd"] == "" || hidden["whichchoice"] != "1652"
+						|| !create_matcher("^[1-9][0-9]?$", hidden["option"]).find()) return 0;
+				pick = hidden["option"].to_int();
+			}
+			inside = false;
+		} else {
+			string [string] input = smmDCLPileAttrs(tags.group(2));
+			string kind = input["type"].to_lower_case();
+			if (smmDCLPileLabel(input["value"])) {
+				if (!inside || tag != "input" || kind != "submit" || positive) return 0;
+				positive = true;
+			} else if (inside) {
+				string key = input["name"];
+				if (tag != "input" || kind != "hidden" || (key != "pwd" && key != "option" && key != "whichchoice")
+						|| (hidden contains key)) valid = false;
+				else hidden[key] = input["value"];
+			}
+		}
+	}
+	if (inside || pick == 0 || !(options contains pick) || !smmDCLPileLabel(options[pick])) return 0;
+	foreach option, label in options if (option != pick && smmDCLPileLabel(label)) return 0;
+	return pick;
 }
 
 // Positive already-looted text matcher (unpopulated until PR 1a Day-1
@@ -4394,6 +4648,11 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	int before = my_turncount();
 	int meat = my_meat();
 	SmmDCLTurn turn = smmDCLNewTurn("pile", pile.pos, "", pile.element);
+	float price = pile.gems > 0.0 ? pile.value / pile.gems : -1.0;
+	string source = pile.giant ? "giant" : "pile";
+	if (!smmDCLBeginAction("crimbo.labyrinth", source, pile.pos, price,
+		pile.giant ? "giant" : (smmDCPNeed(pile.pos) > 0 ? "listed" : "estimated"),
+		pile.value, smmDCLFloorNow(), "")) return "unsafe";
 	string first = visit_url("crimbo26.php?action=poi&pos=" + pile.pos, false);
 	boolean picked = false;
 	boolean opened = handling_choice();
@@ -4413,12 +4672,20 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	boolean giantNew = pile.giant && smmDCLGiantNewOn();
 	boolean bonanzaUsed = giantNew && smmDCLBonanzaUsedPage(first); // today's take is used: nothing to click
 	if (opened && !(need > 0 && have < need) && !bonanzaUsed) {
-		if (pile.giant) smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein options:" + optsText);
-		foreach option, text in available_choice_options() {
-			if (!create_matcher(pile.giant ? "(?i)\\b(take a bunch|mine)\\b" : "(?i)\\bpick them up\\b", text).find()) continue;
-			page = run_choice(option);
-			picked = true;
-			break;
+		if (pile.giant) {
+			smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein options:" + optsText);
+			foreach option, text in available_choice_options() {
+				if (!create_matcher("(?i)\\b(take a bunch|mine)\\b", text).find()) continue;
+				page = run_choice(option);
+				picked = true;
+				break;
+			}
+		} else {
+			int pick = smmDCLPileOptionFrom(first, choiceId, pile.element, available_choice_options());
+			if (pick > 0) {
+				page = run_choice(pick);
+				picked = true;
+			}
 		}
 	}
 	smmDCLLeave();
@@ -4430,8 +4697,13 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	boolean looted = picked && acquiredCount > 0;
 	string outcome = smmDCLClassifyPile(first + "\n" + page, opened, choiceId, optsText, need, have,
 		looted ? acquiredCount : 0, current_round(), have_effect($effect[Beaten Up]) > 0, my_hp(), hpFloor, handling_choice());
+	if (!pile.giant && need > 0) {
+		need = smmDCLObservedNeed(first, choiceId, pile.element, need);
+		if (need == 0 && outcome == "resistance_short") outcome = "unknown";
+	}
 	boolean isShort = outcome == "resistance_short";
 	if (isShort) {
+		if (!pile.giant && need > 0) smmDCPList[pile.pos] = need;
 		string shortKey = (pile.giant ? "giant:" : "") + pile.element;
 		smmDLog("crimbo.labyrinth", "NOTE", "the " + (pile.giant ? "Giant Vein" : pile.element + " pile") + " at " + pile.pos + " needs " + need + " " + pile.element + " resistance, the outfit has " + have.to_int());
 		// distance says nothing about a listed pile's need, so only unlisted ones set the cutoff
@@ -4585,10 +4857,15 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	float preRoomGemVal = smmDCLRoomGemValueNow(room.element);
 	SmmDCLTurn turn = smmDCLNewTurn("fight", room.pos, room.name, room.element);
 	string trailBefore = get_property("lastAdventureTrail");
+	turn.distance = smmDCLRoomDistanceNow(room.pos);
+	float expectedTotal = smmDCLValueOf(room, preRoomGemVal);
+	float pickaxeTerm = smmDCLPickaxePityTerm(smmDCLPickaxesDroppedNow(), smmDCValue(smmDCItem("Crimbonium pickaxe")));
+	if (!smmDCLBeginAction(task, "fight", room.pos, preRoomGemVal, "room", expectedTotal, smmDCLFloorNow(), "")) return false;
 	string page = visit_url("crimbo26.php?action=adventure&pos=" + room.pos, false);
 	if (current_round() == 0 && !smmDCLWon(page) && !page.contains_text("fight.php")) {
 		if (handling_choice()) smmDCLLeave();
 		smmDCLCount(before);
+		smmDCLFinishFree(turn, page, meat, preRoomGemVal, false);
 		smmDCLStop("the room at " + room.pos + " did not start a fight", true);
 		return false;
 	}
@@ -4622,8 +4899,15 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	// an auto-attack can win the fight on the first page; then there is no combat to run
 	if (!autoWon) page += smmGateRunCombat(fightMacro); // keeps round-0 drops
 	smmDCLCount(before);
+	turn.freeKillSource = activeBanisher;
 	if (activeBanisher != "" && !smmDCLWon(page) && current_round() == 0 && !handling_choice() && is_banished(banishTarget)) {
 		smmDSet(kSmmDCLBanishCountKey, (smmDGet(kSmmDCLBanishCountKey).to_int() + 1).to_string());
+		turn.kind = "banish";
+		turn.outcome = "banished";
+		turn.hpAfter = my_hp();
+		turn.meat = my_meat() - meat;
+		turn.items = smmDCLAcquiredText(smmDCLAcquired(page));
+		smmDCLWrite(smmDEpoch() + "|" + my_turncount() + "|" + room.pos, turn);
 		smmDLog(task, "NOTE", "banished " + turn.monster + " at " + room.pos + " (" + room.name + ") with " + activeBanisher);
 		if (my_hp() < floor) {
 			smmDCLStop("HP " + my_hp() + " under the floor of " + floor + " after banishing in " + room.name, true);
@@ -4638,8 +4922,8 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	// Record non-jackpot expected & realized value on the same gross (pre-heal)
 	// cost basis for the 20-fight drift breaker (#370).
 	float healCost = room.element != "physical" ? smmDSettingInt("crimboHealCost").to_float() : 0.0;
-	float expectedTotal = smmDCLValueOf(room, preRoomGemVal);
-	float pickaxeTerm = smmDCLPickaxePityTerm(smmDCLPickaxesDroppedNow(), smmDCValue(smmDCItem("Crimbonium pickaxe")));
+	turn.outcome = smmDCLWon(page) && current_round() == 0 && !handling_choice() ? "collected" : "failed";
+	if (turn.outcome == "failed") turn.kind = "failed";
 	turn.expectedEV = max(0.0, expectedTotal - pickaxeTerm + healCost);
 	float realized = max(0, turn.meat).to_float();
 	foreach itemName, qty in acquired {
@@ -4711,7 +4995,8 @@ boolean smmDCLDriftNow(string epoch) {
 	smmDCLReadLog();
 	string [int] keys;
 	string prefix = epoch + "|";
-	foreach k, t in smmDCLLog if (k.starts_with(prefix) && t.kind == "fight" && t.expectedEV > 0) keys[count(keys)] = k;
+	if (!smmDCLLoadActions(false)) return true;
+	foreach k, t in smmDCLLog if (k.starts_with(prefix) && t.kind == "fight" && t.expectedEV > 0 && (!(smmDCLObservedTurns contains k) || smmDCLObservedTurns[k] > 0)) keys[count(keys)] = k;
 	if (count(keys) < 40) return false;
 	sort keys by smmDCLLogTurn(value);
 	float [int] sumExp = {0: 0.0, 1: 0.0};
@@ -4758,7 +5043,19 @@ float smmDCLBestTailXFrom(string [int] veins, float [string] ranked) {
 	foreach i, pos in veins if (ranked contains pos) { any = true; if (ranked[pos] > b) b = ranked[pos]; }
 	return any ? max(0.0, b) : -1.0;
 }
-void smmDCLNoteTailXNow(string [int] veins, float [string] ranked) { float x = smmDCLBestTailXFrom(veins, ranked); if (x >= 0.0) smmDSet(kSmmDCLTailXKey, smmDCLTailXFormat(now_to_int() / 1000, x)); }
+string smmDCLVeinReviewFrom(string day, float best) {
+	if (day != "20261228" || best <= 0.0) return "";
+	return "Dec 28 room review only: best vein " + round(best)
+		+ (best < 6000.0 ? " below 6000, review room candidates" : " meets 6000, require Q7 bone evidence and room advantage over 1000")
+		+ ". No change to crimboTurnSplit.";
+}
+
+void smmDCLNoteTailXNow(string [int] veins, float [string] ranked) {
+	float x = smmDCLBestTailXFrom(veins, ranked);
+	if (x >= 0.0) smmDSet(kSmmDCLTailXKey, smmDCLTailXFormat(now_to_int() / 1000, x));
+	string review = smmDCLVeinReviewFrom(smmGameDate(), x);
+	if (review != "") smmDLog("crimbo.labyrinth", "NOTE", review);
+}
 string smmDCDietTailXArgNow() { return " tailx=" + smmDCLTailXFrom(smmDGet(kSmmDCLTailXKey), now_to_int() / 1000); }
 
 string smmDCDietStoreArgsNow(){
@@ -5671,125 +5968,72 @@ if (prg||smmDGet(kSmmDCLSplitKey)!=sk0){sB[0]=smmDCLRefreshSplitNow(task,bnd,sB[
 return 0;
 }
 
-// Active Waters of * and Helletype effects currently on the character (#715).
-boolean [string] smmDCLActiveTubEffectsNow() {
-	boolean [string] active;
-	foreach effName in $strings[Waters of Cocytus, Waters of Acheron, Waters of Pyriphlegethon, Waters of Lethe, Waters of Styx, Hot Stuff, Enigmaphobia] {
-		effect ef = effName.to_effect();
-		if (ef != $effect[none] && have_effect(ef) > 0) active[effName] = true;
-	}
-	return active;
+// v7: classify normalized, sanitized evidence offline. A positive result
+// describes one candidate form only. No caller may submit it. No native
+// field name has been established for the terminal, so require evidence
+// for its field as a separate input rather than guessing word vs code.
+int smmDCLSetupOptionFrom(SmmDCLMapRow row, string pos, int choiceId, string title, string form,
+		string verifiedInput, boolean fresh, boolean automated) {
+	if (!fresh || automated || row.spent || !smmDCPValidPosition(pos) || row.x + "," + row.y != pos || title != row.poiTitle) return 0;
+	boolean terminal = choiceId == 1661;
+	if (terminal) {
+		if (pos != "-9,0" || row.poiKey != "helletype" || title != "The Helletype Terminal"
+				|| !create_matcher("^[a-zA-Z][a-zA-Z0-9_]*$", verifiedInput).find()) return 0;
+	} else if (choiceId != 1646 || row.poiKey != "hottub" || smmDCLTubEffectName(row.element) == ""
+			|| title != "A " + row.element.char_at(0).to_upper_case() + row.element.substring(1) + " Tub") return 0;
+	// Deliberately narrow fixture format: single POST, enabled controls only.
+	string pattern = "^<form action=\"choice\\.php\" method=\"post\">\\s*"
+		+ "<input type=\"hidden\" name=\"whichchoice\" value=\"" + choiceId + "\">\\s*"
+		+ "<input type=\"hidden\" name=\"option\" value=\"([1-9][0-9]?)\">\\s*"
+		+ (terminal ? "<input type=\"text\" name=\"" + verifiedInput + "\">\\s*" : "")
+		+ "<input type=\"submit\" value=\"" + (terminal ? "Press Enter" : "Why not!") + " \\(1 Adventure\\)\">\\s*</form>$";
+	matcher m = create_matcher(pattern, form);
+	return m.find() ? m.group(1).to_int() : 0;
 }
 
-// Positive choice option matcher for Elemental Tubs (#715): rejects any
-// leave/cancel option and returns an affirmative entry/soak option, or 0 on
-// unexpected choices (never submits an arbitrary option).
-int smmDCLTubChoiceOptionFrom(string [int] opts) {
-	foreach option, text in opts {
-		if (create_matcher("(?i)\\b(leave|walk away|go back|back away|never ?mind|cancel)\\b", text).find())
-			continue;
-		if (create_matcher("(?i)\\b(soak|dip|enter|relax|get in|hop in|climb in)\\b", text).find())
-			return option;
-	}
-	return 0;
+// Both the old day:ascension:player and the day:player format consume
+// one attempt across ascensions. Unknown nonempty markers fail closed.
+boolean smmDCLTerminalHeld(string marker, string day, string player) {
+	if (marker == "") return false;
+	matcher m = create_matcher("^([0-9]{8}):(?:[0-9]+:)?([0-9]+)$", marker);
+	return !m.find() || (m.group(1) == day && m.group(2) == player);
 }
 
-// Positive page identity check for The Helletype Terminal (-9,0) (#715).
-boolean smmDCLHelletypePageOk(string page) {
-	return create_matcher("(?i)helletype", page).find();
+boolean [string] smmDCLSetupBlockedNow() {
+	boolean [string] blocked;
+	foreach name in $strings[Waters of Cocytus, Waters of Acheron, Waters of Pyriphlegethon, Waters of Lethe, Waters of Styx, Hot Stuff, Enigmaphobia, Cool Puzz] {
+		effect ef = name.to_effect();
+		if (ef == $effect[none] || ef.to_string() != name || have_effect(ef) > 0) blocked[name] = true;
+	}
+	return blocked;
 }
 
-// Visit an Elemental Tub or The Helletype Terminal (-9,0) (#715).
-// Preserves no-rest and HP safety guards; works while overdrunk.
-boolean smmDCLVisitTub(string task, SmmDCLTubPlan plan, int hpFloor) {
-	if (plan.pos == "") return false;
-	if (!smmDCLCheckNoRestSpent("tub pre-check")) return false;
-	if (current_round() != 0 || handling_choice()) {
-		smmDCLStop("a fight or choice was already open before visiting " + plan.pos, true);
-		return false;
-	}
-	if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) {
-		smmDCLStop("within rollover buffer", false);
-		return false;
-	}
-	if (have_effect($effect[Beaten Up]) > 0) {
-		smmDCLStop("Beaten Up before visiting tub at " + plan.pos, true);
-		return false;
-	}
-	if (my_hp() < min(my_maxhp(), hpFloor * 2) && !smmSpendRestoreOwnedHP(min(my_maxhp(), hpFloor * 2))) {
-		smmDCLStop("HP recovery before tub visit failed (" + my_hp() + " HP)", true);
-		return false;
-	}
-	if (!smmDCLCheckNoRestSpent("tub HP restore")) return false;
-	int before = my_turncount();
-	int meat = my_meat();
-	SmmDCLTurn turn = smmDCLNewTurn("tub", plan.pos, "", plan.tubElement);
-	turn.distance = plan.distance;
-	turn.poiType = plan.isHelletype ? "helletype" : "hottub";
-	turn.expectedEV = plan.netGain;
-	string page = visit_url("crimbo26.php?action=poi&pos=" + plan.pos, false);
-	boolean htChoiceOpened = false;
-	if (plan.isHelletype) {
-		if (handling_choice() && smmDCLHelletypePageOk(page)) {
-			htChoiceOpened = true;
-			int ch = last_choice();
-			page += visit_url("choice.php?whichchoice=" + ch + "&option=1&word=" + url_encode(plan.helletypeCmd) + "&pwd", true);
-		}
-	} else {
-		if (handling_choice()) {
-			int pickOpt = smmDCLTubChoiceOptionFrom(available_choice_options());
-			if (pickOpt > 0) page += run_choice(pickOpt);
-		}
-	}
-	smmDCLLeave();
-	smmDCLCount(before);
-	effect ef = plan.effectName.to_effect();
-	boolean hasEff = ef != $effect[none] && have_effect(ef) > 0;
-	if (plan.isHelletype) {
-		if (hasEff || my_turncount() > before || create_matcher("(?i)already used|come back tomorrow", page).find())
-			smmDSet(kSmmDCLHelletypeKey, smmDEpoch());
-		if (!htChoiceOpened || (!hasEff && !page.contains_text("You acquire an effect")))
-			smmDCLInvalidatePos(plan.pos);
-	} else {
-		if (smmDCLMapCache contains plan.pos) smmDCLMapCache[plan.pos].spent = true;
-		smmDCLInvalidatePos(plan.pos);
-	}
-	turn.meat = my_meat() - meat;
-	turn.hpAfter = my_hp();
-	turn.outcome = (hasEff || my_turncount() > before) ? "collected" : "unknown";
-	smmDCLWriteFree(smmDEpoch() + "|" + my_turncount() + "|" + plan.pos, turn);
-	if (!smmDCLCheckNoRestSpent("tub visit")) return false;
-	if (current_round() != 0 || handling_choice()) {
-		smmDCLStop("leaving the " + (plan.isHelletype ? "Helletype Terminal" : "tub") + " at " + plan.pos + " left a fight or choice open", true);
-		return false;
-	}
-	if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) {
-		smmDCLStop("visiting " + plan.pos + " left " + my_hp() + " HP", true);
-		return false;
-	}
-	boolean gotEff = plan.isHelletype ? (hasEff || (ef == $effect[none] && my_turncount() > before && page.contains_text("You acquire an effect"))) : (hasEff || my_turncount() > before);
-	smmDLog(task, "NOTE", "visited " + (plan.isHelletype ? ("The Helletype Terminal (" + plan.helletypeCmd + ")") : (plan.tubElement + " tub at " + plan.pos + " (dist " + plan.distance.to_int() + ")"))
-		+ " for " + plan.effectName + " (+" + plan.estBonus + " est res, " + plan.unlockedPiles + " piles, net +" + round(plan.netGain) + ")");
-	return gotEff;
-}
-
-// Before deferring a resistance-short pile, check if an outer-rim Elemental Tub
-// (or unused Helletype Terminal) unlocks enough value net of the 1-turn cost (#715).
-boolean smmDCLTryTubForShortPile(string task, string elem, string triggerPos, int need, int haveBefore,
-		SmmDCLPile [int] piles, float floor, int budget, int hpFloor) {
-	if (!smmDSettingBool("crimboTubs") || !smmDCLHasLiveMap() || need <= haveBefore || budget < 2) return false;
-	int [string] listNeeds;
+// The ordinary, split and overdrunk paths all end here. There is no setup
+// request, choice submission, outfit change, or speculative pile retry.
+// Limit the cost of scanning the map to one example per element per run.
+void smmDCLReportShortPile(string task, string elem, string triggerPos, int need, int haveBefore,
+		SmmDCLPile [int] piles, float turnFloor, int budget) {
+	boolean baths = smmDSettingBool("crimboTubs");
+	boolean terminal = smmDSettingBool("crimboHelletype") && !smmDCLTerminalHeld(smmDGet(kSmmDCLHelletypeKey), smmGameDate(), my_id());
+	if ((!baths && !terminal) || !smmDCLMapLoaded || need <= haveBefore || budget < 2 || (smmDCLSetupReported contains elem)) return;
+	smmDCLSetupReported[elem] = true;
+	int [string] needs;
+	int [string] dressed;
 	foreach i, p in piles {
-		int ln = p.giant ? 0 : smmDCPNeed(p.pos);
-		if (ln > 0) listNeeds[p.pos] = ln;
+		if (p.giant || smmDCPNeed(p.pos) <= 0) continue;
+		needs[p.pos] = smmDCPNeed(p.pos);
+		if (!(dressed contains p.element)) dressed[p.element] = numeric_modifier(p.element + " Resistance").to_int();
 	}
-	if (triggerPos != "" && need > 0) listNeeds[triggerPos] = need;
-	boolean helletypeUsed = smmDGet(kSmmDCLHelletypeKey) == smmDEpoch();
-	SmmDCLTubPlan plan = smmDCLChooseTubFrom(smmDCLMapRows(), piles, listNeeds, elem, haveBefore, need, floor, budget,
-		smmDCLInvalidSet(), smmDCLActiveTubEffectsNow(), helletypeUsed);
-	if (plan.pos == "") return false;
-	if (!smmDCLVisitTub(task, plan, hpFloor)) return false;
-	return numeric_modifier(elem + " Resistance").to_int() > haveBefore;
+	needs[triggerPos] = need;
+	dressed[elem] = haveBefore;
+	// Current outfit already includes free buffs. Reserve one further
+	// alternative turn as a sensitivity margin for the single daily word.
+	SmmDCLTubPlan plan = smmDCLChooseTubFrom(smmDCLMapCache, piles, needs, dressed, smmDCLFeelPeacefulReady() ? 2 : 0,
+		turnFloor, budget, smmDCLInvalidSet(), smmDCLSetupBlockedNow(), baths, terminal, turnFloor);
+	string result = plan.pos == "" ? "no supported improvement" : plan.effectName + " at " + plan.pos
+		+ (plan.isHelletype ? " (" + plan.helletypeCmd + ", one extra turn reserved)" : "") + ", "
+		+ plan.unlockedPiles + " piles, estimated net +" + round(plan.netGain);
+	smmDLog(task, "NOTE", "resistance setup (report only, current outfit): " + triggerPos + " " + elem + " " + haveBefore + "/" + need + ", " + result);
 }
 
 void smmDCLRunCore(string task, boolean bounded, int stopAt) {
@@ -5884,7 +6128,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 					taintedElem[act.element] = true; continue;
 				}
 				int turnsBeforeVein = my_turncount();
-				boolean mined = smmDCLMine(act.pos, act.value);
+				boolean mined = smmDCLMine(act.pos, act.value, kSmmDCSVeinGems);
 				smmDCLInvalidatePos(act.pos);
 				if (!mined) failedVeins[act.pos] = true;
 				if (atTie && my_turncount() > turnsBeforeVein) { smmDCLNoteTieTurn(); pileTies = smmDCLTiesUsedNow(); }
@@ -5933,13 +6177,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			if (!smmDCLCheckNoRestSpent("pile dress")) return;
 			int dressedRes = numeric_modifier(pile.element + " Resistance").to_int();
 			if (!pile.giant && smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) {
-				boolean tubOk = smmDCLTryTubForShortPile(task, pile.element, pile.pos, listNeed, dressedRes, worthCheck, uFloor, preAttemptBudget, hpFloor);
-				if (smmDGet(kSmmDCLStopKey) != "") return;
-				if (tubOk) {
-					dressedRes = numeric_modifier(pile.element + " Resistance").to_int();
-					preAttemptBudget = smmDCLActiveStepBudget(bounded, stopAt);
-					remove smmDCLPileShort[shortKey]; remove shortHaveByKey[shortKey]; remove shortCapByKey[shortKey];
-				}
+				smmDCLReportShortPile(task, pile.element, pile.pos, listNeed, dressedRes, worthCheck, uFloor, preAttemptBudget);
 			}
 			if (smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) { // #411/#432: no visit, the page would only say no
 				batchDeferred[pile.pos] = smmDCLFormatResDefer(pile.element, listNeed, dressedRes, smmDCLResCapabilityScore(pile.element));
@@ -5988,19 +6226,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 				int tubNeed = smmDCLDeferredNeed(defReason);
 				int tubHave = numeric_modifier(pile.element + " Resistance").to_int();
 				if (tubNeed > tubHave) {
-					boolean tubOk = smmDCLTryTubForShortPile(task, pile.element, pile.pos, tubNeed, tubHave, worthCheck, uFloor, smmDCLActiveStepBudget(bounded, stopAt), hpFloor);
-					if (smmDGet(kSmmDCLStopKey) != "") return;
-					if (tubOk && numeric_modifier(pile.element + " Resistance").to_int() >= tubNeed) {
-						smmDCLClearDeferred(pile.pos); remove smmDCLPileShort[shortKey]; remove shortHaveByKey[shortKey]; remove shortCapByKey[shortKey];
-						int turnsBeforeTubRetry = my_turncount();
-						string tubRetryOut = smmDCLPickPileOutcome(pile, hpFloor);
-						if (atTie && my_turncount() > turnsBeforeTubRetry) { smmDCLNoteTieTurn(); pileTies = smmDCLTiesUsedNow(); }
-						if (!smmDCLCheckNoRestSpent("tub pile retry")) return;
-						if (current_round() != 0 || handling_choice()) { smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true); return; }
-						if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a gem pile left " + my_hp() + " HP", true); return; }
-						if (smmDGet(kSmmDCLStopKey) != "") return;
-						if (tubRetryOut == "collected") collectedNow = true;
-					}
+					smmDCLReportShortPile(task, pile.element, pile.pos, tubNeed, tubHave, worthCheck, uFloor, smmDCLActiveStepBudget(bounded, stopAt));
 				}
 			}
 			if (!collectedNow) {
@@ -6080,13 +6306,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		if (!smmDCLCheckNoRestSpent("pile dress")) return;
 		int dressedRes = numeric_modifier(pile.element + " Resistance").to_int();
 		if (!pile.giant && smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) {
-			boolean tubOk = smmDCLTryTubForShortPile(task, pile.element, pile.pos, listNeed, dressedRes, piles, pileFloor.to_float(), preAttemptBudget, hpFloor);
-			if (smmDGet(kSmmDCLStopKey) != "") return;
-			if (tubOk) {
-				dressedRes = numeric_modifier(pile.element + " Resistance").to_int();
-				preAttemptBudget = smmDCLActiveStepBudget(bounded, stopAt);
-				remove smmDCLPileShort[shortKey]; remove shortHaveByKey[shortKey]; remove shortCapByKey[shortKey];
-			}
+			smmDCLReportShortPile(task, pile.element, pile.pos, listNeed, dressedRes, piles, pileFloor.to_float(), preAttemptBudget);
 		}
 		if (smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) { // #411: no visit, the page would only say no
 			batchDeferred[pile.pos] = smmDCLFormatResDefer(pile.element, listNeed, dressedRes, smmDCLResCapabilityScore(pile.element));
@@ -6152,22 +6372,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			int tubNeed = smmDCLDeferredNeed(defReason);
 			int tubHave = numeric_modifier(pile.element + " Resistance").to_int();
 			if (tubNeed > tubHave) {
-				boolean tubOk = smmDCLTryTubForShortPile(task, pile.element, pile.pos, tubNeed, tubHave, piles, pileFloor.to_float(), smmDCLActiveStepBudget(bounded, stopAt), hpFloor);
-				if (smmDGet(kSmmDCLStopKey) != "") return;
-				if (tubOk && numeric_modifier(pile.element + " Resistance").to_int() >= tubNeed) {
-					smmDCLClearDeferred(pile.pos); remove smmDCLPileShort[shortKey]; remove shortHaveByKey[shortKey]; remove shortCapByKey[shortKey];
-					int turnsBeforeTubRetry = my_turncount();
-					string tubRetryOut = smmDCLPickPileOutcome(pile, hpFloor);
-					finOut = tubRetryOut;
-					if (atTie && my_turncount() > turnsBeforeTubRetry) {
-						smmDCLNoteTieTurn();
-						pileTies = smmDCLTiesUsedNow();
-					}
-					if (!smmDCLCheckNoRestSpent("tub pile retry")) return;
-					if (current_round() != 0 || handling_choice()) { smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true); return; }
-					if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a gem pile left " + my_hp() + " HP", true); return; }
-					if (smmDGet(kSmmDCLStopKey) != "") return;
-				}
+				smmDCLReportShortPile(task, pile.element, pile.pos, tubNeed, tubHave, piles, pileFloor.to_float(), smmDCLActiveStepBudget(bounded, stopAt));
 			}
 		}
 		if (smmDCLPileRefreshAfterFrom(smmDCLSplitOn(), finOut, pNeed0, smmDCLSplitOn() ? smmDCLMuseumNeedNow(pile.element) : 0)) break;
@@ -6211,6 +6416,8 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		if (vr==2){stopAt=smmDCLRefreshSplitNow(task,bounded,stopAt,kSmmDCVaporAdventures);pileFloor=smmDCLFloorIntNow();if (smmDCLSplitOn()&&smmDCLHasPilesNow()){restartFromPiles=true;break;}}
 	}
 	float [string] veinRankedVal;
+	// A new sample may change the mean partway through this batch.
+	float batchYield = (usingLiveMap && smmDCLSplitOn()) ? kSmmDCSVeinGems : smmDCLVeinYieldGemsNow();
 	if (usingLiveMap&&smmDCLSplitOn()){
 		int oB=smmDCLActiveOtherBudget(bounded,stopAt);float [int] vV;float [int] rV;int [int] rC;smmDCLJointOtherNow(veins,oB,-1000000000.0,vV,rV,rC);
 		foreach vi, vpos in veins if (vV contains vi) veinRankedVal[vpos] = vV[vi];
@@ -6220,7 +6427,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	} else if (usingLiveMap&&smmDSettingBool("crimboVeinFloor")){ // plan v5 2.2 (#471): the split off still mines by value, at or above the turn value
 		string [int] vEl=smmDCLVeinElemsFrom(veins);float [string] vAsk;
 		foreach vi,e in vEl if (e!=""&&!(vAsk contains e)) vAsk[e]=smmDCLGemRawAskNow(e);
-		float vF=smmDCEffectiveTurnValue().to_float();string [int] rk=smmDCLVeinsByValueFrom(veins,vEl,vAsk,vF,veinRankedVal);
+		float vF=smmDCEffectiveTurnValue().to_float();string [int] rk=smmDCLVeinsByValueFrom(veins,vEl,vAsk,vF,veinRankedVal,batchYield);
 		smmDLog(task,"NOTE","veins by value: "+count(rk)+"/"+count(veins)+" >= "+round(vF)+(count(rk)>0?" (best "+rk[0]+" at "+round(veinRankedVal[rk[0]])+")":""));smmDCLNoteTailXNow(veins,veinRankedVal);veinFloorHeld=smmDCLVeinFloorHeldFrom(veins,veinRankedVal,vF);veins=rk; // held: a priced vein of this pass under the floor (an unpriced one is only left out)
 	}
 	string [int] left;
@@ -6257,7 +6464,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		}
 		if (smmDCLActiveOtherBudget(bounded, stopAt) <= 0 || current_round() != 0 || handling_choice()) { left[count(left)] = pos; continue; }
 		int vNeed0 = (usingLiveMap && smmDCLSplitOn() && (veinRows contains pos)) ? smmDCLMuseumNeedNow(veinRows[pos].element) : 0;
-		int t0V = my_turncount(); boolean minedOk = smmDCLMine(pos, (veinRankedVal contains pos) ? veinRankedVal[pos] : -1.0);
+		int t0V = my_turncount(); boolean minedOk = smmDCLMine(pos, (veinRankedVal contains pos) ? veinRankedVal[pos] : -1.0, batchYield);
 		if (usingLiveMap) smmDCLInvalidatePos(pos);
 		if (!minedOk) failedVeins[pos] = true;
 		if (current_round() != 0 || handling_choice()) {
@@ -6584,6 +6791,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 			boolean bestPoiIsVein = false;
 			SmmDCLPile bestPile;
 			string bestVeinPos = "";
+			float overdrunkYield = smmDCLVeinYieldGemsNow();
 			SmmDCLPile [int] livePiles;
 			if (smmDCLHasLiveMap()) {
 				livePiles = smmDCLExecutablePiles();
@@ -6596,7 +6804,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 				float [string] vAsk;
 				foreach vi, e in vEl if (e != "" && !(vAsk contains e)) vAsk[e] = smmDCLGemRawAskNow(e);
 				float [string] vVals;
-				veins = smmDCLVeinsByValueFrom(veins, vEl, vAsk, floorVal, vVals);
+				veins = smmDCLVeinsByValueFrom(veins, vEl, vAsk, floorVal, vVals, overdrunkYield);
 				foreach i, vpos in veins {
 					if (triedPos contains vpos) continue;
 					float vv = (vVals contains vpos) ? vVals[vpos] : -1.0;
@@ -6623,7 +6831,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 					clear(econDeferredPos);
 					if (!smmDCLOverdrunkCanContinue(spentHere, maxTurns)) break;
 					int advBefore = my_adventures();
-					smmDCLMine(bestVeinPos, bestPoiVal);
+					smmDCLMine(bestVeinPos, bestPoiVal, overdrunkYield);
 					smmDCLInvalidatePos(bestVeinPos);
 					spentHere += max(0, advBefore - my_adventures());
 					if (smmDGet(kSmmDCLStopKey) != "" || current_round() != 0 || handling_choice()) break;
@@ -6650,11 +6858,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 					float tubFloor = max(floorVal, max(wineglassOk ? bestRoomVal : 0.0, altPoiVal));
 					if (!bestPile.giant && smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) {
 						if (!smmDCLOverdrunkCanContinue(spentHere, maxTurns)) break;
-						int advBeforeTub = my_adventures();
-						boolean tubOk = smmDCLTryTubForShortPile(task, bestPile.element, bestPile.pos, listNeed, dressedRes, tubCands, tubFloor, remTurns, hpFloor);
-						spentHere += max(0, advBeforeTub - my_adventures());
-						if (!smmDCLOverdrunkCanContinue(spentHere, maxTurns)) break;
-						if (tubOk) dressedRes = numeric_modifier(bestPile.element + " Resistance").to_int();
+						smmDCLReportShortPile(task, bestPile.element, bestPile.pos, listNeed, dressedRes, tubCands, tubFloor, remTurns);
 					}
 					if (smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) {
 						// Temporarily defer if a competing higher-value action raised tubFloor; otherwise mark tried.
@@ -6695,17 +6899,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 						int tubHave = numeric_modifier(bestPile.element + " Resistance").to_int();
 						int remAfterPile = min(maxTurns - spentHere, my_adventures());
 						if (tubNeed > tubHave && remAfterPile >= 2) {
-							int advBeforeTub = my_adventures();
-							boolean tubOk = smmDCLTryTubForShortPile(task, bestPile.element, bestPile.pos, tubNeed, tubHave, tubCands, tubFloor, remAfterPile, hpFloor);
-							spentHere += max(0, advBeforeTub - my_adventures());
-							if (!smmDCLOverdrunkCanContinue(spentHere, maxTurns)) break;
-							if (tubOk && numeric_modifier(bestPile.element + " Resistance").to_int() >= tubNeed) {
-								smmDCLClearDeferred(bestPile.pos);
-								int advBeforeRetry = my_adventures();
-								smmDCLPickPileOutcome(bestPile, hpFloor);
-								spentHere += max(0, advBeforeRetry - my_adventures());
-								if (smmDGet(kSmmDCLStopKey) != "" || !smmDCLCheckNoRestSpent("overdrunk tub pile retry") || current_round() != 0 || handling_choice() || have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) break;
-							}
+							smmDCLReportShortPile(task, bestPile.element, bestPile.pos, tubNeed, tubHave, tubCands, tubFloor, remAfterPile);
 						}
 					}
 				}

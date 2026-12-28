@@ -377,6 +377,12 @@ void main() {
 	check(pAme.ok && pAme.proceedsP == 1610000 && pAme.netProceeds == 1529500 && pAme.ratio > 2.31, "amethyst passes 1.25x gate");
 	check(pEme.ok && pHem.ok && pSap.ok, "emerald, hematite, sapphire pass 1.25x gate");
 	check(!pRub.ok && pRub.ratio < 1.25, "ruby (1,280) fails 1.25x gate");
+	// Dec 28 Pricegun snapshot, rounded to Meat. The stale headline clears
+	// the margin threshold at 1200/gem, the recent quantity-weighted mark doesn't.
+	check(smmPXGemProfitFrom(1200, 1200, 1831105, 1610000, 0, flatTrend).ok
+		&& !smmPXGemProfitFrom(1200, 1200, 1495450, 1610000, 0, flatTrend).ok
+		&& !smmPXGemProfitFrom(1200, 1200, 0, 1831105, 0, flatTrend).ok,
+		"neither a stale headline nor an absent live quote authorizes an exchange");
 
 	SmmPXTrend fallingTrend = flatTrend;
 	fallingTrend.prevDay = 2000000;
@@ -407,21 +413,21 @@ void main() {
 	SmmPXCompeteRow r1bad; r1bad.name = "Ame1Bad"; r1bad.gem = "Hell amethyst"; r1bad.gemCost = 1; r1bad.netProceeds = 500; r1bad.maxCopies = 500;
 	rows[0] = r100; rows[1] = r1bad;
 
-	SmmPXGemPlan plan = smmPXAllocateGemPlan(avail, asks, profs, verified, rows, 3, 0, 10);
+	SmmPXGemMade unused = smmPXParseGemMadeFrom("");
+	SmmPXGemPlan plan = smmPXAllocateGemPlan(avail, asks, profs, verified, rows, unused, 3, 0, 10);
 	check(plan.totalPickaxes == 1 && count(plan.steps) == 1 && plan.steps[0].gem == "Hell amethyst" && plan.steps[0].rowId == 1798 && plan.steps[0].forgone == 660000,
 		"allocator crafts 1 amethyst pickaxe with exact forgone 660,000");
 	check(plan.rowCopies["Ame100"] == 4 && plan.rowCopies["Ame1Bad"] == 0 && plan.rawRemainder["Hell amethyst"] == 100,
 		"allocator keeps 4x100-gem, rejects inferior 1-gem (c1=0), leaves 100 raw");
 
-	// Case B: Multiple same-element crafts with UNEQUAL marginal forgone
-	// Amethyst q=2200, ask=660, Ame100 net=200000 max=4 (uses 400 gems).
-	// Craft 1 (2200 -> 1200): F(2200)=800k+1800*660=1988k, F(1200)=800k+800*660=1328k -> forgone1 = 660,000.
-	// Craft 2 (1200 -> 200): F(1200)=1328k, F(200)=400k -> forgone2 = 928,000! (displaces 2x100-gem + 800 raw)
-	// Still positive delta: 1,529,500 - 928,000 = +601,500 > 0!
+	// Case B: even the conditional multi-color plan spends each color at most once.
 	avail["Hell amethyst"] = 2200;
-	plan = smmPXAllocateGemPlan(avail, asks, profs, verified, rows, 3, 0, 10);
-	check(plan.totalPickaxes == 2 && plan.steps[0].forgone == 660000 && plan.steps[1].forgone == 928000 && plan.rowCopies["Ame100"] == 2 && plan.rawRemainder["Hell amethyst"] == 0,
-		"multiple same-element crafts record distinct exact marginal forgone (660k then 928k)");
+	plan = smmPXAllocateGemPlan(avail, asks, profs, verified, rows, unused, 3, 0, 10);
+	check(plan.totalPickaxes == 1 && plan.steps[0].forgone == 660000 && plan.rowCopies["Ame100"] == 4 && plan.rawRemainder["Hell amethyst"] == 800,
+		"one amethyst exchange leaves four 100-gem recipes and 800 raw gems");
+	SmmPXGemMade spentAme = smmPXParseGemMadeFrom(smmPXGemMadeIncrement("", "amethyst"));
+	plan = smmPXAllocateGemPlan(avail, asks, profs, verified, rows, spentAme, 3, 0, 10);
+	check(plan.totalPickaxes == 0 && plan.rawRemainder["Hell amethyst"] == 1800, "previously made amethyst cannot be repeated");
 
 	// Case C: Adversarial 1-gem > 100-gem vs pickaxe
 	// Amethyst q=1100, ask=660; high-value 1-gem row net=2000 max=1000 (worth 2,000,000 for 1000 gems > pickaxe 1,529,500!)
@@ -429,7 +435,7 @@ void main() {
 	SmmPXCompeteRow r1hi; r1hi.name = "Ame1Hi"; r1hi.gem = "Hell amethyst"; r1hi.gemCost = 1; r1hi.netProceeds = 2000; r1hi.maxCopies = 1000;
 	advRows[0] = r1hi;
 	avail["Hell amethyst"] = 1100;
-	plan = smmPXAllocateGemPlan(avail, asks, profs, verified, advRows, 3, 0, 10);
+	plan = smmPXAllocateGemPlan(avail, asks, profs, verified, advRows, unused, 3, 0, 10);
 	check(plan.totalPickaxes == 0 && plan.rowCopies["Ame1Hi"] == 1000 && plan.rawRemainder["Hell amethyst"] == 100,
 		"adversarial high-value 1-gem beats pickaxe (forgone 1,866,000 > 1,529,500 -> 0 pickaxes)");
 
@@ -437,7 +443,7 @@ void main() {
 	boolean [string] unverified; unverified["Hell amethyst"] = false;
 	avail["Hell amethyst"] = 2000;
 	SmmPXCompeteRow [int] noRows;
-	plan = smmPXAllocateGemPlan(avail, asks, profs, unverified, noRows, 3, 0, 10);
+	plan = smmPXAllocateGemPlan(avail, asks, profs, unverified, noRows, unused, 3, 0, 10);
 	check(plan.totalPickaxes == 0 && plan.rawRemainder["Hell amethyst"] == 2000, "rowVerified=false yields 0 pickaxe crafts");
 
 	// Case E: Partially consumed daily cap & maxStock cap + deterministic tie-break
@@ -445,10 +451,59 @@ void main() {
 	int [string] tieAsks; tieAsks["Hell emerald"] = 660; tieAsks["Hell amethyst"] = 660;
 	SmmPXGemProfit [string] tieProfs; tieProfs["Hell emerald"] = pAme; tieProfs["Hell amethyst"] = pAme;
 	boolean [string] tieVer; tieVer["Hell emerald"] = true; tieVer["Hell amethyst"] = true;
-	plan = smmPXAllocateGemPlan(tieAvail, tieAsks, tieProfs, tieVer, noRows, 1, 0, 10);
+	plan = smmPXAllocateGemPlan(tieAvail, tieAsks, tieProfs, tieVer, noRows, unused, 1, 0, 10);
 	check(plan.totalPickaxes == 1 && plan.steps[0].gem == "Hell amethyst", "tie-break prefers amethyst over emerald with daily cap 1");
-	plan = smmPXAllocateGemPlan(tieAvail, tieAsks, tieProfs, tieVer, noRows, 5, 9, 10);
+	plan = smmPXAllocateGemPlan(tieAvail, tieAsks, tieProfs, tieVer, noRows, unused, 5, 9, 10);
 	check(plan.totalPickaxes == 1, "maxStock cap (9 of 10) limits plan to 1 pickaxe");
+
+	// Independent oracle. Exhaust all 32 color subsets at each cap. Amethyst
+	// gets a competing 100-gem row. The others sell all remaining gems raw.
+	int [string] allAsks = {"Hell sapphire": 872, "Hell ruby": 912, "Hell amethyst": 660, "Hell hematite": 870, "Hell emerald": 849};
+	int [string] allAvail;
+	SmmPXGemProfit [string] allProfits;
+	boolean [string] allVerified;
+	foreach color, price in allAsks {
+		allAvail[color] = 1200;
+		allProfits[color] = pAme;
+		allVerified[color] = true;
+	}
+	for (int cap = 0; cap <= 5; cap += 1) {
+		int bestValue = 0;
+		for (int mask = 0; mask < 32; mask += 1) {
+			int bits = mask; int chosen = 0; int sum = 0;
+			foreach color, price in allAsks {
+				int take = bits % 2;
+				bits = bits / 2;
+				chosen += take;
+				sum += take * 1529500;
+				int left = 1200 - 1000 * take;
+				int recipes = color == "Hell amethyst" ? min(4, left / 100) : 0;
+				sum += recipes * 200000 + (left - recipes * 100) * price;
+			}
+			if (chosen <= cap) bestValue = max(bestValue, sum);
+		}
+		plan = smmPXAllocateGemPlan(allAvail, allAsks, allProfits, allVerified, rows, unused, cap, 0, 10);
+		int totalValue = plan.totalPickaxes * 1529500 + plan.rowCopies["Ame100"] * 200000;
+		foreach color, price in allAsks totalValue += price * plan.rawRemainder[color];
+		check(totalValue == bestValue, "joint value matches best feasible color subset at cap " + cap + ": " + totalValue + " vs " + bestValue);
+	}
+
+	string dayStart = "\nInitializing session for Player...\nPreference lastCounterDay changed from 1 to 1798428598\n";
+	string debit = "Trade 1000 Hell sapphires for 1 Crimbonium pickaxe\n";
+	string credit = "You acquire an item: Crimbonium pickaxe\n";
+	string sapMade = smmPXGemMadeIncrement("", "sapphire");
+	SmmPXGemHistory observed = smmPXGemHistoryFrom("1:20261227", "1:20261227:" + sapMade, sapMade,
+		dayStart + debit + credit, "Player", "1798428598");
+	check(observed.used.total == 1 && observed.used.byElem["sapphire"] == 1 && observed.block == "",
+		"trade plus acquisition overlapping ledger and saved usage counted exactly once");
+	observed = smmPXGemHistoryFrom("1:20261227", "", "", dayStart + debit + credit + debit, "Player", "1798428598");
+	check(observed.used.total == 1 && observed.block != "", "two trades and one acquisition give one observed use and no further authority");
+	observed = smmPXGemHistoryFrom("1:20261227", "1:20261226:" + sapMade, "", dayStart + credit, "Player", "1798428598");
+	check(observed.used.total == 0 && observed.block == "", "yesterday's counter and unrelated pickaxe acquisition consume no exchange slot");
+	check(smmPXGemHistoryFrom("1:20261227", "", "", dayStart, "Player", "1798428599").block != ""
+		&& smmPXGemHistoryFrom("1:20261227", "", "", dayStart, "Other", "1798428598").block != ""
+		&& smmPXGemHistoryFrom("1:20261227", "bad", "", dayStart, "Player", "1798428598").block != "",
+		"rollover mismatch, wrong player and malformed usage never establish remaining capacity");
 
 	// -------------------------------------------------------------------------
 	// 18. Daily volume cap & smmPXGemEligibleFrom (all failure gates)

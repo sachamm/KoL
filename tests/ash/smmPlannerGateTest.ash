@@ -273,6 +273,8 @@ void testPartialHolds() {
 }
 
 void main() {
+	// The extracted fight ends at the fake combat call, without a result to journal.
+	smmDTestMode = true;
 	string adapter = smmRPCastAdapter;
 	try {
 		gatePrefs["smmPlanner.owner"] = "";
