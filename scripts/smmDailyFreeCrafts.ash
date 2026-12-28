@@ -15,6 +15,7 @@ import <smmCraftRecipes.ash>
 
 boolean smmDFCSettings =
 	smmDDeclare("freeCraftsMaxZeroTurn", "0", "zero-turn operations per proposed route (0 disables reporting)")
+	&& smmDDeclare("freeCraftsPlans", "off", "off or report, crafting plans once compatible charges run out (act is locked to reporting)")
 	&& smmDDeclare("freeCraftsInigos", "off", "off or act, advisory MP hold and lazy cast (transport locked)")
 	&& smmDDeclare("freeCraftsMinProfit", "500", "minimum net Meat profit per free craft to execute (default 500)")
 	&& smmDDeclare("freeCraftsMaxLookups", "40", "maximum live Pricegun lookups per free.crafts run (default 40)")
@@ -26,6 +27,8 @@ string kSmmDFCModeGeneral = "GENERAL";
 
 string kSmmDFCMismatchKey = "_smm.daily.freeCraftsMismatch";
 string kSmmDFCZeroReportKey = "_smm.daily.freeCraftsZeroReport";
+string kSmmDFCPlanReportKey = "_smm.daily.freeCraftsPlansReport";
+string kSmmDFCPlansUsedKey = "_smm.daily.freeCraftsPlansUsed";
 string kSmmDFCFenceProps = "autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|autoSatisfyWithCloset|autoSatisfyWithStorage|autoSatisfyWithStash|autoCraft|autoBuyPriceLimit|requireBoxServants|requireSewerTestItems";
 
 record SmmDFCPools {
@@ -1922,6 +1925,184 @@ SmmDFCScreen [int] smmDFCMarketReport(boolean discover) {
 	return rows;
 }
 
+// Crafting plans overflow (#746). KoLmafia r29564 adds one persistent general
+// charge per plan used. Any such charge we did not just open is somebody
+// else's reserve, so it vetoes the overflow rather than funding it.
+item kDFCPlan = to_item(11866);
+int kDFCPlanMaxPrice = 220;
+int kDFCMallMinimum = 100;
+
+boolean smmDFCPlansOn() {
+	string mode = smmDSetting("freeCraftsPlans");
+	return mode == "report" || mode == "act";
+}
+
+// Zero when the average is unknown or no legal Mall price fits the cap.
+int smmDFCPlanLimit(float average) {
+	int limit = smmDailyPurchaseLimit(kDFCPlanMaxPrice, average);
+	return limit < kDFCMallMinimum ? 0 : limit;
+}
+
+// Modes whose compatible charges are gone. Blocked smithing is not exhausted:
+// native crafting would still spend the source that policy excludes.
+string smmDFCPlanModes(SmmDFCPools p) {
+	buffer modes;
+	if (p.inconsistent || p.blockedGeneral || smmDFCReservedGeneral(p) != 0) return "";
+	foreach mode in $strings[COOKING,MIXING,GENERAL] {
+		if (smmDFCModeRemaining(p, mode) > 0 || (mode == kSmmDFCModeGeneral && p.blockedSmith)) continue;
+		if (modes.length() > 0) modes.append(",");
+		modes.append(mode);
+	}
+	return modes.to_string();
+}
+
+// Why one plan may not fund this craft, or "" when it may. Check this again
+// before every step. The candidate's net excludes the plan, charged at limit.
+string smmDFCPlanReason(SmmDFCCandidate cand, SmmDFCPools p, int limit, int threshold, int cash) {
+	if (!smmCraftLoad() || !smmCraftLoadZero()) return "missing recipe data";
+	if (cand.turnsPerCraft != 1 || (smmCraftZero contains cand.product) || !(smmCraftRecipes contains cand.product))
+		return "not a one-turn craft";
+	if (p.inconsistent || p.blockedGeneral || smmDFCReservedGeneral(p) != 0) return "competing or reserved source";
+	if (cand.mode == kSmmDFCModeGeneral && p.blockedSmith) return "competing smithing source";
+	if (cand.mode != kSmmDFCModeCooking && cand.mode != kSmmDFCModeMixing && cand.mode != kSmmDFCModeGeneral) return "unknown mode";
+	if (smmDFCModeRemaining(p, cand.mode) > 0) return "compatible charges remain";
+	if (limit < kDFCMallMinimum || limit > kDFCPlanMaxPrice) return "no verified plan price";
+	if (cand.netProfit <= to_float(limit) + max(0, threshold)) return "profit does not exceed plan cost and threshold";
+	if (cand.cashCost < 0 || limit > cash - cand.cashCost) return "craft cash exhausted";
+	return "";
+}
+
+// Screen same-day observations at the full price ceiling. Rows are independent
+// alternatives. A historical screen never proves a sale or an executable buy.
+int smmDFCPlanReport(SmmDFCScreen [int] rows, SmmDFCPools pools) {
+	int found = 0;
+	SmmDFCScreen best;
+	int band = smmDSetting("freeCraftsSellBelowFirst") == "true" ? 2 : 3;
+	int cash = max(0, smmDSettingInt("freeCraftsMaxDailyCash") - smmDGet("_smm.daily.freeCraftsCash").to_int());
+	foreach i, row in rows {
+		if (row.blocked || row.band < band || row.demand <= 0) continue;
+		SmmDFCCandidate cand;
+		cand.product = row.product;
+		cand.mode = row.mode;
+		cand.turnsPerCraft = 1;
+		cand.netProfit = row.net;
+		if (smmDFCPlanReason(cand, pools, kDFCPlanMaxPrice, smmDSettingInt("freeCraftsMinProfit"), cash) != "") continue;
+		found += 1;
+		if (found == 1 || row.net > best.net) best = row;
+	}
+	string modes = smmDFCPlanModes(pools);
+	print("Crafting plans overflow | exhausted " + (modes == "" ? "none" : modes) + " | plans used today "
+		+ smmDGet(kSmmDFCPlansUsedKey).to_int() + " | alternatives above " + kDFCPlanMaxPrice + " Meat plus threshold: " + found
+		+ (found == 0 ? "" : " | best " + best.product + " net " + round(best.net - kDFCPlanMaxPrice))
+		+ " | report only, no plan bought or used");
+	return found;
+}
+
+// Due once per set of exhausted modes each day, and only when an earlier
+// report left observations to replay. Never the reason for a market request.
+string smmDFCPlanReportState(SmmDFCPools pools) {
+	string modes = smmDFCPlanModes(pools);
+	return modes == "" ? "" : smmDEpoch() + "/" + modes;
+}
+
+boolean smmDFCPlanDue(SmmDFCPools pools) {
+	if (!smmDFCPlansOn()) return false;
+	string state = smmDFCPlanReportState(pools);
+	if (state == "" || smmDGet(kSmmDFCPlanReportKey) == state) return false;
+	SmmDFCQuote [int] quotes;
+	file_to_map(smmDFCDigestFile(), quotes);
+	return quotes[0].epoch == smmDEpoch() && quotes[0].playerClass == my_class().to_string();
+}
+
+void smmDFCPlanFinish(SmmDFCScreen [int] rows, SmmDFCPools pools) {
+	if (!smmDFCPlansOn()) return;
+	smmDFCPlanReport(rows, pools);
+	string state = smmDFCPlanReportState(pools);
+	if (state != "" && !smmDIsDryRun() && !smmSpendDryRun()) smmDSet(kSmmDFCPlanReportKey, state);
+}
+
+// Everything except the plan balance and the general veto it raises.
+string smmDFCPoolKey(SmmDFCPools p) {
+	int [int] values = {p.wand, p.concentrate, p.anvil, p.jackhammer, p.pliers, p.inigo, p.tea, p.bondo, p.homebodyl,
+		p.cookbookbat, p.elfGuard, p.oldSchool, p.rapid, p.cornerCutter, p.holiday};
+	buffer key;
+	foreach i, n in values key.append(n + ",");
+	key.append(p.blockedSmith + "," + p.inconsistent);
+	return key.to_string();
+}
+
+boolean smmDFCPlanFixture() {
+	return smmDTestMode && smmCraftFileOverride.starts_with("test-craft-") && my_id().to_int() < 1;
+}
+
+// Offline receipt seam only. No use or create adapter has a no-replay proof.
+// Buy at most one plan for the next craft, and only without a spare one.
+SmmSpendReceipt smmDFCPlanFixtureBuy(string epoch, string task, int begin, SmmDFCCandidate cand, SmmDFCStageState prior,
+		float average, int threshold, int cash, string html, SmmCraftReply [int] replies, int [int] sent) {
+	SmmSpendReceipt refused;
+	refused.status = "refused";
+	refused.freeze = true;
+	string [string] state;
+	int limit = smmDFCPlanLimit(average);
+	if (!smmDFCPlanFixture() || !smmCraftRead(state) || smmCraftBlocked(state) || state["planNext." + epoch] != ""
+		|| prior.stock[kDFCPlan] > prior.floorKeep[kDFCPlan]
+		|| smmDFCPlanReason(cand, prior.pools, limit, threshold, cash) != "") return refused;
+	boolean [int] forbidden;
+	return smmCraftFixtureOrder(epoch, task, begin, kDFCPlan, 1, limit,
+		smmCraftStores(html, kDFCPlan, limit, 0, forbidden), replies, sent);
+}
+
+// Use one spare or freshly bought plan. The verified charge belongs to this
+// product and attempt alone. A lost reply leaves the operation quarantined.
+boolean smmDFCPlanFixtureUse(string [string] ledger, string epoch, string task, int begin, SmmDFCCandidate cand,
+		SmmDFCStageState prior, SmmDFCStageState post, boolean accepted, int limit, int threshold, int cash) {
+	string next = "planNext." + epoch;
+	if (!smmDFCPlanFixture() || ledger[next] != "" || smmDFCPlanReason(cand, prior.pools, limit, threshold, cash) != "") return false;
+	int [item] inputs;
+	inputs[kDFCPlan] = 1;
+	string fingerprint = smmDFCStageFingerprint(inputs, prior);
+	// Do not open a charge that the craft could not then consume.
+	if (fingerprint == "" || smmDFCStageFingerprint(smmCraftInputs(cand.product), prior) == "") return false;
+	string id = smmCraftBegin(ledger, epoch, task, begin, "plan", kDFCPlan, 1, 0, prior.outfit, fingerprint);
+	if (id == "") return false;
+	if (!accepted || post.pools.plans != 1 || smmDFCPoolKey(prior.pools) != smmDFCPoolKey(post.pools)
+		|| prior.meat != post.meat || prior.adv != post.adv || prior.outfit != post.outfit) return false;
+	foreach it, n in prior.stock
+		if (!(post.stock contains it) || n - post.stock[it] != (it == kDFCPlan ? 1 : 0)) return false;
+	int used = smmCraftPref(kSmmDFCPlansUsedKey).to_int();
+	if (!smmCraftTarget(ledger, id, kSmmDFCPlansUsedKey, used, used + 1)) return false;
+	ledger[next] = begin + "/" + cand.product.to_int();
+	ledger[id + ".status"] = "verified";
+	remove ledger["active"];
+	return smmCraftSave(ledger) && smmCraftReplay(ledger, true);
+}
+
+// Spend the owned charge on the craft it was opened for. Nothing else may
+// move, so a paid turn, another source or a second charge freezes the receipt.
+boolean smmDFCPlanFixtureCraft(string [string] ledger, string epoch, string task, int begin, SmmDFCCandidate cand,
+		SmmDFCStageState prior, SmmDFCStageState post, boolean accepted, boolean last) {
+	string next = "planNext." + epoch;
+	if (!smmDFCPlanFixture() || ledger[next] != begin + "/" + cand.product.to_int() || prior.pools.plans != 1
+		|| !(prior.stock contains cand.product)) return false;
+	SmmDFCPools others = smmDFCCopyPools(prior.pools);
+	others.plans = 0;
+	others.blockedGeneral = smmDFCReservedGeneral(others) != 0;
+	// The plan is already spent. Recheck only that it is still needed and safe.
+	if (smmDFCPlanReason(cand, others, kDFCPlanMaxPrice, 0, kDFCPlanMaxPrice + max(0, cand.cashCost)) != "") return false;
+	int [item] inputs = smmCraftInputs(cand.product);
+	string fingerprint = smmDFCStageFingerprint(inputs, prior);
+	int copies = smmDFCExpectedYield(smmCraftRecipes[cand.product], my_class());
+	if (fingerprint == "") return false;
+	string id = smmCraftBegin(ledger, epoch, task, begin, "create", cand.product, copies, 0, prior.outfit, fingerprint);
+	if (id == "") return false;
+	if (!accepted || post.pools.plans != 0 || smmDFCPoolKey(prior.pools) != smmDFCPoolKey(post.pools)
+		|| prior.meat != post.meat || prior.adv != post.adv || prior.outfit != post.outfit) return false;
+	foreach it, n in prior.stock
+		if (!(post.stock contains it) || n - post.stock[it] != (it == cand.product ? -copies : inputs[it])) return false;
+	remove ledger[next];
+	return smmCraftSettleOutput(ledger, id, cand.product, copies, 0, copies, 0, 0, last);
+}
+
 SmmDFCResult smmDFCProcess(string taskId, boolean simulate) {
 	SmmDFCResult res;
 	string modeSetting = smmDFCNormalizeMode(smmDSetting("freeCrafts"));
@@ -1956,12 +2137,17 @@ SmmDFCResult smmDFCProcess(string taskId, boolean simulate) {
 		smmDFCNote(taskId, res.note);
 		return res;
 	}
-	if (!simulate && smmDFCZeroLimit() > 0) {
-		smmDFCZeroScreen(pools, true);
-		// One report a day satisfies readiness. A direct run can still repeat it.
-		if (!smmDIsDryRun() && !smmSpendDryRun()) smmDSet(kSmmDFCZeroReportKey, epoch);
+	boolean zeroOn = smmDFCZeroLimit() > 0;
+	if (!simulate && (zeroOn || smmDFCPlansOn())) {
+		if (zeroOn) {
+			smmDFCZeroScreen(pools, true);
+			// One report a day satisfies readiness. A direct run can still repeat it.
+			if (!smmDIsDryRun() && !smmSpendDryRun()) smmDSet(kSmmDFCZeroReportKey, epoch);
+		}
 		if (smmDFCAuditRemaining(pools) == 0 || !smmDFCHasAnyFeasibleLane(pools, !smmDFCBuyFenced())) {
-			res.note = "zero-turn report only, no compatible finite lane";
+			// Overflow must be reachable with empty pools. Replay only.
+			if (smmDFCPlansOn()) smmDFCPlanFinish(smmDFCMarketReport(false), pools);
+			res.note = (zeroOn ? "zero-turn" : "crafting plans") + " report only, no compatible finite lane";
 			smmDFCNote(taskId, res.note);
 			return res;
 		}
@@ -1979,7 +2165,7 @@ SmmDFCResult smmDFCProcess(string taskId, boolean simulate) {
 	}
 
 	if (!simulate && !(smmDTestMode && smmDFCTestCandidatesOverride)) {
-		smmDFCMarketReport(!smmDIsDryRun() && !smmSpendDryRun());
+		smmDFCPlanFinish(smmDFCMarketReport(!smmDIsDryRun() && !smmSpendDryRun()), pools);
 		res.note = "report only, no crafts or purchases";
 		return res;
 	}
@@ -2225,13 +2411,14 @@ string smmDFCReady() {
 	// A zero-turn report alone makes the task ready until it has run today.
 	boolean zeroDue = smmDFCZeroLimit() > 0 && !pools.inconsistent && !pools.blockedGeneral
 		&& smmDGet(kSmmDFCZeroReportKey) != smmDEpoch();
+	boolean planDue = smmDFCPlanDue(pools);
 	string reason = smmDFCReadyFrom(mode, smmDGet(kSmmDFCMismatchKey) == smmDEpoch(),
-		fence, at, smmDSecondsToRollover(), zeroDue ? max(1, total) : total, "", true);
+		fence, at, smmDSecondsToRollover(), zeroDue || planDue ? max(1, total) : total, "", true);
 	if (reason != "") return reason;
 	if (pools.inconsistent || pools.blockedGeneral) return "incompatible free-crafting sources";
 	boolean previous = smmMuseumSetCacheOnly(true);
 	try {
-		if (zeroDue && smmDFCZeroScreen(pools, false)) return "";
+		if (planDue || (zeroDue && smmDFCZeroScreen(pools, false))) return "";
 		if (total <= 0) return "no daily free-craft charges remain";
 		if (smmDFCAuditRemaining(pools) == 0) return "incompatible free-crafting sources";
 		boolean feasible = smmDFCHasAnyFeasibleLane(pools, !smmDFCBuyFenced());

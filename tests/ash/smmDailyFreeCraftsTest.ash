@@ -1376,7 +1376,246 @@ void testZeroTurn() {
 	smmDTestMode = false;
 }
 
+// Crafting plans overflow (#746): trigger, price, handshake and recovery.
+SmmDFCStageState planState(int plans, int charges, int goat, int milk) {
+	SmmDFCStageState st;
+	st.stock[kDFCPlan] = plans;
+	foreach ing, n in smmCraftInputs($item[milk of magnesium]) st.stock[ing] = goat * n;
+	st.stock[$item[milk of magnesium]] = milk;
+	st.meat = 1000;
+	st.adv = 5;
+	st.outfit = "fixture";
+	st.pools.plans = charges;
+	st.pools.blockedGeneral = charges > 0;
+	return st;
+}
+
+string planFile(string name) {
+	clear(smmCraftFixturePrefs);
+	return "test-craft-plan-" + name + "-" + now_to_int() + "-" + random(1000000);
+}
+
+void testPlansOverflow() {
+	smmDTestMode = true;
+	clear(smmDTestProps);
+	check(kDFCPlan == $item[crafting plans] && smmDSettings["freeCraftsPlans"].fallback == "off" && !smmDFCPlansOn(), "plans default off");
+	foreach value in $strings[on,typo,OFF] {
+		smmDSet("smm.daily.freeCraftsPlans", value);
+		check(!smmDFCPlansOn(), "unrecognized plans setting stays off " + value);
+	}
+	check(smmDFCPlanLimit(0.0) == 0 && smmDFCPlanLimit(-1.0) == 0, "unknown average buys nothing");
+	check(smmDFCPlanLimit(150.0) == 165 && smmDFCPlanLimit(200.0) == 220 && smmDFCPlanLimit(5000.0) == 220, "lower of 220 and policy cap");
+	check(smmDFCPlanLimit(90.0) == 0, "cap under the Mall minimum");
+
+	item milk = $item[milk of magnesium];
+	SmmDFCCandidate cand;
+	cand.product = milk;
+	cand.mode = kSmmDFCModeCooking;
+	cand.turnsPerCraft = 1;
+	cand.netProfit = 721;
+	SmmDFCPools none;
+	same(smmDFCPlanReason(cand, none, 220, 500, 220), "", "one Meat above cost plus threshold");
+	cand.netProfit = 720;
+	check(smmDFCPlanReason(cand, none, 220, 500, 220).contains_text("does not exceed"), "equality refused");
+	cand.netProfit = 5000;
+	check(smmDFCPlanReason(cand, none, 0, 500, 9999).contains_text("price") && smmDFCPlanReason(cand, none, 221, 500, 9999).contains_text("price"), "unverified or excessive limit");
+	cand.cashCost = 100;
+	check(smmDFCPlanReason(cand, none, 220, 500, 319).contains_text("cash") && smmDFCPlanReason(cand, none, 220, 500, 320) == "", "inputs and plan share craft cash");
+	cand.cashCost = 0;
+	foreach field in $strings[inigo,tea,bondo,homebodyl,plans,inconsistent] {
+		SmmDFCPools p;
+		switch (field) {
+			case "inigo": p.inigo = 1; break;
+			case "tea": p.tea = 1; break;
+			case "bondo": p.bondo = 1; break;
+			case "homebodyl": p.homebodyl = 1; break;
+			case "plans": p.plans = 1; break;
+			case "inconsistent": p.inconsistent = true; break;
+		}
+		check(smmDFCPlanReason(cand, p, 220, 500, 9999).contains_text("competing") && smmDFCPlanModes(p) == "", "competing source " + field);
+	}
+	SmmDFCPools smiths;
+	smiths.jackhammer = 3;
+	smiths.blockedSmith = true;
+	SmmDFCCandidate sword;
+	sword.product = $item[chrome sword];
+	sword.mode = kSmmDFCModeGeneral;
+	sword.turnsPerCraft = 1;
+	sword.netProfit = 5000;
+	check(smmDFCPlanReason(sword, smiths, 220, 500, 9999).contains_text("smithing") && smmDFCPlanReason(cand, smiths, 220, 500, 9999) == "", "blocked smithing vetoes smithing only");
+	same(smmDFCPlanModes(smiths), "COOKING,MIXING", "blocked smithing is not exhausted");
+	SmmDFCPools mix;
+	mix.oldSchool = 1;
+	same(smmDFCPlanReason(cand, mix, 220, 500, 9999), "", "mixing charge cannot fund cooking");
+	SmmDFCPools left;
+	left.rapid = 1;
+	check(smmDFCPlanReason(cand, left, 220, 500, 9999).contains_text("remain"), "general charge remains");
+	left.rapid = 0;
+	same(smmDFCPlanReason(cand, left, 220, 500, 9999), "", "exhaustion mid-run opens the overflow");
+	cand.turnsPerCraft = 0;
+	check(smmDFCPlanReason(cand, none, 220, 500, 9999).contains_text("one-turn"), "zero-turn step excluded");
+	cand.turnsPerCraft = 1;
+	cand.product = $item[meat engine];
+	check(smmDFCPlanReason(cand, none, 220, 500, 9999).contains_text("one-turn"), "zero-turn recipe excluded whatever its claim");
+	cand.product = milk;
+
+	// Buy one, use one, craft one, then start over for the next craft.
+	string epoch = "20000101:0:0";
+	string html = '<tr id="item_11866"></tr>';
+	for i from 1 upto 2 html += '<tr class="graybelow"><td><a href="mallstore.php?whichstore=' + i + '&amp;searchitem=11866&amp;searchprice=200">seller</a></td><td class="small stock">100</td></tr>';
+	string success = 'rel="id=11866&s=0&q=0&d=1&g=0&t=1&n=1&m=0&p=0&u=u">You acquire an item: <b>crafting plans</b> You spent 200 Meat.';
+	SmmCraftReply [int] replies;
+	replies[0] = new SmmCraftReply(success, 1, 200, 200, false);
+	int [int] sent;
+	string [string] ledger;
+	smmCraftFileOverride = planFile("flow");
+	check(smmDFCPlanFixtureBuy(epoch, "free.crafts", 3, cand, planState(0, 0, 2, 0), 0.0, 500, 9999, html, replies, sent).freeze && count(sent) == 0, "unknown average never submits");
+	check(smmDFCPlanFixtureBuy(epoch, "free.crafts", 3, cand, planState(1, 0, 2, 0), 200.0, 500, 9999, html, replies, sent).freeze && count(sent) == 0, "spare plan needs no purchase");
+	check(smmDFCPlanFixtureBuy(epoch, "free.crafts", 3, cand, planState(0, 0, 2, 0), 150.0, 500, 9999, html, replies, sent).received == 0 && count(sent) == 0, "listing above policy cap skipped");
+	SmmDFCStageState held = planState(1, 0, 2, 0);
+	held.floorKeep[kDFCPlan] = 1;
+	check(!smmDFCPlanFixtureUse(ledger, epoch, "free.crafts", 3, cand, held, planState(0, 1, 2, 0), true, 220, 500, 9999) && count(ledger) == 0, "protected plan never used");
+	SmmSpendReceipt bought = smmDFCPlanFixtureBuy(epoch, "free.crafts", 3, cand, planState(0, 0, 2, 0), 200.0, 500, 9999, html, replies, sent);
+	check(bought.status == "filled" && bought.received == 1 && count(sent) == 1 && sent[0] == 1 && smmCraftFixturePrefs["_smm.daily.freeCraftsCash"] == "200", "one plan bought and booked");
+	check(smmCraftRead(ledger) && !smmDFCPlanFixtureUse(ledger, epoch, "free.crafts", 3, cand, planState(1, 0, 0, 0), planState(0, 1, 0, 0), true, 220, 500, 9999)
+		&& !smmCraftBlocked(ledger), "missing inputs refuse before the plan is spent");
+	check(smmDFCPlanFixtureUse(ledger, epoch, "free.crafts", 3, cand, planState(1, 0, 2, 0), planState(0, 1, 2, 0), true, 220, 500, 9999)
+		&& smmCraftFixturePrefs[kSmmDFCPlansUsedKey] == "1", "one plan becomes one owned charge");
+	check(smmDFCPlanFixtureBuy(epoch, "free.crafts", 3, cand, planState(0, 0, 2, 0), 200.0, 500, 9999, html, replies, sent).freeze && count(sent) == 1
+		&& !smmDFCPlanFixtureUse(ledger, epoch, "free.crafts", 3, cand, planState(1, 0, 2, 0), planState(0, 1, 2, 0), true, 220, 500, 9999), "open charge blocks another plan");
+	check(!smmDFCPlanFixtureCraft(ledger, epoch, "free.crafts", 4, cand, planState(0, 1, 2, 0), planState(0, 0, 1, 1), true, true), "another attempt cannot take the charge");
+	check(!smmDFCPlanFixtureCraft(ledger, epoch, "free.crafts", 3, sword, planState(0, 1, 2, 0), planState(0, 0, 1, 1), true, true), "another product cannot take the charge");
+	SmmDFCStageState extra = planState(0, 1, 2, 0);
+	extra.pools.tea = 1;
+	check(!smmDFCPlanFixtureCraft(ledger, epoch, "free.crafts", 3, cand, extra, planState(0, 0, 1, 1), true, true) && !smmCraftBlocked(ledger), "late competing source refused before dispatch");
+	check(smmDFCPlanFixtureCraft(ledger, epoch, "free.crafts", 3, cand, planState(0, 1, 2, 0), planState(0, 0, 1, 1), true, false)
+		&& ledger["planNext." + epoch] == "" && ledger["remaining"] == "true", "craft consumes the charge without a turn");
+	check(!smmDFCPlanFixtureCraft(ledger, epoch, "free.crafts", 3, cand, planState(0, 1, 1, 1), planState(0, 0, 0, 2), true, true), "one charge funds one craft");
+	check(smmDFCPlanFixtureUse(ledger, epoch, "free.crafts", 3, cand, planState(1, 0, 1, 1), planState(0, 1, 1, 1), true, 220, 500, 9999)
+		&& smmDFCPlanFixtureCraft(ledger, epoch, "free.crafts", 3, cand, planState(0, 1, 1, 1), planState(0, 0, 0, 2), true, true)
+		&& smmCraftFixturePrefs[kSmmDFCPlansUsedKey] == "2" && ledger["remaining"] == "false" && count(sent) == 1, "owned plan starts the next step");
+	foreach attempt in $ints[1,2] {
+		clear(smmCraftFixturePrefs);
+		check(smmCraftRead(ledger) && smmCraftReplay(ledger, true) && smmCraftFixturePrefs[kSmmDFCPlansUsedKey] == "2"
+			&& smmCraftFixturePrefs["_smm.daily.freeCraftsCash"] == "200", "restart restores daily totals " + attempt);
+	}
+	clear(smmCraftFixturePrefs);
+	check(smmCraftReplay(ledger, false) && smmCraftFixturePrefs[kSmmDFCPlansUsedKey] == "" && smmCraftFixturePrefs["_smm.daily.freeCraftsCash"] == "", "rollover drops daily totals");
+
+	// Each uncertain use or craft freezes without a second submission.
+	foreach fault in $strings[lost,two,none,meat,turn,gear,pool,stock] {
+		foreach stage in $strings[use,craft] {
+			clear(ledger);
+			smmCraftFileOverride = planFile(stage + "-" + fault);
+			SmmDFCStageState before = planState(1, 0, 1, 0);
+			SmmDFCStageState opened = planState(0, 1, 1, 0);
+			SmmDFCStageState done = planState(0, 0, 0, 1);
+			SmmDFCStageState bad = stage == "use" ? opened : done;
+			if (stage == "craft") check(smmDFCPlanFixtureUse(ledger, epoch, "free.crafts", 3, cand, before, opened, true, 220, 500, 9999), "open charge before " + fault);
+			switch (fault) {
+				case "two": bad.pools.plans += 1; break;
+				case "none": bad.pools.plans = stage == "use" ? 0 : -1; break;
+				case "meat": bad.meat -= 1; break;
+				case "turn": bad.adv -= 1; break;
+				case "gear": bad.outfit = "other"; break;
+				case "pool": bad.pools.holiday = 1; break;
+				case "stock": bad.stock[kDFCPlan] -= 1; break;
+			}
+			boolean ok = stage == "use"
+				? smmDFCPlanFixtureUse(ledger, epoch, "free.crafts", 3, cand, before, bad, fault != "lost", 220, 500, 9999)
+				: smmDFCPlanFixtureCraft(ledger, epoch, "free.crafts", 3, cand, opened, bad, fault != "lost", true);
+			int ops = ledger["lastSeq"].to_int();
+			check(!ok && smmCraftRead(ledger) && smmCraftBlocked(ledger), stage + " freezes on " + fault);
+			check(!smmDFCPlanFixtureUse(ledger, epoch, "free.crafts", 3, cand, planState(1, 0, 1, 0), planState(0, 1, 1, 0), true, 220, 500, 9999)
+				&& !smmDFCPlanFixtureCraft(ledger, epoch, "free.crafts", 3, cand, planState(0, 1, 1, 0), planState(0, 0, 0, 1), true, true)
+				&& ledger["lastSeq"].to_int() == ops, stage + " never repeats after " + fault);
+			check(smmCraftFixturePrefs[kSmmDFCPlansUsedKey] == (stage == "use" ? "" : "1"), stage + " counts only a verified plan " + fault);
+		}
+	}
+	// A lost purchase reply never reaches the use step.
+	clear(ledger);
+	clear(sent);
+	smmCraftFileOverride = planFile("lost-buy");
+	replies[0] = new SmmCraftReply("", 1, 200, 0, false);
+	check(smmDFCPlanFixtureBuy(epoch, "free.crafts", 3, cand, planState(0, 0, 1, 0), 200.0, 500, 9999, html, replies, sent).freeze, "lost purchase reply");
+	smmDFCPlanFixtureBuy(epoch, "free.crafts", 3, cand, planState(0, 0, 1, 0), 200.0, 500, 9999, html, replies, sent);
+	check(count(sent) == 1 && smmCraftRead(ledger) && !smmDFCPlanFixtureUse(ledger, epoch, "free.crafts", 3, cand, planState(1, 0, 1, 0), planState(0, 1, 1, 0), true, 220, 500, 9999), "no second purchase or use");
+	// Stop between the durable use and its preference write, then recover.
+	clear(ledger);
+	smmCraftFileOverride = planFile("crash");
+	smmCraftStopAfter = 0;
+	check(!smmDFCPlanFixtureUse(ledger, epoch, "free.crafts", 3, cand, planState(1, 0, 1, 0), planState(0, 1, 1, 0), true, 220, 500, 9999), "crash before the daily count");
+	smmCraftStopAfter = -1;
+	check(smmCraftRead(ledger) && smmCraftReplay(ledger, true) && smmCraftReplay(ledger, true) && smmCraftFixturePrefs[kSmmDFCPlansUsedKey] == "1", "recovery counts the plan once");
+	SmmDFCPools stranded;
+	stranded.plans = 1;
+	check(smmDFCPlanReason(cand, stranded, 220, 500, 9999).contains_text("competing"), "charge left after rollover needs reconciliation");
+	smmCraftFileOverride = "";
+	clear(smmCraftFixturePrefs);
+	SmmSpendReceipt live = smmSpendBuyMallReceipt(kDFCPlan, 1, 220, "offline refusal");
+	check(live.freeze && live.received == 0 && !smmCraftTransport("plan"), "live plan transport locked");
+
+	// Readiness and the task run with empty pools at entry.
+	resetFixture();
+	smmDFCTestIo = "fxIo";
+	smmDFCTestPoolsOverride = true;
+	smmDFCTestCandidatesOverride = true;
+	smmDFCTestPools = new SmmDFCPools();
+	smmDFenceFileOverride = "smm-daily-craft-plan-ready-test.txt";
+	smmDFCDigestFileOverride = "smm-freecraft-plan-test-" + now_to_int() + "-" + random(1000000) + ".txt";
+	smmDSet("smm.daily.freeCraftsPlans", "report");
+	check(smmDFCReady().contains_text("no daily free-craft charges"), "nothing observed today to replay");
+	SmmDFCQuote [int] quotes;
+	quotes[0].epoch = smmDEpoch();
+	quotes[0].playerClass = my_class().to_string();
+	check(map_to_file(quotes, smmDFCDigestFile()), "save same-day observation");
+	smmDSet("smm.daily.freeCraftsPlans", "off");
+	check(smmDFCReady().contains_text("no daily free-craft charges"), "off keeps the done reason");
+	smmDSet("smm.daily.freeCraftsPlans", "act");
+	same(smmDFCReady(), "", "overflow report reachable with empty pools");
+	int requests = smmPGRequests;
+	SmmDFCResult res = smmDFCProcess("free.crafts", false);
+	check(res.crafted == 0 && res.note.contains_text("crafting plans report only") && fxCreateCalls + fxBuyMallCalls + fxBuyNpcCalls == 0
+		&& smmPGRequests == requests && smmDGet(kSmmDFCPlansUsedKey) == "", "act only reports");
+	check(smmDFCReady().contains_text("no daily free-craft charges"), "report runs once for these pools");
+	smmDFCTestPools.oldSchool = 1;
+	smmDSet("_garboCompleted", "");
+	same(smmDFCReady(), "", "incompatible charge changes the exhausted set");
+	res = smmDFCProcess("free.crafts", false);
+	check(res.note.contains_text("report only") && smmDFCReady() != "", "no finite lane follows the report");
+	smmDFCTestPools.plans = 1;
+	smmDFCTestPools.blockedGeneral = true;
+	check(smmDFCReady().contains_text("incompatible"), "reserved plan charge blocks readiness");
+	smmDFCTestPools = new SmmDFCPools();
+	smmDSet(kSmmDFCPlanReportKey, "yesterday/COOKING,MIXING,GENERAL");
+	same(smmDFCReady(), "", "report returns on a new day");
+	smmDSet("smm.daily.dryRun", "true");
+	smmDFCProcess("free.crafts", false);
+	check(smmDGet(kSmmDFCPlanReportKey).starts_with("yesterday"), "dry run records nothing");
+	smmDSet("smm.daily.dryRun", "false");
+
+	SmmDFCScreen [int] rows;
+	rows[0] = new SmmDFCScreen(milk, kSmmDFCModeCooking, 3, 721, 1, 0, false);
+	rows[1] = new SmmDFCScreen($item[gimlet], kSmmDFCModeMixing, 2, 5000, 1, 0, false);
+	rows[2] = new SmmDFCScreen($item[chrome sword], kSmmDFCModeGeneral, 0, 5000, 1, 0, false);
+	check(smmDFCPlanReport(rows, none) == 1, "below first and unknown ranks excluded by default");
+	smmDSet("smm.daily.freeCraftsSellBelowFirst", "true");
+	check(smmDFCPlanReport(rows, none) == 2, "proposed exception still excludes unknown rank");
+	rows[0].net = 720;
+	rows[1].blocked = true;
+	check(smmDFCPlanReport(rows, none) == 0, "equality and blocked listing excluded");
+	smmDFCDigestFileOverride = "";
+	smmDFenceFileOverride = "";
+	smmDFCTestIo = "";
+	smmDFCTestPoolsOverride = false;
+	smmDFCTestCandidatesOverride = false;
+	clear(smmDFCTestCandidates);
+	clear(smmDTestProps);
+	smmDTestMode = false;
+}
+
 void main() {
+	testPlansOverflow();
 	testZeroTurn();
     testLazyInigo();
     testTransactions();
