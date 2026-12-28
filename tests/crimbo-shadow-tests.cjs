@@ -55,7 +55,7 @@ test('#750: room forecasts use eligible prior-day observations, hold out locatio
     const rows = [
         ...Array.from({ length: 30 }, () => fight(prior, '500,-550')),
         fight(day, '500,-550'), fight(day, '504,-578'), fight(day, '505,-576', 'Nega-Cherub'),
-        { ...fight(day, '505,-577'), action: { turns: 0 } },
+        { ...fight(day, '505,-577'), outcome: 'collected', action: { turns: 0 } },
         { ...fight(day, '504,-579'), outcome: 'failed' },
         fight('20261229', '505,-579'),
     ];
@@ -65,6 +65,16 @@ test('#750: room forecasts use eligible prior-day observations, hold out locatio
     assert.ok(result.distanceBrier > 0);
     assert.equal(s.roomReport(rows, day, true, false).scored, 0);
     assert.equal(s.roomReport(rows, day, true, true).observed, 1);
+    for (const outcome of ['unsafe', '', undefined, 'unknown']) {
+        const uncertain = { ...fight(prior, '506,-579'), outcome, action: { turns: 1 } };
+        const fewer = [...rows.slice(1), uncertain, { ...uncertain, day, pos: '509,-580' }];
+        const r = s.roomReport(fewer, day, false, false);
+        assert.deepEqual([r.observed, r.eligible, r.unseen, r.scored], [3, 2, 1, 0]);
+    }
+    for (const kind of ['banish', 'failed']) {
+        const priorVisit = { ...fight(prior, '504,-578'), kind };
+        assert.equal(s.roomReport([...rows, priorVisit], day, false, false).unseen, 0);
+    }
     rows.push({ ...fight(prior, '504,-578'), kind: 'freekill' });
     assert.equal(s.roomReport(rows, day, false, false).scored, 0);
 });

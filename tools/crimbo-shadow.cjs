@@ -75,13 +75,16 @@ function pileReport(cache, next, day) {
         unseen: next ? pileErrors(cache.points, next.points, false) : null };
 }
 
+// Linked observations need explicit success. Older ledgers predate outcomes.
+function collected(row) {
+    return row.action !== null && (row.outcome === 'collected' || (!row.action && !row.outcome));
+}
+
 // The older writer also used blank tool for days before tool tracking.
 function veinReport(rows, day) {
     const tools = new Map();
     for (const row of rows) {
-        if (row.kind !== 'vein' || row.action === null || row.day > day || (row.poiType && row.poiType !== 'vein')) continue;
-        // Only pre-outcome legacy rows may omit collection evidence.
-        if ((row.action || row.outcome) && row.outcome !== 'collected') continue;
+        if (row.kind !== 'vein' || !collected(row) || row.day > day || (row.poiType && row.poiType !== 'vein')) continue;
         const name = row.tool || '(none or unrecorded)';
         if (!tools.has(name)) tools.set(name, { past: [], held: [] });
         tools.get(name)[row.day < day ? 'past' : 'held'].push(r.gemsOf(row));
@@ -108,11 +111,11 @@ function roomReport(rows, day, excludeAnomaly, free) {
     const baseline = [], candidate = [];
     let observed = 0, eligible = 0, unseen = 0;
     for (const row of r.chrono(rows)) {
-        if (!['fight', 'freekill'].includes(row.kind) || row.day > day) continue;
+        if (row.day > day || !['fight', 'freekill', 'banish', 'failed'].includes(row.kind)) continue;
         // A prior visit disqualifies the location even if the fight type or
         // outcome differed. Never train or score an unmatched companion row.
         if (row.day < day) seen.add(row.pos);
-        if (!row.monster || !row.room || row.action === null || ['unknown', 'failed'].includes(row.outcome)
+        if (!['fight', 'freekill'].includes(row.kind) || !row.monster || !row.room || !collected(row)
             || (excludeAnomaly && row.pos === '504,-578')) continue;
         const isFree = row.action ? row.action.turns === 0 : row.kind === 'freekill';
         if (isFree !== free) continue;

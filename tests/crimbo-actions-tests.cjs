@@ -26,9 +26,9 @@ function fixture() {
         turn += spent;
         const key = [epoch, turn, pos].join('|') + (options.suffix || '');
         const fields = [kind, pos, '', 'physical', '', items, 0, 'none', 0, 100, 100,
-            '0.0', options.poi || '', 50, '', '0.0', '0.0', 0, '0.0', outcome, '', ''];
+            '0.0', options.poi || '', 50, options.banisher || '', '0.0', '0.0', 0, '0.0', outcome, '', ''];
         turns.push([key, ...fields].join('\t'));
-        actions.push([epoch + '|' + (actions.length + 1), 1, 'complete', key, 'crimbo.labyrinth', kind,
+        actions.push([epoch + '|' + (actions.length + 1), 1, 'complete', key, 'crimbo.labyrinth', options.banisher ? 'fight' : kind,
             pos, before, 600 - before, spent, options.adv ?? spent, '', 0, 0, options.price ?? 1000,
             'model', 0, 4500, ...fields].join('\t'));
     }
@@ -64,7 +64,7 @@ test('#750: setup, failed banish, free win on normal path, and adventure gains',
     f.visit('banish', '2,1', 0, '', 'banished');
     f.visit('fight', '2,1', 1, 'Hell diamond:1', 'collected', { adv: -1 });
     f.visit('fight', '2,1', 0, 'Hell diamond:1', 'collected', { suffix: '|2' });
-    f.visit('failed', '3,1', 1, '', 'failed', { price: -1 });
+    f.visit('failed', '3,1', 1, '', 'failed', { price: -1, banisher: 'Snokebomb' });
     const d = f.join();
     assert.deepEqual([d.turns, d.fights, d.evidence.setupTurns, d.evidence.banishes, d.evidence.failed,
         d.evidence.freeWins, d.evidence.adventuresSpent, d.evidence.missingCosts], [3, 1, 1, 1, 1, 1, 1, 1]);
