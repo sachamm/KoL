@@ -214,7 +214,18 @@ boolean smmDFenceStateValid(SmmDFenceState state) {
  return state.requested <= state.closetBefore && state.requested <= smmDParseFenced(state.fenced)[state.itemId.to_item()];
 }
 
-SmmDFenceState smmDFenceRead() {
+record SmmDFenceInspect {
+ boolean ok;
+ boolean active;
+ boolean corrupt;
+ string reason;
+ SmmDFenceState state;
+};
+
+// Status and readiness use the same generation selection as recovery, without
+// loading the mutable fence cache or recording an invariant halt.
+SmmDFenceInspect smmDFenceInspect() {
+ SmmDFenceInspect result;
  SmmDFenceState [int] primary;
  SmmDFenceState [int] backup;
  file_to_map(smmDFenceFile(), primary);
@@ -222,16 +233,27 @@ SmmDFenceState smmDFenceRead() {
  boolean p = count(primary) == 1 && smmDFenceStateValid(primary[1]);
  boolean b = count(backup) == 1 && smmDFenceStateValid(backup[1]);
  if (p && b && primary[1].generation == backup[1].generation && !smmDFenceSame(primary[1], backup[1]))
-  smmDFenceAbort("smmDaily: conflicting fence records require reconciliation; no closet move was authorized");
- if (p && (!b || primary[1].generation >= backup[1].generation)) return primary[1];
- if (b) return backup[1];
- if (count(primary) > 0 || count(backup) > 0 || file_to_buffer(smmDFenceFile()).length() > 0 || file_to_buffer(smmDFenceBackupFile()).length() > 0)
-  smmDFenceAbort("smmDaily: unreadable fence records require reconciliation; no closet move was authorized");
- SmmDFenceState initial;
- initial.player = my_id().to_int();
- initial.fenced = smmDGet(kSmmDFencedKey); // migrate an older preference record
- if (!smmDFenceRecordValid(initial.fenced)) smmDFenceAbort("smmDaily: invalid legacy fence record requires reconciliation");
- return initial;
+  result.reason = "smmDaily: conflicting fence records require reconciliation; no closet move was authorized";
+ else if (p && (!b || primary[1].generation >= backup[1].generation)) result.state = primary[1];
+ else if (b) result.state = backup[1];
+ else if (count(primary) > 0 || count(backup) > 0 || file_to_buffer(smmDFenceFile()).length() > 0 || file_to_buffer(smmDFenceBackupFile()).length() > 0)
+  result.reason = "smmDaily: unreadable fence records require reconciliation; no closet move was authorized";
+ else {
+  result.state.player = my_id().to_int();
+  result.state.fenced = smmDGet(kSmmDFencedKey);
+  if (!smmDFenceRecordValid(result.state.fenced)) result.reason = "smmDaily: invalid legacy fence record requires reconciliation";
+ }
+ result.corrupt = result.reason != "";
+ result.active = result.state.direction != 0 || result.state.fenced != "";
+ if (!result.corrupt && result.active) result.reason = "fenced items remain unreconciled";
+ result.ok = !result.corrupt && !result.active;
+ return result;
+}
+
+SmmDFenceState smmDFenceRead() {
+ SmmDFenceInspect result = smmDFenceInspect();
+ if (result.corrupt) smmDFenceAbort(result.reason);
+ return result.state;
 }
 
 void smmDFenceLoad() {
@@ -321,7 +343,12 @@ void smmDFenceEnsureReady() {
 }
 
 void smmDFenceStatus() {
- SmmDFenceState state = smmDFenceRead();
+ SmmDFenceInspect inspection = smmDFenceInspect();
+ if (inspection.corrupt) {
+  print(inspection.reason, "red");
+  return;
+ }
+ SmmDFenceState state = inspection.state;
  print("smmDaily: fence generation " + state.generation + "; recorded items " + (state.fenced == "" ? "none" : state.fenced));
  if (state.direction == 0) return;
  item it = state.itemId.to_item();

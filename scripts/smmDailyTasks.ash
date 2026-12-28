@@ -949,13 +949,9 @@ boolean smmDTGarboDone() {
 // (#415). The engine's own record of the garbo task for this day counts as
 // well. smmDTGarboDone stays the garbo task's own done test and garbo.final's:
 // a garbo run that ended unfinished is never recorded as a finished one.
-boolean smmDTGarboRanTodayFrom(string completed, string doneMarker, string epoch) {
-	return completed != "" || (epoch != "" && doneMarker == epoch);
-}
+boolean smmDTGarboRanTodayFrom(string completed, string doneMarker, string epoch) { return smmDGarboRanTodayFrom(completed, doneMarker, epoch); }
 
-boolean smmDTGarboRanToday() {
-	return smmDTGarboRanTodayFrom(smmDGet("_garboCompleted"), smmDGet("_smm.daily.done.garbo"), smmDEpoch());
-}
+boolean smmDTGarboRanToday() { return smmDGarboRanToday(); }
 
 // garbo's price overrides: data/garbo_item_values.json, read by garbo as
 // {"item name": Meat}. Only items listed in smm.daily.garboValueItems are
@@ -1351,14 +1347,9 @@ string smmDTHalloweenReady() {
 // while garbo was still unfinished, left 113 Meat, and the buy guard then
 // refused garbo's 1 tied-up flaming leaflet, which ended garbo. Buying waits
 // for garbo unless garbo is off or smm.daily.spendBeforeGarbo=true.
-string smmDTSpendReadyFrom(boolean garboDone, string garboMode, string override) {
-	if (garboDone || garboMode == "off" || garboMode == "dry" || override == "true") return "";
-	return "garbo has not finished today: its buys come out of the same allowance (smmdaily retry garbo, or smm.daily.spendBeforeGarbo=true)";
-}
+string smmDTSpendReadyFrom(boolean garboDone, string garboMode, string override) { return smmDSpendReadyFrom(garboDone, garboMode, override); }
 
-string smmDTSpendReady() {
-	return smmDTSpendReadyFrom(smmDTGarboRanToday(), get_property("smm.daily.task.garbo"), get_property("smm.daily.spendBeforeGarbo"));
-}
+string smmDTSpendReady() { return smmDSpendReady(); }
 
 // D5 (#515): the one-time purchase waits for garbo, like close.spend: both draw on the shared allowance.
 string smmDTCrimboTowerBuyReady() {
@@ -1833,8 +1824,7 @@ boolean smmDTLocketDone() {
 // Phase 7: close
 
 boolean smmDTUnfenceDone() {
- SmmDFenceState fence = smmDFenceRead();
- return fence.direction == 0 && fence.fenced == "";
+ return smmDFenceInspect().ok;
 }
 
 void smmDTUnfence() {
@@ -2685,7 +2675,7 @@ boolean smmDTRegisterAll() {
  smmDTAdd(6, "goodnight.adv.daycare", "Boxing Daycare scavenging", "smmDTOverdrunkTurnsReady", "", "smmDNGoodNightDaycare", "smmDLGoodNightDaycare", "", "legacy", "on");
  smmDTAdd(6, "halloween.leftover", "on Halloween: after the fixed overdrunk fights, every adventure left goes to trick-or-treat blocks instead of rolling over (freecandy, overdrunk)", "smmDHLeftoverReady", "smmDHLeftoverDone", "smmDHLeftover", "", "", "off", "on");
  smmDTAdd(6, "goodnight.adv.excess", "spend adventures above the rollover cap", "smmDTExcessReady", "", "smmDNGoodNightExcess", "smmDLGoodNightExcess", "", "legacy", "on");
- smmDTAdd(6, "goodnight", "good_night: rollover gear, free uses, budgeted buying", "smmDTOverdrunkReady", "", "smmDNGoodNight", "smmDLGoodNight", "", "legacy", "on");
+ smmDTAdd(6, "goodnight", "good_night: rollover gear and free uses", "smmDTOverdrunkReady", "", "smmDNGoodNight", "smmDLGoodNight", "", "legacy", "on");
 	// 7 close
 	smmDTAdd(7, "close.unfence", "take back anything still closeted from a garbo run", "", "smmDTUnfenceDone", "smmDTUnfence", "", "repeat nobuy", "on", "on");
 	// plan v5 1.12(c): before any closing buy, also on a day cut before the nightcap
@@ -2694,7 +2684,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "workshed.surplus", "cabinet and TakerSpace goods short of #1 that the Museum pause holds (smm.daily.workshedSurplus: off, report or act; workshed plan 6.2, #613): lists the surplus, keeps the case's copies", "smmDWVSurplusReady", "", "smmDWVSurplus", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "garden.close", "the night's garden crop (garden.md 5.1), once the day's fighting is over: spores until the test night has passed, then the daily crop; an absence crop when one is declared", "smmDTGardenCloseReady", "", "smmDTGardenClose", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat nobuy", "on", "on");
-	smmDTAdd(7, "free.crafts", "monetize the 6 daily free-craft pools (Cookbookbat, Elf Guard, Old-School Cocktailcrafting, Rapid Prototyping, Expert Corner-Cutter, Holiday Multitasking) with Pricegun demand caps, Museum/keepItem protection, and exact counter/inventory verification", "smmDFCReady", "smmDFCDone", "smmDFCRun", "", "repeat", "on", "on");
+	smmDTAdd(7, "free.crafts", "report candidate uses of daily free crafts", "smmDFCReady", "", "smmDFCRun", "", "repeat", "on", "on");
 	smmDTAdd(7, "crimbo.shop.close", "Crimbo 2026: A Demonic Store 1/10/100-gem Museum & arbitrage crafts after today's gems and garbo Meat", "smmDCShopReady", "smmDCShopDone", "smmDTCrimboShopClose", "", "", "off", "on");
 	smmDTAdd(7, "crimbo.store", "Crimbo 2026: Display Case deposits up to the Museum target, spare copies listed within the daily sales caps", "smmDCStoreReady", "", "smmDTCrimboStore", "", "repeat nobuy", "off", "on");
 	smmDTAdd(7, "crimbo.close", "Crimbo 2026 close (plan v5 3.6, D3; smm.daily.crimboClose and crimboCloseBuy: off, report or act): from the notice or game day Jan 2, rankings refreshed, the gems and 1- and 10-gem store items topped up, everything else listed; the account's close list bought from the final day", "smmDCCReady", "", "smmDCCRun", "", "repeat", "off", "on");

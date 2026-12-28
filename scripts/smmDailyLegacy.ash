@@ -928,15 +928,7 @@ boolean smmDLGoodNightNeedsRedress(int turnsBefore, int turnsAfter, int advBefor
 	return smmDLGoodNightNeedsRedress(turnsBefore, turnsAfter, advBefore, advAfter, "", "");
 }
 
-string smmDLGoodNightOutfitKey() {
-	buffer key;
-	key.append(my_familiar().to_string());
-	foreach sl in $slots[hat, weapon, off-hand, back, shirt, pants, acc1, acc2, acc3, familiar] {
-		key.append("|");
-		key.append(equipped_item(sl).to_string());
-	}
-	return key.to_string();
-}
+string smmDLGoodNightOutfitKey() { return smmDailyOutfitKey(); }
 
 // The last rollover dress-up of the goodnight task decides whether it is done
 // (#417): every dress-up records its result (kSmmGoodNightDressedKey), and a
@@ -954,9 +946,9 @@ string smmDLGoodNightDressProblem(string recorded) {
 // rollover check, so check again. Any excess sink that spends a turn or
 // changes gear/familiar (such as garbo or smmHallo) requires re-dressing for
 // rollover afterwards so the rollover outfit is always the last outfit change.
-void smmDLGoodNight() {
+void smmDLGoodNight(boolean legacyClose) {
 	set_property(kSmmGoodNightDressedKey, "");
-	good_night();
+	good_night(legacyClose);
 	if (forcedNcFailure != "") { smmDTaskProblem = forcedNcFailure; return; }
 	// spending the excess takes turns: not inside the rollover buffer
 	if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) {
@@ -977,6 +969,8 @@ void smmDLGoodNight() {
 	string dressProblem = smmDLGoodNightDressProblem(get_property(kSmmGoodNightDressedKey));
 	if (dressProblem != "" && smmDTaskProblem == "") smmDTaskProblem = dressProblem;
 }
+
+void smmDLGoodNight() { smmDLGoodNight(true); }
 
 // ---------------------------------------------------------------------------
 // Close

@@ -205,6 +205,53 @@ string smmDEpoch() {
 	return smmGameDate() + ":" + my_ascensions() + ":" + my_id();
 }
 
+boolean smmDGarboRanTodayFrom(string completed, string doneMarker, string epoch) {
+	return completed != "" || (epoch != "" && doneMarker == epoch);
+}
+
+boolean smmDGarboRanToday() {
+	return smmDGarboRanTodayFrom(smmDGet("_garboCompleted"), smmDGet("_smm.daily.done.garbo"), smmDEpoch());
+}
+
+string smmDSpendReadyFrom(boolean garboDone, string garboMode, string override) {
+	if (garboDone || garboMode == "off" || garboMode == "dry" || override == "true") return "";
+	return "garbo has not finished today: its buys come out of the same allowance (smmdaily retry garbo, or smm.daily.spendBeforeGarbo=true)";
+}
+
+string smmDSpendReady() {
+	return smmDSpendReadyFrom(smmDGarboRanToday(), smmDGet("smm.daily.task.garbo"), smmDGet("smm.daily.spendBeforeGarbo"));
+}
+
+string smmDailyOutfitKey() {
+	buffer key;
+	key.append(my_familiar().to_string());
+	foreach sl in $slots[hat, weapon, off-hand, back, shirt, pants, acc1, acc2, acc3, familiar] {
+		key.append("|");
+		key.append(equipped_item(sl).to_string());
+	}
+	return key.to_string();
+}
+
+string kSmmGoodNightDressedKey = "_smm.daily.rolloverDressed";
+string kSmmDRolloverDressedKey = kSmmGoodNightDressedKey;
+
+boolean smmDFCSettingsCore =
+	smmDDeclare("freeCrafts", "report", "off or report (act is locked to reporting)")
+	&& smmDDeclare("retireLegacyFreeCrafting", "false", "skip the old plan goodnight free-crafting burn");
+
+string smmDFCNormalizeMode(string raw) {
+	string s = replace_all(create_matcher("^\\s+|\\s+$", raw), "").to_lower_case();
+	return s == "off" || s == "act" ? s : "report";
+}
+
+boolean smmDFCRetiresLegacyBurnFrom(string fcMode, string retireSetting) {
+	return retireSetting == "true" || fcMode == "act";
+}
+
+boolean smmDFCRetiresLegacyBurn() {
+	return smmDFCRetiresLegacyBurnFrom(smmDFCNormalizeMode(smmDSetting("freeCrafts")), smmDSetting("retireLegacyFreeCrafting"));
+}
+
 void smmDRequireEpoch(string expected) {
 	if (expected != "" && expected != smmDEpoch()) {
 		if (!smmDIsDryRun()) smmDSetHaltKind("INVARIANT");

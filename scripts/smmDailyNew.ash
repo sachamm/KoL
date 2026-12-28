@@ -132,7 +132,7 @@ void smmDNGoodNightLocket() { smmDLGoodNightLocket(); }
 void smmDNGoodNightDaycare() { smmDLGoodNightDaycare(); }
 void smmDNGoodNightExcess() { smmDLGoodNightExcess(); }
 void smmDNGoodNightAdv() { smmDLGoodNightRoute(); }
-void smmDNGoodNight() { smmDLGoodNight(); }
+void smmDNGoodNight() { smmDLGoodNight(false); }
 
 // ---------------------------------------------------------------------------
 // Phase 7

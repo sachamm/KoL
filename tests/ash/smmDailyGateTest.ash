@@ -1012,6 +1012,8 @@ void testRegistry() {
 		&& smmDTaskIndex["diet.turngen"] < smmDTaskIndex["garbo.final"] && smmDTaskIndex["garbo.final"] < smmDTaskIndex["diet.finish"]
 		&& smmDTaskIndex["diet.finish"] < smmDTaskIndex["goodnight.adv"] && smmDTaskIndex["goodnight.adv"] < smmDTaskIndex["goodnight"],
 		"the nightcap runs in the order it was run by hand");
+	SmmDTask crafts = smmDTasks[smmDTaskIndex["free.crafts"]];
+	check(crafts.repeatable && crafts.done_fn == "" && crafts.ready_fn == "smmDFCReady", "free crafts rechecks readiness without a terminal skip");
 	check(smmDTaskIndex["goodnight"] < smmDTaskIndex["close.report"], "the report comes after good_night, so its unused list is the day's real one");
 	check(smmDTasks[smmDTaskIndex["garbo.final"]].spends_turns && !smmDTasks[smmDTaskIndex["goodnight.adv"]].spends_turns,
 		"the last garbo run spends turns; the overdrunk turns are not blocked as turns");

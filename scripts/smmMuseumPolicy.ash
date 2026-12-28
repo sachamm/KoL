@@ -17,6 +17,8 @@ record SmmMuseumGoal {
 
 SmmMuseumGoal [item] smmMuseumGoals;
 int [item] smmMuseumKeeps;
+boolean smmMuseumSpendAllowed(item it) { return get_property("smm.IR.museumSpend." + it.to_int()) == "true"; }
+
 boolean smmMuseumCacheOnly = false;
 
 boolean smmMuseumSetCacheOnly(boolean on) {
