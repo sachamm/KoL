@@ -1166,6 +1166,25 @@ void smmIRGenerateCup() {
     if (best_net>0) smmIRAdd("2026-07.cup","Cup drink after ingredients and liver opportunity cost",selected,best_net,0,"cup.jewels",best_adventures);
 }
 
+// Ordinary cooking has no free-cook cost. Recompute the physical cap at
+// dispatch as stock or protected quantities may have changed since planning.
+int smmIRPastaCapFrom(string method, int turns, int [item] ingredients, int [item] spare) {
+    if (method!="Cooking" || turns!=0 || !(ingredients contains $item[legendary noodles])) return 0;
+    int cap=spare[$item[legendary noodles]];
+    foreach it, amount in ingredients {
+        if (amount<=0) return 0;
+        cap=min(cap,spare[it]/amount);
+    }
+    return max(0,cap);
+}
+
+int smmIRPastaCap(item product, int copies, int [item] ingredients) {
+    if (!(ingredients contains $item[legendary noodles])) return 0;
+    int [item] spare;
+    foreach it, amount in ingredients spare[it]=max(0,item_amount(it)-smmIRConsumeKeep(it));
+    return smmIRPastaCapFrom(craft_type(product),creatable_turns(product,copies,false),ingredients,spare);
+}
+
 void smmIRGeneratePasta() {
     if (available_amount($item[legendary pasta wand])<1) return;
     skill sk=have_skill($skill[Pastamastery]) ? $skill[Pastamastery] : $skill[Wave your Pasta Wand];
@@ -1181,12 +1200,11 @@ void smmIRGeneratePasta() {
     foreach it in $items[] {
         if (it.fullness!=1 || !it.tradeable) continue;
         int [item] ingredients=get_ingredients(it);
-        if (!(ingredients contains $item[legendary noodles]) || craft_type(it)!="Cooking") continue;
-        int cap=item_amount($item[legendary noodles]);
+        int cap=smmIRPastaCap(it,1,ingredients);
+        if (cap<1) continue;
         boolean owned=true; float input;
         foreach ingredient, amount in ingredients {
             if (!smmIRMayConsume(ingredient,amount)) { owned=false; break; }
-            cap=min(cap,max(0,item_amount(ingredient)-smmIRConsumeKeep(ingredient))/amount);
             input += smmIRInputValue(ingredient,amount);
         }
         if (!owned) continue;

@@ -143,7 +143,8 @@ int smmDFCSmithRemaining(SmmDFCPools p) {
 }
 
 int smmDFCAnySmithRemaining(SmmDFCPools p) {
-	return smmDFCSmithRemaining(p) + smmDFCGeneralRemaining(p);
+	// GENERAL can still fund cooking and mixing when smithing is blocked.
+	return (p.blockedSmith ? 0 : smmDFCSmithRemaining(p)) + smmDFCGeneralRemaining(p);
 }
 
 int smmDFCTotalRemaining(SmmDFCPools p) {
@@ -714,7 +715,7 @@ SmmDFCPools smmDFCReadPools() {
 
 int smmDFCAuditRemaining(SmmDFCPools p) {
 	if (p.inconsistent || p.blockedGeneral) return 0;
-	return smmDFCTotalRemaining(p) - (p.blockedSmith ? smmDFCSmithRemaining(p) : 0);
+	return smmDFCTotalRemaining(p);
 }
 
 int smmDFCAuditRemaining() {

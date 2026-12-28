@@ -280,8 +280,7 @@ boolean smmIRDispatch(SmmIRWork work) {
     if (work.kind=="craft") {
         int copies=max(1,work.batch);
         int [item] ingredients=get_ingredients(work.product);
-        if (!(ingredients contains $item[legendary noodles]) || craft_type(work.product)!="Cooking"
-                || creatable_turns(work.product,copies,false)!=0) return false;
+        if (smmIRPastaCap(work.product,copies,ingredients)<copies) return false;
         foreach it, quantity in ingredients if (!smmIRMayConsume(it,quantity*copies)) return false;
         return smmIRCreateBatch(copies,work.product)>=copies;
     }

@@ -2176,7 +2176,7 @@ void smmDTAuditBody() {
 	// general charges once across all three recipe families.
 	int craftLeft = smmDFCAuditRemaining();
 	if (craftLeft > 0) {
-		print("&nbsp;&nbsp;Free crafting: " + craftLeft + " compatible charges remaining; owner free.crafts");
+		print("&nbsp;&nbsp;Free crafting: " + craftLeft + " charges remaining before recipe and adventure checks; owner free.crafts");
 		open += 1;
 		unvalued += 1;
 	}

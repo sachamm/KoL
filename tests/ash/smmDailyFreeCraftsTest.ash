@@ -21,6 +21,23 @@ void same(string got, string want, string what) {
 // 1. Pool math and mode separation
 
 void testSources() {
+	SmmDFCPools blocked;
+	blocked.wand = 1;
+	blocked.pliers = 10;
+	blocked.blockedSmith = true;
+	check(smmDFCPassLookupCap(kSmmDFCModeCooking, blocked, 1) == 1 && smmDFCAnySmithRemaining(blocked) == 0,
+		"blocked smithing cannot reserve the last cooking lookup");
+	check(smmDFCAuditRemaining(blocked) == 1, "audit excludes blocked smith charges once");
+	blocked.rapid = 1;
+	check(smmDFCAnySmithRemaining(blocked) == 1 && smmDFCPassLookupCap(kSmmDFCModeCooking, blocked, 1) == 0,
+		"general capacity remains usable for other recipes");
+
+	int [item] pasta = {$item[legendary noodles]:1, $item[can of tuna]:1};
+	int [item] spare = {$item[legendary noodles]:5, $item[can of tuna]:2};
+	check(smmIRPastaCapFrom("Cooking",0,pasta,spare) == 2, "zero free cooks, protected stock limits batch");
+	check(smmIRPastaCapFrom("Cooking",1,pasta,spare) == 0, "dispatch rejects a turn cost");
+	spare[$item[can of tuna]] = 0;
+	check(smmIRPastaCapFrom("Cooking",0,pasta,spare) == 0, "dispatch rejects newly protected inputs");
 	SmmDFCPools p = smmDFCPoolsFrom(true,0,true,0,true,0,true,0,true,0,true,0);
 	p.concentrate = 2;
 	p.wand = 5;
