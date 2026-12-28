@@ -902,6 +902,12 @@ void testAuditTable() {
 	same(smmDTPoolOwner(byPref["_muffinOrderedToday"]), "monorail.muffin / monorail.muffin.order", "Monorail muffin owned by monorail.muffin tasks");
 	foreach p in $strings[_cookbookbatCrafting,_rapidPrototypingUsed,_expertCornerCutterUsed,_holidayMultitaskingUsed,_elfGuardCookingUsed,_oldSchoolCocktailCraftingUsed]
 		same(smmDTPoolOwner(byPref[p]), "free.crafts", "free-craft pool " + p + " owned by free.crafts");
+	SmmDFCPools auditCraft = smmDFCPoolsFrom(true, 0, true, 0, true, 0, true, 0, true, 0, true, 0);
+	auditCraft.wand = 5;
+	auditCraft.anvil = 5;
+	check(smmDFCAuditRemaining(auditCraft) == 34, "audit counts 13 cook, 3 mix, 5 smith and 13 shared only once");
+	same(smmDailyResourceState(0, smmDFCAuditRemaining(auditCraft), "", "", "free.crafts", true),
+		"missed: owner failed", "aggregate preserves free.crafts owner failure");
 	same(smmDTPoolOwner(byPref["_batWingsFreeFights"]), "route / garbo / goodnight", "Bat Wings free flaps not mistaken for MP rests");
 }
 
