@@ -416,7 +416,7 @@ function joinDays(rows, map) {
                 if (paid) evidence.paidDiamonds += diamonds;
                 else evidence.freeDiamonds += diamonds;
                 if (row.kind === 'failed' || row.outcome === 'failed') evidence.failed++;
-                else if (row.outcome === 'unknown') evidence.unknownOutcomes++;
+                else if (!row.outcome || ['unknown', 'unsafe'].includes(row.outcome)) evidence.unknownOutcomes++;
                 else if (row.kind === 'banish') evidence.banishes++;
                 else if (['fight', 'freekill'].includes(row.kind) && !paid) evidence.freeWins++;
                 if (row.kind === 'tub') evidence.setupTurns += paid;

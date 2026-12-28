@@ -52,6 +52,30 @@ record SmmDCLVisit {
 
 string smmDCLActionFile(string player) { return "smm-crimbo26-actions-" + player + ".txt"; }
 
+// file_to_map pads truncated records and collapses repeated keys. Check
+// the entire V1 wire format before interpreting a result or writing a turn.
+boolean smmDCLReadActions(string file, SmmDCLVisit [string] rows) {
+	clear(rows);
+	string wire = file_to_buffer(file).to_string();
+	if (wire == "") return true;
+	boolean [string] seen;
+	foreach i, line in split_string(wire, "\\r?\\n") {
+		string [int] cells = split_string(line + "!", "\\t");
+		if (count(cells) != 40 || cells[0] == "" || (seen contains cells[0])) return false;
+		seen[cells[0]] = true;
+	}
+	return count(seen) > 0 && file_to_map(file, rows) && count(rows) == count(seen);
+}
+
+boolean smmDCLResultValid(string kind, string outcome) {
+	if (kind == "tower") return outcome == "collected" || outcome == "failed" || outcome == "unknown";
+	if (kind == "skip") return outcome == "unknown" || outcome == "confirmed_spent"
+		|| outcome == "resistance_short" || outcome == "unsafe";
+	if (kind == "failed") return outcome == "failed";
+	if (kind == "banish") return outcome == "banished";
+	return outcome == "collected" && (kind == "fight" || kind == "freekill" || kind == "vein" || kind == "pile");
+}
+
 // No network, settings or clock reads. Never reuse an ambiguous request.
 string smmDCLRecoverFrom(string id, SmmDCLVisit a, SmmDCLTurn [string] log) {
 	if (a.version != 1 || !create_matcher("^[0-9]{8}:[0-9]+:[0-9]+\\|[1-9][0-9]*$", id).find()
@@ -59,7 +83,7 @@ string smmDCLRecoverFrom(string id, SmmDCLVisit a, SmmDCLTurn [string] log) {
 	if (a.state == "intent") return "uncertain";
 	if (a.state != "result" && a.state != "complete") return "corrupt";
 	string base = substring(id, 0, index_of(id, "|")) + "|" + (a.turnBefore + a.turns) + "|" + a.pos;
-	if (a.row.kind == "" || a.row.pos != a.pos || a.turns < 0 || a.turnBefore < 0
+	if (!smmDCLResultValid(a.row.kind, a.row.outcome) || a.row.pos != a.pos || a.turns < 0 || a.turnBefore < 0
 		|| (a.legacyKey != base && !(a.legacyKey.starts_with(base + "|")
 		&& create_matcher("^(?:[2-9]|[1-9][0-9]+)$", substring(a.legacyKey, length(base)+1)).find()))) return "corrupt";
 	if (!(log contains a.legacyKey)) return a.state == "result" ? "restore" : "missing";
@@ -70,7 +94,7 @@ string smmDCLRecoverFrom(string id, SmmDCLVisit a, SmmDCLTurn [string] log) {
 boolean smmDCLPersistActions(string file, SmmDCLVisit [string] rows, string id) {
 	if (!map_to_file(rows, file)) return false;
 	SmmDCLVisit [string] saved;
-	return file_to_map(file, saved) && count(saved) == count(rows) && (saved contains id)
+	return smmDCLReadActions(file, saved) && count(saved) == count(rows) && (saved contains id)
 		&& to_json(saved[id]) == to_json(rows[id]);
 }
 

@@ -59,6 +59,12 @@ foreach ($standing in 'smmDaily: guard towers [report]: One More Tower at 12,-3:
 $found = Get-KolDailyRunAlertLines @(($tower2 + "`r`n" + $feedKey), ($tower2 + "`r`n" + $ceiling))
 Assert-Alert ($found.Count -eq 3 -and $found[2].Kind -eq 'zero-turn ceiling') 'Every attempt''s lines count, a repeated line once'
 
+$journalAlert = 'SMM_DAILY_ALERT crimbo.action: uncertain action 20261227:1:1|2. Reconcile the action and turns files before resuming.'
+$journalLines = Get-KolDailyRunAlertLines @($journalAlert, "> $journalAlert", "NOTE $journalAlert")
+Assert-Alert ($journalLines.Count -eq 1 -and $journalLines[0].Kind -eq 'crimbo journal') 'One standalone journal alert survives deduplication'
+$journalPush = New-KolDailyRunAlertPushMessage 'ok' $journalLines ''
+Assert-Alert ($journalPush.Contains('crimbo journal') -and !$journalPush.Contains('20261227')) 'The notification carries the kind but no account or action ID'
+
 # #703: crimbo.notice and crimbo.gemPickaxe non-error run alerts.
 $newAlerts = Get-KolDailyRunAlertLines @("$noticeAlert`n$gemPickaxeNoop`nSMM_DAILY_ALERT crimbo.pickaxe: ignored")
 Assert-Alert ($newAlerts.Count -eq 2 -and $newAlerts[0].Kind -eq 'crimbo notice' -and $newAlerts[1].Kind -eq 'gem pickaxe') "crimbo.notice and crimbo.gemPickaxe alert while crimbo.pickaxe stays ignored ($($newAlerts.Count))"

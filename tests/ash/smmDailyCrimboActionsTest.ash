@@ -46,7 +46,20 @@ void main() {
 	rows[id] = a;
 	check(smmDCLPersistActions(file, rows, id) && smmDCLRecoverFrom(id, a, log) == "restore", "result saved before turn");
 	clear(rows);
-	check(file_to_map(file, rows) && smmDCLCommitResult(file, legacy, rows, id, log), "interrupted result restores exact turn");
+	string wire = file_to_buffer(file).to_string();
+	string bad = "smm-action-corrupt-test.txt";
+	buffer broken;
+	broken.append(substring(wire, 0, index_of(wire, "Torturebot") - 3));
+	check(buffer_to_file(broken, bad) && !smmDCLReadActions(bad, rows) && count(rows) == 0
+		&& count(log) == 0, "result truncated after position cannot restore a blank turn");
+	buffer doubled;
+	doubled.append(wire + (wire.ends_with("\n") ? "" : "\n") + wire);
+	check(buffer_to_file(doubled, bad) && !smmDCLReadActions(bad, rows) && count(rows) == 0,
+		"duplicate wire id rejected before map collapse");
+	a.row.outcome = "";
+	check(smmDCLRecoverFrom(id, a, log) == "corrupt", "result requires a valid outcome");
+	a.row.outcome = "collected";
+	check(smmDCLReadActions(file, rows) && smmDCLCommitResult(file, legacy, rows, id, log), "interrupted result restores exact turn");
 	check(smmDCLRecoverFrom(id, rows[id], log) == "ok" && smmDCLCommitResult(file, legacy, rows, id, log) && count(log) == 1, "idempotent complete");
 	rows[id].state = "result";
 	check(smmDCLRecoverFrom(id, rows[id], log) == "finish" && smmDCLCommitResult(file, legacy, rows, id, log), "legacy already written");
@@ -79,14 +92,14 @@ void main() {
 	other.kind = "tub";
 	log[base+"|4"] = other;
 	observed[base+"|4"] = 1;
-	other = new SmmDCLTurn(); other.kind = "fight";
+	other = new SmmDCLTurn(); other.kind = "fight"; other.outcome = "collected";
 	log[base+"|5"] = other;
 	observed[base+"|5"] = 0;
-	other = new SmmDCLTurn(); other.kind = "failed";
+	other = new SmmDCLTurn(); other.kind = "failed"; other.outcome = "failed";
 	log[base+"|6"] = other;
 	observed[base+"|6"] = 1;
 	lab = smmDCPnlLabFrom(log, epoch, prices, 4500.0, observed);
-	check(lab.turns == 2 && lab.setupTurns == 2 && lab.fights == 1, "setup, zero-turn win and failed combat");
+	check(lab.turns == 2 && lab.setupTurns == 2 && lab.fights == 1 && lab.unresolved == 2, "setup, zero-turn win and failed combat");
 	if (failures == 0) print("PASS smmDailyCrimboActionsTest: " + checks + " checks");
 	else print("FAILED smmDailyCrimboActionsTest: " + failures + " of " + checks);
 }

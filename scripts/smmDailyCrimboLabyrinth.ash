@@ -705,9 +705,9 @@ boolean smmDCLLoadActions(boolean recover) {
 	smmDCLReadLog();
 	if (smmDCLLogDamaged) { smmDCLActionError = "turn ledger unreadable"; return false; }
 	string file = smmDCLActionFile(my_id());
-	boolean loaded = file_to_map(file, smmDCLActions);
+	boolean loaded = smmDCLReadActions(file, smmDCLActions);
 	int previous = smmDGet("smm.crimbo.actionCount").to_int();
-	if ((!loaded && length(file_to_buffer(file)) > 0) || previous > count(smmDCLActions))
+	if (!loaded || previous > count(smmDCLActions))
 		smmDCLActionError = "missing or unreadable companion";
 	boolean [string] linked;
 	boolean [int] sequences;
@@ -718,10 +718,18 @@ boolean smmDCLLoadActions(boolean recover) {
 		if (!id.contains_text(":" + my_id() + "|") || (linked contains a.legacyKey)
 			|| seq <= 0 || seq > count(smmDCLActions) || (sequences contains seq)) how = "invalid link";
 		sequences[seq] = true;
-		if (recover && (how == "restore" || how == "finish")
-			&& smmDCLCommitResult(file, kSmmDCLLogFile, smmDCLActions, id, smmDCLLog)) how = "ok";
-		if (how != "ok") { smmDCLActionError = how + " action " + id; break; }
+		if (how != "ok" && !(recover && (how == "restore" || how == "finish"))) {
+			smmDCLActionError = how + " action " + id;
+			break;
+		}
 		linked[a.legacyKey] = true;
+	}
+	// Validate every link first. A later conflict must not let us rewrite the file.
+	if (smmDCLActionError == "") foreach id, a in smmDCLActions {
+		if (a.state == "result" && !smmDCLCommitResult(file, kSmmDCLLogFile, smmDCLActions, id, smmDCLLog)) {
+			smmDCLActionError = "could not recover action " + id;
+			break;
+		}
 		smmDCLObservedTurns[a.legacyKey] = a.turns;
 	}
 	// A read-only report must not consume the next writer’s recovery opportunity.
@@ -731,7 +739,9 @@ boolean smmDCLLoadActions(boolean recover) {
 
 boolean smmDCLHoldAction(string reason) {
 	smmDCLActionError = reason;
-	smmDCLStop("SMM_DAILY_ALERT crimbo.action: " + reason + ". Reconcile the action and turns files before resuming.", false);
+	string detail = reason + ". Reconcile the action and turns files before resuming.";
+	print("SMM_DAILY_ALERT crimbo.action: " + detail, "red");
+	smmDCLStop(detail, false);
 	return false;
 }
 
@@ -2135,10 +2145,13 @@ return false;
 // Plan v5 2.2 (#471): with the turn split off, veins worth-most first and only at or above the floor.
 // A vein is worth kSmmDCSVeinGems x its gem's ask; vals gets each priced vein's value by position. A
 // vein with no element or no price is left out, as with the split on.
-string [int] smmDCLVeinsByValueFrom(string [int] veins,string [int] elems,float [string] ask,float floor,float [string] vals){
-float [int] vV;float g=smmDCLVeinYieldGemsNow();
+string [int] smmDCLVeinsByValueFrom(string [int] veins,string [int] elems,float [string] ask,float floor,float [string] vals,float g){
+float [int] vV;
 foreach i,pos in veins {string e=(elems contains i)?elems[i]:"";if (e==""||!(ask contains e)||ask[e]<=0.0) continue;vV[i]=smmDCLVeinValue(g,ask[e]);vals[pos]=vV[i];}
 return smmDCSRankVeinsFrom(veins,vV,floor,false);
+}
+string [int] smmDCLVeinsByValueFrom(string [int] veins,string [int] elems,float [string] ask,float floor,float [string] vals){
+	return smmDCLVeinsByValueFrom(veins,elems,ask,floor,vals,smmDCLVeinYieldGemsNow());
 }
 int [string] smmDCLTMNeed;float [string] smmDCLTRepl;int [string] smmDCLTPPrice;int [string] smmDCLTEff;
 int smmDCLMuseumNeedNow(string e){if (smmDTestMode&&(smmDCLTMNeed contains e)) return max(0,smmDCLTMNeed[e]);item g=smmDCItem(smmDCLElementGem(e));return g==$item[none]?0:max(0,smmDCMuseumGap(g));}
@@ -4388,7 +4401,7 @@ void smmDCLLeave() {
 	}
 }
 
-boolean smmDCLMine(string pos, float rankedValue) {
+boolean smmDCLMine(string pos, float rankedValue, float yieldGems) {
 	int before = my_turncount();
 	int meat = my_meat();
 	SmmDCLTurn turn = smmDCLNewTurn("vein", pos, "", "");
@@ -4400,7 +4413,6 @@ boolean smmDCLMine(string pos, float rankedValue) {
 		return false;
 	}
 	string veinElem = (smmDCLMapCache contains pos) ? smmDCLMapCache[pos].element : "";
-	float yieldGems = smmDCLSplitOn() ? kSmmDCSVeinGems : smmDCLVeinYieldGemsNow();
 	float price = rankedValue >= 0.0 && yieldGems > 0.0 ? rankedValue / yieldGems : (veinElem == "" ? -1.0 : smmDCLGemValue(veinElem));
 	float expected = rankedValue >= 0.0 ? rankedValue : (price > 0.0 ? price * yieldGems : -1.0);
 	if (!smmDCLBeginAction("crimbo.labyrinth", "vein", pos, price, "vein-" + yieldGems, expected, smmDCLFloorNow(), "")) return false;
@@ -4437,7 +4449,7 @@ boolean smmDCLMine(string pos, float rankedValue) {
 	smmDCLNoteVisitTurns(my_turncount() > before); // plan v5 1.13
 	return mined;
 }
-boolean smmDCLMine(string pos) { return smmDCLMine(pos, -1.0); }
+boolean smmDCLMine(string pos) { return smmDCLMine(pos, -1.0, smmDCLVeinYieldGemsNow()); }
 
 int smmDCLGiantMisses; // Giant Vein coordinates with nothing there, this run
 float [string] smmDCLPileShort; // element -> nearest distance this run's outfit fell short at
@@ -6071,7 +6083,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 					taintedElem[act.element] = true; continue;
 				}
 				int turnsBeforeVein = my_turncount();
-				boolean mined = smmDCLMine(act.pos, act.value);
+				boolean mined = smmDCLMine(act.pos, act.value, kSmmDCSVeinGems);
 				smmDCLInvalidatePos(act.pos);
 				if (!mined) failedVeins[act.pos] = true;
 				if (atTie && my_turncount() > turnsBeforeVein) { smmDCLNoteTieTurn(); pileTies = smmDCLTiesUsedNow(); }
@@ -6359,6 +6371,8 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		if (vr==2){stopAt=smmDCLRefreshSplitNow(task,bounded,stopAt,kSmmDCVaporAdventures);pileFloor=smmDCLFloorIntNow();if (smmDCLSplitOn()&&smmDCLHasPilesNow()){restartFromPiles=true;break;}}
 	}
 	float [string] veinRankedVal;
+	// A new sample may change the mean partway through this batch.
+	float batchYield = (usingLiveMap && smmDCLSplitOn()) ? kSmmDCSVeinGems : smmDCLVeinYieldGemsNow();
 	if (usingLiveMap&&smmDCLSplitOn()){
 		int oB=smmDCLActiveOtherBudget(bounded,stopAt);float [int] vV;float [int] rV;int [int] rC;smmDCLJointOtherNow(veins,oB,-1000000000.0,vV,rV,rC);
 		foreach vi, vpos in veins if (vV contains vi) veinRankedVal[vpos] = vV[vi];
@@ -6368,7 +6382,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	} else if (usingLiveMap&&smmDSettingBool("crimboVeinFloor")){ // plan v5 2.2 (#471): the split off still mines by value, at or above the turn value
 		string [int] vEl=smmDCLVeinElemsFrom(veins);float [string] vAsk;
 		foreach vi,e in vEl if (e!=""&&!(vAsk contains e)) vAsk[e]=smmDCLGemRawAskNow(e);
-		float vF=smmDCEffectiveTurnValue().to_float();string [int] rk=smmDCLVeinsByValueFrom(veins,vEl,vAsk,vF,veinRankedVal);
+		float vF=smmDCEffectiveTurnValue().to_float();string [int] rk=smmDCLVeinsByValueFrom(veins,vEl,vAsk,vF,veinRankedVal,batchYield);
 		smmDLog(task,"NOTE","veins by value: "+count(rk)+"/"+count(veins)+" >= "+round(vF)+(count(rk)>0?" (best "+rk[0]+" at "+round(veinRankedVal[rk[0]])+")":""));smmDCLNoteTailXNow(veins,veinRankedVal);veinFloorHeld=smmDCLVeinFloorHeldFrom(veins,veinRankedVal,vF);veins=rk; // held: a priced vein of this pass under the floor (an unpriced one is only left out)
 	}
 	string [int] left;
@@ -6405,7 +6419,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		}
 		if (smmDCLActiveOtherBudget(bounded, stopAt) <= 0 || current_round() != 0 || handling_choice()) { left[count(left)] = pos; continue; }
 		int vNeed0 = (usingLiveMap && smmDCLSplitOn() && (veinRows contains pos)) ? smmDCLMuseumNeedNow(veinRows[pos].element) : 0;
-		int t0V = my_turncount(); boolean minedOk = smmDCLMine(pos, (veinRankedVal contains pos) ? veinRankedVal[pos] : -1.0);
+		int t0V = my_turncount(); boolean minedOk = smmDCLMine(pos, (veinRankedVal contains pos) ? veinRankedVal[pos] : -1.0, batchYield);
 		if (usingLiveMap) smmDCLInvalidatePos(pos);
 		if (!minedOk) failedVeins[pos] = true;
 		if (current_round() != 0 || handling_choice()) {
@@ -6732,6 +6746,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 			boolean bestPoiIsVein = false;
 			SmmDCLPile bestPile;
 			string bestVeinPos = "";
+			float overdrunkYield = smmDCLVeinYieldGemsNow();
 			SmmDCLPile [int] livePiles;
 			if (smmDCLHasLiveMap()) {
 				livePiles = smmDCLExecutablePiles();
@@ -6744,7 +6759,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 				float [string] vAsk;
 				foreach vi, e in vEl if (e != "" && !(vAsk contains e)) vAsk[e] = smmDCLGemRawAskNow(e);
 				float [string] vVals;
-				veins = smmDCLVeinsByValueFrom(veins, vEl, vAsk, floorVal, vVals);
+				veins = smmDCLVeinsByValueFrom(veins, vEl, vAsk, floorVal, vVals, overdrunkYield);
 				foreach i, vpos in veins {
 					if (triedPos contains vpos) continue;
 					float vv = (vVals contains vpos) ? vVals[vpos] : -1.0;
@@ -6771,7 +6786,7 @@ boolean smmDCLRunOverdrunkLabyrinth(string task, int maxTurns, int minFloor) {
 					clear(econDeferredPos);
 					if (!smmDCLOverdrunkCanContinue(spentHere, maxTurns)) break;
 					int advBefore = my_adventures();
-					smmDCLMine(bestVeinPos, bestPoiVal);
+					smmDCLMine(bestVeinPos, bestPoiVal, overdrunkYield);
 					smmDCLInvalidatePos(bestVeinPos);
 					spentHere += max(0, advBefore - my_adventures());
 					if (smmDGet(kSmmDCLStopKey) != "" || current_round() != 0 || handling_choice()) break;

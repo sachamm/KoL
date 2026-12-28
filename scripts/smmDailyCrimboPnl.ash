@@ -35,6 +35,7 @@ record SmmDCPnlLab {
 	int veinSkips;        // veins with nothing to mine (no turn; not a pile visit)
 	int fights;           // room fights, including zero-turn wins
 	int unobserved;
+	int unresolved;
 	int setupTurns;
 	int adventures;
 	int [string] freeGems;
@@ -155,6 +156,7 @@ SmmDCPnlLab smmDCPnlLabFrom(SmmDCLTurn [string] log, string epoch, float [string
 		boolean measured = observed contains key;
 		int paid = measured ? observed[key] : (t.kind == "fight" || t.kind == "pile" || t.kind == "vein" ? 1 : 0);
 		if (!measured && t.kind != "dead") lab.unobserved += 1;
+		if (measured && (t.outcome == "failed" || t.outcome == "unsafe" || t.outcome == "unknown" || t.outcome == "")) lab.unresolved += 1;
 		lab.turns += paid;
 		if (t.kind == "tub" || t.kind == "banish" || t.kind == "tower" || t.kind == "failed") lab.setupTurns += paid;
 		if (t.kind == "skip") {
@@ -193,7 +195,7 @@ SmmDCPnlLab smmDCPnlLabFrom(SmmDCLTurn [string] log, string epoch, float [string
 		lab.value += rowValue;
 		if (rowValue < floorValue) lab.belowFloor += 1;
 		if (t.kind == "vein") { lab.veins += 1; lab.veinGems += gems; continue; }
-		if (gems > 102) { lab.giants += 1; lab.giantGems += gems; continue; }
+		if (t.poiType == "giant" || (t.poiType == "" && gems > 102)) { lab.giants += 1; lab.giantGems += gems; continue; }
 		lab.piles += 1;
 		lab.pileGems += gems;
 		float dist = t.distance > 0 ? t.distance : smmDCPnlDistance(t.pos);
@@ -767,8 +769,8 @@ void smmDCPnlReport(string sessionLog) {
 		if (id.starts_with(epoch + "|") && action.state == "complete") lab.adventures += action.adventures;
 	string evidence = "Crimbo observations: " + lab.turns + " turns, " + lab.adventures + " observed adventures, "
 		+ lab.setupTurns + " setup/tower/failed turns, " + lab.freeGems["physical"] + " free diamonds (outside pile and vein totals)";
-	if (!verified || lab.unobserved > 0 || smmDCLActionId != "")
-		evidence += ". INCOMPLETE, no model acceptance. Legacy/unlinked " + lab.unobserved + " " + smmDCLActionError;
+	if (!verified || lab.unobserved > 0 || lab.unresolved > 0 || smmDCLActionId != "")
+		evidence += ". INCOMPLETE, no model acceptance. Legacy/unlinked " + lab.unobserved + ", unresolved " + lab.unresolved + " " + smmDCLActionError;
 	smmDLog("close.report", "NOTE", evidence);
 	print(evidence);
 	float [string] itemValues;
