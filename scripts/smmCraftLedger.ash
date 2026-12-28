@@ -291,7 +291,7 @@ SmmSpendReceipt smmCraftParse(string id, item it, int qty, int price, SmmCraftRe
 
 // The fixture adapter consumes supplied observations only. It has no URL,
 // network callback or access to a real account. A crash leaves intent on disk.
-SmmSpendReceipt smmCraftFixtureOrder(string epoch, int begin, item it, int requested, int budget,
+SmmSpendReceipt smmCraftFixtureOrder(string epoch, string task, int begin, item it, int requested, int budget,
         SmmCraftStore [int] rows, SmmCraftReply [int] replies, int [int] submissions) {
     SmmSpendReceipt result;
     result.freeze=true;
@@ -308,7 +308,7 @@ SmmSpendReceipt smmCraftFixtureOrder(string epoch, int begin, item it, int reque
         result.status="ambiguous";
         string [string] state;
         if (!smmCraftRead(state) || smmCraftBlocked(state) || !smmCraftReplay(state,true)) return result;
-        string id=smmCraftBegin(state,epoch,"close.spend",begin,"mall",it,qty,row.price,"fixture",row.store.to_string());
+        string id=smmCraftBegin(state,epoch,task,begin,"mall",it,qty,row.price,"fixture",row.store.to_string());
         if (id=="") return result;
         result.id=id;
         submissions[count(submissions)]=qty;
@@ -333,6 +333,10 @@ SmmSpendReceipt smmCraftFixtureOrder(string epoch, int begin, item it, int reque
     return result;
 }
 
+SmmSpendReceipt smmCraftFixtureOrder(string epoch, int begin, item it, int requested, int budget,
+        SmmCraftStore [int] rows, SmmCraftReply [int] replies, int [int] submissions) {
+    return smmCraftFixtureOrder(epoch,"close.spend",begin,it,requested,budget,rows,replies,submissions);
+}
 
 // A verified create owns only the retained part of the yield. Any sale copies
 // remain ordinary surplus even if the later listing fails.
