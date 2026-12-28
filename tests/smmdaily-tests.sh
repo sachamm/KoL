@@ -1299,7 +1299,7 @@ missing=0
 if cmp -s "$JAR" <(printf 'stub-kolmafia-jar\n'); then
 	:
 elif (cd "$REPO" && node tools/generate-craft-data.cjs "$JAR" --check); then
-	pass "pinned recipe tables, yields and attribution"
+	pass "pinned finite and zero-turn recipes, air sentinels, yields and attribution"
 else
 	fail "pinned recipe tables, yields or attribution differ"
 fi

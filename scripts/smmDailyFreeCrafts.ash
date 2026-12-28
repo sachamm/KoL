@@ -14,7 +14,8 @@ import <smmDailyGate.ash>
 import <smmCraftRecipes.ash>
 
 boolean smmDFCSettings =
-	smmDDeclare("freeCraftsInigos", "off", "off or act, advisory MP hold and lazy cast (transport locked)")
+	smmDDeclare("freeCraftsMaxZeroTurn", "0", "zero-turn operations per proposed route (0 disables reporting)")
+	&& smmDDeclare("freeCraftsInigos", "off", "off or act, advisory MP hold and lazy cast (transport locked)")
 	&& smmDDeclare("freeCraftsMinProfit", "500", "minimum net Meat profit per free craft to execute (default 500)")
 	&& smmDDeclare("freeCraftsMaxLookups", "40", "maximum live Pricegun lookups per free.crafts run (default 40)")
 	&& smmDDeclare("freeCraftsMaxIngredientCost", "100000", "maximum total ingredient cost per single free craft (default 100000)");
@@ -595,7 +596,7 @@ string smmDFCVerifyCraftDelta(
 		int invAfter,
 		int advBefore,
 		int advAfter) {
-	if (turnsExpected <= 0 || yieldExpected <= 0) return "invalid expected craft delta";
+	if ((mode == "ZERO" ? turnsExpected != 0 : turnsExpected <= 0) || yieldExpected <= 0) return "invalid expected craft delta";
 	if (advAfter > advBefore) return "unexpected adventure gain";
 	if (advAfter < advBefore)
 		return "craft spent paid adventures (" + advBefore + " -> " + advAfter + ")";
@@ -627,6 +628,7 @@ string smmDFCVerifyCraftDelta(
 	if (cookDelta < 0 || mixDelta < 0 || genDelta < 0)
 		return "free-craft pool counter moved backwards (cook=" + cookDelta + ", mix=" + mixDelta + ", gen=" + genDelta + ")";
 
+	if (mode == "ZERO") return cookDelta == 0 && mixDelta == 0 && genDelta == 0 ? "" : "zero-turn charge consumed";
 	if (mode == kSmmDFCModeCooking) {
 		if (mixDelta != 0)
 			return "COOKING craft unexpectedly consumed MIXING pool (" + mixDelta + ")";
@@ -1137,8 +1139,223 @@ boolean smmDFCIntercepted(string craftType, SmmDFCInterceptors x) {
 		|| (x.smithing && craftType.starts_with("Meatsmithing"));
 }
 
-// No market queries here. When purchases are gated, require a recipe whose
-// entire ingredient list is already available above inventory protections.
+// A route contains one final operation and at most one zero-turn child.
+// The external multiset is for reservation only. Verify each operation against
+// its own inputs so that the intermediate cannot disappear between steps.
+record SmmDFCZeroRoute {
+	item child;
+	item product;
+	int steps;
+	int [item] firstInputs;
+	int [item] finalInputs;
+	int [item] external;
+};
+
+SmmDFCZeroRoute smmDFCZeroRoute(item product, item child, boolean knoll, path route, int left) {
+	SmmDFCZeroRoute plan;
+	if (left < 1 || !smmCraftLoadZero() || child == product) return plan;
+	boolean zero = smmCraftZero contains product;
+	if (!zero && (!(smmCraftRecipes contains product) || child == $item[none])) return plan;
+	int steps = (zero ? 1 : 0) + (child == $item[none] ? 0 : 1);
+	if (steps > left) return plan;
+	SmmCraftMeta meta = zero ? smmCraftZero[product] : smmCraftRecipes[product];
+	plan.finalInputs = smmCraftStageInputs(meta, knoll, route);
+	foreach ing, qty in plan.finalInputs plan.external[ing] = qty;
+	if (child != $item[none]) {
+		if (!(smmCraftZero contains child) || plan.external[child] < 1) return plan;
+		plan.firstInputs = smmCraftStageInputs(smmCraftZero[child], knoll, route);
+		if (plan.firstInputs contains product || plan.firstInputs contains child) return plan;
+		plan.external[child] -= min(plan.external[child], smmCraftZero[child].baseYield);
+		if (plan.external[child] == 0) remove plan.external[child];
+		foreach ing, qty in plan.firstInputs plan.external[ing] += qty;
+	}
+	plan.product = product;
+	plan.child = child;
+	plan.steps = steps;
+	return plan;
+}
+
+// Cost a complete route against one stock snapshot. Only verified offers can
+// fund missing units. The report supplies no offers, even for meat paste.
+record SmmDFCZeroCost {
+	boolean ok;
+	int cash;
+	float economic;
+	int [item] buy;
+};
+
+SmmDFCZeroCost smmDFCZeroCost(SmmDFCZeroRoute plan, int [item] spare, int [item] unit,
+		int [item] price, int [item] depth, int cashLeft, int cap) {
+	SmmDFCZeroCost cost;
+	if (plan.steps < 1 || count(plan.external) == 0) return cost;
+	foreach ing, qty in plan.external {
+		int owned = min(qty, max(0, spare[ing]));
+		int missing = qty - owned;
+		if (owned > 0 && unit[ing] <= 0) return cost;
+		if (missing > 0) {
+			if (depth[ing] < missing || price[ing] <= 0 || price[ing] > (cashLeft - cost.cash) / missing) return cost;
+			cost.cash += missing * price[ing];
+			cost.buy[ing] = missing;
+		}
+		cost.economic += owned * to_float(unit[ing]) + missing * to_float(price[ing]);
+		if (cost.economic > cap) return cost;
+	}
+	cost.ok = true;
+	return cost;
+}
+
+// Offline receipt seam only. No create adapter has a no-replay proof.
+// A lost reply or a mismatch leaves the active operation quarantined.
+record SmmDFCStageState {
+	int [item] stock;
+	int [item] floorKeep;
+	int meat;
+	int adv;
+	SmmDFCPools pools;
+	string outfit;
+};
+
+string smmDFCStageFingerprint(int [item] inputs, SmmDFCStageState prior) {
+	buffer b;
+	foreach ing, qty in inputs {
+		if (!(prior.stock contains ing) || qty < 1 || prior.stock[ing] - prior.floorKeep[ing] < qty) return "";
+		b.append(ing.to_int() + ":" + qty + ":" + prior.stock[ing] + ":" + prior.floorKeep[ing] + ",");
+		item alt = smmCraftAlternative(ing);
+		if (alt != $item[none]) {
+			if (!(prior.stock contains alt)) return "";
+			b.append(alt.to_int() + ":0:" + prior.stock[alt] + ",");
+		}
+	}
+	return b.to_string();
+}
+
+boolean smmDFCZeroFixtureStage(string [string] ledger, string epoch, int begin, SmmDFCZeroRoute plan,
+		boolean first, SmmDFCStageState prior, SmmDFCStageState post, boolean accepted, int limit) {
+	if (!smmDTestMode || smmCraftFileOverride == "" || plan.steps < 1) return false;
+	item product = first ? plan.child : plan.product;
+	boolean zero = smmCraftZero contains product;
+	if (!(prior.stock contains product) || (!zero && (first || !(smmCraftRecipes contains product)))) return false;
+	string key = "zero." + epoch;
+	int done = ledger[key].to_int();
+	string childKey = "zeroNext." + epoch;
+	string expected = begin + "/" + plan.child.to_int() + "/" + plan.product.to_int();
+	if (first || plan.child == $item[none]) {
+		if (ledger[childKey] != "") return false;
+	} else if (ledger[childKey] != expected) return false;
+	if ((zero && done >= limit) || (first && plan.steps > limit - done)) return false;
+	int [item] inputs = first ? plan.firstInputs : plan.finalInputs;
+	string fingerprint = smmDFCStageFingerprint(inputs, prior);
+	if (fingerprint == "") return false;
+	SmmCraftMeta meta = zero ? smmCraftZero[product] : smmCraftRecipes[product];
+	int copies = smmDFCExpectedYield(meta, my_class());
+	string mode = zero ? "ZERO" : meta.method == "COOK_FANCY" ? kSmmDFCModeCooking
+		: meta.method == "MIX_FANCY" ? kSmmDFCModeMixing : kSmmDFCModeGeneral;
+	if (!zero && smmDFCModeRemaining(prior.pools, mode) < 1) return false;
+	string id = smmCraftBegin(ledger, epoch, "free.crafts", begin, "create", product, copies, 0, prior.outfit, fingerprint);
+	if (id == "") return false;
+	string problem = smmDFCVerifyCraftDelta(mode, zero ? 0 : 1, copies, prior.pools, post.pools,
+		prior.stock[product], post.stock[product], prior.adv, post.adv);
+	foreach ing, qty in inputs {
+		if (!(post.stock contains ing) || prior.stock[ing] - post.stock[ing] != qty) return false;
+		item alt = smmCraftAlternative(ing);
+		if (alt != $item[none] && (!(post.stock contains alt) || prior.stock[alt] != post.stock[alt])) return false;
+	}
+	if (!accepted || !(post.stock contains product) || problem != "" || prior.meat != post.meat || prior.outfit != post.outfit) return false;
+	if (zero) ledger[key] = (done + 1).to_string();
+	if (first) {
+		// Intermediate inventory is reserved for the parent, never a sale.
+		ledger[childKey] = expected;
+		ledger[id + ".status"] = "verified";
+		ledger[id + ".intermediate"] = copies.to_string();
+		remove ledger["active"];
+		return smmCraftSave(ledger);
+	}
+	remove ledger[childKey];
+	return smmCraftSettleOutput(ledger, id, product, copies, 0, 0, copies, 0, true);
+}
+
+int smmDFCZeroLimit() {
+	return max(0, smmDSettingInt("freeCraftsMaxZeroTurn"));
+}
+
+// Match the more plentiful physical alternative. On a tie native selection
+// can depend on price, so omit the route rather than querying the market.
+boolean smmDFCZeroResolve(SmmDFCZeroRoute plan) {
+	int [item] resolved;
+	foreach ing, qty in plan.external {
+		item alt = smmCraftAlternative(ing);
+		item chosen = ing;
+		if (alt != $item[none]) {
+			if (alt == plan.child || ing == plan.child || item_amount(ing) == item_amount(alt)) return false;
+			if (item_amount(alt) > item_amount(ing)) chosen = alt;
+		}
+		resolved[chosen] += qty;
+	}
+	plan.external = resolved;
+	return true;
+}
+
+int [item] smmDFCTestHistorical;
+
+int smmDFCZeroSpare(item ing) {
+	if (!smmDTestMode || smmDFCTestIo == "") return smmDFCLiveConsumableOwned(ing);
+	string id = ing.to_int().to_string();
+	return max(0, smmDFCIo("inv", id, "").to_int() - smmDFCIo("protected", id, "").to_int());
+}
+
+// Screen owned routes independently. Do not add alternatives together or
+// credit sales, charge savings or collection progress from historical quotes.
+boolean smmDFCZeroScreen(SmmDFCPools pools, boolean report) {
+	int left = smmDFCZeroLimit();
+	if (left == 0 || !smmCraftLoadZero()) return false;
+	int [item] spare;
+	int [item] unit;
+	int [item] empty;
+	boolean knoll = knoll_available();
+	path route = my_path();
+	int found = 0;
+	boolean [item] products;
+	foreach it in smmCraftZero products[it] = true;
+	if (smmDFCAuditRemaining(pools) > 0) foreach it in smmCraftRecipes products[it] = true;
+	foreach it in products {
+		boolean zero = smmCraftZero contains it;
+		if (!zero) {
+			if (!smmDFCMethodSafe(it, pools)) continue;
+			string ct = craft_type(it);
+			string mode = smmDFCCraftMode(ct, false, false, knoll);
+			if (smmDFCModeRemaining(pools, mode) < 1 || !smmDFCHasRecipePrereqsLive(ct)) continue;
+		}
+		SmmCraftMeta meta = zero ? smmCraftZero[it] : smmCraftRecipes[it];
+		int [item] direct = smmCraftStageInputs(meta, knoll, route);
+		item [int] options;
+		if (zero) options[0] = $item[none];
+		foreach ing, qty in direct
+			if (smmCraftZero contains ing && smmDFCZeroSpare(ing) < qty)
+				options[count(options)] = ing;
+		foreach i, child in options {
+			SmmDFCZeroRoute plan = smmDFCZeroRoute(it, child, knoll, route, left);
+			if (plan.steps == 0 || !smmDFCZeroResolve(plan)) continue;
+			foreach ing in plan.external {
+				if (spare contains ing) continue;
+				spare[ing] = smmDFCZeroSpare(ing);
+				if (spare[ing] > 0) unit[ing] = smmDTestMode ? smmDFCTestHistorical[ing] : historical_price(ing);
+			}
+			SmmDFCZeroCost cost = smmDFCZeroCost(plan, spare, unit, empty, empty, 0, smmDSettingInt("freeCraftsMaxIngredientCost"));
+			if (!cost.ok) continue;
+			if (!report) return true;
+			print("Zero-turn input estimate | " + (child == $item[none] ? "" : child + " -> ") + it
+				+ " | steps " + plan.steps + " | historical cost " + round(cost.economic)
+				+ " | paste " + plan.external[to_item(25)] + " | report only");
+			found += 1;
+			break;
+		}
+	}
+	if (report) print("Zero-turn alternatives with priced spare inputs: " + found + ". No execution or sale eligibility inferred.");
+	return found > 0;
+}
+
+// When purchases are gated, require a recipe whose entire ingredient list
+// is already available above inventory protections.
 boolean smmDFCHasAnyFeasibleLane(SmmDFCPools pools, boolean canBuy) {
 	if (pools.inconsistent || pools.blockedGeneral) return false;
 	if (smmDTestMode && smmDFCTestCandidatesOverride) {
@@ -1619,7 +1836,6 @@ SmmDFCPools smmDFCReplayPools(SmmDFCQuote h) {
 	return pools;
 }
 
-int [item] smmDFCTestHistorical;
 SmmDFCScreen [int] smmDFCShowMarket(SmmDFCQuote [int] quotes, int today) {
 	SmmDFCQuote h = quotes[0];
 	SmmDFCPools pools = smmDFCReplayPools(h);
@@ -1733,6 +1949,13 @@ SmmDFCResult smmDFCProcess(string taskId, boolean simulate) {
 		res.note = "incompatible free-crafting sources";
 		smmDFCNote(taskId, res.note);
 		return res;
+	}
+	if (!simulate && smmDFCZeroLimit() > 0) {
+		smmDFCZeroScreen(pools, true);
+		if (smmDFCAuditRemaining(pools) == 0 || !smmDFCHasAnyFeasibleLane(pools, !smmDFCBuyFenced())) {
+			res.note = "zero-turn report only, no compatible finite lane";
+			return res;
+		}
 	}
 	if (smmDFCAuditRemaining(pools) <= 0) {
 		res.note = "daily free-craft pools are already spent";
@@ -1990,11 +2213,13 @@ string smmDFCReady() {
 	int at = smmDTestMode && smmDTestSecondsToRollover >= 0 ? 1 : rollover();
 	SmmDFCPools pools = smmDFCReadPools();
 	string reason = smmDFCReadyFrom(mode, smmDGet(kSmmDFCMismatchKey) == smmDEpoch(),
-		fence, at, smmDSecondsToRollover(), smmDFCTotalRemaining(pools) + smmDFCReservedGeneral(pools), "", true);
+		fence, at, smmDSecondsToRollover(), max(smmDFCZeroLimit(), smmDFCTotalRemaining(pools) + smmDFCReservedGeneral(pools)), "", true);
 	if (reason != "") return reason;
-	if (pools.inconsistent || pools.blockedGeneral || smmDFCAuditRemaining(pools) == 0) return "incompatible free-crafting sources";
+	if (pools.inconsistent || pools.blockedGeneral) return "incompatible free-crafting sources";
 	boolean previous = smmMuseumSetCacheOnly(true);
 	try {
+		if (smmDFCZeroScreen(pools, false)) return "";
+		if (smmDFCAuditRemaining(pools) == 0) return "incompatible free-crafting sources";
 		boolean feasible = smmDFCHasAnyFeasibleLane(pools, !smmDFCBuyFenced());
 		return smmDFCReadyFrom(mode, false, fence, at, smmDSecondsToRollover(), smmDFCAuditRemaining(pools),
 			smmDSpendReady(), feasible);

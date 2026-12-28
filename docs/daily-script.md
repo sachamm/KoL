@@ -134,6 +134,10 @@ In the plan profile, `close.store` stocks the shop and `close.spend` runs the sp
 
 The offline draft settings under `smm.daily.` do not authorize execution. `freeCraftsMuseum` defaults to `report`, `freeCraftsSellBelowFirst` to `false`, `freeCraftsMaxDailyCash` to 250,000 Meat and `freeCraftsUntradeableBudget` to zero. The per-recipe ceiling remains 100,000 Meat. All policy exceptions and spending changes await approval.
 
+`smm.daily.freeCraftsMaxZeroTurn` defaults to `0` (off). A positive value screens independent alternatives against that many zero-turn operations. One permits a direct recipe or a zero-turn intermediate for a finite craft. Two also permits a zero-turn parent and child. Each estimate uses spare inventory and historical input prices. Alternatives may share stock and cannot be added together. The report does not establish tool or skill access, sale eligibility or profit. No purchase or craft is submitted, even with `act`.
+
+Each combine or jewelry step needs one meat paste outside friendly Knoll and everywhere in Zombie Slayer. Box servants are excluded. The offline ledger counts each verified zero-turn step separately and blocks a parent after an uncertain child.
+
 `smm.daily.freeCraftsInigos` defaults to `off`. Even with both this setting and `freeCrafts` set to `act`, live MP reservations and casts remain disabled. No executable demand provider or verified single-submission cast adapter is installed. The offline model reserves MP for one cast before plan goodnight burns buffs only when verified demand exceeds compatible passive charges. It defers casting until those charges run out. The December 27 Turtle Tamer example used 8.1 of 29 passive charges and modeled no additional resale income from Inigo’s.
 
 Normal cleanup releases only the MP reserved by that invocation. A same-day restart can release a matching durable lease only with `freeCrafts=act` and both dry modes off. Report and dry runs leave the reservation untouched. Changed quantities require reconciliation. A missing reply, unexpected song change or outfit drift leaves a cast unverified.

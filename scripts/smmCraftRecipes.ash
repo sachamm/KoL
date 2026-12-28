@@ -1,4 +1,4 @@
-// Finite-turn recipes only. Generated from the same revision as the test jar.
+// Finite and opt-in zero-turn recipes use separate maps. Generated from the same revision as the test jar.
 record SmmCraftMeta {
 	string method;
 	string flags;
@@ -39,10 +39,10 @@ int smmDFCExpectedYield(SmmCraftMeta meta, class cls) {
 	return meta.sx3 && cls == $class[Sauceror] ? 3 : meta.baseYield;
 }
 
-int [item] smmCraftInputs(item product) {
+int [item] smmCraftParseInputs(string encoded) {
 	int [item] inputs;
-	if (!smmCraftLoad() || !(smmCraftRecipes contains product)) return inputs;
-	foreach i, pair in split_string(smmCraftRecipes[product].inputs, ",") {
+	if (encoded == "") return inputs;
+	foreach i, pair in split_string(encoded, ",") {
 		string [int] fields = split_string(pair, ":");
 		item ing = to_item(fields[0].to_int());
 		if (count(fields) != 2 || ing == $item[none] || fields[1].to_int() < 1) {
@@ -51,6 +51,37 @@ int [item] smmCraftInputs(item product) {
 		}
 		inputs[ing] += fields[1].to_int();
 	}
+	return inputs;
+}
+
+int [item] smmCraftInputs(item product) {
+	return smmCraftParseInputs(smmCraftLoad() ? smmCraftRecipes[product].inputs : "");
+}
+
+SmmCraftMeta [item] smmCraftZero;
+
+boolean smmCraftLoadZero() {
+	if (count(smmCraftZero) == 690) return true;
+	SmmCraftMeta [int] rows;
+	if (!smmCraftLoad() || !file_to_map("smmCraftZero.txt", rows) || count(rows) != 690) return false;
+	SmmCraftMeta [item] loaded;
+	foreach id, row in rows {
+		item it = to_item(id);
+		if (it == $item[none] || smmCraftRecipes contains it || row.baseYield < 1 || row.sx3
+			|| !create_matcher("^(A?COMBINE|E?JEWEL|COOK|MIX|TIKI)$", row.method).find()
+			|| it.to_string().ends_with("chef-in-the-box") || it.to_string().ends_with("bartender-in-the-box")
+			|| count(smmCraftParseInputs(row.inputs)) == 0) return false;
+		loaded[it] = row;
+	}
+	smmCraftZero = loaded;
+	return true;
+}
+
+int [item] smmCraftStageInputs(SmmCraftMeta meta, boolean knoll, path route) {
+	int [item] inputs = smmCraftParseInputs(meta.inputs);
+	if (count(inputs) > 0 && (!knoll || route == $path[Zombie Slayer])
+		&& (meta.method == "COMBINE" || meta.method == "ACOMBINE" || meta.method == "JEWEL" || meta.method == "EJEWEL"))
+		inputs[to_item(25)] += 1;
 	return inputs;
 }
 
