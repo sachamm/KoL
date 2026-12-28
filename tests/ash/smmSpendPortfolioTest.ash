@@ -529,6 +529,9 @@ void testCraftPlan() {
     plan=smmPortfolioPlan(offers,1500,ctx);
     check(plan[0].quantity==4 && !plan[0].whole && plan[0].cashCost==1500,"priced prefix excludes missing depth");
     check(smmPortfolioPlan(offers,2500,ctx)[0].whole,"one plus five completes the whole gap");
+    a.missing=2; a.wholeOnly=true; ctx.proceeds[ing]=1100;
+    check(count(smmPortfolioPlan(offers,500,ctx))==0,"expensive first prefix cannot borrow value from a later cheap input");
+    a.wholeOnly=false; ctx.proceeds[ing]=500;
     a.missing=1; ctx.ownedSpare[ing]=0;
     SmmPortfolioOffer b;
     b.it=$item[seal-clubbing club]; b.craft=true; b.missing=1; b.yieldQty=1;

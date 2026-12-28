@@ -107,6 +107,21 @@ boolean smmCraftReplay(string [string] state, boolean sameDay) {
     return true;
 }
 
+// Start at the first observed shared change, before its preference writes.
+// Never assume that zero was a persisted baseline for an unknown prior spend.
+boolean smmCraftSharedContribution(string [string] state, string epoch, int cost, int adjustment) {
+    if (smmCraftBlocked(state) || epoch=="" || (state["epoch"]!="" && state["epoch"]!=epoch)) return false;
+    state["epoch"]=epoch;
+    string id="shared."+(state["generation"].to_int()+1);
+    string spent="_smm.spend.spent";
+    string signedKey="_smm.spend.logAdjustment";
+    int before=smmCraftPref(spent).to_int();
+    int prior=smmCraftPref(signedKey).to_int();
+    if (cost<0 || before>2147483647-cost) return false;
+    return smmCraftTarget(state,id,spent,before,before+cost) &&
+        smmCraftTarget(state,id,signedKey,prior,prior+adjustment) && smmCraftSave(state) && smmCraftReplay(state,true);
+}
+
 boolean smmCraftHoldTargets(string [string] state, string id, item it, int craft, int museum, int afterCraft, int afterMuseum) {
     return smmCraftTarget(state,id,smmCraftHoldKey(it),craft,max(0,afterCraft))
         && smmCraftTarget(state,id,smmCraftMuseumKey(it),museum,max(0,afterMuseum));

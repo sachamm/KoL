@@ -2123,6 +2123,45 @@ string smmDFCCheckpointAction(string origin, string epoch, string latest, string
     return "manual";
 }
 
+boolean smmDFCChildrenComplete(string [string] state, string origin) {
+    if (state["remaining"]!="false" || state["checkpointPending"]!=origin) return false;
+    boolean verified;
+    foreach key,v in state if (key.ends_with(".origin") && v==origin) {
+        string status=state[key.substring(0,key.length()-7)+".status"];
+        if (status=="rejected") continue;
+        if (status!="filled" && status!="deposited" && status!="verified") return false;
+        verified=true;
+    }
+    return verified;
+}
+
+// Validate the actual journal before changing gear or the dressed preference.
+string smmDFCRecoveryIdentity(string [string] state) {
+    string origin=state["candidate"];
+    string [int] parts=split_string(origin,"/");
+    if (count(parts)!=3 || parts[0]!=smmDEpoch() || parts[2].to_int()<1) return "invalid";
+    int begin=parts[2].to_int();
+    string task=parts[1];
+    smmDJournalLoad();
+    if (smmDJournal[begin].event!="BEGIN" || smmDJournal[begin].task!=task) return "invalid";
+    boolean ended; boolean unrelated;
+    foreach seq,line in smmDJournal {
+        if (line.event=="GAP") return "invalid";
+        if (seq<=begin) continue;
+        if (line.task==task && line.event=="BEGIN") return "superseded";
+        if (line.event=="FAIL" || line.event=="RETRY" || line.event=="BEGIN") unrelated=true;
+        if (line.task==task && line.event=="END") ended=true;
+    }
+    if (unrelated) return "invalid";
+    if (ended) {
+        smmDRecoverState();
+        string error=smmDGet("_smm.daily.error."+task);
+        if (error=="") return "normal";
+        if (error!="interrupted; outcome unconfirmed" && error!=smmDFCRedressError) return "invalid";
+    } else if (smmDJournalOpenSeq()!=begin) return "invalid";
+    return smmDFCChildrenComplete(state,origin) ? "recover" : "invalid";
+}
+
 boolean smmDFCFinishCheckpoint(string [string] state) {
     string origin=state["candidate"];
     if (origin=="") return true;
@@ -2143,11 +2182,7 @@ boolean smmDFCFinishCheckpoint(string [string] state) {
         if (seq>begin && line.event=="NOTE" && line.note.starts_with(note+"; engine-v1 ")) noted=true;
     }
     if (latest==begin && otherFailure) return false;
-    boolean complete=state["remaining"]=="false" && state["checkpointPending"]==origin;
-    foreach key,v in state if (key.ends_with(".origin") && v==origin) {
-        string status=state[key.substring(0,key.length()-7)+".status"];
-        if (status!="filled" && status!="deposited" && status!="verified") complete=false;
-    }
+    boolean complete=smmDFCChildrenComplete(state,origin);
     if (noted) {
         SmmDLine [int] proof;
         file_to_map(smmDJournalArchiveFile(smmDEpoch()),proof);

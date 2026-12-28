@@ -126,15 +126,13 @@ void smmSpendBookShared(int cost, int adjustment) {
     int prior=get_property(kSmmSpendLogAdjustmentKey).to_int();
     string [string] state;
     if (!smmCraftRead(state)) abort("Spending: inconsistent craft history");
-    if (!(state contains ("mirror."+kSmmSpendSpentKey))) {
+    if (!(state contains ("mirror."+kSmmSpendSpentKey)) && !smmCraftTransport("create")) {
         if (cost!=0) set_property(kSmmSpendSpentKey,before+cost);
         if (adjustment!=0) set_property(kSmmSpendLogAdjustmentKey,prior+adjustment);
         return;
     }
-    string id="shared."+(state["generation"].to_int()+1);
-    if (!smmCraftTarget(state,id,kSmmSpendSpentKey,before,before+cost) ||
-        !smmCraftTarget(state,id,kSmmSpendLogAdjustmentKey,prior,prior+adjustment) ||
-        !smmCraftSave(state) || !smmCraftReplay(state,true)) abort("Spending: shared contribution requires reconciliation");
+    if (!smmCraftSharedContribution(state,smmGameDate()+":"+my_ascensions()+":"+my_id(),cost,adjustment))
+        abort("Spending: shared contribution requires reconciliation");
 }
 
 // Record the day's opening Meat. Safe to call any number of times: only the

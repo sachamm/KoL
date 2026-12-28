@@ -711,6 +711,19 @@ void testCraftStartup() {
     check(smmCraftSave(state),"normal checkpoint");
     smmDFCNormalEnd("close.spend");
     check(!smmDFCRecoverPending() && journalCount("close.spend","NOTE","craft recovery settled")==1,"normal END needs no clearing NOTE");
+    check(smmCraftRead(state),"reload retired generation");
+    smmDLog("close.spend","BEGIN","older");
+    string older=smmDEpoch()+"/close.spend/"+smmDJournalOpenSeq();
+    state["candidate"]=older; state["redress"]=older;
+    state["checkpointPending"]=older; state["remaining"]="false";
+    state["op.1.origin"]=older;
+    check(smmCraftSave(state),"older redress recorded");
+    smmDCheckpoint("close.spend","END","older interrupted",1,false,false,0,smmDFCRedressError);
+    smmDLog("close.spend","BEGIN","newer");
+    smmDCheckpoint("close.spend","END","newer failure",2,false,false,0,"unrelated");
+    int beforeDress=dressAttempts;
+    check(smmDFCRecoverPending() && dressAttempts==beforeDress && smmCraftRead(state) && state["closed."+older]=="archive" &&
+        smmDGet("_smm.daily.error.close.spend")=="unrelated","superseded attempt never changes gear or clears later error");
     smmDFCHookRedress=""; smmCraftFileOverride=""; smmSpendAbortPortfolio=false;
     freshProps();
 }

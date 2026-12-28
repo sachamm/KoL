@@ -1925,6 +1925,14 @@ boolean smmDFCRecoverPending() {
     }
     if (!pending) return false;
     string origin=state["candidate"];
+    string identity=smmDFCRecoveryIdentity(state);
+    if (identity=="invalid") return smmDFCRecoveryStop("invalid or unfinished craft checkpoint");
+    if (identity=="superseded" || identity=="normal") {
+        if (state["redress"]!="" && (identity=="normal" || state["redress"]!=origin)) return smmDFCRecoveryStop("unmatched outfit obligation");
+        remove state["redress"];
+        if (!smmDFCFinishCheckpoint(state)) return smmDFCRecoveryStop("could not archive old checkpoint");
+        return true;
+    }
     string last="op."+state["lastSeq"];
     string baseline=url_decode(state[last+".outfit"]);
     if (state["redress"]=="" && state[last+".kind"]!="deposit" && state[last+".origin"]==origin && baseline!="" && baseline!=smmDailyOutfitKey())

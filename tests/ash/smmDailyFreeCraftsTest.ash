@@ -1136,6 +1136,17 @@ void testTransactions() {
             check(!smmCraftRead(state),"reject corrupt redundant copy");
         }
     }
+    smmCraftFileOverride="test-craft-baseline-"+now_to_int()+"-"+random(1000000);
+    clear(smmCraftFixturePrefs);
+    string [string] baselineState;
+    check(smmCraftSharedContribution(baselineState,epoch,500,-30),"persist first ordinary contribution");
+    int [int] baselineSent;
+    SmmCraftReply [int] firstReply;
+    firstReply[0]=ok;
+    check(!smmCraftFixtureOrder(epoch,7,it,1,107,rows,firstReply,baselineSent).freeze,"craft follows ordinary buy");
+    clear(smmCraftFixturePrefs);
+    check(smmCraftRead(baselineState) && smmCraftReplay(baselineState,true) && smmCraftReplay(baselineState,true) &&
+        smmCraftFixturePrefs["_smm.spend.spent"]=="607" && smmCraftFixturePrefs["_smm.spend.logAdjustment"]=="-30","lost ordinary and craft settings restore from proven baseline");
     smmCraftFileOverride="test-craft-later-"+now_to_int()+"-"+random(1000000);
     clear(smmCraftFixturePrefs);
     int [int] laterSent;
