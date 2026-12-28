@@ -27,6 +27,7 @@ void main() {
 	digest[id].day = today;
 	digest[id].band = 2;
 	digest[id].cost = 1000;
+	digest[id].cash = 700;
 	smmDFCTestHistorical[$item[gimlet]] = 5000;
 	string history;
 	for (int d = 2; d <= 5; d++)
@@ -48,6 +49,7 @@ void main() {
 	SmmDFCModel ranked = smmDFCModelFrom(rows, smmDFCReplayPools(digest[0]), 0, 2, false);
 	if (count(rows) != 1 || rows[0].product != $item[gimlet] || rows[0].net != 4000
 			|| round(ranked.net) != 6857) abort("expected gimlet at 4000/craft and 6857/day");
+	if (rows[0].cash != 700) abort("ingredient cash must reach the plans screen (#760)");
 	ran = ran && requests == smmPGRequests && writes == smmPGWrites + smmDFCDigestWrites && samples == smmDFCSamples;
 	// Also exercise the Museum cache-only guard on real displayable items known
 	// to r29462 and later that have no stored Museum ranking: neither the store path nor

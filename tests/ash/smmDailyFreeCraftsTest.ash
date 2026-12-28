@@ -1054,6 +1054,18 @@ void testMarket() {
 	clear(smmPGTestProps);
 	smmPGLoad();
 	check(file_to_map(smmDFCDigestFile(), quotes) && quotes[0].cursor == 1, "restore cursor tomorrow");
+	// Ingredient cash (#760) survives a save, and a digest saved before it still loads.
+	quotes[0].cash = 321;
+	map_to_file(quotes, "zz_craft_digest_cash.txt");
+	SmmDFCQuote [int] reread;
+	check(file_to_map("zz_craft_digest_cash.txt", reread) && reread[0].cash == 321 && reread[0].cursor == 1, "ingredient cash is saved in the digest");
+	buffer oldRows;
+	foreach i, line in split_string(file_to_buffer("zz_craft_digest_cash.txt").to_string(), "\r?\n")
+		if (line.last_index_of("\t") > 0) oldRows.append(line.substring(0, line.last_index_of("\t")) + "\n");
+	buffer_to_file(oldRows, "zz_craft_digest_old.txt");
+	clear(reread);
+	check(file_to_map("zz_craft_digest_old.txt", reread) && reread[0].cash == 0 && reread[0].cursor == 1 && reread[0].blockedSmith && count(reread) == count(quotes), "a digest without the cash column still loads");
+	quotes[0].cash = 0;
 	SmmDFCScreen [int] paused;
 	paused[0] = rows[1];
 	paused[0].blocked = quotes[products[0].to_int()].blocked;
@@ -1601,6 +1613,22 @@ void testPlansOverflow() {
 	check(smmDFCPlanReport(rows, none) == 1, "below first and unknown ranks excluded by default");
 	smmDSet("smm.daily.freeCraftsSellBelowFirst", "true");
 	check(smmDFCPlanReport(rows, none) == 2, "proposed exception still excludes unknown rank");
+	// The plan and the craft's ingredients share one day's craft cash (#760).
+	string cashCapBefore = smmDGet("smm.daily.freeCraftsMaxDailyCash");
+	string cashUsedBefore = smmDGet("_smm.daily.freeCraftsCash");
+	smmDSet("smm.daily.freeCraftsMaxDailyCash", "1000");
+	smmDSet("_smm.daily.freeCraftsCash", "0");
+	rows[0].cash = 900;
+	rows[1].cash = 781;
+	check(smmDFCPlanReport(rows, none) == 0, "ingredients plus the plan may not pass the day's craft cash");
+	rows[1].cash = 780;
+	check(smmDFCPlanReport(rows, none) == 1, "ingredients plus the plan may use exactly the day's craft cash");
+	smmDSet("_smm.daily.freeCraftsCash", "1");
+	check(smmDFCPlanReport(rows, none) == 0, "craft cash already used today counts");
+	smmDSet("smm.daily.freeCraftsMaxDailyCash", cashCapBefore);
+	smmDSet("_smm.daily.freeCraftsCash", cashUsedBefore);
+	rows[0].cash = 0;
+	rows[1].cash = 0;
 	rows[0].net = 720;
 	rows[1].blocked = true;
 	check(smmDFCPlanReport(rows, none) == 0, "equality and blocked listing excluded");
