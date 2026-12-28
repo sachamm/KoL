@@ -2921,7 +2921,7 @@ string freeCraftingAttempt(FreeCraftingChoice choice, boolean castInigos, int [i
 	}
 	// Mafia counts skill charges from the craft's own text, but Inigo's only from
 	// the effect: read that again before calling a craft unpaid.
-	if (made > 0 && availableFreeCraftTurns("all") >= turnsBefore) cli_execute("refresh effects");
+	if (made > 0 && availableFreeCraftTurns("all") >= turnsBefore) refresh_status();
 	string outcome = freeCraftingOutcome(created, made, turnsBefore - availableFreeCraftTurns("all"), inputsMoved);
 	if (outcome == "skip") print("Failed creating " + choice.result + "; trying another recipe.", "orange");
 	if (outcome == "stop") print("Unexpected result creating " + choice.result + "; stopping free crafting.", "red");
