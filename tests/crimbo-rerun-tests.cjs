@@ -17,6 +17,30 @@ function line(task, event, turns, meat, note = '', epoch = E) {
     return [seq, epoch, '12:00:00', task, event, turns, 100, meat, 50, note].join('\t');
 }
 
+test('#750: same-stock reprice requires a fresh matching quote in this pass', () => {
+    const quote = 'gem ask Hell diamond: ask 1868, searched 1869 (depth 200), 200-unit tier 1869, 2000-unit tier 1870, cached 1725 (0 days old), fifth unit after 1725, day average 1637, lot 650 at 1869';
+    const action = 'repriced 650 Hell diamond in shop to 1868';
+    function check(notes, before = []) {
+        seq = 0;
+        const store = (event, note) => line('crimbo.store', event, 10, 500, note);
+        const pass = ns => [store('BEGIN'), ...ns.map(n => store('NOTE', n)), store('END')];
+        const reprices = [];
+        const findings = c.rerunFindings(c.parseJournal([...pass(before), ...pass(notes)].join('\n')), reprices);
+        return [findings.map(f => f.kind), reprices.map(r => r.note)];
+    }
+    assert.deepEqual(check([quote, action]), [[], [action]]);
+    assert.deepEqual(check([action], [quote]), [['list'], []]);
+    assert.deepEqual(check([quote, action, quote, action]), [['list'], [action]]);
+    assert.deepEqual(check([quote, action, 'listed 1 Hell diamond at 1868']), [['list'], [action]]);
+    for (const invalid of [
+        quote.replace('650', '649'), quote.replace('ask 1868', 'ask 1867'),
+        quote.replace('depth 200', 'depth 2000'), quote.replace('tier 1869', 'tier 1922'),
+        quote.replace('at 1869', 'at 1000000'), quote.replace('at 1869', 'at 1868'),
+        quote.replace('1637', '4000'), quote + '; nothing listed or repriced: blocked',
+        quote.replace('diamond', 'sapphire'),
+    ]) assert.deepEqual(check([invalid, action]), [['list'], []], invalid);
+});
+
 function day() {
     seq = 0;
     return [

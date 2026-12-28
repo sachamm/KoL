@@ -488,7 +488,10 @@ boolean fxGarboFails;
 boolean fxDietFails;
 boolean fxFinalFails;
 void note(string id) { order += (order == "" ? "" : " ") + id; }
-void fxDiet() { note("diet"); if (fxDietFails) smmDTaskProblem = "command failed: diet"; }
+void fxDiet() {
+	note("diet");
+	if (fxDietFails) smmDTaskProblem = smmDTDietEarlyProblem("diet", "failed:unverified_price:gunner's daughter");
+}
 void fxGarbo() { note("garbo"); if (fxGarboFails) { smmDTaskProblem = "command failed: garbo"; smmDStopRun = "garbo did not finish; smmdaily run starts it again"; } }
 void fxGrind() { note("grind"); }
 string fxLabReady() {
@@ -624,6 +627,13 @@ void testEngine() {
 	order = "";
 	smmDRun("");
 	same(order, "diet lab storelab outfit shop store", "a diet exhausted before garbo still lets the labyrinth spend what is there");
+	check(journalCount("diet", "END", "unverified_price:gunner's daughter") == 2
+		&& journalCount("diet", "FAIL", "") == 1
+		&& journalCount("diet.finish", "SKIP", "garbo has not finished") == 1
+		&& journalCount("close.report", "END", "") == 1,
+		"two quote failures preserve the guarded nightcap decision and the final report");
+	check(!smmDTDietGridFallbackFrom("failed:unverified_price:improved martini", "execute curve=1"),
+		"an unverified pregarbo drink never triggers a second execution through grid fallback");
 
 	// (c): garbo.final fails on a labyrinth day; the finish goes on in the same run
 	freshDay();
