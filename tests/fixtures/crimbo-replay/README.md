@@ -55,3 +55,42 @@ Piles are judged by what the run modelled for them: twice the row's `yieldHalf` 
 - Zero-turn pile visits: 79, 171, 127 (Acceptance 3 limit: < 10/day).
 - "Yield = 2 x requirement": 7 ++ stench piles needed 51 resistance (102 gems) where the model predicts 84-90.
 - Acceptance 4 on 20 Dec (21 Dec prices, floor 5,175): ratio 0.96 (pass), 139 turns under the floor (115 of 162 veins, 24 piles); no `resistance_short` rows until lane B logs outcomes.
+
+## Council v7 offline checks (#750)
+
+    node tools/crimbo-replay.cjs join --turns TURNS --actions ACTIONS --day 20261227 --json
+    node tools/crimbo-rerun-check.cjs JOURNAL --json
+    node tools/crimbo-shadow.cjs --turns TURNS --day 20261228
+
+Use the local `smm-crimbo26-turns.txt`, the same player's `smm-crimbo26-actions-<player>.txt` and the archived game-day journal. These commands only read files. Keep private data outside Git. For old days omit `--actions` and supply the replay join with `--fields need,yieldHalf,outcome,tool,seenAge`.
+
+The companion join emits JSON. Each completed action must match the exact legacy key and all 22 fields. Duplicate IDs, conflicts, pending intents and unfinished results exit 2. The total includes legacy estimates for missing actions (`unobserved`). Only linked actions count toward `observedTurns` and `adventuresSpent`. Negative spending means adventures gained. Missing, unknown or failed visits preclude a pass judgment. The legacy optimum cannot price setup or banish costs and refuses such days.
+
+The synthetic `ash-writer-v1.json` fixture contains the three raw TSV lines from each file written by the logged-out `smmDailyCrimboActionsTest` in #752 on r29565, with tabs escaped in JSON. Regenerate it from the disposable worker’s `smm-action-test.txt` and `smm-turn-test.txt`, preserving trailing tabs.
+
+The December 27 test generates 504 synthetic historical visits plus three free wins at one coordinate and turn. The free diamond is outside the 950 paid diamonds. The rerun auditor separately reports a verified reprice when a matching in-pass quote supports the same gem, quantity, depth and target ask. Unexplained changes and duplicate mutations remain findings.
+
+### Shadow comparisons
+
+Use one player's standard turn ledger and select a holdout game day. Later action headers can reveal missing visits at rollover. Later outcomes and drops are excluded from scoring. The full turn file and action headers must still parse, including records after the holdout date. All additional inputs are optional.
+
+- `--actions ACTIONS` reconciles companion rows through the holdout day. Otherwise the report uses legacy classifications. With a companion file, historical training rows are eligible on days before the first verified sequence number 1. Missing records from that day onward stay excluded. If sequence 1 is missing, unmatched history remains excluded. Tool comparisons keep blank or historically unknown tools separate. A named tool needs 30 earlier examples to compare its mean absolute error with the fixed estimate of four gems. Wall excavations and unconfirmed results are excluded. A linked vein requires a collected outcome. Legacy rows from before outcome tracking remain eligible. Charges and automatic chisel use need independent evidence.
+- `--piles EARLIER --next-piles HOLDOUT` reads two dated copies of the v2 cache, each with an `@capture` row. Preserve the earlier copy before refresh. Spatial validation removes the entire 50 by 50 block around each target. Temporal validation tests only unseen positions on the selected day. Both compare the median of five neighbors with ceiling of distance divided by 20. Ties use file order, which may differ from the original feed. No prediction authorizes skipping or buying.
+- Room forecasts score previously unseen coordinates on the holdout day, separately for paid and free wins. T/Q/U monster and room initials are eligibility proxies. Compare the script's gem probability with the earlier empirical rate after 30 eligible observations in the same 100-unit distance band. The observed count includes wins missing a room or monster name. The `missingMetadata` count identifies this unscorable subset. Lower Brier scores mean better predictions. A null score means insufficient evidence. Both inclusion and exclusion of the disputed position 504,-578 are shown. Scores do not establish banish effectiveness or profitability.
+- `--quotes QUOTES.json` compares a supplied same-day snapshot after the last recorded action. Add `--pickaxe-price N` for the capped fallback scenario. Adding `--drops-at-start N` also requires complete holdout evidence and a verified count of season combat drops before the first action of the day. The estimate adds the day's observed combat finds. Never derive the starting count from inventory. The pickaxe estimate requires an uninterrupted action sequence from 1 through the last available action. Without a later header, a missing final record cannot be detected from these files alone, so confirm the day is complete against the journal.
+
+Example synthetic quote file
+
+```json
+{
+  "day": "20261228", "fresh": true,
+  "bestVein": 6100, "bestPile": 9000, "marginalGarbo": 5000,
+  "q7": { "fights": 10, "bones": 1 },
+  "rooms": [
+    { "pos": "10,1", "safe": true, "executable": true, "ordinary": 4000,
+      "gemLetters": 2, "gemPrice": 1500, "skeletonProbability": 0.25, "heal": 0, "banishCost": 0 }
+  ]
+}
+```
+
+Use Meat per available turn on one valuation basis. `ordinary` excludes gems, pickaxes and bones and precedes healing and banish costs. The model adds distance-scaled gem value without banish credit. The Q7 scenario multiplies 3,000 Meat per bone by the ten-Skeleton sample rate and the room’s verified `skeletonProbability` (0 to 1). Omit that field without room-specific evidence. The room then receives zero bone credit. Omit Q7 without evidence. Freshness, safety and availability are supplied assertions. The December 28 threshold prompts consideration of a follow-up report only. It cannot validate the independent Barf day, enable the split or change account state.

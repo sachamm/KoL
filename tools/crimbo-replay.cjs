@@ -43,10 +43,11 @@ function parseItems(text) {
 // smm-crimbo26-turns.txt: "epoch|turnsPlayed|pos" TAB the SmmDCLTurn fields
 // in order; fields appended later (lane B telemetry) are kept in `extra`, and
 // by name when extraNames (the CLI's --fields) names them.
-const RESERVED = new Set(['key', 'epoch', 'day', 'player', 'turnsPlayed', 'extra', 'itemMap', 'visit']);
+const RESERVED = new Set(['key', 'epoch', 'day', 'player', 'turnsPlayed', 'extra', 'itemMap', 'visit', 'action', 'legacy']);
+const WRITER_FIELDS = ['need', 'yieldHalf', 'outcome', 'tool', 'seenAge'];
 const PILE_OUTCOMES = new Set(['collected', 'resistance_short', 'confirmed_spent', 'unsafe', 'unknown']);
 // 'dead' is the confirmed_dead marker smmDCLDeadTransition writes (key ending "|dead"): no visit, no turn.
-const TURN_KINDS = new Set(['fight', 'freekill', 'vein', 'pile', 'mound', 'tower', 'tub', 'sober', 'skip', 'dead']);
+const TURN_KINDS = new Set(['fight', 'freekill', 'vein', 'pile', 'mound', 'tower', 'tub', 'sober', 'skip', 'dead', 'banish', 'failed']);
 function parseTurns(text, extraNames = []) {
     const seenNames = new Set();
     for (const name of extraNames) {
@@ -71,7 +72,12 @@ function parseTurns(text, extraNames = []) {
         TURN_FIELDS.forEach((name, i) => { row[name] = f[i + 1] === undefined ? '' : f[i + 1]; });
         row.extra = f.slice(TURN_FIELDS.length + 1);
         extraNames.forEach((name, i) => { if (row.extra[i] !== undefined) row[name] = row.extra[i]; });
-        if (row.outcome !== undefined && row.outcome !== '' && !PILE_OUTCOMES.has(row.outcome) && !(row.kind === 'dead' && row.outcome === 'dead')) {
+        const terminal = (row.kind === 'dead' && row.outcome === 'dead')
+            || (row.kind === 'banish' && row.outcome === 'banished')
+            || (row.outcome === 'failed' && !['dead', 'pile', 'vein', 'skip'].includes(row.kind));
+        if (row.outcome && ((!PILE_OUTCOMES.has(row.outcome) && !terminal)
+            || (row.kind === 'banish' && row.outcome !== 'banished')
+            || (row.kind === 'failed' && row.outcome !== 'failed'))) {
             throw new Error('invalid outcome ' + JSON.stringify(row.outcome) + ' at ' + key);
         }
         if (row.kind === 'dead' && row.outcome !== undefined && row.outcome !== '' && row.outcome !== 'dead') {
@@ -110,9 +116,69 @@ function parseTurns(text, extraNames = []) {
         row.distance = Number(row.distance) || 0;
         row.elemRes = row.elemRes === '' ? null : Number(row.elemRes);
         row.expectedEV = Number(row.expectedEV) || 0;
+        // Keep the exact bytes after the key for an optional action-ledger
+        // comparison. Numeric conversion would hide differences such as 0/0.0.
+        Object.defineProperty(row, 'legacy', { value: line.slice(key.length + 1) });
         rows.push(row);
     }
     return rows;
+}
+
+// #750. The companion is a snapshot, not an append-only list of transitions.
+// Each complete action must name one exact legacy row, even for multiple
+// visits on one turn. Evidence tools never finish, retry, or repair a request.
+function attachActions(rows, text, { day, player, through } = {}) {
+    onePlayer(rows);
+    const byKey = new Map(rows.map(row => [row.key, row]));
+    const actions = new Map();
+    const ids = new Set();
+    const headers = [];
+    const owner = player || rows[0]?.player;
+    for (const line of String(text).replace(/^\uFEFF/, '').split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        const fields = line.split('\t');
+        const [id, version, state, key, phase, source, pos, turnBefore, advBefore, turns, adventures,
+            effect, durationBefore, durationAfter, unitPrice, model, expected, alternative] = fields;
+        const match = /^((\d{8}):\d+:(\d+))\|([1-9]\d*)$/.exec(id);
+        if (!match || version !== '1' || !['intent', 'result', 'complete'].includes(state)) throw new Error('invalid action header');
+        if (owner && match[3] !== owner) continue;
+        // A later header can reveal a missing last visit at rollover.
+        // Only selected action bodies are eligible to join or score.
+        headers.push({ id, day: match[2], seq: +match[4], key });
+        if ((day && match[2] !== day) || (through && match[2] > through)) continue;
+        if (ids.has(id)) throw new Error('duplicate action id ' + id);
+        ids.add(id);
+        if (state !== 'complete') throw new Error('unresolved action ' + id + ' (' + state + ')');
+        const natural = s => /^\d+$/.test(s) && Number.isSafeInteger(+s);
+        const amount = s => /^-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?$/.test(s) && Number.isFinite(+s);
+        if (fields.length !== 18 + TURN_FIELDS.length + WRITER_FIELDS.length || !source || !phase || !posXY(pos)
+            || ![match[4], turnBefore, advBefore, turns, durationBefore, durationAfter].every(natural)
+            || !/^-?\d+$/.test(adventures) || !Number.isSafeInteger(+adventures)
+            || ![unitPrice, expected, alternative].every(amount)) throw new Error('malformed action ' + id);
+        if (actions.has(key)) throw new Error('two actions for legacy key ' + key);
+        const row = byKey.get(key);
+        if (!row || row.epoch !== match[1] || row.pos !== pos || row.turnsPlayed !== +turnBefore + +turns
+            || fields[19] !== pos || row.legacy !== fields.slice(18).join('\t') || row.kind === 'dead')
+            throw new Error('unmatched action ' + id);
+        if (['fight', 'freekill'].includes(row.kind) && ['confirmed_spent', 'resistance_short'].includes(row.outcome))
+            throw new Error('invalid combat outcome at ' + key);
+        actions.set(key, { id, phase, source, turns: +turns, adventures: +adventures, effect,
+            durationBefore: +durationBefore, durationAfter: +durationAfter,
+            unitPrice: +unitPrice, model, expected: +expected, alternative: +alternative });
+    }
+    if (!actions.size) throw new Error('no matching actions');
+    // A day-filtered extract can start above one. Internal gaps invalidate
+    // both bordering days even when both surviving ledgers match exactly.
+    headers.sort((a, b) => a.seq - b.seq);
+    for (let i = 1; i < headers.length; i++) {
+        const before = headers[i - 1], after = headers[i];
+        if (after.seq === before.seq + 1 && after.day >= before.day) continue;
+        for (const header of [before, after]) {
+            const action = actions.get(header.key);
+            if (action && action.id === header.id) action.sequenceGap = true;
+        }
+    }
+    return rows.map(row => ({ ...row, action: actions.get(row.key) || null }));
 }
 
 // smm-crimbo26-map-<id>.txt: pos TAB the SmmDCLMapRow fields. Trailing
@@ -353,6 +419,30 @@ function joinDays(rows, map) {
         }
         const d = days.get(row.day);
         const c = rowClass(row, map);
+        const assumed = ['pile', 'giant', 'vein'].includes(c) || row.kind === 'fight' ? 1 : 0;
+        const paid = row.action ? row.action.turns : assumed;
+        d.turns += paid;
+        if (row.action !== undefined && row.kind !== 'dead') {
+            const evidence = d.evidence ??= { matched: 0, unobserved: 0, unknownOutcomes: 0, failed: 0,
+                observedTurns: 0, adventuresSpent: 0, freeWins: 0, freeDiamonds: 0, paidDiamonds: 0,
+                banishes: 0, setupTurns: 0, missingCosts: 0 };
+            if (!row.action) evidence.unobserved++;
+            else {
+                evidence.matched++;
+                if (row.action.sequenceGap) evidence.sequenceGap = true;
+                evidence.observedTurns += paid;
+                evidence.adventuresSpent += row.action.adventures;
+                const diamonds = row.itemMap['Hell diamond'] || 0;
+                if (paid) evidence.paidDiamonds += diamonds;
+                else evidence.freeDiamonds += diamonds;
+                if (row.kind === 'failed' || row.outcome === 'failed') evidence.failed++;
+                else if (!row.outcome || ['unknown', 'unsafe'].includes(row.outcome)) evidence.unknownOutcomes++;
+                else if (row.kind === 'banish') evidence.banishes++;
+                else if (['fight', 'freekill'].includes(row.kind) && row.outcome === 'collected' && !paid) evidence.freeWins++;
+                if (row.kind === 'tub') evidence.setupTurns += paid;
+                if ([row.action.unitPrice, row.action.expected, row.action.alternative].some(v => v < 0)) evidence.missingCosts++;
+            }
+        }
         if (c === 'pile' || c === 'giant' || c === 'vein') {
             const dk = row.day + '|' + row.pos;
             if (takenByDay.has(dk)) throw new Error('duplicate collection at ' + row.pos + ' on ' + row.day);
@@ -364,16 +454,16 @@ function joinDays(rows, map) {
             d.outcomes[o] = (d.outcomes[o] || 0) + 1;
         }
         if (c === 'pile') {
-            d.turns += 1; d.piles += 1;
+            d.piles += 1;
             d.pileGems += gemsOf(row);
             d.pileModel += pileModelFor(row, map);
             if (modelledFromRow(row)) d.pileModelFromRow += 1; // the rest: the distance model
         } else if (c === 'giant') {
-            d.turns += 1; d.giant.count += 1;
+            d.giant.count += 1;
             d.giant.gems += gemsOf(row);
             d.giant.model += GIANT_VEIN_GEMS;
         } else if (c === 'vein') {
-            d.turns += 1; d.veins.count += 1;
+            d.veins.count += 1;
             d.veins.gems += gemsOf(row);
             d.veins.modelAssumed += modelledFromRow(row) ? 2 * numField(row.yieldHalf) : VEIN_GEMS_ASSUMED;
             d.veins.modelObserved += VEIN_GEMS_OBSERVED;
@@ -381,8 +471,8 @@ function joinDays(rows, map) {
             d.veinSkips += 1; // a stale vein: no pile outcome
         } else if (c === 'skip') {
             d.skips += 1;
-        } else if (row.kind === 'fight') {
-            d.turns += 1; d.fights += 1;
+        } else if (['fight', 'freekill'].includes(row.kind) && paid) {
+            d.fights += 1;
         } else if (row.kind === 'dead') {
             d.dead += 1; // a marker: no visit, no turn
         }
@@ -394,6 +484,9 @@ function joinDays(rows, map) {
         d.pileWithin10 = d.pileModel > 0 && 10 * Math.abs(d.pileGems - d.pileModel) <= d.pileModel;
         d.veins.perVein = d.veins.count > 0 ? round2(d.veins.gems / d.veins.count) : null;
         d.staleUnder10 = d.skips + d.veinSkips < 10;
+        if (d.evidence && (d.evidence.sequenceGap || d.evidence.unobserved || d.evidence.unknownOutcomes || d.evidence.failed)) {
+            d.pileWithin10 = d.staleUnder10 = null;
+        }
         out.push(d);
     }
     return out;
@@ -537,6 +630,8 @@ function optimumFor(dayRows, prices, opts = {}) {
     const realised = realisedI / SCALE;
     const optimum = optimumI / SCALE;
     const errors = [];
+    if (dayRows.some(r => r.action !== undefined || ['tub', 'tower', 'banish', 'failed'].includes(r.kind)))
+        errors.push('action costs are not modelled by the legacy optimum');
     if (unmappedTelemetry) errors.push('appended telemetry present without --fields naming outcome');
     if (paidFights > 0) errors.push('paid fight rows are not modelled (' + paidFights + ' turns)');
     if (badOutcome.length > 0) errors.push('conflicting kind/outcome at ' + badOutcome.join(', '));
@@ -659,8 +754,8 @@ function planVisits(positions, dead) {
 // ---------------------------------------------------------------------------
 // CLI
 
-const OPTIONS = new Set(['turns', 'map', 'fields', 'player', 'prices', 'floor', 'museum', 'day', 'json']);
-const VALUED = ['turns', 'map', 'fields', 'player', 'prices', 'floor', 'museum', 'day'];
+const VALUED = ['turns', 'map', 'fields', 'player', 'prices', 'floor', 'museum', 'day', 'actions'];
+const OPTIONS = new Set([...VALUED, 'json']);
 const VALUED_SET = new Set(VALUED);
 // "--name value" or "--name=value"; an unknown option is an error, never
 // silently a different calculation.
@@ -708,10 +803,14 @@ function main(argv) {
         if (a[name] === true) { process.stderr.write('--' + name + ' needs a value\n'); return 2; }
     }
     if (!cmd || !a.turns) {
-        process.stderr.write('usage: crimbo-replay.cjs join|optimum --turns FILE [--map FILE] [--fields a,b] [--player ID] [--prices FILE] [--floor N (optimum needs it)] [--museum N] [--day YYYYMMDD] [--json]\n');
+        process.stderr.write('usage: crimbo-replay.cjs join|optimum --turns FILE [--actions FILE (join only)] [--map FILE] [--fields a,b] [--player ID] [--prices FILE] [--floor N (optimum needs it)] [--museum N] [--day YYYYMMDD] [--json]\n');
         return 2;
     }
-    const fields = typeof a.fields === 'string' ? a.fields.split(',').map(x => x.trim()).filter(Boolean) : [];
+    const fields = typeof a.fields === 'string' ? a.fields.split(',').map(x => x.trim()).filter(Boolean) : (a.actions ? WRITER_FIELDS : []);
+    if (a.actions !== undefined && (!a.actions || cmd !== 'join' || fields.join(',') !== WRITER_FIELDS.join(','))) {
+        process.stderr.write('--actions requires join and the standard v7 turn fields\n');
+        return 2;
+    }
     let rows;
     try { rows = parseTurns(fs.readFileSync(a.turns, 'utf8'), fields); }
     catch (e) { process.stderr.write(e.message + '\n'); return 2; }
@@ -746,9 +845,12 @@ function main(argv) {
     }
     if (cmd === 'join') {
         let days;
-        try { days = joinDays(rows, map); }
+        try {
+            if (a.actions) rows = attachActions(rows, fs.readFileSync(a.actions, 'utf8'), a);
+            days = joinDays(rows, map);
+        }
         catch (e) { process.stderr.write(e.message + '\n'); return 2; }
-        process.stdout.write((a.json ? JSON.stringify(days, null, 2) : formatJoin(days)) + '\n');
+        process.stdout.write((a.json || a.actions ? JSON.stringify(days, null, 2) : formatJoin(days)) + '\n');
         return 0;
     }
     if (cmd === 'optimum') {
@@ -778,6 +880,7 @@ function main(argv) {
 }
 
 module.exports = {
+    WRITER_FIELDS, attachActions,
     ELEMENTS, GEM_ELEMENT, GIANT_VEIN_GEMS, VEIN_GEMS_ASSUMED, VEIN_GEMS_OBSERVED, DEAD_HAVE,
     parseItems, parseTurns, parseMap, parsePrices, distanceOf, pileGems, gemsOf, gemElementOf, valueOf,
     rowClass, outcomeOf, poiConflict, pileModelFor, pileOfferFor, chrono, playersOf, floorOf, joinDays, formatJoin, requirementCheck, candidatesFor, optimumFor, confirmedDead, planVisits, main,
