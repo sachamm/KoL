@@ -25,6 +25,7 @@ string kSmmDFCModeMixing = "MIXING";
 string kSmmDFCModeGeneral = "GENERAL";
 
 string kSmmDFCMismatchKey = "_smm.daily.freeCraftsMismatch";
+string kSmmDFCZeroReportKey = "_smm.daily.freeCraftsZeroReport";
 string kSmmDFCFenceProps = "autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|autoSatisfyWithCloset|autoSatisfyWithStorage|autoSatisfyWithStash|autoCraft|autoBuyPriceLimit|requireBoxServants|requireSewerTestItems";
 
 record SmmDFCPools {
@@ -1278,6 +1279,11 @@ int smmDFCZeroLimit() {
 	return max(0, smmDSettingInt("freeCraftsMaxZeroTurn"));
 }
 
+int smmDFCZeroStock(item ing) {
+	if (!smmDTestMode || smmDFCTestIo == "") return item_amount(ing);
+	return smmDFCIo("inv", ing.to_int().to_string(), "").to_int();
+}
+
 // Match the more plentiful physical alternative. On a tie native selection
 // can depend on price, so omit the route rather than querying the market.
 boolean smmDFCZeroResolve(SmmDFCZeroRoute plan) {
@@ -1286,8 +1292,8 @@ boolean smmDFCZeroResolve(SmmDFCZeroRoute plan) {
 		item alt = smmCraftAlternative(ing);
 		item chosen = ing;
 		if (alt != $item[none]) {
-			if (alt == plan.child || ing == plan.child || item_amount(ing) == item_amount(alt)) return false;
-			if (item_amount(alt) > item_amount(ing)) chosen = alt;
+			if (alt == plan.child || ing == plan.child || smmDFCZeroStock(ing) == smmDFCZeroStock(alt)) return false;
+			if (smmDFCZeroStock(alt) > smmDFCZeroStock(ing)) chosen = alt;
 		}
 		resolved[chosen] += qty;
 	}
@@ -1300,7 +1306,7 @@ int [item] smmDFCTestHistorical;
 int smmDFCZeroSpare(item ing) {
 	if (!smmDTestMode || smmDFCTestIo == "") return smmDFCLiveConsumableOwned(ing);
 	string id = ing.to_int().to_string();
-	return max(0, smmDFCIo("inv", id, "").to_int() - smmDFCIo("protected", id, "").to_int());
+	return max(0, smmDFCZeroStock(ing) - smmDFCIo("protected", id, "").to_int());
 }
 
 // Screen owned routes independently. Do not add alternatives together or
@@ -1952,8 +1958,11 @@ SmmDFCResult smmDFCProcess(string taskId, boolean simulate) {
 	}
 	if (!simulate && smmDFCZeroLimit() > 0) {
 		smmDFCZeroScreen(pools, true);
+		// One report a day satisfies readiness. A direct run can still repeat it.
+		if (!smmDIsDryRun() && !smmSpendDryRun()) smmDSet(kSmmDFCZeroReportKey, epoch);
 		if (smmDFCAuditRemaining(pools) == 0 || !smmDFCHasAnyFeasibleLane(pools, !smmDFCBuyFenced())) {
 			res.note = "zero-turn report only, no compatible finite lane";
+			smmDFCNote(taskId, res.note);
 			return res;
 		}
 	}
@@ -2212,13 +2221,18 @@ string smmDFCReady() {
 	SmmDFenceInspect fence = smmDFenceInspect();
 	int at = smmDTestMode && smmDTestSecondsToRollover >= 0 ? 1 : rollover();
 	SmmDFCPools pools = smmDFCReadPools();
+	int total = smmDFCTotalRemaining(pools) + smmDFCReservedGeneral(pools);
+	// A zero-turn report alone makes the task ready until it has run today.
+	boolean zeroDue = smmDFCZeroLimit() > 0 && !pools.inconsistent && !pools.blockedGeneral
+		&& smmDGet(kSmmDFCZeroReportKey) != smmDEpoch();
 	string reason = smmDFCReadyFrom(mode, smmDGet(kSmmDFCMismatchKey) == smmDEpoch(),
-		fence, at, smmDSecondsToRollover(), max(smmDFCZeroLimit(), smmDFCTotalRemaining(pools) + smmDFCReservedGeneral(pools)), "", true);
+		fence, at, smmDSecondsToRollover(), zeroDue ? max(1, total) : total, "", true);
 	if (reason != "") return reason;
 	if (pools.inconsistent || pools.blockedGeneral) return "incompatible free-crafting sources";
 	boolean previous = smmMuseumSetCacheOnly(true);
 	try {
-		if (smmDFCZeroScreen(pools, false)) return "";
+		if (zeroDue && smmDFCZeroScreen(pools, false)) return "";
+		if (total <= 0) return "no daily free-craft charges remain";
 		if (smmDFCAuditRemaining(pools) == 0) return "incompatible free-crafting sources";
 		boolean feasible = smmDFCHasAnyFeasibleLane(pools, !smmDFCBuyFenced());
 		return smmDFCReadyFrom(mode, false, fence, at, smmDSecondsToRollover(), smmDFCAuditRemaining(pools),

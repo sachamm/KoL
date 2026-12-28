@@ -693,6 +693,7 @@ void testExecutionLoop() {
 	check(smmDFCTotalRemaining(smmDFCTestPools) == 0, "all pools reached 0");
 	check(smmDFCReady().contains_text("no daily free-craft charges"), "free.crafts reports done once all pools reach 0");
 	smmDSet("smm.daily.freeCraftsMaxZeroTurn", "1");
+	check(smmDFCReady().contains_text("no daily free-craft charges"), "no zero-turn route keeps the done reason");
 	foreach ing in $items[full meat tank,cog and sprocket assembly,meat paste] {
 		fxInv[ing] = 1;
 		smmDFCTestHistorical[ing] = 10;
@@ -701,6 +702,23 @@ void testExecutionLoop() {
 	int calls = fxCreateCalls;
 	SmmDFCResult screened = smmDFCProcess("free.crafts", false);
 	check(screened.crafted == 0 && fxCreateCalls == calls && screened.note.contains_text("zero-turn report"), "report only with no finite charges");
+	check(smmDFCReady().contains_text("no daily free-craft charges"), "zero-turn report runs once a day");
+	smmDSet(kSmmDFCZeroReportKey, "yesterday");
+	same(smmDFCReady(), "", "zero-turn report returns on a new day");
+	SmmDFCZeroRoute alternate;
+	item original = to_item(41);
+	item substitute = to_item(81);
+	alternate.external[original] = 1;
+	fxInv[original] = 1;
+	fxInv[substitute] = 2;
+	check(smmDFCZeroResolve(alternate) && alternate.external[substitute] == 1 && !(alternate.external contains original), "plentiful alternative uses fixture stock");
+	fxInv[original] = 2;
+	check(!smmDFCZeroResolve(alternate), "tied alternatives are omitted");
+	remove fxInv[original];
+	remove fxInv[substitute];
+	int finiteCount = count(smmCraftRecipes);
+	smmCraftInputs($item[meat engine]);
+	check(count(smmCraftRecipes) == finiteCount, "missing product lookup leaves the finite table intact");
 	clear(smmDFCTestHistorical);
 	smmDSet("smm.daily.freeCraftsMaxZeroTurn", "0");
 	check(!fxSawNonIdArg, "all smmDFCIo item calls pass numeric item IDs rather than item names");

@@ -55,7 +55,9 @@ int [item] smmCraftParseInputs(string encoded) {
 }
 
 int [item] smmCraftInputs(item product) {
-	return smmCraftParseInputs(smmCraftLoad() ? smmCraftRecipes[product].inputs : "");
+	// Reading a missing record key would add it to the table.
+	if (!smmCraftLoad() || !(smmCraftRecipes contains product)) return smmCraftParseInputs("");
+	return smmCraftParseInputs(smmCraftRecipes[product].inputs);
 }
 
 SmmCraftMeta [item] smmCraftZero;

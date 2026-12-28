@@ -70,6 +70,7 @@ for (const [output, flags, ...inputs] of concoctions) {
   assert.ok(counts.size);
   zero.set(id, [id, tokens[0], tokens.join(','), [...counts].map(pair => pair.join(':')).join(','), Number(qty || 1), false]);
 }
+assert.equal(zero.size, 690); // smmCraftLoadZero requires this count.
 assert.equal([...zero.values()].filter(r => r[1].endsWith('JEWEL')).length, 66);
 assert.deepEqual(concoctions.filter(r => r.includes('[0]')).map(([name,,ing,last]) =>
   [ids.get(name), ing, last]).sort(), [[4133,'bubbling tempura batter','[0]'],[4134,'globe of Deep Sauce','[0]']]);
