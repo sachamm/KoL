@@ -692,6 +692,48 @@ void testExecutionLoop() {
 	check(fxInv[$item[chrome sword]] == 1, "GENERAL pass spent Rapid Prototyping on highest-profit chrome sword");
 	check(smmDFCTotalRemaining(smmDFCTestPools) == 0, "all pools reached 0");
 	check(smmDFCReady().contains_text("no daily free-craft charges"), "free.crafts reports done once all pools reach 0");
+	smmDSet("smm.daily.freeCraftsMaxZeroTurn", "1");
+	check(smmDFCReady().contains_text("no daily free-craft charges"), "no zero-turn route keeps the done reason");
+	foreach ing in $items[full meat tank,cog and sprocket assembly,meat paste] {
+		fxInv[ing] = 1;
+		smmDFCTestHistorical[ing] = 10;
+	}
+	same(smmDFCReady(), "", "zero-turn report runs without finite charges");
+	int calls = fxCreateCalls;
+	SmmDFCResult screened = smmDFCProcess("free.crafts", false);
+	check(screened.crafted == 0 && fxCreateCalls == calls && screened.note.contains_text("zero-turn report"), "report only with no finite charges");
+	check(smmDFCReady().contains_text("no daily free-craft charges"), "zero-turn report runs once a day");
+	smmDSet(kSmmDFCZeroReportKey, "yesterday");
+	same(smmDFCReady(), "", "zero-turn report returns on a new day");
+	// A due report must not carry a finite buy lane past the garbo gate.
+	int rapidBefore = smmDFCTestPools.rapid;
+	smmDFCTestPools.rapid = 1;
+	check(smmDFCHasAnyFeasibleLane(smmDFCTestPools, true) && !smmDFCHasAnyFeasibleLane(smmDFCTestPools, false), "fixture has only a finite buy lane");
+	smmDSet("_garboCompleted", "");
+	same(smmDFCReady(), "", "report is due while buys wait for garbo");
+	int buys = fxBuyNpcCalls + fxBuyMallCalls;
+	screened = smmDFCProcess("free.crafts", false);
+	check(screened.note.contains_text("zero-turn report only") && fxCreateCalls == calls && fxBuyNpcCalls + fxBuyMallCalls == buys, "report stops before the gated finite lane");
+	check(smmDFCReady().contains_text("garbo"), "finite lane still waits for garbo after the report");
+	smmDSet("_garboCompleted", "true");
+	smmDFCTestPools.rapid = rapidBefore;
+	smmDSet(kSmmDFCZeroReportKey, "");
+	SmmDFCZeroRoute alternate;
+	item original = to_item(41);
+	item substitute = to_item(81);
+	alternate.external[original] = 1;
+	fxInv[original] = 1;
+	fxInv[substitute] = 2;
+	check(smmDFCZeroResolve(alternate) && alternate.external[substitute] == 1 && !(alternate.external contains original), "plentiful alternative uses fixture stock");
+	fxInv[original] = 2;
+	check(!smmDFCZeroResolve(alternate), "tied alternatives are omitted");
+	remove fxInv[original];
+	remove fxInv[substitute];
+	int finiteCount = count(smmCraftRecipes);
+	smmCraftInputs($item[meat engine]);
+	check(count(smmCraftRecipes) == finiteCount, "missing product lookup leaves the finite table intact");
+	clear(smmDFCTestHistorical);
+	smmDSet("smm.daily.freeCraftsMaxZeroTurn", "0");
 	check(!fxSawNonIdArg, "all smmDFCIo item calls pass numeric item IDs rather than item names");
 
 	// Case 1b: Failed candidate is excluded so pass falls through to alternative AND GENERAL does not retry it
@@ -1232,7 +1274,110 @@ void testLazyInigo() {
     check(!smmDFCExactSongs(prior,prior),"missing Inigo");
 }
 
+void testZeroTurn() {
+	smmDTestMode = true;
+	check(smmDFCZeroLimit() == 0 && !smmCraftTransport("create"), "zero-turn default and transport lock");
+	check(smmCraftLoadZero() && count(smmCraftZero) == 690, "distinct zero-turn products");
+	item paste = to_item(25);
+	item engine = $item[meat engine];
+	item crossbow = $item[repeating crossbow];
+	item car = $item[bitchin' meatcar];
+	int jewels = 0;
+	boolean [string] methods;
+	foreach it, meta in smmCraftZero {
+		if (meta.method.ends_with("JEWEL")) jewels += 1;
+		if (!(meta.method == "COMBINE" || meta.method == "ACOMBINE" || meta.method.ends_with("JEWEL"))) continue;
+		methods[meta.method] = true;
+		check(smmCraftStageInputs(meta, true, $path[none])[paste] == 0 &&
+			smmCraftStageInputs(meta, false, $path[none])[paste] == 1 &&
+			smmCraftStageInputs(meta, true, $path[Zombie Slayer])[paste] == 1, "paste by method and path " + it);
+	}
+	check(jewels == 66 && count(methods) == 4 && smmCraftZero[$item[doll-eye amulet]].method == "EJEWEL", "distinct jewelry");
+	foreach it in $items[chef-in-the-box,bartender-in-the-box,clockwork chef-in-the-box,clockwork bartender-in-the-box]
+		check(!(smmCraftZero contains it), "no servant " + it);
+	check(smmCraftZero[$item[bottle of gin]].baseYield == 3, "multi-output mix");
+	check(smmCraftInputs(to_item(4133))[$item[bubbling tempura batter]] == 1 &&
+		smmCraftInputs(to_item(4134))[$item[globe of Deep Sauce]] == 1, "air recipes retain the physical ingredient");
+	SmmDFCZeroRoute chain = smmDFCZeroRoute(car, engine, true, $path[Zombie Slayer], 2);
+	check(chain.steps == 2 && chain.external[paste] == 2 && chain.firstInputs[paste] == 1 &&
+		chain.finalInputs[paste] == 1 && chain.external[engine] == 0, "separate paste on both steps");
+	check(smmDFCZeroRoute(car, engine, false, $path[none], 1).steps == 0, "full route must fit");
+	check(smmDFCZeroRoute(engine, $item[none], false, $path[none], 0).steps == 0, "zero disables route");
+	SmmDFCZeroRoute bow = smmDFCZeroRoute(crossbow, engine, false, $path[none], 1);
+	check(bow.steps == 1 && bow.external[paste] == 1 && bow.finalInputs[paste] == 0 &&
+		bow.external[$item[dripping meat crossbow]] == 1, "paste only on engine for finite parent");
+	foreach it in $items[repeating crossbow,doll-eye amulet] {
+		SmmDFCZeroRoute plan = it == crossbow ? bow : smmDFCZeroRoute(it, $item[none], false, $path[none], 1);
+		int [item] spare;
+		int [item] price;
+		int [item] depth;
+		foreach ing, qty in plan.external {
+			spare[ing] = qty;
+			price[ing] = 10;
+		}
+		check(smmDFCZeroCost(plan, spare, price, price, depth, 0, 1000).ok, "owned paste " + it);
+		spare[paste] = 0;
+		check(!smmDFCZeroCost(plan, spare, price, price, depth, 10, 1000).ok, "missing or protected paste " + it);
+		depth[paste] = 1;
+		SmmDFCZeroCost cost = smmDFCZeroCost(plan, spare, price, price, depth, 10, 1000);
+		check(cost.ok && cost.cash == 10 && cost.buy[paste] == 1 &&
+			!smmDFCZeroCost(plan, spare, price, price, depth, 9, 1000).ok, "fresh paste budget " + it);
+	}
+	SmmDFCStageState prior;
+	SmmDFCStageState mid;
+	SmmDFCStageState post;
+	foreach ing, qty in chain.external {
+		prior.stock[ing] = qty;
+		mid.stock[ing] = qty - chain.firstInputs[ing];
+		post.stock[ing] = 0;
+	}
+	prior.stock[engine] = 0;
+	mid.stock[engine] = 1;
+	mid.stock[car] = 0;
+	post.stock[engine] = 0;
+	post.stock[car] = 1;
+	prior.floorKeep[paste] = 2;
+	check(smmDFCStageFingerprint(chain.firstInputs, prior) == "", "held paste refused before dispatch");
+	prior.floorKeep[paste] = 0;
+	string [string] ledger;
+	smmCraftFileOverride = "test-zero-" + now_to_int() + "-" + random(1000000);
+	check(smmDFCZeroFixtureStage(ledger, "day", 3, chain, true, prior, mid, true, 2) &&
+		smmCraftRead(ledger) && ledger["remaining"] == "true" && url_decode(ledger["op.1.inputs"]).contains_text("25:1:2:"), "durable child paste snapshot");
+	check(smmDFCZeroFixtureStage(ledger, "day", 3, chain, false, mid, post, true, 2) &&
+		smmCraftRead(ledger) && ledger["zero.day"] == "2" && ledger["remaining"] == "false" &&
+		url_decode(ledger["op.2.inputs"]).contains_text("25:1:1:"), "parent consumes second paste");
+	check(!smmDFCZeroFixtureStage(ledger, "day", 3, chain, true, prior, mid, true, 2), "durable zero limit");
+	clear(ledger);
+	smmCraftFileOverride = "test-zero-bad-" + now_to_int() + "-" + random(1000000);
+	mid.stock[paste] = 2;
+	check(!smmDFCZeroFixtureStage(ledger, "day", 4, chain, true, prior, mid, true, 2) &&
+		smmCraftRead(ledger) && smmCraftBlocked(ledger) &&
+		!smmDFCZeroFixtureStage(ledger, "day", 4, chain, false, mid, post, true, 2), "bad paste delta freezes parent");
+	clear(ledger);
+	smmCraftFileOverride = "test-zero-bow-" + now_to_int() + "-" + random(1000000);
+	item frame = $item[dripping meat crossbow];
+	prior.stock[frame] = 1;
+	mid.stock[frame] = 1;
+	mid.stock[paste] = 1;
+	mid.stock[crossbow] = 0;
+	post.stock[frame] = 0;
+	post.stock[crossbow] = 1;
+	post.stock[paste] = 1;
+	prior.pools.rapid = 1;
+	mid.pools.rapid = 1;
+	check(!smmDFCZeroFixtureStage(ledger, "day", 5, bow, false, mid, post, true, 1), "cannot skip child");
+	check(smmDFCZeroFixtureStage(ledger, "day", 5, bow, true, prior, mid, true, 1) &&
+		smmCraftRead(ledger) && ledger["op.1.sale"] == "" && ledger["op.1.intermediate"] == "1" &&
+		smmDFCZeroFixtureStage(ledger, "day", 5, bow, false, mid, post, true, 1) &&
+		smmCraftRead(ledger) && ledger["zero.day"] == "1" && ledger["remaining"] == "false", "only smithing debits a charge");
+	mid.pools.rapid = 0;
+	check(smmDFCVerifyCraftDelta("ZERO", 0, 1, prior.pools, mid.pools, 0, 1, 10, 10) != "", "unexpected charge");
+	smmCraftFileOverride = "";
+	smmDTestMode = false;
+}
+
 void main() {
+	testZeroTurn();
     testLazyInigo();
     testTransactions();
 	testSources();

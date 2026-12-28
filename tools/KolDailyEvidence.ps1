@@ -13,7 +13,7 @@ function Get-KolDailySourceManifest {
  }
  if (-not ($entries | Where-Object path -eq 'scripts/smmdaily.ash')) { throw 'Cannot fingerprint the installed smmdaily.ash' }
  # These are the repository's shipped policy tables, not personal preferences.
- foreach ($name in 'smm-prefs.txt','smm-target-sources.txt','smmFreeCraftingMethods.txt','smmCraftRecipes.txt','smmCraftYields.txt','unrestricted_use_map.txt','unrestricted_pull_map.txt','unrestricted_buy_map.txt') {
+ foreach ($name in 'smm-prefs.txt','smm-target-sources.txt','smmFreeCraftingMethods.txt','smmCraftRecipes.txt','smmCraftYields.txt','smmCraftZero.txt','unrestricted_use_map.txt','unrestricted_pull_map.txt','unrestricted_buy_map.txt') {
   $path = Join-Path $MafiaRoot ('data/' + $name)
   if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing installed policy table: $name" }
   $entries += [pscustomobject]@{path=('data/' + $name);sha256=(Get-FileHash -LiteralPath $path -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()}
@@ -29,7 +29,7 @@ function Get-KolDailySourceManifest {
  try { $digest = ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($lines -join "`n"))))).Replace('-','').ToLowerInvariant() }
  finally { $sha.Dispose() }
  [pscustomobject]@{algorithm='sha256'; digest=$digest; capturedUtc=[DateTime]::UtcNow.ToString('o'); files=$entries
-  scope='Installed ASH/JS in scripts and relay, eight shipped policy tables, runner modules and jar. Excludes account preferences, other runtime data and remote services.'}
+  scope='Installed ASH/JS in scripts and relay, nine shipped policy tables, runner modules and jar. Excludes account preferences, other runtime data and remote services.'}
 }
 
 function New-KolDailyBoundaryCommand {

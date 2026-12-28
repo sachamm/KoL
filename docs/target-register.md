@@ -5,6 +5,10 @@ Some Display Case items cannot be bought: they only come from an action, and usu
 The `targets` command only reads. The daily grind and IoTM route consume the
 same target classification and ranking policy when choosing collection work.
 
+## Air recipe provenance
+
+KoLmafia r29564 pairs item 4133 (tempura air) with bubbling tempura batter and item 4134 (pressurized potion of pneumaticity) with a globe of Deep Sauce. In the pinned JAR, `data/items.txt` identifies the products and `data/concoctions.txt` ends both recipes with `[0]`. This sentinel represents an empty ingredient slot. Only the named ingredient enters stock, cost and consumption checks. Both recipes remain in the finite-turn table.
+
 ## Commands
 
 ```text
