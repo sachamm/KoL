@@ -705,6 +705,19 @@ void testExecutionLoop() {
 	check(smmDFCReady().contains_text("no daily free-craft charges"), "zero-turn report runs once a day");
 	smmDSet(kSmmDFCZeroReportKey, "yesterday");
 	same(smmDFCReady(), "", "zero-turn report returns on a new day");
+	// A due report must not carry a finite buy lane past the garbo gate.
+	int rapidBefore = smmDFCTestPools.rapid;
+	smmDFCTestPools.rapid = 1;
+	check(smmDFCHasAnyFeasibleLane(smmDFCTestPools, true) && !smmDFCHasAnyFeasibleLane(smmDFCTestPools, false), "fixture has only a finite buy lane");
+	smmDSet("_garboCompleted", "");
+	same(smmDFCReady(), "", "report is due while buys wait for garbo");
+	int buys = fxBuyNpcCalls + fxBuyMallCalls;
+	screened = smmDFCProcess("free.crafts", false);
+	check(screened.note.contains_text("zero-turn report only") && fxCreateCalls == calls && fxBuyNpcCalls + fxBuyMallCalls == buys, "report stops before the gated finite lane");
+	check(smmDFCReady().contains_text("garbo"), "finite lane still waits for garbo after the report");
+	smmDSet("_garboCompleted", "true");
+	smmDFCTestPools.rapid = rapidBefore;
+	smmDSet(kSmmDFCZeroReportKey, "");
 	SmmDFCZeroRoute alternate;
 	item original = to_item(41);
 	item substitute = to_item(81);
