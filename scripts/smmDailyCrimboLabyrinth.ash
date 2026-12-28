@@ -690,6 +690,7 @@ boolean smmDCLUniqueTurns(string wire) {
 void smmDCLReadLog() {
 	if (smmDCLLogRead) return;
 	string raw = file_to_buffer(kSmmDCLLogFile).to_string();
+	smmDCLLoadedWire[kSmmDCLLogFile] = raw;
 	smmDCLLogDamaged = !smmDCLUniqueTurns(raw) || (!file_to_map(kSmmDCLLogFile, smmDCLLog) && raw != "");
 	smmDCLLogRead = true;
 }
@@ -1749,7 +1750,7 @@ SmmDCLTubPlan smmDCLChooseTubFrom(SmmDCLMapRow [string] rows, SmmDCLPile [int] p
 		float [int] unlock;
 		foreach pos, p in shortPiles {
 			boolean covers = setup.isHelletype ? smmDCLHelletypeCovers(setup.helletypeCmd, p.element) : smmDCLTubCovers(setup.tubElement, p.element);
-			if (covers && needs[pos] <= dressed[p.element] + setup.estBonus) unlock[count(unlock)] = p.value;
+			if (covers && needs[pos] <= dressed[p.element] + freeBonus + setup.estBonus) unlock[count(unlock)] = p.value;
 		}
 		sort unlock by -value;
 		int usable = min(count(unlock), min(setup.isHelletype ? 66 : 100, budget - 1));

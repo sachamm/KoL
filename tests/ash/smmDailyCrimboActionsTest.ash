@@ -91,6 +91,10 @@ void main() {
 	check(map_to_file(rows, sample) && smmDCLBackup(sample) && buffer_to_file(broken, sample)
 		&& !smmDCLReadActions(sample, saved) && smmDCLReadActions(sample + ".prev.txt", saved)
 		&& count(saved) == 3, "interrupted rewrite retains the complete earlier generation");
+	string changed = "smm-edited-turns.txt";
+	smmDCLLoadedWire[changed] = "";
+	check(map_to_file(log, changed) && !smmDCLPersistTurn(changed, log, base + "|4", a.row)
+		&& count(log) == 3, "intervening turn file changes prevent a stale write");
 	int [string] observed;
 	foreach k in log observed[k] = 0;
 	float [string] prices;

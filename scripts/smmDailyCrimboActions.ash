@@ -52,11 +52,15 @@ record SmmDCLVisit {
 
 string smmDCLActionFile(string player) { return "smm-crimbo26-actions-" + player + ".txt"; }
 
+// Reject an intervening edit even under the exclusive run lock.
+string [string] smmDCLLoadedWire;
+
 // file_to_map pads truncated records and collapses repeated keys. Check
 // the entire V1 wire format before interpreting a result or writing a turn.
 boolean smmDCLReadActions(string file, SmmDCLVisit [string] rows) {
 	clear(rows);
 	string wire = file_to_buffer(file).to_string();
+	smmDCLLoadedWire[file] = wire;
 	if (wire == "") return true;
 	boolean [string] seen;
 	foreach i, line in split_string(wire, "\\r?\\n") {
@@ -95,6 +99,7 @@ string smmDCLRecoverFrom(string id, SmmDCLVisit a, SmmDCLTurn [string] log) {
 // the backup automatically: the newer request might have reached the server.
 boolean smmDCLBackup(string file) {
 	buffer prior = file_to_buffer(file);
+	if ((smmDCLLoadedWire contains file) && smmDCLLoadedWire[file] != prior.to_string()) return false;
 	if (length(prior) == 0) return true;
 	string backup = file + ".prev.txt";
 	return buffer_to_file(prior, backup) && file_to_buffer(backup).to_string() == prior.to_string();
@@ -108,9 +113,11 @@ boolean smmDCLPersistActions(string file, SmmDCLVisit [string] rows, string id) 
 }
 
 boolean smmDCLPersistTurn(string file, SmmDCLTurn [string] log, string key, SmmDCLTurn row) {
+	if ((smmDCLLoadedWire contains file) && smmDCLLoadedWire[file] != file_to_buffer(file).to_string()) return false;
 	if (log contains key) return to_json(row) == to_json(log[key]);
 	log[key] = row;
 	if (!smmDCLBackup(file) || !map_to_file(log, file)) { remove log[key]; return false; }
+	smmDCLLoadedWire[file] = file_to_buffer(file).to_string();
 	SmmDCLTurn [string] saved;
 	return file_to_map(file, saved) && count(saved) == count(log) && (saved contains key)
 		&& to_json(saved[key]) == to_json(row);

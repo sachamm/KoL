@@ -82,6 +82,10 @@ void testTubsAndHelletype() {
 	check(smmDCLHelletypeCovers("BOO", "cold") && smmDCLHelletypeCovers("BOO", "sleaze")
 		&& smmDCLHelletypeCovers("PYROTECHNY", "cold") && smmDCLHelletypeCovers("PYROTECHNY", "spooky")
 		&& !smmDCLHelletypeCovers("RANDOM", "hot") && !smmDCLHelletypeCovers("CRYOQUENCH", "hot"), "terminal pairs only");
+	needs["-620,610"] = 56;
+	check(smmDCLChooseTubFrom(rows, piles, needs, res, 2, 5000.0, 5, invalid, blocked, false, true, 0.0).unlockedPiles == 2,
+		"available free resistance stacks with terminal in the report");
+	needs["-620,610"] = 51;
 	blocked["Cool Puzz"] = true;
 	check(smmDCLChooseTubFrom(rows, piles, needs, res, 2, 5000.0, 5, invalid, blocked, false, true, 0.0).pos == "",
 		"unsupported effect and free +2 to meet 51 make terminal unnecessary");
