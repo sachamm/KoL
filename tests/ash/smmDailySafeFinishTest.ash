@@ -92,7 +92,9 @@ void testHelpers() {
 		"the labyrinth stops waiting for garbo once garbo is marked failed, or this run skipped it");
 	same(smmDTCrimboReadyFrom("garbo has not finished today", true, false, "on", ""), "", "garbo failed: the labyrinth is ready");
 	same(smmDTCrimboReadyFrom("garbo has not finished today", false, false, "on", ""), "garbo has not finished today", "garbo pending: the labyrinth waits");
-	same(smmDTRolloverOutfitReadyFrom(false, false), "", "no goodnight yet: the outfit goes on");
+	same(smmDTRolloverOutfitReadyFrom(true,false,"false"),"","redress even after goodnight");
+    check(smmDTRolloverOutfitReadyFrom(true,true,"false")!="","fence outranks redress");
+    same(smmDTRolloverOutfitReadyFrom(false, false), "", "no goodnight yet: the outfit goes on");
 	check(smmDTRolloverOutfitReadyFrom(true, false) != "", "goodnight dressed for rollover itself");
 	check(smmDTRolloverOutfitReadyFrom(false, true) != "", "no gear change while fenced items are out");
 }
@@ -666,11 +668,92 @@ void testEngine() {
 	check(!order.contains_text("storelab") && journalCount("crimbo.store.lab", "SKIP", "not a labyrinth day") == 1, "outside a labyrinth day the store pass waits: " + order);
 }
 
+int dressAttempts;
+boolean testCraftDress() {
+    dressAttempts+=1;
+    smmDSet(kSmmDRolloverDressedKey,(dressAttempts>=3).to_string());
+    return dressAttempts>=3;
+}
+
+void testCraftStartup() {
+    freshProps();
+    smmCraftFileOverride="test-recovery-"+now_to_int()+"-"+random(999999);
+    smmDFCHookRedress="testCraftDress";
+    smmDSet("smm.daily.freeCrafts","act");
+    smmDLog("close.spend","BEGIN","test");
+    int begin=smmDJournalOpenSeq();
+    string origin=smmDEpoch()+"/close.spend/"+begin;
+    string [string] state;
+    state["epoch"]=smmDEpoch(); state["candidate"]=origin;
+    state["checkpointPending"]=origin; state["remaining"]="false";
+    state["lastSeq"]="1"; state["op.1.origin"]=origin;
+    state["op.1.status"]="filled"; state["op.1.outfit"]="before";
+    check(smmCraftSave(state),"fixture persisted before startup");
+    check(smmDFCRecoverPending() && smmDGet(kSmmDHaltKindKey)=="TASK_ABORT" && smmDStopRun=="","drift stops before ordinary work");
+    smmDSet(kSmmDRolloverDressedKey,"true");
+    smmDStopRun="workshed intervention";
+    check(smmDFCRecoverPending() && dressAttempts==0 && smmDStopRun=="workshed intervention","preserve workshed stop");
+    smmDStopRun="";
+    smmDSet("smm.daily.task.close.outfit","off");
+    check(smmDFCRecoverPending() && dressAttempts==0,"disabled outfit leaves obligation");
+    smmDSet("smm.daily.task.close.outfit","on");
+    for i from 1 upto 2 {
+        check(smmDFCRecoverPending() && smmCraftRead(state) && state["redress"]==origin && dressAttempts==i,"repeated dressing failure "+i);
+        smmDSet(kSmmDRolloverDressedKey,"true");
+    }
+    check(smmDFCRecoverPending() && dressAttempts==3 && smmCraftRead(state) && state["redress"]=="" && state["candidate"]=="","successful recovery retires only this attempt");
+    check(!smmDFCRecoverPending() && journalCount("close.spend","NOTE","craft recovery settled")==1,"next startup cannot duplicate NOTE");
+    smmDRecoverState();
+    same(smmDGet("_smm.daily.error.close.spend"),"","no resurrected error");
+    smmDLog("close.spend","BEGIN","next");
+    state["candidate"]=smmDEpoch()+"/close.spend/"+smmDJournalOpenSeq();
+    smmDCheckpoint("close.spend","END","finished",1,false,false,0,"");
+    check(smmCraftSave(state),"normal checkpoint");
+    smmDFCNormalEnd("close.spend");
+    check(!smmDFCRecoverPending() && journalCount("close.spend","NOTE","craft recovery settled")==1,"normal END needs no clearing NOTE");
+    check(smmCraftRead(state),"reload retired generation");
+    smmDLog("close.spend","BEGIN","older");
+    string older=smmDEpoch()+"/close.spend/"+smmDJournalOpenSeq();
+    state["candidate"]=older; state["redress"]=older;
+    state["checkpointPending"]=older; state["remaining"]="false";
+    state["op.1.origin"]=older;
+    check(smmCraftSave(state),"older redress recorded");
+    smmDCheckpoint("close.spend","END","older interrupted",1,false,false,0,smmDFCRedressError);
+    smmDLog("close.spend","BEGIN","newer");
+    smmDCheckpoint("close.spend","END","newer failure",2,false,false,0,"unrelated");
+    int beforeDress=dressAttempts;
+    check(smmDFCRecoverPending() && dressAttempts==beforeDress && smmCraftRead(state) && state["closed."+older]=="archive" &&
+        smmDGet("_smm.daily.error.close.spend")=="unrelated","superseded attempt never changes gear or clears later error");
+    smmDFCHookRedress=""; smmCraftFileOverride=""; smmSpendAbortPortfolio=false;
+    freshProps();
+    smmCraftFileOverride="test-final-deposit-"+now_to_int()+"-"+random(999999);
+    clear(state);
+    clear(smmCraftFixturePrefs);
+    state["epoch"]=smmDEpoch();
+    smmDLog("close.spend","BEGIN","deposit test");
+    string depositOrigin=smmDEpoch()+"/close.spend/"+smmDJournalOpenSeq();
+    for step from 1 upto 2 {
+        string id=smmMuseumBeginDeposit(state,$item[gimlet],1,depositOrigin);
+        state[id+".inventory"]="1";
+        check(id!="" && smmCraftSave(state) && smmMuseumFinishDeposit(state,id,$item[gimlet],1,true,0,1,1,0,step==2),
+            "confirmed Daily deposit "+step);
+        check(smmCraftRead(state) && smmDFCChildrenComplete(state,depositOrigin)==(step==2),"only final deposit completes work");
+    }
+    // Simulate termination after settlement and before the ordinary END.
+    clear(smmDJournal); smmDJournalLoaded=false;
+    check(smmDFCRecoverPending() && !smmDFCRecoverPending() && smmCraftRead(state) && state["candidate"]=="" &&
+        journalCount("close.spend","NOTE","craft recovery settled")==1 && smmDGet("_smm.daily.error.close.spend")=="",
+        "final deposit recovers exactly once before END");
+    smmCraftFileOverride=""; clear(smmCraftFixturePrefs);
+    freshProps();
+}
+
 void main() {
 	smmDTestMode = true;
 	smmDJournalOverride = "smm-daily-test-safefinish.txt";
 	testHelpers();
 	testWiring();
+	testCraftStartup();
 	string hookBefore = smmDTestCommandHook;
 	try {
 		testRunner();

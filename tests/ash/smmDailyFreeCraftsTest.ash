@@ -266,8 +266,8 @@ void testDemandCapsAndValuation() {
 		"resale price is capped at lower current mall_price (3200 < 5000)");
 	check(smmDFCExecutableResalePriceFrom(5000, 6000, 0, 0) == 5000,
 		"resale price stays at verified marketPrice when current mall_price is higher");
-	check(smmDFCExecutableResalePriceFrom(5000, 4500, 3, 2800) == 2800,
-		"resale price is capped at lower existing shop_price when shop_amount > 0");
+	check(smmDFCExecutableResalePriceFrom(5000, 4500, 3, 2800) == 0,
+		"parked listing below 90 percent receives no credit");
 	check(smmDFCExecutableResalePriceFrom(5000, 4500, 0, 2800) == 4500,
 		"shop_price does not cap resale when shop_amount == 0");
 	check(smmDFCExecutableResalePriceFrom(5000, 0, 0, 0) == 0,
@@ -1070,7 +1070,137 @@ void testMarket() {
 	smmPricegunSetContext("normal");
 }
 
+void testTransactions() {
+    item it=$item[milk of magnesium];
+    string epoch="20000101:0:0";
+    string html='<tr id="item_1650"></tr>';
+    for i from 1 upto 5 html+='<tr class="graybelow'+(i==3 ? " limited" : "")+'"><td><a href="mallstore.php?whichstore='+i+'&amp;searchitem=1650&amp;searchprice=107">seller</a></td><td class="small stock">100</td><td>Limit 1 / day</td></tr>';
+    boolean [int] forbidden;
+    forbidden[2]=true;
+    SmmCraftStore [int] rows=smmCraftStores(html,it,107,1,forbidden);
+    check(count(rows)==2 && rows[0].store==4 && smmCraftOrderQty(rows[0],50,5000)==1,"skip own, blocked, limited stores and honor store cap");
+    check(smmCraftOrderQty(rows[0],1,106)==0 && smmCraftOrderQty(rows[0],1,107)==1,"never exceed budget or request");
+    check(count(smmCraftStores(html,$item[gimlet],107,1,forbidden))==0,"wrong item rejected");
+    // Minimal sanitized fields from r29564 test_mall_buy_not_ronin.html.
+    string success='rel="id=1650&s=36&q=0&d=1&g=0&t=1&n=1&m=0&p=0&u=u">You acquire an item: <b>milk of magnesium</b> You spent 107 Meat.';
+    SmmCraftReply ok=new SmmCraftReply(success,1,107,107,false);
+    foreach constraint in $strings[depth,budget,complete] {
+        smmCraftFileOverride="test-craft-order-"+constraint+"-"+now_to_int()+"-"+random(1000000);
+        clear(smmCraftFixturePrefs);
+        SmmCraftStore [int] limitedRows;
+        limitedRows[0]=rows[0];
+        if (constraint!="depth") limitedRows[1]=rows[1];
+        SmmCraftReply [int] answers;
+        answers[0]=ok; answers[1]=ok;
+        int [int] attempts;
+        SmmSpendReceipt order=smmCraftFixtureOrder(epoch,7,it,2,constraint=="budget" ? 107 : 214,limitedRows,answers,attempts);
+        int expectedCopies=constraint=="complete" ? 2 : 1;
+        string [string] savedOrder;
+        check(!order.freeze && order.status==(expectedCopies==2 ? "filled" : "partial") && order.received==expectedCopies &&
+            order.charged==107*expectedCopies && count(attempts)==expectedCopies && smmCraftRead(savedOrder) &&
+            savedOrder["op.1.status"]=="filled" && savedOrder["op.1.received"]=="1","aggregate order preserves receipts "+constraint);
+    }
+    check(!smmCraftParse("r",it,1,107,ok,0).freeze,"matched purchase");
+    check(smmCraftParse("r",it,2,107,ok,0).status=="partial","verified partial triggers replan");
+    check(smmCraftParse("r",it,1,107,new SmmCraftReply(success,2,214,214,false),0).status=="invariant","overfill");
+    check(smmCraftParse("r",it,1,107,new SmmCraftReply(success,1,107,0,false),0).freeze,"log mismatch");
+    check(smmCraftParse("r",it,1,107,new SmmCraftReply(success,1,107,107,true),0).freeze,"Mafia error wins");
+    check(smmCraftObserve("r",1,107,"rejected",0,0,0,0,0).status=="rejected","definitive rejection");
+    check(smmCraftObserve("r",1,107,"rejected",0,1,107,107,0).freeze,"inconsistent rejection");
+    foreach scenario in $strings[ok,lost,502,unknown,unparsed,over,crash] {
+        smmCraftFileOverride="test-craft-"+now_to_int()+"-"+random(10000000)+"-"+scenario;
+        clear(smmCraftFixturePrefs);
+        int [int] sent;
+        SmmCraftReply [int] replies;
+        replies[1]=ok;
+        if (scenario=="ok") replies[0]=ok;
+        else if (scenario=="over") replies[0]=new SmmCraftReply(success,2,214,214,false);
+        else if (scenario!="crash") {
+            boolean paid=scenario=="lost" || scenario=="unparsed";
+            replies[0]=new SmmCraftReply(scenario=="lost" ? "" : scenario,paid ? 1 : 0,paid ? 107 : 0,0,scenario=="502");
+        }
+        SmmSpendReceipt result=smmCraftFixtureOrder(epoch,7,it,2,214,rows,replies,sent);
+        check(count(sent)==(scenario=="ok" ? 2 : 1) && sent[0]==1,scenario+" bounds and freezes before next store");
+        string [string] state;
+        check(smmCraftRead(state) && smmCraftBlocked(state)==(scenario!="ok"),scenario+" durable state");
+        if (scenario=="lost" || scenario=="unparsed") check(smmCraftFixturePrefs["_smm.spend.spent"]=="107" && smmCraftFixturePrefs["_smm.spend.logAdjustment"]=="-107","signed lost reply booking");
+        if (scenario!="ok") {
+            smmCraftFixtureOrder(epoch,7,it,2,214,rows,replies,sent);
+            check(count(sent)==1,scenario+" no replay");
+        } else {
+            check(smmCraftFixturePrefs["_smm.spend.spent"]=="214","cumulative receipt");
+            check(smmCraftTarget(state,"other","_smm.spend.spent",214,244),"verified intervening expense");
+            check(smmCraftHoldTargets(state,"acquire",it,0,0,5,5) && smmCraftHoldTargets(state,"deposit",it,5,5,3,3)
+                && smmCraftHoldTargets(state,"deposit",it,5,5,3,3),"transaction identity deduplicates hold release");
+            check(smmCraftHoldTargets(state,"second",$item[gimlet],0,0,2,2) && smmCraftSave(state),"second product");
+            for crash from 0 upto 5 {
+                clear(smmCraftFixturePrefs);
+                smmCraftStopAfter=crash;
+                smmCraftReplay(state,true);
+                smmCraftStopAfter=-1;
+                check(smmCraftRead(state) && smmCraftReplay(state,true) && smmCraftReplay(state,true) &&
+                    smmCraftFixturePrefs[smmCraftHoldKey(it)]=="3" && smmCraftFixturePrefs[smmCraftMuseumKey(it)]=="3" &&
+                    smmCraftFixturePrefs[smmCraftHoldKey($item[gimlet])]=="2" && smmCraftFixturePrefs["_smm.spend.spent"]=="244","restart between writes "+crash);
+            }
+            smmCraftFixturePrefs["_smm.spend.spent"]="245";
+            check(!smmCraftReplay(state,true),"unexplained divergence blocks spend");
+            clear(smmCraftFixturePrefs);
+            check(smmCraftReplay(state,false) && smmCraftFixturePrefs["_smm.spend.spent"]=="" && smmCraftFixturePrefs[smmCraftHoldKey(it)]=="3","rollover retains only persistent holds");
+            string [string] corrupt;
+            corrupt["schema"]="v1";
+            map_to_file(corrupt,smmCraftFile(true));
+            check(!smmCraftRead(state),"reject corrupt redundant copy");
+        }
+    }
+    smmCraftFileOverride="test-craft-baseline-"+now_to_int()+"-"+random(1000000);
+    clear(smmCraftFixturePrefs);
+    string [string] baselineState;
+    check(smmCraftSharedContribution(baselineState,epoch,500,-30),"persist first ordinary contribution");
+    int [int] baselineSent;
+    SmmCraftReply [int] firstReply;
+    firstReply[0]=ok;
+    check(!smmCraftFixtureOrder(epoch,7,it,1,107,rows,firstReply,baselineSent).freeze,"craft follows ordinary buy");
+    clear(smmCraftFixturePrefs);
+    check(smmCraftRead(baselineState) && smmCraftReplay(baselineState,true) && smmCraftReplay(baselineState,true) &&
+        smmCraftFixturePrefs["_smm.spend.spent"]=="607" && smmCraftFixturePrefs["_smm.spend.logAdjustment"]=="-30","lost ordinary and craft settings restore from proven baseline");
+    smmCraftFileOverride="test-craft-later-"+now_to_int()+"-"+random(1000000);
+    clear(smmCraftFixturePrefs);
+    int [int] laterSent;
+    SmmCraftReply [int] later;
+    later[0]=ok;
+    SmmSpendReceipt lostSecond=smmCraftFixtureOrder(epoch,7,it,2,214,rows,later,laterSent);
+    string [string] pending;
+    check(lostSecond.freeze && lostSecond.id=="op.2" && smmCraftRead(pending) && pending["active"]=="op.2" &&
+        pending["op.1.status"]=="filled" && smmCraftFixturePrefs["_smm.spend.spent"]=="107","second lost reply never returns first receipt");
+    smmCraftFileOverride="test-craft-yield-"+now_to_int()+"-"+random(1000000);
+    clear(smmCraftFixturePrefs);
+    string [string] ledger;
+    string first=smmCraftBegin(ledger,epoch,"free.crafts",2,"create",it,1,0,"baseline","input");
+    check(first!="" && smmCraftSettleOutput(ledger,first,it,1,0,0,1,0,false) && smmCraftFixturePrefs[smmCraftHoldKey(it)]=="","sale copy does not raise either hold");
+    string second=smmCraftBegin(ledger,epoch,"free.crafts",2,"create",$item[gimlet],3,0,"baseline","input");
+    check(second!="" && smmCraftSettleOutput(ledger,second,$item[gimlet],3,1,1,1,120,true),"only direct and retained copies protected");
+    clear(smmCraftFixturePrefs);
+    check(smmCraftRead(ledger) && smmCraftReplay(ledger,true) && smmCraftReplay(ledger,true) &&
+        smmCraftFixturePrefs[smmCraftHoldKey($item[gimlet])]=="2" && smmCraftFixturePrefs[smmCraftMuseumKey($item[gimlet])]=="2" &&
+        ledger["product."+epoch+"."+it.to_int()+".completed"]=="1" && ledger["product."+epoch+"."+$item[gimlet].to_int()+".milestoneSpend"]=="120","two products persist across delayed settings save");
+    smmCraftFileOverride="";
+    clear(smmCraftFixturePrefs);
+    string origin=epoch+"/close.spend/7";
+    string interrupted="interrupted; outcome unconfirmed";
+    same(smmDFCCheckpointAction(origin,epoch,origin,interrupted,true,false,true),"note","exact interruption");
+    same(smmDFCCheckpointAction(origin,epoch,origin,interrupted,true,false,false),"manual","unfinished child");
+    same(smmDFCCheckpointAction(origin,epoch,origin,"other",true,false,true),"manual","other error");
+    same(smmDFCCheckpointAction(origin,epoch,origin+"1",interrupted,true,false,true),"archive","newer attempt");
+    same(smmDFCCheckpointAction(origin,epoch,origin,"",true,false,true),"retire","normal END");
+    same(smmDFCCheckpointAction(origin,"tomorrow",origin,interrupted,true,false,true),"archive","prior epoch");
+    check(smmDFCRetainTarget(false,true,false,30,10,40)==-1 && smmDFCRetainTarget(true,false,false,30,10,40)==30 &&
+        smmDFCRetainTarget(true,true,false,30,10,40)==10 && smmDFCRetainTarget(true,true,true,30,10,40)==40,"verified exception only");
+    check(smmDFCRestockingPrice(999,1000,1000)==999 && smmDFCRestockingPrice(1001,1000,1000)==1000 &&
+        smmDFCRestockingPrice(899,1000,1000)==0 && smmDFCRestockingPrice(1101,1000,1000)==0,"restock and park boundaries");
+}
+
 void main() {
+    testTransactions();
 	testSources();
 	testPoolsAndModes();
 	testDemandCapsAndValuation();

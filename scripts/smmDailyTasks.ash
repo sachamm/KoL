@@ -1842,18 +1842,124 @@ void smmDTBook() {
 // past last call, a failed garbo.final). It is a teardown task, allowed under
 // the diet's capacity lock, and runs at the end of every run (repeat); once
 // goodnight has finished it has dressed for rollover itself.
-string smmDTRolloverOutfitReadyFrom(boolean goodnightDone, boolean fenced) {
-	if (goodnightDone) return "goodnight has dressed for rollover";
+string smmDTRolloverOutfitReadyFrom(boolean goodnightDone, boolean fenced, string dressed) {
+	if (goodnightDone && dressed!="false") return "goodnight has dressed for rollover";
 	if (fenced) return "fenced items remain unreconciled";
 	return "";
 }
+string smmDTRolloverOutfitReadyFrom(boolean goodnightDone, boolean fenced) {
+	return smmDTRolloverOutfitReadyFrom(goodnightDone,fenced,"");
+}
 string smmDTRolloverOutfitReady() {
 	return smmDTRolloverOutfitReadyFrom(smmDTaskIndex contains "goodnight" && smmDTaskDone(smmDTasks[smmDTaskIndex["goodnight"]]),
-		smmDGet(kSmmDFencedKey) != "");
+		smmDGet(kSmmDFencedKey) != "", smmDGet(kSmmDRolloverDressedKey));
+}
+string smmDFCHookRedress;
+string smmDFCDressedEvidence;
+boolean smmDFCFixtureDress() {
+    return smmDTestMode && smmCraftFileOverride!="" && my_id().to_int()==0 && smmDFCHookRedress!="";
 }
 void smmDTRolloverOutfit() {
-	if (!smmGoodNightDressRollover()) smmDTaskProblem = "the rollover dress-up did not succeed";
+    smmDFCDressedEvidence="";
+    boolean success=smmDFCFixtureDress() ? call boolean smmDFCHookRedress() : smmGoodNightDressRollover();
+    if (success) smmDFCDressedEvidence=smmDailyOutfitKey();
+    if (!success) smmDTaskProblem = "the rollover dress-up did not succeed";
 	else smmDLog("close.outfit", "NOTE", "dressed for rollover" + (smmDTOverdrunk() ? "" : " without the nightcap"));
+}
+
+boolean smmDFCRecoveryStop(string why) {
+    smmSpendAbortPortfolio=true;
+    smmDSet(kSmmDRolloverDressedKey,"false");
+    smmDSetHaltKind("INVARIANT");
+    if (smmDStopRun=="") smmDStopRun=why;
+    print("Craft recovery: "+why,"red");
+    return true;
+}
+
+boolean smmDFCUnsafeOutfit() {
+    return smmDCapacityLocked() || smmDInEncounter() || !smmDFenceInspect().ok ||
+        smmDGet(kSmmDFencedKey)!="" || smmDPreflight()!="";
+}
+
+boolean smmDFCRecordDrift(string [string] state, string origin, boolean startup) {
+    if (smmDFCUnsafeOutfit() || origin=="" || state["candidate"]!=origin)
+        return smmDFCRecoveryStop("unsafe outfit state");
+    state["redress"]=origin;
+    if (!smmCraftSave(state)) return smmDFCRecoveryStop("could not persist outfit obligation");
+    smmDSet(kSmmDRolloverDressedKey,"false");
+    smmSpendAbortPortfolio=true;
+    if (!startup) {
+        smmDTaskProblem=smmDFCRedressError;
+        if (smmDStopRun=="") smmDStopRun=smmDFCRedressError;
+    }
+    smmDSetHaltKind("TASK_ABORT");
+    return true;
+}
+
+boolean smmDFCRecoverPending() {
+    if (smmDIsDryRun()) return false;
+    string [string] state;
+    if (!smmCraftRead(state)) return smmDFCRecoveryStop("missing or inconsistent ledger generation");
+    if (count(state)==0) return false;
+    boolean same=state["epoch"]==smmDEpoch();
+    boolean pending=smmCraftBlocked(state) || state["candidate"]!="";
+    if (smmSpendDryRun()) {
+        if (pending) print("Craft recovery paused for spending dry run","orange");
+        return pending;
+    }
+    if (pending && smmDFCUnsafeOutfit()) return smmDFCRecoveryStop("unsafe encounter, capacity or fence");
+    if (!smmDFCRestoreLease(state) || !smmCraftReplay(state,same))
+        return smmDFCRecoveryStop("unexplained preference divergence");
+    if (state["halt"]!="" || state["active"]!="")
+        return smmDFCRecoveryStop("unverified receipt, reconcile manually before resuming");
+    if (!same) {
+        // Keep unresolved records. Never redress or replay daily cash from another epoch.
+        if (state["candidate"]!="") state["closed."+state["candidate"]]="archive";
+        boolean [string] discard;
+        foreach key in state if (key.starts_with("mirror._") || key.starts_with("known._") || key.starts_with("historyBefore.") || key=="historyTarget") discard[key]=true;
+        foreach key in discard remove state[key];
+        remove state["candidate"]; remove state["remaining"]; remove state["redress"]; remove state["checkpointPending"];
+        state["epoch"]=smmDEpoch();
+        if (!smmCraftSave(state)) return smmDFCRecoveryStop("could not archive prior day");
+        return false;
+    }
+    if (!pending) return false;
+    string origin=state["candidate"];
+    string identity=smmDFCRecoveryIdentity(state);
+    if (identity=="invalid") return smmDFCRecoveryStop("invalid or unfinished craft checkpoint");
+    if (identity=="superseded" || identity=="normal") {
+        if (state["redress"]!="" && (identity=="normal" || state["redress"]!=origin)) return smmDFCRecoveryStop("unmatched outfit obligation");
+        remove state["redress"];
+        if (!smmDFCFinishCheckpoint(state)) return smmDFCRecoveryStop("could not archive old checkpoint");
+        return true;
+    }
+    string last="op."+state["lastSeq"];
+    string baseline=url_decode(state[last+".outfit"]);
+    if (state["redress"]=="" && state[last+".kind"]!="deposit" && state[last+".origin"]==origin && baseline!="" && baseline!=smmDailyOutfitKey())
+        return smmDFCRecordDrift(state,origin,true);
+    if (state["redress"]!="") {
+        smmSpendAbortPortfolio=true;
+        smmDSet(kSmmDRolloverDressedKey,"false");
+        if (origin=="" || state["redress"]!=origin || !origin.starts_with(smmDEpoch()+"/"))
+            return smmDFCRecoveryStop("unmatched outfit obligation");
+        if (smmDStopRun!="" || smmDSetting("halt")!="" || smmDHaltRank(smmDGet(kSmmDHaltKindKey))>2 ||
+            !(smmDTaskIndex contains "close.outfit") || smmDMode(smmDTasks[smmDTaskIndex["close.outfit"]])!="on" ||
+            smmDFCNormalizeMode(smmDSetting("freeCrafts"))!="act" || (!smmDFCFixtureDress() && !smmCraftTransport("redress"))) {
+            print("Craft recovery: close.outfit unavailable, intervention required","red");
+            return true;
+        }
+        smmDTaskProblem="";
+        smmDTRolloverOutfit();
+        string dressed=smmDFCDressedEvidence;
+        if (smmDFCUnsafeOutfit()) return smmDFCRecoveryStop("unsafe after dressing");
+        if (smmDTaskProblem!="" || smmDGet(kSmmDRolloverDressedKey)!="true" ||
+            dressed=="" || dressed!=smmDailyOutfitKey()) return smmDFCRecordDrift(state,origin,true);
+        state[last+".outfit"]=url_encode(dressed);
+        remove state["redress"];
+        if (!smmCraftSave(state)) return smmDFCRecoveryStop("unverified redress write");
+    }
+    if (!smmDFCFinishCheckpoint(state)) return smmDFCRecoveryStop("unfinished work or unrelated task error");
+    return true;
 }
 
 // The garden schedule (garden.md 5.1, #593). garden.open runs steps 1 to 5
@@ -2246,6 +2352,8 @@ void smmDTAudit() {
 // The day is over only when the nightcap is in. A diet.ash finish that refused
 // (more adventures held than its stop point) leaves the day open: say so.
 string smmDTDayEndProblem() {
+ string craftProblem=smmDFCPendingProblem();
+ if (craftProblem!="") return craftProblem;
  SmmDFenceState fence = smmDFenceRead();
  if (fence.direction != 0) return "pending fence transfer requires reconciliation";
  if (fence.fenced != "") return "fenced items remain unreconciled";
@@ -2709,7 +2817,13 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "smmDTSpendReady", "", "smmDNSpend", "smmDLSpend", "repeat", "legacy", "on");
 	smmDTAdd(7, "close.report", "ledgers, price check and the daily resources still unused", "", "", "smmDTReport", "", "repeat nobuy", "on", "on");
 
-	smmDHookRunStart = "smmDTRunStart";
+	smmDHookCraftEnd = "smmDFCNormalEnd";
+    smmDHookCraftRecovery = "smmDFCRecoverPending";
+    smmSpendCraftDiscoverHook = "smmDFCDiscoverOffers";
+    smmSpendCraftDispatchHook = "smmDFCDispatchOffer";
+    gStockStorePendingOutputHook = "smmDFCHasPendingOutput";
+    smmMuseumDepositOriginHook = "smmDFCDepositOrigin";
+    smmDHookRunStart = "smmDTRunStart";
 	smmDHookRunEnd = "smmDTRunEnd";
 	smmDHookInterrupted = "smmCOnInterrupted";
 	smmDHookDeferredAfter = "smmDTDeferredAfter";

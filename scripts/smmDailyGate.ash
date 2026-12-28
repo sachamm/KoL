@@ -61,6 +61,7 @@ string smmDTodaysLog() {
 // trailing open BEGIN segment is committed as
 // unmatched operating spend. Returns the committed operating total.
 int smmDBookPurchases(boolean commitOpen) {
+	if (!smmSpendOperatingTestMode && !smmDIsDryRun() && !smmSpendDryRun() && !smmSpendSyncCraft()) abort("Reconcile craft receipts before booking purchases");
 	if (!smmSpendOperatingTestMode) smmSpendDayStart();
 	string log = smmSpendOperatingTestMode ? (smmSpendOperatingTestHasLog ? smmSpendOperatingTestLog : "") : smmDTodaysLog();
 	int loggedSpent = smmSpendLoggedSpentFrom(

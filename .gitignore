@@ -5,3 +5,5 @@ docs/data/game-state/
 data/smm-game-state-*.json
 data/smm-eudora-*
 data/smm-freecraft-market*.txt
+
+data/smm-freecraft-ledger-v1-*.txt

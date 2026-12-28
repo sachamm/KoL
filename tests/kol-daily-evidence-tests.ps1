@@ -122,6 +122,8 @@ $tokens=$null; $errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '..\tools\Invoke-KolDaily.ps1'),[ref]$tokens,[ref]$errors)
 Assert-Evidence ($errors.Count -eq 0) 'Updated runner parses'
 $source = $ast.Extent.Text
+$emergencyLine = @($source -split "\r?\n" | Where-Object { $_.Contains('emergency rollover dressup failed') })
+Assert-Evidence ($emergencyLine.Count -eq 1 -and $emergencyLine[0].Contains('get_property("_smm.daily.haltKind") != "INVARIANT"') -and $emergencyLine[0].Contains('get_property("smm.daily.fenced") == ""') -and $emergencyLine[0] -notmatch 'redressRequired|smmCraftSave') 'The actual emergency command honors fences and cannot clear craft history'
 Assert-Evidence ($source.IndexOf('$sourceBefore = Get-KolDailySourceManifest') -lt $source.IndexOf('$r = Invoke-MafiaCli')) 'Installed source identity is captured before login'
 Assert-Evidence ($source -match 'my_name\(\).to_lower_case\(\) !=') 'Runner refuses the wrong account before the daily command'
 Assert-Evidence ($source -match '\$r.ExitCode -ne 0') 'Nonzero Mafia exit is an explicit error'

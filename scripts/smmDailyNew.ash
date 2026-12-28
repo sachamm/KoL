@@ -137,4 +137,4 @@ void smmDNGoodNight() { smmDLGoodNight(false); }
 // ---------------------------------------------------------------------------
 // Phase 7
 
-void smmDNSpend() { smmSpendRun(); }
+void smmDNSpend() { smmDLSpend(); }

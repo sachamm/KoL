@@ -167,6 +167,7 @@ void checkGoodNightRollover() {
  gnCheck(contains_text(body, "if (legacyClose) {\n\t\tstockStore(gkStoreHeartbeat);\n\t\tsmmSpendRun();\n\t}"), "legacy alone stocks and spends in goodnight");
  gnCheck(contains_text(body, "if (legacyClose || !smmDFCRetiresLegacyBurn()) burnFreeCrafting();"), "legacy always burns and plan follows retirement");
  gnCheck(!smmDFCRetiresLegacyBurnFrom("report", "false") && smmDFCRetiresLegacyBurnFrom("act", "false") && smmDFCRetiresLegacyBurnFrom("off", "true"), "plan retirement is opt-in or act");
+ gnCheck(smmDLGoodNightOutfitKey()==smmDailyOutfitKey(),"recovery compares the same complete outfit");
  gnCheck(smmDailyOutfitKey() == outfitKey1 && kSmmDRolloverDressedKey == kSmmGoodNightDressedKey && kSmmDRolloverDressedKey == "_smm.daily.rolloverDressed", "core and legacy share outfit evidence");
  string newSrc = gnStripLineComments(file_to_buffer("scripts/smmDailyNew.ash").to_string());
  gnCheck(contains_text(newSrc, "void smmDNGoodNight() { smmDLGoodNight(false); }"), "plan-mode smmDNGoodNight() should delegate to smmDLGoodNight()");

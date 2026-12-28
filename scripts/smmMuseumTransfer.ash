@@ -1,3 +1,4 @@
+import <smmMuseumPolicy.ash>
 // Moving owned copies into and out of the Display Case, shared by dc.ash and
 // smmSpend.ash (#591). dc.ash imports smmSpend.ash, so the helper lives here
 // rather than in dc.ash. dcTransferDelta pulls the copies it needs from
@@ -24,7 +25,7 @@ boolean dcMoveOwned(string operation,int quantity,item it) {
  switch(operation) {
  case "storage": return take_storage(quantity,it);
  case "closet": return take_closet(quantity,it);
- case "deposit": return put_display(quantity,it);
+ case "deposit": return smmMuseumPut(quantity,it);
  case "withdraw": return take_display(quantity,it);
  }
  return false;
@@ -42,6 +43,7 @@ int dcTransferDelta(item it,int delta,boolean dryRun,int inventoryFloor) {
   boolean ok=dcMoveOwned("withdraw",-delta,it);
   return -min(-delta,max(0,before-dcReadStock(it).displayed));
  }
+ if (!dcTransferTestMode && smmCraftNeedsSync(it) && !smmCraftTransport("deposit")) return 0;
  int missing=max(0,delta+floor-max(0,stock.inventory));
  if (missing>0 && stock.storageAllowed && stock.storage>0) {
   boolean ok=dcMoveOwned("storage",min(missing,stock.storage),it);

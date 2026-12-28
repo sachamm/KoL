@@ -8,6 +8,11 @@ $script:recoveryChecks = 0
 function Assert-Recovery([bool] $Ok, [string] $Reason) { $script:recoveryChecks++; if (-not $Ok) { throw $Reason } }
 function Utc([string] $s) { [datetime]::Parse($s, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal) }
 
+$craftRunner = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../tools/Invoke-KolDaily.ps1')
+$craftEmergency = ($craftRunner -split '\$rolloverDressupCommands =',2)[1].Split([string[]]@('$cmds ='),[System.StringSplitOptions]::None)[0]
+Assert-Recovery ($craftEmergency.Contains('get_property("_smm.daily.rolloverDressed") == "false"') -and $craftEmergency.Contains('get_property("_smm.daily.haltKind") != "IO"') -and $craftEmergency.Contains('current_round() == 0 && !handling_choice()')) 'Emergency dress checks IO, encounter and dressed status'
+Assert-Recovery ($craftEmergency.Contains('set_property("_smm.daily.rolloverDressed", "true")') -and $craftEmergency -notmatch 'smmCraftSave|redressRequired|smm-freecraft-ledger') 'Emergency dress cannot settle a durable craft obligation'
+
 # --- rollover clock (03:30 UTC) -------------------------------------------------
 Assert-Recovery ((Get-KolDailyLastRolloverUtc (Utc '2026-12-21T22:00:00Z')) -eq (Utc '2026-12-21T03:30:00Z')) 'Evening: the last rollover is this morning 03:30 UTC'
 Assert-Recovery ((Get-KolDailyLastRolloverUtc (Utc '2026-12-22T02:00:00Z')) -eq (Utc '2026-12-21T03:30:00Z')) 'Before 03:30 UTC the last rollover is the previous day'

@@ -356,10 +356,22 @@ boolean smmDFCOutputListBlockedFrom(boolean spendListBlocked, boolean museumEnab
 // (matching smmSpendPortfolio() in smmSpend.ash: min of verified market price,
 // current mall_price, and existing shop_price when shop_amount > 0; 0 when no
 // positive mall listing price exists).
+int smmDFCRestockingPrice(int listing, int mall, int saleUnit) {
+    if (mall<=0 || saleUnit<=0 || listing<0 || listing>=1000000 ||
+        (listing>0 && (listing<0.90*mall || listing>1.10*mall))) return 0;
+    return listing==0 ? saleUnit : min(saleUnit,listing);
+}
+
+int smmDFCRetainTarget(boolean verified, boolean exceptionAllowed, boolean scarce, int first, int tenth, int keep) {
+    if (!verified || first<=0 || tenth<=0) return -1;
+    if (scarce) return max(first,keep);
+    return exceptionAllowed ? min(first,tenth) : first;
+}
+
 int smmDFCExecutableResalePriceFrom(int marketPrice, int mallPrice, int shopAmt, int shopPr) {
 	if (marketPrice <= 0 || mallPrice <= 0) return 0;
 	int price = min(marketPrice, mallPrice);
-	if (shopAmt > 0 && shopPr > 0) price = min(price, shopPr);
+	if (shopAmt > 0) return shopPr<=0 ? 0 : smmDFCRestockingPrice(shopPr,mallPrice,price);
 	return max(0, price);
 }
 
@@ -726,7 +738,7 @@ int smmDFCLiveProtectedCopiesFor(item it, int inv) {
 	if (it == $item[none] || inv <= 0) return 0;
 	int keepItem = max(0, get_property("smm.IR.keepItem." + it.to_int()).to_int());
 	int runReserve = smmRunReserve(it);
-	int floorKeep = max(max(keepItem, runReserve), smmMuseumDepositKeep(it));
+	int floorKeep = max(max(keepItem, runReserve), max(smmMuseumDepositKeep(it),smmMuseumCraftHeld(it)));
 	string pause = smmMuseumPause(it);
 	boolean exempt = !smmMuseumEnabled() || !is_displayable(it) || smmMuseumSpendAllowed(it);
 	SmmMuseumGoal g;
@@ -856,7 +868,7 @@ boolean smmDFCFencedCreatableFree(int qty, int turnsExpected, item product, int 
 // Create with all automatic buying and closet/storage/stash pulls disabled so
 // KoLmafia can never spend unbudgeted Meat or touch protected copies.
 boolean smmDFCFencedCreate(int qty, item product, int [item] expected) {
-	if (qty < 1 || product == $item[none]) return false;
+	if (qty < 1 || product == $item[none] || !smmCraftTransport("create")) return false;
 	string [string] saved;
 	smmDFCSaveFence(saved);
 	try {
@@ -901,31 +913,10 @@ string smmDFCIo(string op, string arg1, string arg2, int [item] expected) {
 		item it = smmDFCParseItemArg(arg1);
 		return smmDFCLiveProtectedCopies(it).to_string();
 	}
-	case "buy_npc": {
-		item it = smmDFCParseItemArg(arg1);
-		int qty = arg2.to_int();
-		if (it == $item[none] || qty < 1) return "0";
-		if (smmDGet(kSmmDBuyFenceKey) != "" || smmSpendBuyBlock(it) != "" || smmSpendDryRun()) return "0";
-		int npc = npc_price(it);
-		if (npc <= 0) return "0";
-		if (it.tradeable && smmDailyPurchaseLimit(npc, smmSpendAveragePrice(it)) < npc) return "0";
-		if (!smmDFCCashAllowedFrom(qty * npc, smmSpendBudget(), my_meat(), smmDFCMeatReserve(), false)) return "0";
-		int before = item_amount(it);
-		int meatBefore = my_meat();
-		int bought = buy(qty, it, npc);
-		int observed = max(0, meatBefore - my_meat());
-		int charged = bought > 0 ? max(observed, bought * npc) : observed;
-		if (charged > 0) set_property(kSmmSpendSpentKey, smmSpendSpent() + charged);
-		return max(0, item_amount(it) - before).to_string();
-	}
-	case "buy_mall": {
-		item it = smmDFCParseItemArg(arg1);
-		string [int] parts = split_string(arg2, ":");
-		if (it == $item[none] || count(parts) < 2) return "0";
-		int qty = parts[0].to_int();
-		int limit = parts[1].to_int();
-		return smmSpendGuardedBuy(qty, it, limit, "free.crafts ingredient").to_string();
-	}
+	case "buy_npc":
+	case "buy_mall":
+		// The old quantity-only interface cannot establish a durable receipt.
+		return "0";
 	case "creatable_free": {
 		item it = smmDFCParseItemArg(arg1);
 		string [int] parts = split_string(arg2, ":");
@@ -1517,6 +1508,7 @@ void smmDFCScenarios(SmmDFCScreen [int] rows, SmmDFCPools pools, int extra) {
 	sort rows by -value.net;
 	int passive = smmDFCAuditRemaining(pools);
 	print("Modeled before fills, assuming all safety gates pass. Unknown ranks never authorize sales.");
+	print("Rows 1 through 4b assume permission to sell crafted surplus below first after filling top ten, and replenishable inputs.");
 	print("Scenario | Meat/day | charges used/available | one-time fill (Meat)");
 	print(smmDFCScenario("1 after fills + hypothetical Inigo", smmDFCModelFrom(rows, pools, extra, 1, true), passive + extra));
 	print(smmDFCScenario("2 after fills, passive", smmDFCModelFrom(rows, pools, 0, 1, true), passive));
@@ -2008,13 +2000,237 @@ string smmDFCReady() {
 	} finally { smmMuseumSetCacheOnly(previous); }
 }
 
+record SmmDFCAuth { boolean allowed; string reason; };
+
+string smmDFCPendingProblem() {
+    string [string] state;
+    if (!smmCraftRead(state)) return "craft ledger copies disagree";
+    if (smmCraftBlocked(state)) return "craft transaction requires reconciliation";
+    return "";
+}
+
+string smmDFCDepositOrigin() {
+    int begin=smmDJournalOpenSeq();
+    return begin>0 ? smmDEpoch()+"/"+smmDJournal[begin].task+"/"+begin : "";
+}
+
+boolean smmDFCHasPendingOutput(item it) {
+    return smmCraftNeedsSync(it);
+}
+
+SmmDFCAuth smmDFCAuthorize(boolean museum) {
+    if (smmDFCNormalizeMode(smmDSetting("freeCrafts"))!="act" ||
+        (museum && smmDSetting("freeCraftsMuseum")!="act")) return new SmmDFCAuth(false,"report only");
+    if (smmDIsDryRun() || smmSpendDryRun() || smmSpendReadOnly || smmDCapacityLocked() ||
+        smmDInEncounter() || smmDStopRun!="" || smmSpendAbortPortfolio) return new SmmDFCAuth(false,"unsafe run state");
+    string reason=smmDFCPendingProblem();
+    if (reason=="") reason=smmDFCReady();
+    if (reason=="" && museum) {
+        if (!(smmDTaskIndex contains "close.spend")) reason="no spending task";
+        else {
+            string mode=smmDMode(smmDTasks[smmDTaskIndex["close.spend"]]);
+            if (mode!="on" && mode!="legacy") reason="spending disabled";
+        }
+    }
+    if (reason=="" && !smmCraftTransport("create")) reason="no verified single-submission adapter";
+    return new SmmDFCAuth(reason=="",reason);
+}
+
+// Only verified executable supply belongs in this snapshot. Historical prices
+// cannot establish either a buy price or the absence of competing supply.
+record SmmDFCEvidence {
+    SmmPortfolioCraftState resources;
+    int [item] buyPrice;
+    boolean [item] absent;
+    float [item] average;
+    int [item] utility;
+    int [item] chargeValue;
+};
+
+// Installed only by an isolated, logged-out fixture. No setting can bind an
+// executable supply provider or bypass the request proof.
+string smmDFCEvidenceHook;
+string smmDFCBatchHook;
+
+boolean smmDFCDiscoverOffers(SmmPortfolioOffer [int] offers, SmmPortfolioCraftState ctx) {
+    if (!smmDFCAuthorize(true).allowed || !smmCraftLoad()) return false;
+    boolean previous=smmMuseumSetCacheOnly(true);
+    try {
+        SmmDFCPools p=smmDFCReadPools();
+        ctx.poolLeft["cook"]=smmDFCCookingOnlyRemaining(p);
+        ctx.poolLeft["mix"]=smmDFCMixingOnlyRemaining(p);
+        ctx.poolLeft["smith"]=p.blockedSmith ? 0 : smmDFCSmithRemaining(p);
+        ctx.poolLeft["general"]=smmDFCGeneralRemaining(p);
+        ctx.dailyCraftCashLeft=max(0,smmDSettingInt("freeCraftsMaxDailyCash")-smmDGet("_smm.daily.freeCraftsCash").to_int());
+        ctx.untradeableCashLeft=max(0,smmDSettingInt("freeCraftsUntradeableBudget")-smmDGet("_smm.daily.freeCraftsUntradeableCash").to_int());
+        ctx.ingredientCap=smmDSettingInt("freeCraftsMaxIngredientCost");
+        ctx.minDiscount=smmSpendMinDiscount(); ctx.rankPass=smmSpendRankPassOn(); ctx.rankPercent=smmSpendRankCapPercent();
+        if (smmDFCEvidenceHook=="") return false;
+        SmmDFCEvidence evidence=call SmmDFCEvidence smmDFCEvidenceHook();
+        ctx.depth=evidence.resources.depth;
+        ctx.storeLeft=evidence.resources.storeLeft;
+        ctx.used=evidence.resources.used;
+        ctx.proceeds=evidence.resources.proceeds;
+        ctx.ceiling=evidence.resources.ceiling;
+        foreach it, meta in smmCraftRecipes {
+            if (!(evidence.chargeValue contains it) || !is_displayable(it) || !smmMuseumStored(it) || !smmDFCMethodSafe(it,p)) continue;
+            SmmMuseumGoal goal=smmMuseumGoal(it);
+            if (!goal.known || smmMuseumPauseHolds(it,goal) || smmSpendBuyBlock(it)!="") continue;
+            SmmSpendWant want=smmSpendWanted(it,goal);
+            if (want.gap<=0) continue;
+            SmmPortfolioOffer o;
+            o.it=it; o.craft=true; o.craftId=it.to_int(); o.missing=want.gap;
+            o.toTen=want.toTen; o.wholeOnly=want.sellStep; o.untradeable=!it.tradeable;
+            o.poolKey=meta.method=="COOK_FANCY" ? "cook" : meta.method=="MIX_FANCY" ? "mix" : "smith";
+            o.recipe=smmDFCResolvedInputs(it); o.yieldQty=smmDFCExpectedYield(meta,my_class());
+            o.average=evidence.average[it]; o.utility=evidence.utility[it]; o.chargeValue=evidence.chargeValue[it];
+            o.absent=evidence.absent[it]; o.buyPrice=evidence.buyPrice[it];
+            foreach ing in o.recipe ctx.ownedSpare[ing]=smmDFCLiveConsumableOwned(ing);
+            offers[count(offers)]=o;
+        }
+        return count(offers)>0;
+    } finally { smmMuseumSetCacheOnly(previous); }
+}
+
+boolean smmDFCSameBatch(SmmPortfolioOffer chosen, SmmPortfolioOffer fresh) {
+    if (chosen.it!=fresh.it || chosen.craftId!=fresh.craftId || chosen.quantity!=fresh.quantity ||
+        chosen.cashCost!=fresh.cashCost || chosen.economicCost!=fresh.economicCost || chosen.tier!=fresh.tier ||
+        chosen.poolKey!=fresh.poolKey || chosen.poolCharges!=fresh.poolCharges || chosen.whole!=fresh.whole ||
+        chosen.toTen!=fresh.toTen || chosen.untradeable!=fresh.untradeable ||
+        count(chosen.ownedUsed)!=count(fresh.ownedUsed) || count(chosen.depthUsed)!=count(fresh.depthUsed)) return false;
+    foreach it,n in chosen.ownedUsed if (fresh.ownedUsed[it]!=n) return false;
+    foreach i,n in chosen.depthUsed if (fresh.depthUsed[i]!=n || fresh.depthIdentity[i]!=chosen.depthIdentity[i]) return false;
+    return true;
+}
+
+boolean smmDFCDispatchOffer(SmmPortfolioOffer choice) {
+    if (!choice.craft || !smmDFCAuthorize(true).allowed) return false;
+    SmmPortfolioOffer [int] fresh;
+    SmmPortfolioCraftState ctx;
+    if (!smmDFCDiscoverOffers(fresh,ctx) || smmDFCBatchHook=="") return false;
+    SmmPortfolioOffer [int] plan=smmPortfolioPlan(fresh,smmSpendCollectionBudget(),ctx);
+    if (count(plan)==0 || !smmDFCSameBatch(choice,plan[0])) return false;
+    return call boolean smmDFCBatchHook(plan[0]);
+}
+
+string smmDFCRedressError="craft rollover outfit recovery required";
+
+string smmDFCCheckpointAction(string origin, string epoch, string latest, string error,
+        boolean ended, boolean noted, boolean complete) {
+    if (!origin.starts_with(epoch+"/") || origin!=latest) return "archive";
+    if (noted || (ended && error=="")) return "retire";
+    if (ended && complete && (error=="interrupted; outcome unconfirmed" || error==smmDFCRedressError)) return "note";
+    return "manual";
+}
+
+boolean smmDFCChildrenComplete(string [string] state, string origin) {
+    if (state["remaining"]!="false" || state["checkpointPending"]!=origin) return false;
+    boolean verified;
+    foreach key,v in state if (key.ends_with(".origin") && v==origin) {
+        string status=state[key.substring(0,key.length()-7)+".status"];
+        if (status=="rejected") continue;
+        if (status!="filled" && status!="deposited" && status!="verified") return false;
+        verified=true;
+    }
+    return verified;
+}
+
+// Validate the actual journal before changing gear or the dressed preference.
+string smmDFCRecoveryIdentity(string [string] state) {
+    string origin=state["candidate"];
+    string [int] parts=split_string(origin,"/");
+    if (count(parts)!=3 || parts[0]!=smmDEpoch() || parts[2].to_int()<1) return "invalid";
+    int begin=parts[2].to_int();
+    string task=parts[1];
+    smmDJournalLoad();
+    if (smmDJournal[begin].event!="BEGIN" || smmDJournal[begin].task!=task) return "invalid";
+    boolean ended; boolean unrelated;
+    foreach seq,line in smmDJournal {
+        if (line.event=="GAP") return "invalid";
+        if (seq<=begin) continue;
+        if (line.task==task && line.event=="BEGIN") return "superseded";
+        if (line.event=="FAIL" || line.event=="RETRY" || line.event=="BEGIN") unrelated=true;
+        if (line.task==task && line.event=="END") ended=true;
+    }
+    if (unrelated) return "invalid";
+    if (ended) {
+        smmDRecoverState();
+        string error=smmDGet("_smm.daily.error."+task);
+        if (error=="") return "normal";
+        if (error!="interrupted; outcome unconfirmed" && error!=smmDFCRedressError) return "invalid";
+    } else if (smmDJournalOpenSeq()!=begin) return "invalid";
+    return smmDFCChildrenComplete(state,origin) ? "recover" : "invalid";
+}
+
+boolean smmDFCFinishCheckpoint(string [string] state) {
+    string origin=state["candidate"];
+    if (origin=="") return true;
+    string [int] parts=split_string(origin,"/");
+    if (count(parts)!=3 || parts[0]!=smmDEpoch() || parts[2].to_int()<1) return false;
+    string task=parts[1];
+    int begin=parts[2].to_int();
+    smmDRecoverState();
+    if (smmDJournal[begin].event!="BEGIN" || smmDJournal[begin].task!=task) return false;
+    if (smmDJournalOpenSeq()==begin) smmDCloseInterrupted();
+    string note="craft recovery settled "+origin;
+    int latest;
+    boolean ended; boolean noted; boolean otherFailure;
+    foreach seq,line in smmDJournal if (line.task==task) {
+        if (line.event=="BEGIN") latest=seq;
+        if (seq>begin && line.event=="END") ended=true;
+        if (seq>begin && (line.event=="FAIL" || line.event=="RETRY")) otherFailure=true;
+        if (seq>begin && line.event=="NOTE" && line.note.starts_with(note+"; engine-v1 ")) noted=true;
+    }
+    if (latest==begin && otherFailure) return false;
+    boolean complete=smmDFCChildrenComplete(state,origin);
+    if (noted) {
+        SmmDLine [int] proof;
+        file_to_map(smmDJournalArchiveFile(smmDEpoch()),proof);
+        boolean confirmed;
+        foreach seq,line in proof if (line.task==task && line.event=="NOTE" && line.note.starts_with(note+"; engine-v1 ")) confirmed=true;
+        if (!confirmed) return false;
+    }
+    string action=smmDFCCheckpointAction(origin,smmDEpoch(),parts[0]+"/"+task+"/"+latest,
+        smmDGet("_smm.daily.error."+task),ended,noted,complete);
+    if (action=="manual") return false;
+    if (action=="note") {
+        smmDCheckpoint(task,"NOTE",note,smmDGet("_smm.daily.tries."+task).to_int(),
+            smmDGet("_smm.daily.done."+task)==smmDEpoch(),smmDGet("_smm.daily.failed."+task)==smmDEpoch(),smmDMuseumTurnsUsed(),"");
+        SmmDLine [int] disk;
+        file_to_map(smmDJournalArchiveFile(smmDEpoch()),disk);
+        int seq=smmDJournalNext()-1;
+        if (disk[seq].task!=task || disk[seq].event!="NOTE" || disk[seq].note!=smmDJournal[seq].note) return false;
+    }
+    state["closed."+origin]=action;
+    remove state["candidate"]; remove state["checkpointPending"]; remove state["remaining"];
+    return smmCraftSave(state);
+}
+
+boolean smmDFCRestoreLease(string [string] state) {
+    if (state["lease"]=="") return true;
+    if (state["lease"]!="fenced" && state["lease"]!="restoring") return false;
+    state["lease"]="restoring";
+    if (!smmCraftSave(state)) return false;
+    foreach i,key in split_string(kSmmDFCFenceProps,"\\|") {
+        if (!(state contains ("original."+key)) || !(state contains ("temporary."+key))) return false;
+        string old=url_decode(state["original."+key]);
+        if (get_property(key)==url_decode(state["temporary."+key])) {
+            set_property(key,old);
+            if (get_property(key)!=old) return false;
+        }
+    }
+    remove state["lease"];
+    return smmCraftSave(state);
+}
+
 SmmDFCResult smmDFCExecute(string taskId) {
 	boolean previous = smmMuseumSetCacheOnly(true);
+	SmmDFCAuth auth=smmDFCAuthorize(false);
 	boolean readOnly = smmSpendSetReadOnly(true);
 	string prevTier = smmPricegunSetContext("craft");
 	try {
 		if (smmDFCNormalizeMode(smmDSetting("freeCrafts")) == "act")
-			smmDFCNote(taskId, "act is locked; reporting only");
+			smmDFCNote(taskId, "act is locked; reporting only: "+auth.reason);
 		return smmDFCProcess(taskId, false);
 	} finally {
 		smmPricegunSetContext(prevTier);
@@ -2031,4 +2247,13 @@ void smmDFCRun() {
 			smmPricegunFlush();
 		}
 	}
+}
+
+void smmDFCNormalEnd(string task) {
+    if (task!="close.spend" && task!="free.crafts") return;
+    string [string] state;
+    if (!smmCraftRead(state)) abort("Cannot verify craft checkpoint");
+    if (state["candidate"]=="" || smmCraftBlocked(state)) return;
+    if (!state["candidate"].starts_with(smmDEpoch()+"/"+task+"/")) return;
+    if (!smmDFCFinishCheckpoint(state)) abort("Cannot retire craft checkpoint");
 }

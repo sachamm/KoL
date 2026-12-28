@@ -1,3 +1,4 @@
+import <smmCraftLedger.ash>
 import <smmUtils.ash>
 import <smmRunReserve.ash>
 import <smmResourcePlanner.ash>
@@ -40,7 +41,7 @@ int smmMuseumDisplay(item it) { return smmMuseumTestMode ? smmMuseumTestDisplay[
 boolean smmMuseumEnabled() { return get_property("smm.IR.museum")!="false"; }
 
 int [int,string] smmMuseumLookup(item it) { return lookupCollection(it,false); }
-boolean smmMuseumPut(int quantity, item it) { return put_display(quantity,it); }
+
 
 SmmMuseumGoal smmMuseumBounds(int [int,string] rankings, string player, int buffer_size) {
     SmmMuseumGoal goal;
@@ -531,6 +532,17 @@ int smmMuseumHeldFrom(int inventory, int recorded, boolean known, int target, in
     return pausedUnranked ? 0 : held;
 }
 
+int smmMuseumCraftHeld(item it) {
+    int raw=get_property(smmCraftHoldKey(it)).to_int();
+    if (raw==0) return get_property("smm.daily.craftLedgerPresent")=="true" && smmCraftNeedsSync(it) ? item_amount(it) : 0;
+    SmmMuseumGoal goal=smmMuseumGoal(it);
+    string pause=smmMuseumPause(it);
+    boolean paused=!goal.known && smmMuseumPauseStopsDeposits(pause) && !smmMuseumPauseToTen(pause);
+    int held=smmMuseumHeldFrom(item_amount(it),max(0,raw),goal.known,goal.known ? smmMuseumPauseTarget(it,goal) : 0,smmMuseumDisplay(it),paused);
+    if (!smmMuseumCacheOnly && raw!=held && !smmCraftSetHolds(it,held,get_property(smmCraftMuseumKey(it)).to_int())) return item_amount(it);
+    return held;
+}
+
 int smmMuseumHeld(item it) {
     if (!smmMuseumEnabled()) return 0;
     int recorded=get_property("smm.IR.museumHold."+it.to_int()).to_int();
@@ -540,7 +552,7 @@ int smmMuseumHeld(item it) {
     boolean pausedUnranked=!goal.known && smmMuseumPauseStopsDeposits(pause) && !smmMuseumPauseToTen(pause);
     int held=smmMuseumHeldFrom(item_amount(it),recorded,goal.known,goal.known ? smmMuseumPauseTarget(it,goal) : 0,smmMuseumDisplay(it),pausedUnranked);
     // Write only a change: this runs inside the portfolio's candidate loop.
-    if ((goal.known || pausedUnranked) && !smmMuseumCacheOnly && recorded!=held) set_property("smm.IR.museumHold."+it.to_int(),held);
+    if (!smmMuseumCacheOnly && recorded!=held && !smmCraftSetHolds(it,get_property(smmCraftHoldKey(it)).to_int(),held)) return item_amount(it);
     return held;
 }
 
@@ -594,26 +606,113 @@ boolean smmMuseumDepositConfirmed(int quantity, int case_before, int case_after,
     return quantity>0 && case_after>=case_before+quantity && stock_after<=stock_before-quantity;
 }
 
-// Books a confirmed deposit: releases the copies held for it and appends it
-// to the day's deposit record.
-void smmMuseumBookDeposit(item it, int quantity) {
-    if (quantity<1) return;
-    set_property("smm.IR.museumHold."+it.to_int(),max(0,get_property("smm.IR.museumHold."+it.to_int()).to_int()-quantity));
-    set_property("smm.IR.lastMuseumDeposit",get_property("smm.IR.lastMuseumDeposit")+it.to_int()+":"+quantity+";");
-    print("Museum: added "+quantity+" "+it+"; case now "+smmMuseumDisplay(it),"blue");
+// A Daily child inherits its real BEGIN. A standalone transfer has a unique
+// ledger operation but never creates a synthetic journal candidate.
+string smmMuseumDepositOriginHook;
+string smmMuseumBeginDeposit(string [string] state, item it, int quantity, string origin) {
+    string task;
+    int begin;
+    if (origin!="") {
+        string [int] fields=split_string(origin,"/");
+        if (count(fields)!=3 || fields[0]!=state["epoch"] || fields[2].to_int()<1) return "";
+        task=fields[1];
+        begin=fields[2].to_int();
+    }
+    return smmCraftBegin(state,state["epoch"],task,begin,"deposit",it,quantity,0,"deposit","display");
 }
 
-boolean smmMuseumDeposit(item it, int quantity) {
-    if (quantity<1 || quantity>smmMuseumDepositAmount(it)) return false;
-    int previous=smmMuseumDisplay(it); int stock=item_amount(it);
-    if (!smmMuseumPut(quantity,it)) return false;
-    if (smmMuseumDisplay(it)<previous+quantity) {
-        // Judge a short readback on the game's counts, not KoLmafia's booking.
-        smmMuseumRecount();
-        if (!smmMuseumDepositConfirmed(quantity,previous,smmMuseumDisplay(it),stock,item_amount(it))) return false;
+int smmMuseumMoved(int requested, int beforeCase, int afterCase, int beforeInventory, int afterInventory) {
+    int delta=afterCase-beforeCase;
+    return delta>0 && delta<=requested && beforeInventory-afterInventory==delta ? delta : 0;
+}
+
+boolean smmMuseumBookDeposit(string [string] state, string id, item it, int moved, boolean lastChild) {
+    if (id=="" || moved<1 || state[id+".item"]!=it.to_int().to_string() || state[id+".qty"].to_int()<moved) return false;
+    if (state[id+".status"]=="deposited") return state[id+".moved"].to_int()==moved && smmCraftReplay(state,true);
+    if (state["active"]!=id || state[id+".kind"]!="deposit" || state[id+".status"]!="pending") return false;
+    int craft=state[id+".craft"].to_int();
+    int museum=state[id+".museum"].to_int();
+    if (!smmCraftHoldTargets(state,id,it,craft,museum,craft-moved,museum-moved)) return false;
+    string before=url_decode(state[id+".history"].substring(1));
+    state["historyBefore."+url_encode(before)]="1";
+    state["historyTarget"]=url_encode(before+it.to_int()+":"+moved+";");
+    state[id+".moved"]=moved.to_string();
+    state[id+".status"]="deposited";
+    // A full transfer alone cannot establish that the enclosing task is done.
+    if (state[id+".origin"]!="standalone") {
+        if (state[id+".origin"]!=state["candidate"] || state["checkpointPending"]!=state["candidate"]) return false;
+        boolean finalDeposit=lastChild && moved==state[id+".qty"].to_int() && state["halt"]=="";
+        state[id+".lastChild"]=finalDeposit.to_string();
+        state["remaining"]=(!finalDeposit).to_string();
     }
-    smmMuseumBookDeposit(it,quantity);
-    return true;
+    remove state["active"];
+    return smmCraftSave(state) && smmCraftReplay(state,true);
+}
+
+boolean smmMuseumBookDeposit(string [string] state, string id, item it, int moved) {
+    return smmMuseumBookDeposit(state,id,it,moved,false);
+}
+
+// An ordinary transfer may return false even though some copies arrived.
+// Confirm the quantity from both sides, and book it once at this boundary.
+boolean smmMuseumFinishDeposit(string [string] state, string id, item it, int requested, boolean submitted,
+        int beforeCase, int afterCase, int beforeInventory, int afterInventory, boolean lastChild) {
+    int moved=smmMuseumMoved(requested,beforeCase,afterCase,beforeInventory,afterInventory);
+    if (moved==0) return false;
+    if (id!="") {
+        if (state[id+".case"].to_int()!=beforeCase || state[id+".inventory"].to_int()!=beforeInventory) return false;
+        if (!submitted || moved!=requested) state["halt"]=id;
+        if (!smmMuseumBookDeposit(state,id,it,moved,lastChild && submitted)) return false;
+    } else {
+        int held=max(0,smmCraftPref(smmCraftMuseumKey(it)).to_int()-moved);
+        string history=smmCraftPref("smm.IR.lastMuseumDeposit")+it.to_int()+":"+moved+";";
+        if (smmCraftFileOverride!="") {
+            smmCraftFixturePrefs[smmCraftMuseumKey(it)]=held.to_string();
+            smmCraftFixturePrefs["smm.IR.lastMuseumDeposit"]=history;
+        } else {
+            if (!smmCraftSetHolds(it,0,held)) abort("Reconcile confirmed Museum transfer before continuing");
+            if (state["historyTarget"]!="") {
+                if (!smmCraftRead(state) || url_decode(state["historyTarget"])!=get_property("smm.IR.lastMuseumDeposit"))
+                    abort("Reconcile Museum deposit history before continuing");
+                state["historyBefore."+state["historyTarget"]]="1";
+                state["historyTarget"]=url_encode(history);
+                if (!smmCraftSave(state)) abort("Could not preserve deposit history");
+            }
+            set_property("smm.IR.lastMuseumDeposit",history);
+        }
+    }
+    return moved==requested && (id=="" || submitted);
+}
+
+boolean smmMuseumFinishDeposit(string [string] state, string id, item it, int requested, boolean submitted,
+        int beforeCase, int afterCase, int beforeInventory, int afterInventory) {
+    return smmMuseumFinishDeposit(state,id,it,requested,submitted,beforeCase,afterCase,beforeInventory,afterInventory,false);
+}
+
+boolean smmMuseumPut(int quantity, item it, boolean lastChild) {
+    if (quantity<1 || item_amount(it)<quantity) return false;
+    int previous=smmMuseumDisplay(it); int stock=item_amount(it);
+    string [string] state;
+    if (!smmCraftRead(state) || smmCraftBlocked(state)) return false;
+    string id;
+    if (smmCraftNeedsSync(it)) {
+        if (!smmCraftTransport("deposit") || state["epoch"]!=smmGameDate()+":"+my_ascensions()+":"+my_id() ||
+            !smmCraftReplay(state,true)) return false;
+        string origin=smmMuseumDepositOriginHook=="" ? "" : call string smmMuseumDepositOriginHook();
+        id=smmMuseumBeginDeposit(state,it,quantity,origin);
+        if (id=="" || !smmCraftTransport("deposit")) return false;
+    }
+    boolean submitted=put_display(quantity,it);
+    if (smmMuseumDisplay(it)!=previous+quantity || item_amount(it)!=stock-quantity) smmMuseumRecount();
+    boolean complete=smmMuseumFinishDeposit(state,id,it,quantity,submitted,previous,smmMuseumDisplay(it),stock,item_amount(it),lastChild);
+    if (id!="" && !complete) abort("Craft deposit requires reconciliation");
+    return complete;
+}
+
+boolean smmMuseumPut(int quantity, item it) { return smmMuseumPut(quantity,it,false); }
+
+boolean smmMuseumDeposit(item it, int quantity) {
+    return quantity>0 && quantity<=smmMuseumDepositAmount(it) && smmMuseumPut(quantity,it);
 }
 
 void smmMuseumRetainGains(int [item] before) {
@@ -629,7 +728,7 @@ void smmMuseumRetainGains(int [item] before) {
         if (goal.known && smmMuseumDisplay(it)>=target) continue; // surplus stays available for Meat funding
         int held=previous_hold+gained;
         if (goal.known) held=min(held,max(0,target-smmMuseumDisplay(it)));
-        set_property("smm.IR.museumHold."+it.to_int(),min(item_amount(it),held));
+        if (!smmCraftSetHolds(it,get_property(smmCraftHoldKey(it)).to_int(),min(item_amount(it),held))) abort("Museum hold requires reconciliation");
         // Placement is a competing worker in the next solve. Do not deposit
         // noodles/ingredients before comparing their more valuable conversions.
     }

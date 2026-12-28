@@ -237,7 +237,11 @@ string kSmmDRolloverDressedKey = kSmmGoodNightDressedKey;
 
 boolean smmDFCSettingsCore =
 	smmDDeclare("freeCrafts", "report", "off or report (act is locked to reporting)")
-	&& smmDDeclare("retireLegacyFreeCrafting", "false", "skip the old plan goodnight free-crafting burn");
+	&& smmDDeclare("freeCraftsMuseum", "report", "off or report, Museum execution requires separate authorization")
+    && smmDDeclare("freeCraftsSellBelowFirst", "false", "proposed crafted-copy exception, disabled")
+    && smmDDeclare("freeCraftsMaxDailyCash", "250000", "separate proposed daily craft cash ceiling")
+    && smmDDeclare("freeCraftsUntradeableBudget", "0", "proposed untradeable craft ceiling")
+    && smmDDeclare("retireLegacyFreeCrafting", "false", "skip the old plan goodnight free-crafting burn");
 
 string smmDFCNormalizeMode(string raw) {
 	string s = replace_all(create_matcher("^\\s+|\\s+$", raw), "").to_lower_case();
@@ -789,6 +793,8 @@ boolean smmDCommand(string command) {
 
 string smmDStopRun;           // a task sets this to end the run after itself
 string smmDHookBeforeTask;    // void fn(string id): set by the gate (MP floor)
+string smmDHookCraftEnd;
+string smmDHookCraftRecovery; // true consumes this invocation before any ordinary run-start writes
 string smmDHookRunStart;      // void fn(): set by the task files (prompt presets)
 string smmDHookRunEnd;        // void fn()
 string smmDHookInterrupted;   // void fn(string task, int beginTurns, int nowTurns): reconcile interrupted task counters
@@ -1185,6 +1191,7 @@ void smmDRunTask(SmmDTask t) {
 		}
 	}
 	smmDCheckpoint(t.id, "END", note, nextTries, finished && !ranOut && !t.repeatable, markFailed, museum, outcomeProblem);
+	if (smmDHookCraftEnd!="" && outcomeProblem=="") call void smmDHookCraftEnd(t.id);
 	if (markFailed) {
 		smmDCheckpoint(t.id, "FAIL", "started " + nextTries + " times without finishing", nextTries, false, true, museum, outcomeProblem);
 		print("smmDaily: " + t.id + " started " + nextTries + " times without finishing; marked failed for today.", "red");
@@ -1310,6 +1317,7 @@ void smmDRun(string selector) {
 		print("smmDaily: no phase or task is called '" + selector + "'. Try smmdaily plan.", "red");
 		return;
 	}
+	if (!smmDIsDryRun() && smmDHookCraftRecovery!="" && call boolean smmDHookCraftRecovery()) return;
 	// Plan 1.5: a known choice left open (by manual play or a crash) is walked away from first.
 	if (!smmDIsDryRun() && smmDInEncounter() && smmDPreflightOutsideEncounter() == "") smmDLeaveKnownChoice("smmdaily");
 	string problem = smmDPreflight();

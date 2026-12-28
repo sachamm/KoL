@@ -978,6 +978,7 @@ void smmDLGoodNight() { smmDLGoodNight(true); }
 void smmDLSpend() {
 	// up to half of what the day has netted so far: positive-return buys, then Display Case items on sale
 	smmSpendRun();
+	if (smmSpendAbortPortfolio && smmDTaskProblem=="") smmDTaskProblem="spending requires reconciliation";
 }
 
 void smmDLLedger() {

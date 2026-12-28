@@ -156,9 +156,16 @@ void setDefaultState() {
 // -------------------------------------
 
 
-// target stock amount is the available amount times the stockFraction minus gStoreSaveAmount
-// will save and NOT sell a number of theItem equal to 1/2 the given rank in the top 10 list
+string gStockStorePendingOutputHook = "";
+boolean smmStockCraftProtected(item it) {
+    if (smmMuseumCraftHeld(it)>0) return true;
+    if (gStockStorePendingOutputHook=="") return smmCraftNeedsSync(it);
+    return call boolean gStockStorePendingOutputHook(it);
+}
+
+// Save half of the target rank before stocking surplus.
 boolean stockTop10Item(item theItem, int minPrice, int limit, int targetRank, float stockFraction) {
+	if (smmStockCraftProtected(theItem)) return false;
 	// Missing rankings must skip this item before any collection or shop changes.
 	int [int, string] collection = lookupCollection(theItem, false);
 	if (!isValidTop10List(collection))
@@ -252,7 +259,7 @@ void stockStore(int waitTime) {
 	// min price, limit, fraction to stock, item
 	//stockTop10Item(15 * kTurnValue, 0, 0.5, $item[broken chocolate pocketwatch]);
 	// min price, limit, amount to stock, amount to save, item
-	stockItem(15 * kTurnValue, 0, 1, 22, $item[broken chocolate pocketwatch]);
+	if (!smmStockCraftProtected($item[broken chocolate pocketwatch])) stockItem(15 * kTurnValue, 0, 1, 22, $item[broken chocolate pocketwatch]);
 	stockTop10Item($item[gingerbread mug], 1000, 0, 1, 0.09);
 	stockTop10Item($item[gingerbread mask], 1000, 0, 1, 0.09);
 	stockTop10Item($item[tainted icing], 21000, 0, 1, 0.09);
@@ -342,7 +349,7 @@ void stockStore(int waitTime) {
 	// Combat Lover's Locket -- theItem, minPrice, limit, targetRank, stockFraction
 	stockTop10Item($item[cyborg stompin' boot], kTurnValue, 0, 4, 0.05);
 	// min price, limit, amount to stock, amount to save, item
-	stockItem(kTurnValue, 0, 33, 33, $item[mime soul fragment]);
+	if (!smmStockCraftProtected($item[mime soul fragment])) stockItem(kTurnValue, 0, 33, 33, $item[mime soul fragment]);
 
 	// TTT time twitching tower
 	// 					theItem, minPrice, limit, targetRank, stockFraction
@@ -359,10 +366,10 @@ void stockStore(int waitTime) {
 	// 2002 Mr. Store
 	int bradshawsPrice = current_price($item[Letter from Carrie Bradshaw]);
 	checkIfRunningOut($item[Mr. Big's Wallet], 1);
-	stockItem(bradshawsPrice, 0, kMaxInt, 0, $item[Mr. Big's Wallet]);
+	if (!smmStockCraftProtected($item[Mr. Big's Wallet])) stockItem(bradshawsPrice, 0, kMaxInt, 0, $item[Mr. Big's Wallet]);
 
 	// min price, limit, amount to stock, amount to save, item
-	stockItem(current_price($item[unused soap]) + current_price($item[TI-9000 calculator]), 0, 2, 0, $item[99.44% pure math]);
+	if (!smmStockCraftProtected($item[99.44% pure math])) stockItem(current_price($item[unused soap]) + current_price($item[TI-9000 calculator]), 0, 2, 0, $item[99.44% pure math]);
 // 	stockItem(kTurnValue, 0, 2, 0, $item[Z-Bone steak]);
 // 	stockItem(current_price($item[Z-Bone steak]) + current_price($item[viral DNA]), 0, 2, 0, $item[gelatinous meat mass]);
 
@@ -397,18 +404,18 @@ void stockStore(int waitTime) {
 // 	doArbitrage($item[burnt stick], 22);
 
 	// COMBAT LOVER'S LOCKET drops
-	stockAllItem($item[evil googly eye], kTurnValue, 0);
-	stockAllItem($item[spooky felt], kTurnValue, 0);
-	stockAllItem($item[spooky length of string], kTurnValue, 0);
-	stockAllItem($item[spooky stuffing], kTurnValue, 0);
-	stockAllItem($item[spooky toy wheel], kTurnValue, 0);
-	stockAllItem($item[spooky wooden block], kTurnValue, 0);
+	if (!smmStockCraftProtected($item[evil googly eye])) stockAllItem($item[evil googly eye], kTurnValue, 0);
+	if (!smmStockCraftProtected($item[spooky felt])) stockAllItem($item[spooky felt], kTurnValue, 0);
+	if (!smmStockCraftProtected($item[spooky length of string])) stockAllItem($item[spooky length of string], kTurnValue, 0);
+	if (!smmStockCraftProtected($item[spooky stuffing])) stockAllItem($item[spooky stuffing], kTurnValue, 0);
+	if (!smmStockCraftProtected($item[spooky toy wheel])) stockAllItem($item[spooky toy wheel], kTurnValue, 0);
+	if (!smmStockCraftProtected($item[spooky wooden block])) stockAllItem($item[spooky wooden block], kTurnValue, 0);
 
 	// LUCKY items --                                                    amount to stock, limit
-	stockLuckyItem($item[frozen Mob Penguin], available_amount($item[frozen Mob Penguin]) + shop_amount($item[frozen Mob Penguin]), 0);
-	stockLuckyItem($item[roll of drink tickets], available_amount($item[roll of drink tickets]) + shop_amount($item[roll of drink tickets]), 0);
-	stockLuckyItem($item[irradiated pet snacks], available_amount($item[irradiated pet snacks]) + shop_amount($item[irradiated pet snacks]), 0);
-	stockLuckyItem($item[bottle of antifreeze], available_amount($item[bottle of antifreeze]) + shop_amount($item[bottle of antifreeze]), 0);
+	if (!smmStockCraftProtected($item[frozen Mob Penguin])) stockLuckyItem($item[frozen Mob Penguin], available_amount($item[frozen Mob Penguin]) + shop_amount($item[frozen Mob Penguin]), 0);
+	if (!smmStockCraftProtected($item[roll of drink tickets])) stockLuckyItem($item[roll of drink tickets], available_amount($item[roll of drink tickets]) + shop_amount($item[roll of drink tickets]), 0);
+	if (!smmStockCraftProtected($item[irradiated pet snacks])) stockLuckyItem($item[irradiated pet snacks], available_amount($item[irradiated pet snacks]) + shop_amount($item[irradiated pet snacks]), 0);
+	if (!smmStockCraftProtected($item[bottle of antifreeze])) stockLuckyItem($item[bottle of antifreeze], available_amount($item[bottle of antifreeze]) + shop_amount($item[bottle of antifreeze]), 0);
 
 	// 	put_shop(0, 0, available_amount($item[rocky raccoon]) - 250, $item[rocky raccoon]);
 	// 	put_shop(0, 0, available_amount($item[savoy truffle]) - 250, $item[savoy truffle]);

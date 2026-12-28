@@ -109,6 +109,32 @@ int smmSpendLiquidMeat() {
 	return my_meat() + my_closet_meat() + my_storage_meat();
 }
 
+// When a craft contribution exists, preserve subsequent ordinary spend in
+// the same signed chain. Old days must first pass Daily rollover recovery.
+boolean smmSpendSyncCraft() {
+    string [string] state;
+    if (!smmCraftRead(state) || smmCraftBlocked(state)) return false;
+    if (count(state)==0) return true;
+    if (state["epoch"]!=smmGameDate()+":"+my_ascensions()+":"+my_id()) return false;
+    return smmCraftReplay(state,true);
+}
+
+void smmSpendBookShared(int cost, int adjustment) {
+    if (cost==0 && adjustment==0) return;
+    if (!smmSpendSyncCraft()) abort("Spending: craft history requires reconciliation");
+    int before=get_property(kSmmSpendSpentKey).to_int();
+    int prior=get_property(kSmmSpendLogAdjustmentKey).to_int();
+    string [string] state;
+    if (!smmCraftRead(state)) abort("Spending: inconsistent craft history");
+    if (!(state contains ("mirror."+kSmmSpendSpentKey)) && !smmCraftTransport("create")) {
+        if (cost!=0) set_property(kSmmSpendSpentKey,before+cost);
+        if (adjustment!=0) set_property(kSmmSpendLogAdjustmentKey,prior+adjustment);
+        return;
+    }
+    if (!smmCraftSharedContribution(state,smmGameDate()+":"+my_ascensions()+":"+my_id(),cost,adjustment))
+        abort("Spending: shared contribution requires reconciliation");
+}
+
 // Record the day's opening Meat. Safe to call any number of times: only the
 // first call of the day (the property is cleared at rollover) sets it.
 // The day opens at the Meat held when the spending step last finished, so that
@@ -597,10 +623,7 @@ int smmSpendBuy(SmmSpendOffer offer, string reason) {
 	}
 	SmmSpendBuyCharge charge = smmSpendBuyChargeFrom(bought, offer.limit, observed, logged);
 	smmSpendLastBuyEstimated = charge.estimated;
-	if (charge.charged > 0)
-		set_property(kSmmSpendSpentKey, smmSpendSpent() + charge.charged);
-	if (charge.logAdjustmentDelta != 0)
-		set_property(kSmmSpendLogAdjustmentKey, get_property(kSmmSpendLogAdjustmentKey).to_int() + charge.logAdjustmentDelta);
+	smmSpendBookShared(charge.charged,charge.logAdjustmentDelta);
 	print("Spending: bought " + bought + " " + offer.it + " for " + charge.charged + " Meat"
 		+ (charge.estimated ? " (upper bound)" : "") + " (" + reason + ")", "blue");
 	return charge.charged;
@@ -844,9 +867,9 @@ int smmSpendSurplus(item it, int first, boolean known) {
 	// #599: past the kept step every copy is for sale. Both counts are one
 	// higher, because a target of 0 (nothing kept, empty case) means unknown.
 	if (known && smmSpendTested(it))
-		return smmPortfolioSurplus(item_amount(it), saleKeep, smmMuseumHeld(it), display_amount(it) + 1,
+		return smmPortfolioSurplus(item_amount(it), saleKeep, max(smmMuseumHeld(it),smmMuseumCraftHeld(it)), display_amount(it) + 1,
 			smmMuseumStock(it), smmMuseumWanted(it, smmMuseumGoal(it)) + 1, true);
-	return smmPortfolioSurplus(item_amount(it), saleKeep, smmMuseumHeld(it), display_amount(it),
+	return smmPortfolioSurplus(item_amount(it), saleKeep, max(smmMuseumHeld(it),smmMuseumCraftHeld(it)), display_amount(it),
 		smmSpendSaleStockFrom(smmMuseumStock(it), museumKeep, saleKeep), first, known);
 }
 
@@ -1027,9 +1050,8 @@ boolean smmSpendNPCBuy(SmmSpendNPCOffer offer, item pants, boolean fiveFinger,
 	} finally {
 		paid = max(0, beforeMeat - my_meat());
 		received = item_amount(it) - beforeItems;
-		set_property(kSmmSpendSpentKey, smmSpendSpent() + paid);
 		int logged = smmNRLoggedPurchases(smmSpendNPCLog()) - beforeLogged;
-		set_property(kSmmSpendLogAdjustmentKey, get_property(kSmmSpendLogAdjustmentKey).to_int() + logged - paid);
+		smmSpendBookShared(paid,logged-paid);
 	}
 	if (!smmNRReceiptOK(batch.quantity, received, paid, batch.unitCost)) {
 		print("Spending: unexpected NPC receipt for " + it + ": received " + received + ", paid " + paid
@@ -1260,7 +1282,7 @@ int smmSpendMoveToCase(item it, int quantity) {
  }
  if (confirmed != quantity)
   print("Spending: Display Case transfer for " + it + " confirmed " + confirmed + " of " + quantity, "orange");
- if (confirmed > 0 && !dcTransferTestMode) smmMuseumBookDeposit(it, confirmed);
+
  return confirmed;
 }
 
@@ -1658,15 +1680,6 @@ boolean smmSpendWholeGapBlocked(SmmMallSupply supply, int wanted) {
 // ---------------------------------------------------------------------------
 // Portfolio quotes: ceilings and copies on sale (plan 3.2 item 4, 3.3 item 2)
 
-// The most a sale (tiers 1 and 2) may be paid: the average less the discount.
-int smmSpendSaleCap(float average, float minDiscount) {
-	return average > 0 ? floor(average * (1.0 - min(0.95, max(0.2, minDiscount)))) : 0;
-}
-// The most a whole gap that is not on sale (tiers 3 and 4) may be paid.
-int smmSpendRankCap(float average, int percent) {
-	return average > 0 ? floor(average * (100 + min(10, max(0, percent))) / 100.0) : 0;
-}
-
 // A Museum gap with a verified average and mall quote.
 record SmmSpendQuote {
 	item it;
@@ -1963,7 +1976,38 @@ void smmSpendByHandReport() {
 // One quote pool and one cash allocation for both collection purchases and
 // inventory surplus listings. No purchase probes precede the comparison.
 string kSmmSpendPortfolioMissKey = "smm.spend.portfolioMiss";
+string smmSpendCraftDiscoverHook;
+string smmSpendCraftDispatchHook;
+boolean smmSpendAbortPortfolio;
+
+// The submission hook is deliberately unbound. It must persist intent before
+// dispatch, return a classified receipt and never fall back to a native buy.
+string smmSpendReceiptHook;
+SmmSpendReceipt smmSpendBuyMallReceipt(item it, int qty, int limit, string reason) {
+ SmmSpendReceipt refused;
+ refused.status="disabled";
+ refused.freeze=true;
+ if (qty<1 || limit<100 || limit>999999999 || smmSpendDryRun() || smmSpendReadOnly ||
+     get_property("smm.daily.buyFence")!="" || smmSpendBuyBlock(it)!="" || !smmCraftTransport("mall")) return refused;
+ if (qty>smmSpendBudget()/limit || smmDailyPurchaseLimit(limit,smmSpendAveragePrice(it))<limit) return refused;
+ if (smmSpendReceiptHook=="" || !smmSpendSyncCraft() || !smmCraftTransport("mall")) return refused;
+ return call SmmSpendReceipt smmSpendReceiptHook("mall",it,qty,limit,reason);
+}
+
+SmmSpendReceipt smmSpendBuyNPCReceipt(item it, int qty, int price, string reason) {
+ SmmSpendReceipt refused;
+ refused.status="disabled";
+ refused.freeze=true;
+ if (qty<1 || price<1 || smmSpendDryRun() || smmSpendReadOnly ||
+     get_property("smm.daily.buyFence")!="" || smmSpendBuyBlock(it)!="" || !smmCraftTransport("npc")) return refused;
+ if (qty>smmSpendBudget()/price || npc_price(it)!=price ||
+     smmDailyPurchaseLimit(price,smmSpendAveragePrice(it))<price) return refused;
+ if (smmSpendReceiptHook=="" || !smmSpendSyncCraft() || !smmCraftTransport("npc")) return refused;
+ return call SmmSpendReceipt smmSpendReceiptHook("npc",it,qty,price,reason);
+}
+
 void smmSpendPortfolio() {
+ if (smmSpendAbortPortfolio) return;
  if (!smmMuseumEnabled() || !have_display()) return;
  // What we already list decides what may be added, and is not for sale to us.
  if (!refresh_shop()) { print("Spending: cannot refresh shop stock; skipping the Display Case portfolio.","orange"); return; }
@@ -1972,7 +2016,12 @@ void smmSpendPortfolio() {
  // the lookups every day.
  int today=smmSpendToday(); int retryDays=smmSpendRankRetryDays();
  int [int] misses=smmSpendRankMisses(get_property(kSmmSpendPortfolioMissKey));
- // With nothing left to spend, only surplus to list is worth a quote.
+ SmmPortfolioOffer [int] offers;
+ SmmPortfolioCraftState craftCtx;
+ boolean crafts=false;
+ if (smmSpendCraftDiscoverHook!="" && smmSpendCraftDispatchHook!="")
+  crafts=call boolean smmSpendCraftDiscoverHook(offers,craftCtx);
+ if (smmSpendAbortPortfolio) return;
  boolean canBuy=smmSpendCollectionBudget()>0;
  SmmSpendGap [int] gaps; SmmSpendGap [int] surpluses;
  smmSpendSalesRead=false; // read the store log afresh, once, if a sell step asks
@@ -1991,7 +2040,6 @@ void smmSpendPortfolio() {
   candidate.estimate=max(0,historical_price(it))*candidate.quantity;
   if (surplus>0) surpluses[count(surpluses)]=candidate; else gaps[count(gaps)]=candidate;
  }
- SmmPortfolioOffer [int] offers;
  int [item] gapCost; // quoted cost of each verified whole gap, for the fallback c*
  SmmSpendQuote [int] quotes;
  float [item] dailyRate; int glutted;
@@ -2053,7 +2101,7 @@ void smmSpendPortfolio() {
  }
  print("Spending: portfolio sale checks "+saleChecks+" of at most "+smmSpendMaxSaleChecks()+", "+onSale+" with copies on sale; "
   +glutted+" surplus items not listed (our shop holds a week of sales, or the market is not steady).","blue");
- SmmPortfolioOffer [int] plan=smmPortfolioPlan(offers,smmSpendCollectionBudget());
+ SmmPortfolioOffer [int] plan=crafts ? smmPortfolioPlan(offers,smmSpendCollectionBudget(),craftCtx) : smmPortfolioPlan(offers,smmSpendCollectionBudget());
  print("Spending: portfolio selected "+count(plan)+" actions from "+count(offers)+" verified quotes; listings contribute no spending allowance.","blue");
  // A whole gap the plan left out is one the allowance could not cover.
  boolean [item] planned; int placeEstimate;
@@ -2061,6 +2109,11 @@ void smmSpendPortfolio() {
  foreach it, cost in gapCost if (!(planned contains it)) placeEstimate=smmSpendPlaceEstimate(placeEstimate,cost);
  int passPlacePrice; item passPlaceItem;
  try { foreach i, choice in plan {
+  if (smmSpendAbortPortfolio) return;
+  if (choice.craft) {
+   if (!crafts || !call boolean smmSpendCraftDispatchHook(choice)) { smmSpendAbortPortfolio=true; return; }
+   continue;
+  }
   item it=choice.it;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (choice.sell) {
@@ -2132,6 +2185,11 @@ void smmSpendPortfolio() {
 // The whole step. Can run any number of times a day: each run spends only what
 // the budget still allows, so a later run picks up Meat netted since the last.
 void smmSpendRunSteps() {
+ if (!smmSpendDryRun() && !smmSpendSyncCraft()) {
+  smmSpendAbortPortfolio=true;
+  print("Spending blocked by unresolved craft history","red");
+  return;
+ }
 	if (!smmSpendEnabled()) {
 		print("Spending is off (smm.spend.enabled=false).", "blue");
 		return;
@@ -2156,6 +2214,7 @@ void smmSpendRunSteps() {
 	if (!smmSpendDryRun()) smmSpendKeepToWrite();
 	smmSpendKeepDeposits();
 	smmSpendPortfolio();
+	if (smmSpendAbortPortfolio) return;
 	smmSpendByHandReport();
 	if (!smmSpendDryRun()) smmSpendKeepToWrite(); // the case, or an answer, may have changed
 	smmSpendDayClose(); // the next day opens from here, so later sales count as its net
