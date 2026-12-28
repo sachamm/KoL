@@ -2172,12 +2172,21 @@ void smmDTAuditBody() {
 	if (available_amount($item[Cincho de Mayo]) > 0)
 		print("&nbsp;&nbsp;Fiesta Exits the Cinch and free rests still pay for: " + smmDTFiestaExitsLeft(get_property("_cinchUsed").to_int(),
 			get_property("_cinchoRests").to_int(), max(0, total_free_rests() - get_property("timesRested").to_int())));
+	// Keep the preference rows for ownership lookup, but count the shared
+	// general charges once across all three recipe families.
+	int craftLeft = smmDFCAuditRemaining();
+	if (craftLeft > 0) {
+		print("&nbsp;&nbsp;Free crafting: " + craftLeft + " compatible charges remaining; owner free.crafts");
+		open += 1;
+		unvalued += 1;
+	}
 	foreach i, line in smmDTPools {
 		SmmDPool pool = smmDTParsePool(line);
 		if (smmDTPoolProblem(pool) != "" || !smmDTPoolOwned(pool)) continue;
 		int limit = pool.limit > 0 ? pool.limit : total_free_rests();
 		int used = smmDTPoolUsed(get_property(pool.pref));
   string owner = smmDTPoolOwner(pool);
+  if (owner == "free.crafts") continue;
   boolean failed = false;
   foreach j, task in owner.split_string(" / ")
    if (get_property("_smm.daily.failed." + task) == smmDEpoch()) failed = true;

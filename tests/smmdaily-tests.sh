@@ -1191,7 +1191,7 @@ else echo "skip: no node here, so tools/crimbo-replay.cjs was not tested (CI run
 
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyEudora.ash $REPO/scripts/smmDailyMuffin.ash $REPO/scripts/smmDailyFreeCrafts.ash $REPO/scripts/smmDailyWorkshed.ash $REPO/scripts/smmChoir.ash $REPO/scripts/smmDailyChoir.ash $REPO/scripts/smmChoirDrops.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyCrimboPiles.ash $REPO/scripts/smmDailyCrimboPickaxe.ash $REPO/scripts/smmDailyCrimboTammy.ash $REPO/scripts/smmDailyCrimboTower.ash $REPO/scripts/smmPickaxeLedger.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmSweepZones.ash $REPO/scripts/smmSweepChoice.ash $REPO/scripts/smmFaxWatch.ash $REPO/scripts/smmFaxChat.ash $REPO/scripts/smmHeartstone.ash $REPO/scripts/smmDailyCrimboClose.ash $REPO/scripts/smmDailyCrimboCloseRules.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyEudora.ash $REPO/scripts/smmDailyMuffin.ash $REPO/scripts/smmDailyFreeCrafts.ash $REPO/scripts/smmCraftRecipes.ash $REPO/scripts/smmDailyWorkshed.ash $REPO/scripts/smmChoir.ash $REPO/scripts/smmDailyChoir.ash $REPO/scripts/smmChoirDrops.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyCrimboPiles.ash $REPO/scripts/smmDailyCrimboPickaxe.ash $REPO/scripts/smmDailyCrimboTammy.ash $REPO/scripts/smmDailyCrimboTower.ash $REPO/scripts/smmPickaxeLedger.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmSweepZones.ash $REPO/scripts/smmSweepChoice.ash $REPO/scripts/smmFaxWatch.ash $REPO/scripts/smmFaxChat.ash $REPO/scripts/smmHeartstone.ash $REPO/scripts/smmDailyCrimboClose.ash $REPO/scripts/smmDailyCrimboCloseRules.ash"
 # One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
 # whether to ask the clan about a fax change, with a one-minute timeout whose
 # default is "no", so an unattended run is never held and never says yes.
@@ -1294,6 +1294,14 @@ fi
 # --- 6. every KoLmafia preference the new code reads exists ------------------
 
 missing=0
+# The harness self-test replaces the checksum and jar with a literal stub.
+if cmp -s "$JAR" <(printf 'stub-kolmafia-jar\n'); then
+	:
+elif (cd "$REPO" && node tools/generate-craft-data.cjs "$JAR" --check); then
+	pass "pinned recipe tables, yields and attribution"
+else
+	fail "pinned recipe tables, yields or attribution differ"
+fi
 audited="$(sed -n '/^string \[int\] smmDTPools/,/^};/p' "$REPO/scripts/smmDailyTasks.ash" | grep '^	"' | cut -d'|' -f2)"
 needed="$(grep -o 'pref:[A-Za-z_]*' "$REPO/scripts/smmDailyTasks.ash" | cut -d: -f2)"
 read_directly="$(grep -oh 'get_property("[A-Za-z_]*")' $NEW | cut -d'"' -f2)"

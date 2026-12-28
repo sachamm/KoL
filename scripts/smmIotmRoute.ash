@@ -27,7 +27,6 @@ SmmRPResource [string] smmIRResources(boolean seedOnly) {
     pools["route.locket"]=new SmmRPResource("Locket reminiscences",smmIRLocketCapacity(count(cllMonstersFought(false)),seedReserve,seedOnly),true,"");
     pools["route.emberHulk"]=new SmmRPResource("Daily Embering Hulk",get_property("_emberingHulkFought").to_boolean() ? 0 : 1,true,"");
     pools["route.liver"]=new SmmRPResource("Available liver",max(0,inebriety_limit()-my_inebriety()),true,"");
-    pools["route.cooks"]=new SmmRPResource("Available free cooking",max(0,free_cooks()),true,"");
     foreach id, action in smmIRActions foreach resource, cost in action.costs if (resource.starts_with("route.item.")) {
         item it=to_item(substring(resource,11));
         int keep=max(0,smmIRSetting("keepItem."+it.to_int(),0).to_int());
@@ -280,8 +279,10 @@ boolean smmIRDispatch(SmmIRWork work) {
     }
     if (work.kind=="craft") {
         int copies=max(1,work.batch);
-        if (free_cooks()<copies) return false;
-        foreach it, quantity in get_ingredients(work.product) if (!smmIRMayConsume(it,quantity*copies)) return false;
+        int [item] ingredients=get_ingredients(work.product);
+        if (!(ingredients contains $item[legendary noodles]) || craft_type(work.product)!="Cooking"
+                || creatable_turns(work.product,copies,false)!=0) return false;
+        foreach it, quantity in ingredients if (!smmIRMayConsume(it,quantity*copies)) return false;
         return smmIRCreateBatch(copies,work.product)>=copies;
     }
     if (work.kind=="coin.buy" || work.kind=="bones.buy") {

@@ -959,7 +959,6 @@ void smmIRAdd(string id, string description, SmmIRWork work, float benefits, flo
     }
     if (work.kind=="craft") {
         foreach it, quantity in get_ingredients(work.product) action.costs["route.item."+it.to_int()]=quantity;
-        action.costs["route.cooks"]=1;
     }
     if (work.kind=="garden" || work.kind=="extra.garden" || (work.kind=="extra.maiden" && work.choice_id==1637)) action.costs["route.garden."+work.option]=1;
     if (work.kind=="museum.deposit") action.costs["route.item."+work.product.to_int()]=1;
@@ -1178,20 +1177,22 @@ void smmIRGeneratePasta() {
             smmIRAdd("2026-05.noodles","Summon legendary noodles",work,smmIRRewardValue(work.product,work.option),mp_cost(sk)*max(0,smmIRSetting("mpValue",1)),"",0);
         }
     }
-    if (item_amount($item[legendary noodles])<1 || free_cooks()<1) return;
+    if (item_amount($item[legendary noodles])<1) return;
     foreach it in $items[] {
         if (it.fullness!=1 || !it.tradeable) continue;
         int [item] ingredients=get_ingredients(it);
-        if (!(ingredients contains $item[legendary noodles])) continue;
+        if (!(ingredients contains $item[legendary noodles]) || craft_type(it)!="Cooking") continue;
+        int cap=item_amount($item[legendary noodles]);
         boolean owned=true; float input;
         foreach ingredient, amount in ingredients {
             if (!smmIRMayConsume(ingredient,amount)) { owned=false; break; }
+            cap=min(cap,max(0,item_amount(ingredient)-smmIRConsumeKeep(ingredient))/amount);
             input += smmIRInputValue(ingredient,amount);
         }
         if (!owned) continue;
         SmmIRWork work; work.kind="craft"; work.product=it;
         smmIRAdd("2026-05.craft."+it.to_int(),"Cook profitable legendary pasta: "+it,work,smmIRRewardValue(it),input,"pasta.crafts",1);
-        smmIRBatch("2026-05.craft."+it.to_int(),free_cooks());
+        smmIRBatch("2026-05.craft."+it.to_int(),cap);
     }
 }
 

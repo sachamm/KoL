@@ -53,3 +53,11 @@ Game names, text, and any independently protected data remain subject to their
 owners' rights. An attribution or import statement is a provenance lead, not a
 blanket permission grant. This document records known terms and open questions;
 it does not certify all repository content for redistribution.
+
+## KoLmafia recipe data
+
+[KoLmafia r29564](https://github.com/kolmafia/kolmafia/tree/4647b358) supplies
+the item and concoction records transformed by `tools/generate-craft-data.cjs`
+into `data/smmFreeCraftingMethods.txt`, `data/smmCraftYields.txt` and
+`data/smmCraftRecipes.txt`. Retain the [BSD 3-Clause notice](LICENSES/BSD-3-Clause-KoLmafia.txt)
+with these tables.

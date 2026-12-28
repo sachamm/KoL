@@ -1,13 +1,6 @@
 // smmDaily: daily free-crafting arbitrage worker (#732).
 //
-// Reports candidate uses of six passive pools. Execution is locked.
-//   - _cookbookbatCrafting            (5/day, familiar Cookbookbat, COOKING only)
-//   - _elfGuardCookingUsed            (3/day, skill Elf Guard Cooking, COOKING only)
-//   - _oldSchoolCocktailCraftingUsed  (3/day, skill Old-School Cocktailcrafting, MIXING only)
-//   - _rapidPrototypingUsed           (5/day, skill Rapid Prototyping, GENERAL)
-//   - _expertCornerCutterUsed         (5/day, skill Expert Corner-Cutter, GENERAL)
-//   - _holidayMultitaskingUsed        (3/day, skill Holiday Multitasking, GENERAL)
-//
+// Reports four disjoint pools from sixteen sources. Execution remains locked.
 // Validates resale demand and prices through Pricegun (smmPricegun / smmSpend /
 // smmNRMarketFrom) and smmDailyLiquidValue, respects smmSpendBudget() and Meat
 // reserves, strictly protects Museum-needed and smm.IR.keepItem.<id> copies
@@ -18,6 +11,7 @@
 // offline tests replace with stand-ins.
 
 import <smmDailyGate.ash>
+import <smmCraftRecipes.ash>
 
 boolean smmDFCSettings =
 	smmDDeclare("freeCraftsMinProfit", "500", "minimum net Meat profit per free craft to execute (default 500)")
@@ -32,6 +26,19 @@ string kSmmDFCMismatchKey = "_smm.daily.freeCraftsMismatch";
 string kSmmDFCFenceProps = "autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|autoSatisfyWithCloset|autoSatisfyWithStorage|autoSatisfyWithStash|autoCraft|autoBuyPriceLimit|requireBoxServants|requireSewerTestItems";
 
 record SmmDFCPools {
+	int wand;
+	int concentrate;
+	int anvil;
+	int jackhammer;
+	int pliers;
+	int inigo;
+	int tea;
+	int bondo;
+	int homebodyl;
+	int plans;
+	boolean blockedSmith;
+	boolean blockedGeneral;
+	boolean inconsistent;
 	int cookbookbat;   // _cookbookbatCrafting (limit 5, COOKING only)
 	int elfGuard;      // _elfGuardCookingUsed (limit 3, COOKING only)
 	int oldSchool;     // _oldSchoolCocktailCraftingUsed (limit 3, MIXING only)
@@ -120,7 +127,7 @@ SmmDFCPools smmDFCPoolsFrom(
 }
 
 int smmDFCCookingOnlyRemaining(SmmDFCPools p) {
-	return max(0, p.cookbookbat) + max(0, p.elfGuard);
+	return max(0, p.cookbookbat) + max(0, p.elfGuard) + p.wand + p.concentrate;
 }
 
 int smmDFCMixingOnlyRemaining(SmmDFCPools p) {
@@ -131,14 +138,22 @@ int smmDFCGeneralRemaining(SmmDFCPools p) {
 	return max(0, p.rapid) + max(0, p.cornerCutter) + max(0, p.holiday);
 }
 
+int smmDFCSmithRemaining(SmmDFCPools p) {
+	return p.anvil + p.jackhammer + p.pliers;
+}
+
+int smmDFCAnySmithRemaining(SmmDFCPools p) {
+	return smmDFCSmithRemaining(p) + smmDFCGeneralRemaining(p);
+}
+
 int smmDFCTotalRemaining(SmmDFCPools p) {
-	return smmDFCCookingOnlyRemaining(p) + smmDFCMixingOnlyRemaining(p) + smmDFCGeneralRemaining(p);
+	return smmDFCCookingOnlyRemaining(p) + smmDFCMixingOnlyRemaining(p) + smmDFCAnySmithRemaining(p);
 }
 
 int smmDFCModeRemaining(SmmDFCPools p, string mode) {
 	if (mode == kSmmDFCModeCooking) return smmDFCCookingOnlyRemaining(p) + smmDFCGeneralRemaining(p);
 	if (mode == kSmmDFCModeMixing) return smmDFCMixingOnlyRemaining(p) + smmDFCGeneralRemaining(p);
-	if (mode == kSmmDFCModeGeneral) return smmDFCGeneralRemaining(p);
+	if (mode == kSmmDFCModeGeneral) return smmDFCAnySmithRemaining(p);
 	return 0;
 }
 
@@ -165,8 +180,7 @@ boolean smmDFCFreeMixIntrinsic(boolean haveBartender, boolean hasCocktailMagic, 
 	return haveBartender || hasCocktailMagic || autoRepairBoxServants;
 }
 
-// External free-craft sources that intercept crafts ahead of the 6 tracked
-// daily pools and would otherwise trip exact-counter mismatch halting.
+// Compatibility helpers for the original interceptor checks.
 boolean smmDFCInigosIntercepts(int inigosTurns) {
 	return inigosTurns >= 5;
 }
@@ -176,7 +190,7 @@ boolean smmDFCThorsIntercepts(boolean thorsEquipped, int thorsUsed) {
 }
 
 // Classify KoLmafia's craft_type(item) string into one of the three free-craft
-// modes, or "" if the recipe does not consume one of the 6 daily pools.
+// modes, or "" if the recipe does not consume a finite crafting charge.
 string smmDFCCraftMode(
 		string craftType,
 		boolean freeCookIntrinsic,
@@ -196,9 +210,6 @@ string smmDFCCraftMode(
 		if (knollAvailable && !craftType.contains_text("(not Innabox)")) return "";
 		return kSmmDFCModeGeneral;
 	}
-	if (craftType.starts_with("Jewelry-making pliers")) {
-		return kSmmDFCModeGeneral;
-	}
 	return "";
 }
 
@@ -210,7 +221,6 @@ string smmDFCCraftMode(string craftType, boolean freeCookIntrinsic, boolean free
 int smmDFCBaseTurns(string craftType, boolean freeCookIntrinsic, boolean freeMixIntrinsic, boolean knollAvailable) {
 	string mode = smmDFCCraftMode(craftType, freeCookIntrinsic, freeMixIntrinsic, knollAvailable);
 	if (mode == "") return 0;
-	if (craftType.starts_with("Jewelry-making pliers")) return 3;
 	return 1;
 }
 
@@ -227,13 +237,14 @@ boolean smmDFCHasRecipePrereqsFrom(
 	if (craftType == "") return false;
 	if (craftType.starts_with("Cooking (fancy)") && !hasRange) return false;
 	if (craftType.starts_with("Mixing (fancy)") && !hasCocktailKit) return false;
-	if (craftType.starts_with("Meatsmithing") && !hasHammer) return false;
+	if (craftType.starts_with("Meatsmithing") && !hasHammer && !craftType.contains_text("(depleted Grimacite hammer)")) return false;
 	if (craftType.starts_with("Jewelry-making pliers") && !hasPliers) return false;
 	matcher tag = create_matcher("\\(([^()]+)\\)", craftType);
 	while (find(tag)) {
 		string req = group(tag, 1);
 		if (req == "fancy" || req == "not Innabox") continue;
-		if (req == "Pastamastery" || req == "Transcendental Noodlecraft"
+		if (req == "depleted Grimacite hammer" && ownedSkills[req]) continue;
+		if (req == "Eldritch Intellect" || req == "Pastamastery" || req == "Transcendental Noodlecraft"
 			|| req == "Advanced Saucecrafting" || req == "The Way of Sauce"
 			|| req == "Deep Saucery" || req == "Tempuramancy"
 			|| req == "Advanced Cocktailcrafting" || req == "Superhuman Cocktailcrafting"
@@ -242,7 +253,7 @@ boolean smmDFCHasRecipePrereqsFrom(
 			if (!(ownedSkills contains req) || !ownedSkills[req]) return false;
 			continue;
 		}
-		// Unknown or unmodeled restriction (e.g. gender-locked, special hammer): fail closed.
+		// Unknown or unmodeled restriction (e.g. gender-locked): fail closed.
 		return false;
 	}
 	return true;
@@ -250,10 +261,11 @@ boolean smmDFCHasRecipePrereqsFrom(
 
 SmmDFCPrereqs smmDFCSnapshotPrereqsLive() {
 	SmmDFCPrereqs p;
-	foreach name in $strings[Pastamastery, Transcendental Noodlecraft, Advanced Saucecrafting, The Way of Sauce, Deep Saucery, Tempuramancy, Advanced Cocktailcrafting, Superhuman Cocktailcrafting, Salacious Cocktailcrafting, Armorcraftiness, Super-Advanced Meatsmithing, Really Expensive Jewelrycrafting] {
+	foreach name in $strings[Eldritch Intellect, Pastamastery, Transcendental Noodlecraft, Advanced Saucecrafting, The Way of Sauce, Deep Saucery, Tempuramancy, Advanced Cocktailcrafting, Superhuman Cocktailcrafting, Salacious Cocktailcrafting, Armorcraftiness, Super-Advanced Meatsmithing, Really Expensive Jewelrycrafting] {
 		skill sk = name.to_skill();
-		if (sk != $skill[none] && have_skill(sk)) p.ownedSkills[name] = true;
+		if (sk != $skill[none] && have_skill(sk) && is_unrestricted(sk)) p.ownedSkills[name] = true;
 	}
+	p.ownedSkills["depleted Grimacite hammer"] = item_amount($item[depleted Grimacite hammer]) > 0;
 	int [item] camp = get_campground();
 	p.hasRange = (camp contains $item[Dramatic&trade; range]);
 	p.hasCocktailKit = (camp contains $item[Queue Du Coq cocktailcrafting kit]);
@@ -278,9 +290,9 @@ int smmDFCPassLookupCap(string pass, SmmDFCPools pools, int remainingLookups) {
 	int laterPasses = 0;
 	if (pass == kSmmDFCModeCooking) {
 		if (smmDFCMixingOnlyRemaining(pools) > 0) laterPasses += 1;
-		if (smmDFCGeneralRemaining(pools) > 0) laterPasses += 1;
+		if (smmDFCAnySmithRemaining(pools) > 0) laterPasses += 1;
 	} else if (pass == kSmmDFCModeMixing) {
-		if (smmDFCGeneralRemaining(pools) > 0) laterPasses += 1;
+		if (smmDFCAnySmithRemaining(pools) > 0) laterPasses += 1;
 	}
 	if (laterPasses <= 0) return rem;
 	if (rem <= laterPasses) return 0;
@@ -288,25 +300,9 @@ int smmDFCPassLookupCap(string pass, SmmDFCPools pools, int remainingLookups) {
 	return max(0, rem - laterPasses * perLater);
 }
 
-// Sauceror triple-potion yield (3 copies per craft as Sauceror, 1 otherwise).
-// Derived from KoLmafia's craft_type() and item.potion so all Sauceror reagent
-// potions (including Deep Saucery Sea pressurized potions, phials, evil
-// potions, and newer reagent potions) stay in sync with KoLmafia automatically.
-// milk of magnesium is the one non-potion-typed reagent brew that also triples.
-boolean smmDFCIsSaucerorTriplePotion(item result) {
-	if (result == $item[none]) return false;
-	if (result == $item[milk of magnesium]) return true;
-	if (!result.potion) return false;
-	string ct = craft_type(result);
-	return ct.starts_with("Cooking (fancy)")
-		&& (ct.contains_text("Advanced Saucecrafting")
-			|| ct.contains_text("The Way of Sauce")
-			|| ct.contains_text("Deep Saucery"));
-}
-
 int smmDFCRecipeYield(item result, class playerClass) {
-	if (result == $item[none]) return 0;
-	return (playerClass == $class[Sauceror] && smmDFCIsSaucerorTriplePotion(result)) ? 3 : 1;
+	if (!smmCraftLoad() || !(smmCraftRecipes contains result)) return 0;
+	return smmDFCExpectedYield(smmCraftRecipes[result], playerClass);
 }
 
 // Both rank policy and KoLUtils reserve across owned locations. Only their
@@ -586,17 +582,30 @@ string smmDFCVerifyCraftDelta(
 		int advBefore,
 		int advAfter) {
 	if (turnsExpected <= 0 || yieldExpected <= 0) return "invalid expected craft delta";
+	if (advAfter > advBefore) return "unexpected adventure gain";
 	if (advAfter < advBefore)
 		return "craft spent paid adventures (" + advBefore + " -> " + advAfter + ")";
 	int gained = invAfter - invBefore;
 	if (gained != yieldExpected)
 		return "inventory delta mismatch (expected +" + yieldExpected + ", got +" + gained + ")";
 
-	if (after.cookbookbat > before.cookbookbat || after.elfGuard > before.elfGuard
+	if (mode == kSmmDFCModeGeneral && (before.blockedSmith || after.blockedSmith)) return "unauthorized smithing source";
+	if (before.inconsistent || after.inconsistent || before.blockedGeneral || after.blockedGeneral
+			|| before.inigo != after.inigo || before.tea != after.tea || before.bondo != after.bondo
+			|| before.homebodyl != after.homebodyl || before.plans != after.plans)
+		return "unreconciled or reserved source delta";
+	if (after.wand < 0 || after.concentrate < 0 || after.anvil < 0 || after.jackhammer < 0 || after.pliers < 0
+			|| after.cookbookbat < 0 || after.elfGuard < 0 || after.oldSchool < 0 || after.rapid < 0
+			|| after.cornerCutter < 0 || after.holiday < 0) return "negative charge balance";
+	if (after.wand > before.wand || after.concentrate > before.concentrate || after.anvil > before.anvil
+			|| after.jackhammer > before.jackhammer || after.pliers > before.pliers
+			|| after.cookbookbat > before.cookbookbat || after.elfGuard > before.elfGuard
 			|| after.oldSchool > before.oldSchool || after.rapid > before.rapid
 			|| after.cornerCutter > before.cornerCutter || after.holiday > before.holiday)
 		return "individual free-craft pool counter moved backwards";
 
+	int smithDelta = smmDFCSmithRemaining(before) - smmDFCSmithRemaining(after);
+	if (smithDelta != 0 && mode != kSmmDFCModeGeneral) return "unexpected smithing charge";
 	int cookDelta = smmDFCCookingOnlyRemaining(before) - smmDFCCookingOnlyRemaining(after);
 	int mixDelta = smmDFCMixingOnlyRemaining(before) - smmDFCMixingOnlyRemaining(after);
 	int genDelta = smmDFCGeneralRemaining(before) - smmDFCGeneralRemaining(after);
@@ -621,7 +630,7 @@ string smmDFCVerifyCraftDelta(
 	if (mode == kSmmDFCModeGeneral) {
 		if (cookDelta != 0 || mixDelta != 0)
 			return "GENERAL craft unexpectedly consumed dedicated pool (cook=" + cookDelta + ", mix=" + mixDelta + ")";
-		if (genDelta != turnsExpected)
+		if (smithDelta + genDelta != turnsExpected)
 			return "GENERAL craft counter delta mismatch (expected " + turnsExpected + ", got gen=" + genDelta + ")";
 		return "";
 	}
@@ -647,26 +656,69 @@ void smmDFCNote(string taskId, string text) {
 	smmDLog(taskId, "NOTE", text);
 }
 
+// KoLmafia r29564 ConcoctionDatabase.getFree*Turns. Persistent balances
+// and reserved effects are visible to native crafting but not authorized.
+int smmDFCReservedGeneral(SmmDFCPools p) {
+	return p.inigo + p.tea + p.bondo + p.homebodyl + p.plans;
+}
+
+boolean smmDFCReconciled(SmmDFCPools p, int general, int cooks, int mixes, int smiths) {
+	return general == smmDFCGeneralRemaining(p) + smmDFCReservedGeneral(p)
+		&& cooks == smmDFCCookingOnlyRemaining(p) && mixes == smmDFCMixingOnlyRemaining(p)
+		&& smiths == smmDFCSmithRemaining(p);
+}
+
+SmmDFCPools smmDFCPolicy(SmmDFCPools p, boolean jackPhysical, boolean pliersEquipped) {
+	p.blockedGeneral = smmDFCReservedGeneral(p) > 0;
+	p.blockedSmith = (p.jackhammer > 0 && !jackPhysical) || (p.pliers > 0 && !pliersEquipped);
+	return p;
+}
+
 SmmDFCPools smmDFCCopyPools(SmmDFCPools p) {
-	SmmDFCPools copy;
-	copy.cookbookbat = p.cookbookbat;
-	copy.elfGuard = p.elfGuard;
-	copy.oldSchool = p.oldSchool;
-	copy.rapid = p.rapid;
-	copy.cornerCutter = p.cornerCutter;
-	copy.holiday = p.holiday;
-	return copy;
+	return new SmmDFCPools(p.wand,p.concentrate,p.anvil,p.jackhammer,p.pliers,p.inigo,p.tea,p.bondo,
+		p.homebodyl,p.plans,p.blockedSmith,p.blockedGeneral,p.inconsistent,p.cookbookbat,p.elfGuard,
+		p.oldSchool,p.rapid,p.cornerCutter,p.holiday);
+}
+
+boolean smmDFCNativeSkill(skill sk) {
+	return have_skill(sk) && is_unrestricted(sk);
 }
 
 SmmDFCPools smmDFCReadPools() {
 	if (smmDTestMode && smmDFCTestPoolsOverride) return smmDFCCopyPools(smmDFCTestPools);
-	return smmDFCPoolsFrom(
-		have_familiar($familiar[Cookbookbat]), smmDGet("_cookbookbatCrafting").to_int(),
-		have_skill($skill[Elf Guard Cooking]), smmDGet("_elfGuardCookingUsed").to_int(),
-		have_skill($skill[Old-School Cocktailcrafting]), smmDGet("_oldSchoolCocktailCraftingUsed").to_int(),
-		have_skill($skill[Rapid Prototyping]), smmDGet("_rapidPrototypingUsed").to_int(),
-		have_skill($skill[Expert Corner-Cutter]), smmDGet("_expertCornerCutterUsed").to_int(),
-		have_skill($skill[Holiday Multitasking]), smmDGet("_holidayMultitaskingUsed").to_int());
+	SmmDFCPools p = smmDFCPoolsFrom(
+		in_terrarium($familiar[Cookbookbat]) && is_unrestricted($familiar[Cookbookbat]), smmDGet("_cookbookbatCrafting").to_int(),
+		smmDFCNativeSkill($skill[Elf Guard Cooking]), smmDGet("_elfGuardCookingUsed").to_int(),
+		smmDFCNativeSkill($skill[Old-School Cocktailcrafting]), smmDGet("_oldSchoolCocktailCraftingUsed").to_int(),
+		smmDFCNativeSkill($skill[Rapid Prototyping]), smmDGet("_rapidPrototypingUsed").to_int(),
+		my_adventures() > 0 && smmDFCNativeSkill($skill[Expert Corner-Cutter]), smmDGet("_expertCornerCutterUsed").to_int(),
+		smmDFCNativeSkill($skill[Holiday Multitasking]), smmDGet("_holidayMultitaskingUsed").to_int());
+	item wand = to_item(12223);
+	item jack = to_item(4927);
+	item pliers = to_item(7709);
+	p.wand = smmDFCPoolRemaining(is_unrestricted(wand) && item_amount(wand) + equipped_amount(wand) > 0,
+		smmDGet("_legendaryPastaWandCrafting").to_int(), 5);
+	p.anvil = smmDFCPoolRemaining(get_workshed() == to_item(6965), smmDGet("_warbearAutoAnvilCrafting").to_int(), 5);
+	p.jackhammer = smmDFCPoolRemaining(available_amount(jack) > 0, smmDGet("_legionJackhammerCrafting").to_int(), 3);
+	p.pliers = smmDFCPoolRemaining(item_amount(pliers) + closet_amount(pliers) + equipped_amount(pliers) > 0,
+		smmDGet("_thorsPliersCrafting").to_int(), 10);
+	p.homebodyl = is_unrestricted(to_item(10815)) ? smmDGet("homebodylCharges").to_int() : 0;
+	p.plans = is_unrestricted(to_item(11861)) ? smmDGet("craftingPlansCharges").to_int() : 0;
+	p.inigo = have_effect(to_effect(716)) / 5;
+	p.tea = have_effect(to_effect(1989)) / 5;
+	p.concentrate = have_effect(to_effect(2837)) / 5;
+	p.bondo = have_effect(to_effect(3133)) / 5;
+	p.inconsistent = p.homebodyl < 0 || p.plans < 0 || !smmDFCReconciled(p, free_crafts(), free_cooks(), free_mixes(), free_smiths());
+	return smmDFCPolicy(p, item_amount(jack) + equipped_amount(jack) > 0, have_equipped(pliers) && is_unrestricted(pliers));
+}
+
+int smmDFCAuditRemaining(SmmDFCPools p) {
+	if (p.inconsistent || p.blockedGeneral) return 0;
+	return smmDFCTotalRemaining(p) - (p.blockedSmith ? smmDFCSmithRemaining(p) : 0);
+}
+
+int smmDFCAuditRemaining() {
+	return smmDFCAuditRemaining(smmDFCReadPools());
 }
 
 int smmDFCLiveProtectedCopiesFor(item it, int inv) {
@@ -714,6 +766,40 @@ void smmDFCSaveFence(string [string] saved) {
 		saved[prop] = get_property(prop);
 }
 
+boolean smmDFCServantSafe(string method, boolean chef, boolean bartender, boolean repair, int adv, int general) {
+	if (method == "COOK_FANCY" || method == "MIX_FANCY")
+		return !repair && (method == "COOK_FANCY" ? !chef : !bartender) && (adv > 0 || general > 0);
+	return method == "SMITH" || method == "SSMITH";
+}
+
+boolean smmDFCMethodSafe(item product, SmmDFCPools p) {
+	if (!smmCraftLoad() || !(smmCraftRecipes contains product) || p.inconsistent || p.blockedGeneral) return false;
+	string method = smmCraftRecipes[product].method;
+	if ((method == "SMITH" || method == "SSMITH") && p.blockedSmith) return false;
+	return smmDFCServantSafe(method, have_chef(), have_bartender(), get_property("autoRepairBoxServants").to_boolean(),
+		my_adventures(), smmDFCGeneralRemaining(p));
+}
+
+// A server status read is never made from readiness or reports. A single
+// refresh covers all four duration sources, even when several are active.
+boolean smmDFCRefreshEffects() {
+	foreach id in $ints[716,1989,2837,3133] {
+		if (have_effect(to_effect(id)) < 5) continue;
+		return refresh_status();
+	}
+	return true;
+}
+
+boolean smmDFCFencedInputs(item product, int qty) {
+	SmmDFCPools p = smmDFCReadPools();
+	if (!smmDFCMethodSafe(product, p) || qty != smmDFCRecipeYield(product, my_class())) return false;
+	int [item] inputs = smmCraftInputs(product);
+	int [item] nativeInputs = get_ingredients(product);
+	if (count(inputs) == 0 || count(nativeInputs) != count(inputs)) return false;
+	foreach ing, n in inputs if (item_amount(ing) < n || nativeInputs[ing] != n) return false;
+	return true;
+}
+
 // Check 0-turn free creatability under the exact same autoSatisfyWith* fence
 // used by smmDFCFencedCreate() so preflight never disagrees with create().
 boolean smmDFCFencedCreatableFree(int qty, int turnsExpected, item product) {
@@ -722,7 +808,7 @@ boolean smmDFCFencedCreatableFree(int qty, int turnsExpected, item product) {
 	smmDFCSaveFence(saved);
 	try {
 		foreach prop in saved set_property(prop, smmDBuyFenceValue(prop));
-		return creatable_turns(product, qty, false) == turnsExpected
+		return smmDFCFencedInputs(product, qty) && creatable_turns(product, qty, false) == turnsExpected
 			&& creatable_turns(product, qty, true) == 0
 			&& creatable_amount(product) >= qty;
 	} finally {
@@ -738,6 +824,7 @@ boolean smmDFCFencedCreate(int qty, item product) {
 	smmDFCSaveFence(saved);
 	try {
 		foreach prop in saved set_property(prop, smmDBuyFenceValue(prop));
+		if (!smmDFCRefreshEffects() || !smmDFCFencedInputs(product, qty) || creatable_turns(product, qty, true) != 0) return false;
 		return create(qty, product);
 	} finally {
 		foreach prop, value in saved set_property(prop, value);
@@ -865,7 +952,7 @@ SmmDFCCandidate smmDFCEvaluateLive(
 	cand.yieldQty = yieldQty;
 	cand.turnsPerCraft = turnsPerCraft;
 
-	int [item] recipe = get_ingredients(product);
+	int [item] recipe = smmCraftInputs(product);
 	if (count(recipe) == 0) { cand.reason = "no ingredients"; return cand; }
 
 	// Pricegun market check on the output product first.
@@ -999,29 +1086,19 @@ SmmDFCCandidate smmDFCEvaluateLive(
 }
 
 // Select the best valid candidate for the requested pass (COOKING | MIXING | GENERAL).
-// Unmodelled compatible sources can consume a charge instead of the six
-// counters we track. A cooking-only interceptor need not block mixing.
+// Reject compatible native charges excluded by policy.
 record SmmDFCInterceptors {
 	boolean general;
 	boolean cooking;
 	boolean smithing;
 };
 
-SmmDFCInterceptors smmDFCInterceptors() {
-	SmmDFCInterceptors x;
-	x.general = smmDFCInigosIntercepts(have_effect(to_effect(716)))
-		|| have_effect(to_effect(1989)) >= 5 || have_effect(to_effect(3133)) >= 5
-		|| smmDGet("homebodylCharges").to_int() > 0 || smmDGet("craftingPlansCharges").to_int() > 0;
-	x.cooking = have_effect(to_effect(2837)) >= 5
-		|| (item_amount(to_item(12223)) + equipped_amount(to_item(12223)) > 0 && smmDGet("_legendaryPastaWandCrafting").to_int() < 5);
-	x.smithing = smmDFCThorsIntercepts(have_equipped($item[Thor's Pliers]), smmDGet("_thorsPliersCrafting").to_int())
-		|| (get_workshed() == to_item(6965) && smmDGet("_warbearAutoAnvilCrafting").to_int() < 5)
-		|| (available_amount(to_item(4927)) > 0 && smmDGet("_legionJackhammerCrafting").to_int() < 3);
-	return x;
+SmmDFCInterceptors smmDFCInterceptors(SmmDFCPools p) {
+	return new SmmDFCInterceptors(p.blockedGeneral || p.inconsistent, false, p.blockedSmith);
 }
 
 boolean smmDFCIntercepted(string craftType, SmmDFCInterceptors x) {
-	// Jewelry shares the general pool with smithing, but not its interceptors.
+	// Smithing interceptors follow the actual method, never the pass.
 	return x.general || (x.cooking && craftType.starts_with("Cooking (fancy)"))
 		|| (x.smithing && craftType.starts_with("Meatsmithing"));
 }
@@ -1029,25 +1106,26 @@ boolean smmDFCIntercepted(string craftType, SmmDFCInterceptors x) {
 // No market queries here. When purchases are gated, require a recipe whose
 // entire ingredient list is already available above inventory protections.
 boolean smmDFCHasAnyFeasibleLane(SmmDFCPools pools, boolean canBuy) {
+	if (pools.inconsistent || pools.blockedGeneral) return false;
 	if (smmDTestMode && smmDFCTestCandidatesOverride) {
 		foreach i, c in smmDFCTestCandidates
-			if (c.valid && (canBuy || c.cashCost == 0) && smmDFCModeRemaining(pools, c.mode) >= c.turnsPerCraft) return true;
+			if (c.valid && !(pools.blockedSmith && c.mode == kSmmDFCModeGeneral) && (canBuy || c.cashCost == 0) && smmDFCModeRemaining(pools, c.mode) >= c.turnsPerCraft) return true;
 		return false;
 	}
-	SmmDFCInterceptors x = smmDFCInterceptors();
-	if (x.general) return false;
+	SmmDFCInterceptors x = smmDFCInterceptors(pools);
+	if (x.general || !smmCraftLoad()) return false;
 	boolean repair = get_property("autoRepairBoxServants").to_boolean();
 	boolean cook = smmDFCFreeCookIntrinsic(have_chef(), repair);
 	boolean mix = smmDFCFreeMixIntrinsic(have_bartender(), have_skill($skill[Cocktail Magic]), repair);
 	SmmDFCPrereqs p = smmDFCSnapshotPrereqsLive();
-	foreach it in $items[] {
-		if (!it.tradeable) continue;
+	foreach it, meta in smmCraftRecipes {
+		if (!it.tradeable || !smmDFCMethodSafe(it, pools)) continue;
 		string ct = craft_type(it);
 		string mode = smmDFCCraftMode(ct, cook, mix, knoll_available());
 		if (mode == "" || smmDFCIntercepted(ct, x)) continue;
 		if (smmDFCModeRemaining(pools, mode) < smmDFCBaseTurns(ct, cook, mix, knoll_available())) continue;
 		if (!smmDFCHasRecipePrereqsFrom(ct, p.ownedSkills, p.hasRange, p.hasCocktailKit, p.hasHammer, p.hasPliers)) continue;
-		int [item] recipe = get_ingredients(it);
+		int [item] recipe = smmCraftInputs(it);
 		boolean feasible = count(recipe) > 0;
 		foreach ing, qty in recipe {
 			if (smmDFCLiveConsumableOwned(ing) >= qty) continue;
@@ -1075,10 +1153,11 @@ SmmDFCCandidate smmDFCSelectBest(
 		int lookupsLeft) {
 	SmmDFCCandidate best;
 
+	if (pools.blockedGeneral || pools.inconsistent) return best;
 	if (smmDTestMode && smmDFCTestCandidatesOverride) {
 		smmDFCTestPassLookupLog[count(smmDFCTestPassLookupLog)] = pass + ":" + lookupsLeft;
 		foreach i, rawCand in smmDFCTestCandidates {
-			if (!rawCand.valid) continue;
+			if (!rawCand.valid || (pools.blockedSmith && rawCand.mode == kSmmDFCModeGeneral)) continue;
 			if (failedProducts contains rawCand.product) continue;
 			if (!smmDFCModeAllowedForPass(rawCand.mode, pass)) continue;
 			if (smmDFCModeRemaining(pools, rawCand.mode) < rawCand.turnsPerCraft) continue;
@@ -1156,7 +1235,8 @@ SmmDFCCandidate smmDFCSelectBest(
 	boolean autoRepair = to_boolean(get_property("autoRepairBoxServants"));
 	boolean freeCookIntrinsic = smmDFCFreeCookIntrinsic(have_chef(), autoRepair);
 	boolean freeMixIntrinsic = smmDFCFreeMixIntrinsic(have_bartender(), have_skill($skill[Cocktail Magic]), autoRepair);
-	SmmDFCInterceptors interceptors = smmDFCInterceptors();
+	if (!smmCraftLoad()) return best;
+	SmmDFCInterceptors interceptors = smmDFCInterceptors(pools);
 	boolean knoll = knoll_available();
 	class playerClass = my_class();
 	SmmDFCPrereqs prereqs = smmDFCSnapshotPrereqsLive();
@@ -1168,8 +1248,8 @@ SmmDFCCandidate smmDFCSelectBest(
 	int [item] yields;
 	int [item] turnsMap;
 
-	foreach it in $items[] {
-		if (!it.tradeable) continue;
+	foreach it, meta in smmCraftRecipes {
+		if (!it.tradeable || !smmDFCMethodSafe(it, pools)) continue;
 		if (failedProducts contains it) continue;
 		string ct = craft_type(it);
 		string mode = smmDFCCraftMode(ct, freeCookIntrinsic, freeMixIntrinsic, knoll);
@@ -1177,7 +1257,7 @@ SmmDFCCandidate smmDFCSelectBest(
 		if (!smmDFCHasRecipePrereqsFrom(ct, prereqs.ownedSkills, prereqs.hasRange, prereqs.hasCocktailKit, prereqs.hasHammer, prereqs.hasPliers)) continue;
 		int turns = smmDFCBaseTurns(ct, freeCookIntrinsic, freeMixIntrinsic, knoll);
 		if (turns <= 0 || smmDFCModeRemaining(pools, mode) < turns) continue;
-		int [item] recipe = get_ingredients(it);
+		int [item] recipe = smmCraftInputs(it);
 		if (count(recipe) == 0) continue;
 		int y = smmDFCRecipeYield(it, playerClass);
 		int outQuick = smmDFCQuickPrice(it, false);
@@ -1254,8 +1334,13 @@ SmmDFCResult smmDFCProcess(string taskId, boolean simulate) {
 	}
 
 	SmmDFCPools pools = smmDFCReadPools();
-	if (smmDFCTotalRemaining(pools) <= 0) {
-		res.note = "all 6 daily free-craft pools are already spent";
+	if (pools.inconsistent || pools.blockedGeneral) {
+		res.note = "incompatible free-crafting sources";
+		smmDFCNote(taskId, res.note);
+		return res;
+	}
+	if (smmDFCAuditRemaining(pools) <= 0) {
+		res.note = "daily free-craft pools are already spent";
 		smmDFCNote(taskId, res.note);
 		return res;
 	}
@@ -1286,7 +1371,7 @@ SmmDFCResult smmDFCProcess(string taskId, boolean simulate) {
 		pools = smmDFCReadPools();
 		if (pass == kSmmDFCModeCooking && smmDFCCookingOnlyRemaining(pools) <= 0) continue;
 		if (pass == kSmmDFCModeMixing && smmDFCMixingOnlyRemaining(pools) <= 0) continue;
-		if (pass == kSmmDFCModeGeneral && smmDFCGeneralRemaining(pools) <= 0) continue;
+		if (pass == kSmmDFCModeGeneral && smmDFCAnySmithRemaining(pools) <= 0) continue;
 
 		// Compute each pass's Pricegun lookup allowance once before its loop so
 		// repeated iterations cannot drain lookups reserved for later passes.
@@ -1299,7 +1384,7 @@ SmmDFCResult smmDFCProcess(string taskId, boolean simulate) {
 			pools = smmDFCReadPools();
 			if (pass == kSmmDFCModeCooking && smmDFCCookingOnlyRemaining(pools) <= 0) break;
 			if (pass == kSmmDFCModeMixing && smmDFCMixingOnlyRemaining(pools) <= 0) break;
-			if (pass == kSmmDFCModeGeneral && smmDFCGeneralRemaining(pools) <= 0) break;
+			if (pass == kSmmDFCModeGeneral && smmDFCAnySmithRemaining(pools) <= 0) break;
 
 			int spendBudget = smmDFCIo("spend_budget", "", "").to_int();
 			int myMeat = smmDFCIo("meat", "", "").to_int();
@@ -1392,7 +1477,8 @@ SmmDFCResult smmDFCProcess(string taskId, boolean simulate) {
 				string ingId = ip.it.to_int().to_string();
 				int invNow = smmDFCIo("inv", ingId, "").to_int();
 				int protNow = smmDFCIo("protected", ingId, "").to_int();
-				if (!smmDFCFreshBuyConsumableFrom(ingredientBefore[ip.it], invNow, protectedBefore[ip.it], ip.needed)) {
+				if (min(ingredientBefore[ip.it], protNow) > protectedBefore[ip.it]
+					|| !smmDFCFreshBuyConsumableFrom(ingredientBefore[ip.it], invNow, protectedBefore[ip.it], ip.needed)) {
 					smmDFCNote(taskId, "refused craft of " + choice.product + ": " + ip.it
 						+ " has only " + max(0, invNow - protNow) + " unprotected copies (need " + ip.needed + "); skipping candidate");
 					safe = false;
@@ -1413,7 +1499,21 @@ SmmDFCResult smmDFCProcess(string taskId, boolean simulate) {
 				continue;
 			}
 
+			int [item] required;
+			foreach i, ip in choice.ingredients required[ip.it] += ip.needed;
+			int [item] physicalBefore;
+			foreach ing, n in required {
+				physicalBefore[ing] = smmDFCIo("inv", ing.to_int().to_string(), "").to_int();
+				if (physicalBefore[ing] < n) safe = false;
+				item alt = smmCraftAlternative(ing);
+				if (alt != $item[none]) physicalBefore[alt] = smmDFCIo("inv", alt.to_int().to_string(), "").to_int();
+			}
+			if (!safe || count(required) == 0) {
+				failedProducts[choice.product] = true;
+				continue;
+			}
 			SmmDFCPools beforePools = smmDFCReadPools();
+			int meatBefore = smmDFCIo("meat", "", "").to_int();
 			int invBefore = smmDFCIo("inv", prodId, "").to_int();
 			int advBefore = smmDFCIo("adv", "", "").to_int();
 
@@ -1423,11 +1523,15 @@ SmmDFCResult smmDFCProcess(string taskId, boolean simulate) {
 			int invAfter = smmDFCIo("inv", prodId, "").to_int();
 			int advAfter = smmDFCIo("adv", "", "").to_int();
 
-			string deltaErr = !ok
-				? ("create(" + choice.yieldQty + ", " + choice.product + ") returned false")
-				: smmDFCVerifyCraftDelta(
+			string deltaErr = smmDFCVerifyCraftDelta(
 					choice.mode, choice.turnsPerCraft, choice.yieldQty,
 					beforePools, afterPools, invBefore, invAfter, advBefore, advAfter);
+			if (smmDFCIo("meat", "", "").to_int() != meatBefore) deltaErr += " unexpected Meat delta";
+			foreach ing, n in physicalBefore {
+				int after = smmDFCIo("inv", ing.to_int().to_string(), "").to_int();
+				if (n - after != required[ing]) deltaErr += " ingredient delta mismatch for " + ing;
+			}
+			if (!ok) deltaErr += " create returned false";
 			if (deltaErr != "") {
 				res.stoppedOnMismatch = true;
 				res.problem = "free.crafts mismatch on " + choice.product + ": " + deltaErr;
@@ -1475,7 +1579,7 @@ string smmDFCReadyFrom(string mode, boolean mismatch, SmmDFenceInspect fence, in
 	if (mismatch) return "free.crafts halted today after a counter/inventory mismatch";
 	if (!fence.ok) return fence.reason == "" ? "unsafe fence" : fence.reason;
 	if (rolloverAt <= 0 || secondsLeft <= 120) return "unknown or imminent rollover";
-	if (remaining <= 0) return "all 6 daily free-craft pools are used";
+	if (remaining <= 0) return "no daily free-craft charges remain";
 	if (!feasible) return spendProblem != "" ? spendProblem : "no compatible free craft available";
 	return "";
 }
@@ -1486,12 +1590,13 @@ string smmDFCReady() {
 	int at = smmDTestMode && smmDTestSecondsToRollover >= 0 ? 1 : rollover();
 	SmmDFCPools pools = smmDFCReadPools();
 	string reason = smmDFCReadyFrom(mode, smmDGet(kSmmDFCMismatchKey) == smmDEpoch(),
-		fence, at, smmDSecondsToRollover(), smmDFCTotalRemaining(pools), "", true);
+		fence, at, smmDSecondsToRollover(), smmDFCTotalRemaining(pools) + smmDFCReservedGeneral(pools), "", true);
 	if (reason != "") return reason;
+	if (pools.inconsistent || pools.blockedGeneral || smmDFCAuditRemaining(pools) == 0) return "incompatible free-crafting sources";
 	boolean previous = smmMuseumSetCacheOnly(true);
 	try {
 		boolean feasible = smmDFCHasAnyFeasibleLane(pools, !smmDFCBuyFenced());
-		return smmDFCReadyFrom(mode, false, fence, at, smmDSecondsToRollover(), smmDFCTotalRemaining(pools),
+		return smmDFCReadyFrom(mode, false, fence, at, smmDSecondsToRollover(), smmDFCAuditRemaining(pools),
 			smmDSpendReady(), feasible);
 	} finally { smmMuseumSetCacheOnly(previous); }
 }
