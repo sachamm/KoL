@@ -1,0 +1,12 @@
+{
+  "actions": [
+    "20261227:1:1|1\t1\tcomplete\t20261227:1:1|42|-3,5\tcrimbo.freekills\tfreekill\t-3,5\t42\t100\t0\t0\t\t0\t0\t1513.75\tfree\t-1.0\t0.0\tfreekill\t-3,5\t\t\tTorturebot\tHell diamond:1\t0\t\t0\t0\t0\t0.0\t\t0\t\t0.0\t1513.75\t0\t0.0\tcollected\t\t",
+    "20261227:1:1|2\t1\tcomplete\t20261227:1:1|42|-3,5|2\tcrimbo.freekills\tfreekill\t-3,5\t42\t100\t0\t0\t\t0\t0\t1513.75\tfree\t-1.0\t0.0\tfreekill\t-3,5\t\t\tTorturebot\t\t0\t\t0\t0\t0\t0.0\t\t0\t\t0.0\t0.0\t0\t0.0\tcollected\t\t",
+    "20261227:1:1|3\t1\tcomplete\t20261227:1:1|42|-3,5|3\tcrimbo.freekills\tfreekill\t-3,5\t42\t100\t0\t0\t\t0\t0\t1513.75\tfree\t-1.0\t0.0\tfreekill\t-3,5\t\t\tTorturebot\t\t0\t\t0\t0\t0\t0.0\t\t0\t\t0.0\t0.0\t0\t0.0\tcollected\t\t"
+  ],
+  "turns": [
+    "20261227:1:1|42|-3,5\tfreekill\t-3,5\t\t\tTorturebot\tHell diamond:1\t0\t\t0\t0\t0\t0.0\t\t0\t\t0.0\t1513.75\t0\t0.0\tcollected\t\t",
+    "20261227:1:1|42|-3,5|2\tfreekill\t-3,5\t\t\tTorturebot\t\t0\t\t0\t0\t0\t0.0\t\t0\t\t0.0\t0.0\t0\t0.0\tcollected\t\t",
+    "20261227:1:1|42|-3,5|3\tfreekill\t-3,5\t\t\tTorturebot\t\t0\t\t0\t0\t0\t0.0\t\t0\t\t0.0\t0.0\t0\t0.0\tcollected\t\t"
+  ]
+}

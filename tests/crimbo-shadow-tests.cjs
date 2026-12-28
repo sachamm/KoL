@@ -38,6 +38,16 @@ test('#750: hold out by tool and day, exclude wall excavation and future rows', 
     assert.equal(s.veinReport([...training.slice(1), dig(day, 6)], day)[0].toolMeanMAE, null);
 });
 
+test('#750: uncertain visits never train the tool mean or count as holdouts', () => {
+    const dig = (day, outcome, gems = 0) => ({ day, outcome, action: {}, kind: 'vein',
+        tool: 'digpick', itemMap: { 'Hell diamond': gems } });
+    const past = Array.from({ length: 29 }, () => dig(prior, 'collected', 5));
+    const [v] = s.veinReport([...past, dig(prior, 'unknown'), dig(day, 'unsafe'),
+        dig(day, ''), dig(day, 'collected', 4), { ...dig(prior, 'unknown'), action: undefined }], day);
+    assert.deepEqual([v.training, v.trainingMean, v.heldOut, v.heldOutMean, v.toolMeanMAE],
+        [29, 5, 1, 4, null]);
+});
+
 test('#750: room forecasts use eligible prior-day observations, hold out locations and separate free fights', () => {
     const fight = (day, pos, monster = 'Torturebot') => ({
         day, pos, monster, kind: 'fight', room: 'The Terrible Ugliness Nursery', itemMap: { 'Hell diamond': 1 },

@@ -10,6 +10,14 @@ const replay = require('../tools/crimbo-replay.cjs');
 
 // Synthetic KoLmafia map_to_file shapes. No private identifiers or captures.
 const epoch = '20261227:1:1';
+test('#750: the ASH writer preserves three free wins at the same turn and position', () => {
+    const wire = require('./fixtures/crimbo-replay/ash-writer-v1.json');
+    const rows = replay.parseTurns(wire.turns.join('\n'), replay.WRITER_FIELDS);
+    const [result] = replay.joinDays(replay.attachActions(rows, wire.actions.join('\n')));
+    const e = result.evidence;
+    assert.deepEqual([e.matched, e.observedTurns, e.freeWins, e.freeDiamonds], [3, 0, 3, 1]);
+});
+
 function fixture() {
     const turns = [], actions = [];
     let turn = 0;

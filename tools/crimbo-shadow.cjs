@@ -80,6 +80,8 @@ function veinReport(rows, day) {
     const tools = new Map();
     for (const row of rows) {
         if (row.kind !== 'vein' || row.action === null || row.day > day || (row.poiType && row.poiType !== 'vein')) continue;
+        // Only pre-outcome legacy rows may omit collection evidence.
+        if ((row.action || row.outcome) && row.outcome !== 'collected') continue;
         const name = row.tool || '(none or unrecorded)';
         if (!tools.has(name)) tools.set(name, { past: [], held: [] });
         tools.get(name)[row.day < day ? 'past' : 'held'].push(r.gemsOf(row));
