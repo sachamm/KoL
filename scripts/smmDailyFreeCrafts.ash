@@ -1528,6 +1528,12 @@ void smmDFCScenarios(SmmDFCScreen [int] rows, SmmDFCPools pools, int extra) {
 	print(smmDFCScenario("5 hypothetical first only", smmDFCModelFrom(rows, pools, 0, 3, false), passive));
 }
 
+// Every scenario that counts a sale assumes at least a top-ten display,
+// even when existing eligible stock covers the entire gap.
+boolean smmDFCPostFillHold(string pause, int shown, int ten) {
+	return smmMuseumPauseHoldsFrom(pause, max(shown, ten), ten);
+}
+
 // Only the report samples shop, case and inventory state. Decisions can
 // replay that observation in the same epoch without triggering lazy fetches.
 void smmDFCSample(SmmDFCQuote [int] quotes, item it, string mode, int today, int budget, boolean fenced) {
@@ -1558,7 +1564,8 @@ void smmDFCSample(SmmDFCQuote [int] quotes, item it, string mode, int today, int
 	q.gap = q.band == 1 ? max(0, ten - shown - smmMuseumStock(it)) : 0;
 	q.stock = shop_amount(it) + max(0, smmMuseumStock(it) - max(0, ten - shown));
 	q.listing = shop_amount(it) > 0 ? shop_price(it) : 0;
-	q.blocked = smmSpendListBlocked(it, g) || (smmMuseumScarce(it) && q.band != 3)
+	q.blocked = smmSpendListBlocked(it, g) || smmDFCPostFillHold(smmMuseumPause(it), shown, ten)
+		|| (smmMuseumScarce(it) && q.band != 3)
 		|| (shop_amount(it) > 0 && q.listing <= 0);
 	q.cost = cost;
 	q.mode = mode;

@@ -997,6 +997,8 @@ void testMarket() {
 	smmPGTestProps[kSmmPGRequestsKey] = "486";
 	smmDFCDiscover(quotes, products, projects, 40, 100);
 	check(smmPGRequests == start + 1 && quotes[0].cursor == 1 && smmPGTierUsedToday(kSmmPGCraftUsedKey) == 1, "one admitted lookup preserves the first denied product");
+	check(!smmMuseumPauseHoldsFrom("top10", 7, 166) && !smmDFCPostFillHold("", 7, 166), "pre-fill and unpaused listings allowed");
+	quotes[products[0].to_int()].blocked = smmDFCPostFillHold("top10", 7, 166);
 	quotes[0].general = 5;
 	quotes[0].blockedSmith = true;
 	quotes[0].inconsistent = true;
@@ -1010,6 +1012,13 @@ void testMarket() {
 	clear(smmPGTestProps);
 	smmPGLoad();
 	check(file_to_map(smmDFCDigestFile(), quotes) && quotes[0].cursor == 1, "restore cursor tomorrow");
+	SmmDFCScreen [int] paused;
+	paused[0] = rows[1];
+	paused[0].blocked = quotes[products[0].to_int()].blocked;
+	foreach extra in $ints[0,15] {
+		SmmDFCModel held = smmDFCModelFrom(paused, p, extra, 1, true);
+		check(held.used == 0 && held.net == 0 && held.fill == 0, "post-fill listing pause survives replay with extra charges " + extra);
+	}
 	SmmDFCPools replay = smmDFCReplayPools(quotes[0]);
 	check(replay.inconsistent && replay.blockedSmith && replay.blockedGeneral && smmDFCModelFrom(rows, replay, 15, 1, true).used == 0, "pool blocks survive digest replay");
 	replay.inconsistent = false;
