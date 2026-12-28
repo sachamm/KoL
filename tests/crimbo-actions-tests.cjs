@@ -110,6 +110,20 @@ test('#750: only days before the verified first action train as legacy history',
     }
 });
 
+test('#750: day selection preserves a gap at rollover without rejecting a standalone extract', () => {
+    const f = fixture();
+    f.visit('fight', '1,2', 1);
+    const past = f.actions[0].replaceAll('20261227', '20261226').replace('20261226:1:1|1', '20261226:1:1|10');
+    const now = f.actions[0].replace(epoch + '|1', epoch + '|12');
+    const text = [past, now].join('\n');
+    const parse = lines => replay.parseTurns(lines.join('\n'), replay.WRITER_FIELDS);
+    const all = replay.attachActions(parse([f.turns[0].replace('20261227', '20261226'), ...f.turns]), text);
+    const filtered = input => replay.joinDays(replay.attachActions(parse(f.turns), input, { day: '20261227' }))[0];
+    assert.equal(filtered(text).staleUnder10, null);
+    assert.deepEqual(filtered(text), replay.joinDays(all)[1]);
+    assert.equal(filtered(now).staleUnder10, true);
+});
+
 test('#750: actions CLI joins only the requested day, shadow updates a verified combat baseline', t => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-actions-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

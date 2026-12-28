@@ -199,7 +199,7 @@ function report(args) {
         evidence.contiguous = seq.length > 0 && seq.every((n, i) => n === i + 1);
     }
     const result = {
-        day, reportOnly: true, holdoutEvidence: evidence ?? null,
+        day, reportOnly: true, combatCosts: args.actions ? 'observed' : 'inferred', holdoutEvidence: evidence ?? null,
         veins: veinReport(samples, day),
         rooms: [false, true].flatMap(free => [false, true].map(exclude => roomReport(samples, day, exclude, free))),
     };

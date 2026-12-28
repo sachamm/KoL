@@ -132,6 +132,8 @@ function attachActions(rows, text, { day, player, through } = {}) {
     const byKey = new Map(rows.map(row => [row.key, row]));
     const actions = new Map();
     const ids = new Set();
+    const headers = [];
+    const owner = player || rows[0]?.player;
     for (const line of String(text).replace(/^\uFEFF/, '').split(/\r?\n/)) {
         if (!line.trim()) continue;
         const fields = line.split('\t');
@@ -139,7 +141,9 @@ function attachActions(rows, text, { day, player, through } = {}) {
             effect, durationBefore, durationAfter, unitPrice, model, expected, alternative] = fields;
         const match = /^((\d{8}):\d+:(\d+))\|([1-9]\d*)$/.exec(id);
         if (!match || version !== '1' || !['intent', 'result', 'complete'].includes(state)) throw new Error('invalid action header');
-        if ((day && match[2] !== day) || (player && match[3] !== player) || (through && match[2] > through)) continue;
+        if ((owner && match[3] !== owner) || (through && match[2] > through)) continue;
+        headers.push({ id, day: match[2], seq: +match[4], key });
+        if (day && match[2] !== day) continue;
         if (ids.has(id)) throw new Error('duplicate action id ' + id);
         ids.add(id);
         if (state !== 'complete') throw new Error('unresolved action ' + id + ' (' + state + ')');
@@ -163,11 +167,14 @@ function attachActions(rows, text, { day, player, through } = {}) {
     if (!actions.size) throw new Error('no matching actions');
     // A day-filtered extract can start above one. Internal gaps invalidate
     // both bordering days even when both surviving ledgers match exactly.
-    const seq = action => Number(action.id.split('|')[1]);
-    const ordered = [...actions.values()].sort((a, b) => seq(a) - seq(b));
-    for (let i = 1; i < ordered.length; i++) {
-        if (seq(ordered[i]) !== seq(ordered[i - 1]) + 1)
-            ordered[i].sequenceGap = ordered[i - 1].sequenceGap = true;
+    headers.sort((a, b) => a.seq - b.seq);
+    for (let i = 1; i < headers.length; i++) {
+        const before = headers[i - 1], after = headers[i];
+        if (after.seq === before.seq + 1 && after.day >= before.day) continue;
+        for (const header of [before, after]) {
+            const action = actions.get(header.key);
+            if (action && action.id === header.id) action.sequenceGap = true;
+        }
     }
     return rows.map(row => ({ ...row, action: actions.get(row.key) || null }));
 }
