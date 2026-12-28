@@ -906,6 +906,8 @@ void testAuditTable() {
 	auditCraft.wand = 5;
 	auditCraft.anvil = 5;
 	check(smmDFCAuditRemaining(auditCraft) == 34, "audit counts 13 cook, 3 mix, 5 smith and 13 shared only once");
+	same(smmDailyResourceState(0, smmDFCAuditRemaining(auditCraft), "", "", "free.crafts", true),
+		"missed: owner failed", "aggregate preserves free.crafts owner failure");
 	same(smmDTPoolOwner(byPref["_batWingsFreeFights"]), "route / garbo / goodnight", "Bat Wings free flaps not mistaken for MP rests");
 }
 

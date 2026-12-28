@@ -749,6 +749,38 @@ int smmDFCLiveConsumableOwned(item it) {
 	return max(0, inv - smmDFCLiveProtectedCopiesFor(it, inv));
 }
 
+// r29564 chooses the more plentiful ingredient, breaking ties by cached
+// price. Only the fenced native choice may be submitted. Never price a buy
+// over a usable substitute when the native choice would consume a hold.
+item smmDFCResolveFrom(item ing, item alt, int need, int owned, int other, int spare, int otherSpare, item nativeChoice) {
+	if (alt == $item[none]) return ing;
+	item chosen = owned > other ? ing : other > owned ? alt : nativeChoice;
+	if (chosen != ing && chosen != alt) return $item[none];
+	if ((chosen == ing ? spare : otherSpare) < need && max(spare, otherSpare) >= need) return $item[none];
+	return chosen;
+}
+
+int [item] smmDFCResolvedInputs(item product) {
+	int [item] inputs = smmCraftInputs(product);
+	int [item] resolved;
+	foreach ing, n in inputs {
+		item alt = smmCraftAlternative(ing);
+		item chosen = ing;
+		if (alt != $item[none]) {
+			int [item] nativeInputs = get_ingredients(product);
+			item nativeChoice = nativeInputs[alt] == n ? alt : nativeInputs[ing] == n ? ing : $item[none];
+			chosen = smmDFCResolveFrom(ing, alt, n, item_amount(ing), item_amount(alt),
+				smmDFCLiveConsumableOwned(ing), smmDFCLiveConsumableOwned(alt), nativeChoice);
+			if (chosen == $item[none]) {
+				clear(resolved);
+				return resolved;
+			}
+		}
+		resolved[chosen] += n;
+	}
+	return resolved;
+}
+
 boolean smmDFCLivePostBuyConsumable(item it, int toBuy, int needed) {
 	if (needed <= 0) return true;
 	if (it == $item[none]) return false;
@@ -791,25 +823,29 @@ boolean smmDFCRefreshEffects() {
 	return true;
 }
 
-boolean smmDFCFencedInputs(item product, int qty) {
+boolean smmDFCInputsMatch(int [item] expected, int [item] actual) {
+	if (count(expected) == 0 || count(actual) != count(expected)) return false;
+	foreach ing, n in expected if (n <= 0 || actual[ing] != n) return false;
+	return true;
+}
+
+boolean smmDFCFencedInputs(item product, int qty, int [item] expected) {
 	SmmDFCPools p = smmDFCReadPools();
 	if (!smmDFCMethodSafe(product, p) || qty != smmDFCRecipeYield(product, my_class())) return false;
-	int [item] inputs = smmCraftInputs(product);
-	int [item] nativeInputs = get_ingredients(product);
-	if (count(inputs) == 0 || count(nativeInputs) != count(inputs)) return false;
-	foreach ing, n in inputs if (item_amount(ing) < n || nativeInputs[ing] != n) return false;
+	if (!smmDFCInputsMatch(expected, get_ingredients(product))) return false;
+	foreach ing, n in expected if (item_amount(ing) < n) return false;
 	return true;
 }
 
 // Check 0-turn free creatability under the exact same autoSatisfyWith* fence
 // used by smmDFCFencedCreate() so preflight never disagrees with create().
-boolean smmDFCFencedCreatableFree(int qty, int turnsExpected, item product) {
+boolean smmDFCFencedCreatableFree(int qty, int turnsExpected, item product, int [item] expected) {
 	if (qty < 1 || turnsExpected < 1 || product == $item[none]) return false;
 	string [string] saved;
 	smmDFCSaveFence(saved);
 	try {
 		foreach prop in saved set_property(prop, smmDBuyFenceValue(prop));
-		return smmDFCFencedInputs(product, qty) && creatable_turns(product, qty, false) == turnsExpected
+		return smmDFCFencedInputs(product, qty, expected) && creatable_turns(product, qty, false) == turnsExpected
 			&& creatable_turns(product, qty, true) == 0
 			&& creatable_amount(product) >= qty;
 	} finally {
@@ -819,13 +855,13 @@ boolean smmDFCFencedCreatableFree(int qty, int turnsExpected, item product) {
 
 // Create with all automatic buying and closet/storage/stash pulls disabled so
 // KoLmafia can never spend unbudgeted Meat or touch protected copies.
-boolean smmDFCFencedCreate(int qty, item product) {
+boolean smmDFCFencedCreate(int qty, item product, int [item] expected) {
 	if (qty < 1 || product == $item[none]) return false;
 	string [string] saved;
 	smmDFCSaveFence(saved);
 	try {
 		foreach prop in saved set_property(prop, smmDBuyFenceValue(prop));
-		if (!smmDFCRefreshEffects() || !smmDFCFencedInputs(product, qty) || creatable_turns(product, qty, true) != 0) return false;
+		if (!smmDFCRefreshEffects() || !smmDFCFencedInputs(product, qty, expected) || creatable_turns(product, qty, true) != 0) return false;
 		return create(qty, product);
 	} finally {
 		foreach prop, value in saved set_property(prop, value);
@@ -841,7 +877,7 @@ int smmDFCMeatReserve() {
 	return max(smmDSettingInt("meatReserve"), smmSpendMeatReserve());
 }
 
-string smmDFCIo(string op, string arg1, string arg2) {
+string smmDFCIo(string op, string arg1, string arg2, int [item] expected) {
 	if (smmDTestMode) {
 		if (smmDFCTestIo == "") abort("smmDFCIo: test called '" + op + "' with no stand-in");
 		return call string smmDFCTestIo(op, arg1, arg2);
@@ -895,12 +931,12 @@ string smmDFCIo(string op, string arg1, string arg2) {
 		string [int] parts = split_string(arg2, ":");
 		int qty = count(parts) >= 1 ? parts[0].to_int() : 0;
 		int turnsExpected = count(parts) >= 2 ? parts[1].to_int() : 1;
-		return smmDFCFencedCreatableFree(qty, turnsExpected, it).to_string();
+		return smmDFCFencedCreatableFree(qty, turnsExpected, it, expected).to_string();
 	}
 	case "create": {
 		item it = smmDFCParseItemArg(arg1);
 		int qty = arg2.to_int();
-		return smmDFCFencedCreate(qty, it).to_string();
+		return smmDFCFencedCreate(qty, it, expected).to_string();
 	}
 	}
 	abort("smmDFCIo: unknown operation " + op);
@@ -908,6 +944,11 @@ string smmDFCIo(string op, string arg1, string arg2) {
 }
 
 // ---------------------------------------------------------------------------
+string smmDFCIo(string op, string arg1, string arg2) {
+	int [item] empty;
+	return smmDFCIo(op, arg1, arg2, empty);
+}
+
 // Live candidate discovery & Pricegun-validated scoring
 
 // Local-only quick price for Stage 1 pre-filtering (0 live mall_price() calls).
@@ -953,7 +994,7 @@ SmmDFCCandidate smmDFCEvaluateLive(
 	cand.yieldQty = yieldQty;
 	cand.turnsPerCraft = turnsPerCraft;
 
-	int [item] recipe = smmCraftInputs(product);
+	int [item] recipe = smmDFCResolvedInputs(product);
 	if (count(recipe) == 0) { cand.reason = "no ingredients"; return cand; }
 
 	// Pricegun market check on the output product first.
@@ -1126,7 +1167,7 @@ boolean smmDFCHasAnyFeasibleLane(SmmDFCPools pools, boolean canBuy) {
 		if (mode == "" || smmDFCIntercepted(ct, x)) continue;
 		if (smmDFCModeRemaining(pools, mode) < smmDFCBaseTurns(ct, cook, mix, knoll_available())) continue;
 		if (!smmDFCHasRecipePrereqsFrom(ct, p.ownedSkills, p.hasRange, p.hasCocktailKit, p.hasHammer, p.hasPliers)) continue;
-		int [item] recipe = smmCraftInputs(it);
+		int [item] recipe = smmDFCResolvedInputs(it);
 		boolean feasible = count(recipe) > 0;
 		foreach ing, qty in recipe {
 			if (smmDFCLiveConsumableOwned(ing) >= qty) continue;
@@ -1258,7 +1299,7 @@ SmmDFCCandidate smmDFCSelectBest(
 		if (!smmDFCHasRecipePrereqsFrom(ct, prereqs.ownedSkills, prereqs.hasRange, prereqs.hasCocktailKit, prereqs.hasHammer, prereqs.hasPliers)) continue;
 		int turns = smmDFCBaseTurns(ct, freeCookIntrinsic, freeMixIntrinsic, knoll);
 		if (turns <= 0 || smmDFCModeRemaining(pools, mode) < turns) continue;
-		int [item] recipe = smmCraftInputs(it);
+		int [item] recipe = smmDFCResolvedInputs(it);
 		if (count(recipe) == 0) continue;
 		int y = smmDFCRecipeYield(it, playerClass);
 		int outQuick = smmDFCQuickPrice(it, false);
@@ -1494,14 +1535,14 @@ SmmDFCResult smmDFCProcess(string taskId, boolean simulate) {
 			string prodId = choice.product.to_int().to_string();
 
 			// Confirm exact base turn cost and zero paid turns right before crafting.
-			if (smmDFCIo("creatable_free", prodId, choice.yieldQty + ":" + choice.turnsPerCraft) != "true") {
+			int [item] required;
+			foreach i, ip in choice.ingredients required[ip.it] += ip.needed;
+			if (smmDFCIo("creatable_free", prodId, choice.yieldQty + ":" + choice.turnsPerCraft, required) != "true") {
 				smmDFCNote(taskId, "recipe is no longer a verified 0-turn free craft: " + choice.product + "; skipping candidate");
 				failedProducts[choice.product] = true;
 				continue;
 			}
 
-			int [item] required;
-			foreach i, ip in choice.ingredients required[ip.it] += ip.needed;
 			int [item] physicalBefore;
 			foreach ing, n in required {
 				physicalBefore[ing] = smmDFCIo("inv", ing.to_int().to_string(), "").to_int();
@@ -1518,7 +1559,7 @@ SmmDFCResult smmDFCProcess(string taskId, boolean simulate) {
 			int invBefore = smmDFCIo("inv", prodId, "").to_int();
 			int advBefore = smmDFCIo("adv", "", "").to_int();
 
-			boolean ok = smmDFCIo("create", prodId, choice.yieldQty.to_string()) == "true";
+			boolean ok = smmDFCIo("create", prodId, choice.yieldQty.to_string(), required) == "true";
 
 			SmmDFCPools afterPools = smmDFCReadPools();
 			int invAfter = smmDFCIo("inv", prodId, "").to_int();

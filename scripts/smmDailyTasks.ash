@@ -2176,7 +2176,9 @@ void smmDTAuditBody() {
 	// general charges once across all three recipe families.
 	int craftLeft = smmDFCAuditRemaining();
 	if (craftLeft > 0) {
-		print("&nbsp;&nbsp;Free crafting: " + craftLeft + " charges remaining before recipe and adventure checks; owner free.crafts");
+		boolean craftFailed = get_property("_smm.daily.failed.free.crafts") == smmDEpoch();
+		print("&nbsp;&nbsp;Free crafting: " + craftLeft + " charges remaining before recipe and adventure checks; owner free.crafts; "
+			+ smmDailyResourceState(0, craftLeft, "", "", "free.crafts", craftFailed));
 		open += 1;
 		unvalued += 1;
 	}

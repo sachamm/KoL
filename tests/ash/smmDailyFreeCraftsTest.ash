@@ -21,6 +21,21 @@ void same(string got, string want, string what) {
 // 1. Pool math and mode separation
 
 void testSources() {
+	SmmDFCPools loggedOut = smmDFCReadPools();
+	check(!loggedOut.inconsistent && loggedOut.cornerCutter == 0, "logged-out counters agree with native aggregates at zero adventures");
+	item primary = $item[ketchup];
+	item alternate = $item[catsup];
+	item chosen = smmDFCResolveFrom(primary, alternate, 1, 0, 2, 0, 1, alternate);
+	check(chosen == alternate, "owned-only alternate avoids a purchase");
+	int [item] expected;
+	expected[chosen] = 1;
+	int [item] actual = {$item[catsup]:1};
+	check(smmDFCInputsMatch(expected, actual), "native selection matches resolved alternate");
+	clear(actual);
+	actual[primary] = 1;
+	check(!smmDFCInputsMatch(expected, actual), "substitution drift after pricing refused");
+	check(smmDFCResolveFrom(primary, alternate, 1, 2, 1, 0, 1, primary) == $item[none], "do not consume a protected native choice");
+
 	SmmDFCPools blocked;
 	blocked.wand = 1;
 	blocked.pliers = 10;
