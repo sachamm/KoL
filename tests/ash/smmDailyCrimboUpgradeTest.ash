@@ -376,27 +376,34 @@ void testPassiveOutfitAndFreeKills() {
 		&& fightSrc.contains_text("fightMacro = \"if hasskill \" + bullseye.to_int() + \";skill \" + bullseye.to_int() + \";endif;\" + fightMacro;"),
 		"Bullseye is restricted to paid combat with the normal killing macro as fallback");
 
-	// 7. Heartstone: BOOM free-kill routing, accessory handling, codpiece exclusion, and safe physical-only heart stealing (#727)
-	boolean [string] noSkip;
-	boolean [string] skipBoom; skipBoom["Heartstone: BOOM"] = true;
-	check(smmDCLHeartstoneBoomOk(noSkip, true, 0, 1) && smmDCLHeartstoneBoomOk(noSkip, true, 4, 1)
-		&& !smmDCLHeartstoneBoomOk(noSkip, true, 5, 1) && !smmDCLHeartstoneBoomOk(noSkip, false, 0, 1)
-		&& !smmDCLHeartstoneBoomOk(noSkip, true, 0, 0) && !smmDCLHeartstoneBoomOk(skipBoom, true, 0, 1),
-		"smmDCLHeartstoneBoomOk gates BOOM on unlock, limit 5, wearable copy outside codpiece, and skip set");
-	string boomSpec = smmDCLCombatMaxSpec("hot", true, true, "Heartstone: BOOM", false,
-		true, true, false, true, true, true, true, true, true, true, false);
-	check(boomSpec.contains_text("+equip Heartstone")
-		&& boomSpec.contains_text("+equip combat lover's locket")
-		&& boomSpec.contains_text("1000 hot resistance 3 max")
-		&& !boomSpec.contains_text("+equip Lil' Doctor&trade; bag"),
-		"Heartstone: BOOM combat spec hard-equips Heartstone alongside locket and elemental resistance");
-	string boomMacro = smmDCLFreeKillMacro("Heartstone: BOOM");
-	check(boomMacro == "if hasskill 7586;skill 7586;endif;" && smmDCLFreeKillMacroOk(boomMacro) && !boomMacro.contains_text("attack"),
-		"Heartstone: BOOM free-kill macro uses skill 7586 with no paid fallback");
+	// 7. Heartstone: BOOM costs its turn (#766), so crimbo.freekills never picks, arms or dresses for it
+	check(!fightSrc.contains_text("\"Heartstone: BOOM\""), "no labyrinth code routes Heartstone: BOOM as a free kill");
+	check(smmDCLNextFreeKill(true, 10000.0, 4592.0) != "Heartstone: BOOM" && smmDCLNextFreeKill(false, 10000.0, 4592.0) != "Heartstone: BOOM",
+		"smmDCLNextFreeKill never selects Heartstone: BOOM");
+	check(!smmDCLFreeKillMacro("Heartstone: BOOM").contains_text("7586") && !smmDCLFreeKillReadyNow("Heartstone: BOOM"),
+		"there is no Heartstone: BOOM free-kill macro, and it is never ready");
+	check(!smmDCLCombatMaxSpec("hot", true, true, "Heartstone: BOOM", false,
+		true, true, false, true, true, true, true, true, true, true, false).contains_text("+equip Heartstone"),
+		"the free-kill outfit does not force the Heartstone on");
+	// (turns, adventures) of a finished room: free, paid with the thumb ring's refund, paid
+	check(!smmDCLFreeKillPaidFrom(0, 0) && smmDCLFreeKillPaidFrom(1, 0) && smmDCLFreeKillPaidFrom(1, 1) && smmDCLFreeKillPaidFrom(0, 1),
+		"a room is free only when neither turns nor adventures moved");
+	check(!smmDCLFreeKillPaidFrom(0, -1), "adventures gained in a zero-turn win do not make it paid");
+	check(smmDCLRoomLootEvFrom(6000.0, 1500.0, 0.0) == 4500.0 && smmDCLRoomLootEvFrom(6000.0, 1500.0, 200.0) == 4700.0 && smmDCLRoomLootEvFrom(1000.0, 1500.0, 0.0) == 0.0,
+		"the room's modelled loot takes the pickaxe chance and heal cost back out of the EV that chose it");
+	string freeLine = smmDCLFreeKillLineFrom(false, 0, 0, "Shattering Punch", "Unwashed Soul", "-578,-593", "The Gazebo", 6000.0, 4500.0, 1200.0);
+	string paidLine = smmDCLFreeKillLineFrom(true, 1, 0, "Shattering Punch", "Unwashed Soul", "-578,-593", "The Gazebo", 6000.0, 4500.0, 1200.0);
+	check(freeLine == "free kill (Shattering Punch) vs Unwashed Soul at -578,-593 (The Gazebo); chosen at EV 6000, Meat and items 1200 against 4500 modelled", freeLine);
+	check(paidLine.starts_with("paid victory (Shattering Punch, 1 turns, 0 adventures) vs ") && !paidLine.contains_text("free kill"), paidLine);
+	int paidAt = fightSrc.index_of("if (fkPaid) {");
+	check(paidAt > 0 && fightSrc.substring(paidAt, paidAt + 400).contains_text("unexpected paid turn spent during free kill")
+		&& fightSrc.substring(paidAt, paidAt + 400).contains_text("break;") && fightSrc.index_of("kills += 1;", paidAt) > paidAt,
+		"an unexpected paid turn still stops crimbo.freekills at once, before it counts as a kill");
+	string punchMacro = smmDCLFreeKillMacro("Shattering Punch");
 	string steal = "if hasskill 7585;skill 7585;endif;";
-	check(smmDCLFreeKillCombatMacro(boomMacro, steal, true) == steal + boomMacro
-		&& smmDCLFreeKillCombatMacro(boomMacro, steal, false) == boomMacro
-		&& smmDCLFreeKillCombatMacro(boomMacro, "", true) == boomMacro,
+	check(smmDCLFreeKillCombatMacro(punchMacro, steal, true) == steal + punchMacro
+		&& smmDCLFreeKillCombatMacro(punchMacro, steal, false) == punchMacro
+		&& smmDCLFreeKillCombatMacro(punchMacro, "", true) == punchMacro,
 		"crimbo.freekills prepends Steal Monster's Heart only in safe physical rooms");
 }
 

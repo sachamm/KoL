@@ -1103,7 +1103,7 @@ void main() {
 		"settled marker after finally budget settlement never double-charges budgetSpent");
 	smmDTestEpoch = prevBudgetEpoch;
 
-	// #727: Heartstone BOOM (5 free kills/day) and post-unlock TAPE heart-stealing
+	// #727: Heartstone BOOM (5 certain kills a day, each for its turn, #766) and post-unlock TAPE heart-stealing
 	check(smmHAllUnlocked(kSmmHWords) && !smmHAllUnlocked("BOOM|GONE|STUN|LUCK|BUDS") && !smmHAllUnlocked(""),
 		"smmHAllUnlocked requires all 6 unlock prefs confirmed true");
 	check(smmHTapeEnabled("") && smmHTapeEnabled("true") && !smmHTapeEnabled("false") && !smmHTapeEnabled("FALSE"),
@@ -1134,16 +1134,12 @@ void main() {
 	check(smmHStealMacroFor(true, $monster[giant sandworm], smmHWantedWithTape("T", kSmmHWords, "", true), "") == stealExpected,
 		"equipped Heartstone steals middle letter A of giant sandworm for TAPE");
 	// Heartstone: BOOM gating (unlocked/locked, limit 5, codpiece exclusion, macro ref)
-	check(smmHBoomRemaining(false, 0, 1) == 0 && !smmHBoomAvailable(false, 0, 1),
+	check(smmHBoomRemaining(false, 0, 1) == 0,
 		"locked Heartstone: BOOM reports 0 remaining");
-	check(smmHBoomRemaining(true, 0, 0) == 0 && !smmHBoomAvailable(true, 0, 0),
+	check(smmHBoomRemaining(true, 0, 0) == 0,
 		"Heartstone held in Eternity Codpiece (wearable 0) cannot use BOOM");
 	check(smmHBoomRemaining(true, 0, 1) == 5 && smmHBoomRemaining(true, 4, 1) == 1 && smmHBoomRemaining(true, 5, 1) == 0 && smmHBoomRemaining(true, 7, 1) == 0,
 		"Heartstone: BOOM enforces the 5/day limit");
-	check(smmHBoomReady(true, 0, true, 0, 0) && !smmHBoomReady(true, 5, true, 0, 0) && !smmHBoomReady(true, 0, false, 0, 0) && !smmHBoomReady(false, 0, true, 0, 0),
-		"smmHBoomReady requires unlocked, worn accessory, <5 uses, and MP");
-	check(smmHBoomMacro() == "if hasskill 7586;skill 7586;endif;",
-		"Heartstone: BOOM macro uses numeric skill ID 7586");
 	check(smmHSkillMacroRef(to_skill(7586)) == "7586" && smmHSkillMacroRef($skill[Shattering Punch]) == "Shattering Punch",
 		"smmHSkillMacroRef uses numeric ID for Heartstone skills and name for standard skills");
 	PrioritySkillRecord boomRec = smmHeartstoneBoomRecord(true, 2, 1, false, false, true);
@@ -1156,6 +1152,18 @@ void main() {
 		"smmHeartstoneBoomRecord respects codpiece exclusion, in-combat worn check, and unlock state");
 	check(smmConsultGuaranteedKill($monster[fluffy bunny], to_skill(7586)) && !smmConsultGuaranteedKill($monster[Naughty Sorceress], to_skill(7586)),
 		"smmConsultGuaranteedKill recognizes Heartstone: BOOM on normal monsters only");
+	// #766: BOOM costs its turn, so it is a certain kill but never a free one.
+	boolean boomFree = false; boolean boomCertain = false; int freeSources = 0;
+	foreach i, psr in smmFreeKillSkillData() { freeSources += 1; if (psr.theSkill == to_skill(7586)) boomFree = true; }
+	foreach i, psr in smmInstaKillSkillData() if (psr.theSkill == to_skill(7586)) boomCertain = true;
+	check(!boomFree && boomCertain && count(smmInstaKillSkillData()) == freeSources + 1,
+		"the insta-kill table is the free kills plus Heartstone: BOOM");
+	check(smmChooseInstaKillSkill().theSkill != to_skill(7586), "a caller that wants a free kill is never handed Heartstone: BOOM");
+	string consultSrc = file_to_buffer("scripts/smmConsult.ash").to_string();
+	foreach i, fn in string [int] { 0: "int smmInstaKillsAvailable()", 1: "PrioritySkillRecord smmChooseInstaKillSkill()" } {
+		int at = consultSrc.index_of(fn);
+		check(at > 0 && consultSrc.substring(at, consultSrc.index_of("\n}", at)).contains_text("smmFreeKillSkillData()"), fn + " reads the free kills only");
+	}
 
 	// Reset test properties modified by the reconciliation and D3 scenarios.
 	smmDSet("smm.daily.completionTurns", "");

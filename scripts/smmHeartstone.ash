@@ -119,7 +119,7 @@ string smmHUnconfirmedOf(string unlocked, string spelled) {
 // What a word unlocks (the skill's description on skillz.php and the KoL wiki).
 string smmHSkillText(string word) {
 	switch (word.to_upper_case()) {
-		case "BOOM": return "a kill, 5 a day";
+		case "BOOM": return "a kill that costs its turn, 5 a day";
 		case "GONE": return "a 50-turn banish, 5 a day";
 		case "STUN": return "a stun, 5 a day";
 		case "LUCK": return "Lucky!, once a day";
@@ -226,24 +226,12 @@ string smmHWantedWithTape(string letters, string unlocked, string spelled, boole
 	return "";
 }
 
-// Pure Heartstone: BOOM (5 free kills/day, skill 7586) gating helpers (#727).
+// Heartstone: BOOM (skill 7586) kills for certain 5 times a day, but each kill
+// costs its turn: it is not a free kill (#766).
 // wearable excludes copies held in The Eternity Codpiece (smmWearableAmount).
 int smmHBoomRemaining(boolean unlocked, int used, int wearable) {
 	if (!unlocked || wearable < 1) return 0;
 	return max(0, kSmmHBoomLimit - max(0, used));
-}
-
-boolean smmHBoomAvailable(boolean unlocked, int used, int wearable) {
-	return smmHBoomRemaining(unlocked, used, wearable) > 0;
-}
-
-boolean smmHBoomReady(boolean unlocked, int used, boolean worn, int mp, int mpCost) {
-	return unlocked && worn && max(0, used) < kSmmHBoomLimit && mp >= max(0, mpCost);
-}
-
-string smmHBoomMacro() {
-	int id = smmHSkillId("BOOM");
-	return "if hasskill " + id + ";skill " + id + ";endif;";
 }
 
 // KoLmafia's Heartstone skill names use placeholders ("Heartstone: %kill"),

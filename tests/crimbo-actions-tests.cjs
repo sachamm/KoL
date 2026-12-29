@@ -78,6 +78,16 @@ test('#750: setup, failed banish, free win on normal path, and adventure gains',
     assert.equal(partial.staleUnder10, null);
 });
 
+test('#766: a free-kill room that spends a turn is a paid victory, refunded adventure or not', () => {
+    for (const [spent, adv, freeWins, fights, freeDiamonds] of [[0, 0, 1, 0, 1], [1, 0, 0, 1, 0], [1, 1, 0, 1, 0]]) {
+        const f = fixture();
+        f.visit('freekill', '-578,-593', spent, 'Hell diamond:1', 'collected', { adv });
+        const d = f.join();
+        assert.deepEqual([d.turns, d.fights, d.evidence.freeWins, d.evidence.freeDiamonds, d.evidence.paidDiamonds, d.evidence.adventuresSpent],
+            [spent, fights, freeWins, freeDiamonds, 1 - freeDiamonds, adv], spent + ' turns, ' + adv + ' adventures');
+    }
+});
+
 test('#750: incomplete, corrupt and conflicting actions never establish a comparison', () => {
     const f = fixture();
     f.visit('vein', '1,2', 1, 'Hell diamond:4');

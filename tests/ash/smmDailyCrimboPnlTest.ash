@@ -298,6 +298,39 @@ void main() {
 	float fkPerTurn = (lab.value + 648.0 + 2 * 1900000.0) / 5;
 	check(fkOnlyLab.fights == 0 && fkOnlyLab.freeKills == 1 && fkOnlyLab.turns == 5 && smmDCPnlHasRooms(fkOnlyLab)
 		&& fkOnlyLines[1].contains_text("; " + round(fkPerTurn) + " a turn against the floor"), "free kills alone: " + fkOnlyLines[1]);
+	// #766: a "free kill" that spent a turn is a paid victory. (turns, adventures) of
+	// (0,0), (1,0) with the thumb ring's refund, and (1,1): the turn decides.
+	SmmDCLTurn [string] boomLog;
+	foreach key, t in log boomLog[key] = t;
+	int [string] boomObserved;
+	foreach key, t in log boomObserved[key] = t.kind == "skip" ? 0 : 1;
+	foreach i, spent in int [int] { 0: 0, 1: 1, 2: 1 } {
+		SmmDCLTurn k = turn("freekill", "10,-12", "physical", "Hell diamond:1");
+		k.outcome = "collected"; k.expectedEV = 2000.0; k.realizedValue = 1000.0 * (i + 1);
+		boomLog[epoch + "|" + (200 + i) + "|10,-12"] = k;
+		boomObserved[epoch + "|" + (200 + i) + "|10,-12"] = spent;
+	}
+	SmmDCPnlLab boomLab = smmDCPnlLabFrom(boomLog, epoch, pe, 5175.0, boomObserved);
+	check(boomLab.freeKills == 1 && boomLab.paidKills == 2 && boomLab.fights == 0 && boomLab.turns == lab.turns + 2,
+		"free and paid outcomes apart: " + boomLab.freeKills + "/" + boomLab.paidKills + "/" + boomLab.turns);
+	check(boomLab.freeGems["physical"] == 1 && boomLab.freeValue == 1000.0 && boomLab.freeModel == 2000.0 && boomLab.fightValue == 6000.0 && boomLab.fightModel == 6000.0,
+		"a paid victory's loot is not free loot: " + boomLab.freeGems["physical"] + "/" + boomLab.freeValue + "/" + boomLab.fightValue);
+	string [int] boomLines = smmDCPnlLines(epoch, boomLab, pe, 5175.0, noGarbo, roomValues, 0, 0);
+	check(boomLines[1].contains_text("2 veins, 2 paid victories), ") && boomLines[1].contains_text(" pile and vein turns under it)"), boomLines[1]);
+	check(boomLines[3] == "rooms: 0 fights and 1 free kills, 2 paid victories; Meat and items worth 6000 (Meat 0) against 6000 modelled (without a turn 1000 against 2000, paid 5000 against 4000); 0 Crimbonium pickaxes", boomLines[3]);
+	// 28 Dec: four free kills, then one that spent a turn with the adventure refunded
+	SmmDCLTurn [string] dayLog; int [string] dayObserved;
+	for i from 1 to 5 {
+		string key = epoch + "|" + (i < 5 ? 300 : 301) + "|-578,-593" + (i > 1 && i < 5 ? "|" + i : "");
+		SmmDCLTurn k = turn("freekill", "-578,-593", "physical", ""); k.outcome = "collected";
+		dayLog[key] = k; dayObserved[key] = i < 5 ? 0 : 1;
+	}
+	SmmDCPnlLab dayLab = smmDCPnlLabFrom(dayLog, epoch, pe, 5175.0, dayObserved);
+	check(count(dayLog) == 5 && dayLab.freeKills == 4 && dayLab.paidKills == 1 && dayLab.turns == 1
+		&& smmDCPnlLines(epoch, dayLab, pe, 5175.0, noGarbo, roomValues, 0, 0)[3].starts_with("rooms: 0 fights and 4 free kills, 1 paid victory; "),
+		"28 Dec reads 4 free kills, 1 paid victory");
+	SmmDCLTurn [string] paidOnlyLog; paidOnlyLog[epoch + "|301|-578,-593"] = dayLog[epoch + "|301|-578,-593"];
+	check(smmDCPnlHasRooms(smmDCPnlLabFrom(paidOnlyLog, epoch, pe, 5175.0, dayObserved)), "a paid victory alone still gets a rooms line");
 	// the per-turn figure prices pickaxes on the gems' 0.7 x basis when a sale value is given; the rooms line keeps the market worth
 	float [string] roomSaleValues = { "Crimbonium pickaxe": 1330000.0 };
 	string [int] saleRoomLines = smmDCPnlLines(epoch, roomLab, pe, 5175.0, noGarbo, roomValues, roomSaleValues, 0, 0);

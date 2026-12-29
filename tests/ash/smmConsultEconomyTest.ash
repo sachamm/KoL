@@ -20,13 +20,30 @@ void main() {
  check(smmConsultPageMonsterHP("no stats here")==-1 && smmConsultPageMonsterHP("<p>HP: 12, Atk: 1, Def: 1, Type: beast</p>")==12,"damage parsing reads only what the page says, -1 when it says nothing");
  check(smmConsultPageMonsterHP("<script>var monsterstats = {\"hp\":\"0\",\"def\":\"5\",\"off\":\"6\"};</script>")==0,"a page that shows 0 HP says 0, not nothing");
  check(smmConsultRealHP(-1,0,50)==0 && smmConsultRealHP(-1,-1,50)==50 && smmConsultRealHP(7,0,50)==7,"a 0 HP reading is kept as the last real HP; only no reading at all falls back to KoLmafia's figure");
- DamageRecord [int] bats=expectedDamageDoneAfterBuffs($skill[Summon Cauldron of Bats]);
- check(count(bats)==1 && bats[0].damage==5*my_level() && bats[0].damageTypes==2,"Cauldron uses both published damage components without speculative group or bonus damage");
+ // #766: a skill KoL offers once a fight stopped the kill loop on its second round (2026-12-28).
+ foreach sk in $skills[Summon Cauldron of Bats, Launch spikolodon spikes, McHugeLarge Avalanche] {
+	ActionRecord once; once.skillToUse=sk;
+	foreach i,action in string [int] {0:macroForAction(once),1:"skill "+sk.to_int(),2:"skill "+sk.to_lower_case()+";attack"} {
+		string sent=smmConsultLoopMacro(loopFoe,"BS",19,action);
+		check(!sent.contains_text("goto ") && !sent.contains_text("mark ") && !sent.contains_text("repeat")
+			&& sent==aborts+"if hasskill "+sk.to_int()+";"+action+";endif;",sk+" is sent once behind the abort lines, never looped: "+sent);
+	}
+	check(smmConsultLoopMacro(loopFoe,"ESC",0,macroForAction(once),false)=="",sk+" is not sent with no rounds left");
+	check(count(expectedDamageDoneAfterBuffs(sk))==0,sk+" has no damage model, so no plan can count on repeated casts");
+ }
+ ActionRecord geyser; geyser.skillToUse=$skill[Saucegeyser];
+ check(smmConsultLoopMacro(loopFoe,"BS",19,macroForAction(geyser)).contains_text(";goto BS;"),"an ordinary spell still loops");
+ check(smmConsultOnceSkillIn("skill Saucegeyser;")==$skill[none] && smmConsultOnceSkillIn("attack;")==$skill[none],"only the once-a-fight skills are held out of loops");
+ string consultSrc=file_to_buffer("scripts/smmConsult.ash").to_string();
+ int attackAt=consultSrc.index_of("ActionRecord defaultAttack(monster foe, int monsterHP)");
+ int attackEnd=consultSrc.index_of("boolean smmConsultDamageSufficient(",attackAt);
+ check(attackAt>0 && attackEnd>attackAt && !consultSrc.substring(attackAt,attackEnd).contains_text("$skill[Summon Cauldron of Bats]")
+	&& !consultSrc.substring(attackAt,attackEnd).contains_text("$skill[Launch spikolodon spikes]"),"the repeated default attack never picks a once-a-fight skill");
  SmmRPResource [string] batResources;
  batResources["bat.cauldron"]=new SmmRPResource("bats",2,true,"");
  batResources["mp.current"]=new SmmRPResource("MP",100,true,"");
  SmmRPReservation [int] batHolds; batHolds[0]=new SmmRPReservation("bat.cauldron","another.task",1);
- check(smmConsultSpellBudget($skill[Summon Cauldron of Bats],1,100,"consult.test",batResources,batHolds) && !smmConsultSpellBudget($skill[Summon Cauldron of Bats],2,100,"consult.test",batResources,batHolds),"a repeated Cauldron kill obeys another task's native charge hold");
+ check(smmConsultSpellBudget($skill[Summon Cauldron of Bats],1,100,"consult.test",batResources,batHolds) && !smmConsultSpellBudget($skill[Summon Cauldron of Bats],2,100,"consult.test",batResources,batHolds),"a Cauldron cast obeys another task's native charge hold");
  SmmRPResource [string] resources;
  int castCost=mp_cost($skill[Saucestorm]);
  resources["mp.current"]=new SmmRPResource("MP",castCost*3,true,"");
