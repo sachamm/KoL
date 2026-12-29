@@ -1,6 +1,6 @@
 // Offline tests for Baseball Diamond 9-monster lineup builder (#726):
 // recruitment, Curveball/Scorcher slot ordering (final 3-4 slots),
-// Eternity Codpiece safety, accessory displacement guards, and all 3 daily
+// Eternity Codpiece safety, off-hand displacement guards (#767), and all 3 daily
 // innings executing through the existing IoTM route worker.
 import <smmIotmRoute.ash>
 
@@ -29,6 +29,18 @@ string [int] simulateLineup(string [int] sequence) {
 			lineup[count(lineup)] = sequence[i];
 	}
 	return lineup;
+}
+
+// A stand-in off-hand for the swap and restore checks. Like KoL's own swap, a
+// refused item can leave the off-hand empty.
+item fakeOffhand;
+boolean [item] fakeRefuses;
+int fakeEquips;
+boolean fakeEquipOffhand(item it) {
+	fakeEquips += 1;
+	if (fakeRefuses[it]) { fakeOffhand = $item[none]; return false; }
+	fakeOffhand = it;
+	return true;
 }
 
 void main() {
@@ -92,7 +104,7 @@ void main() {
 	check(!smmBaseballIsCurveballEligible($monster[Embering Hulk]), "uncopyable Embering Hulk is not Curveball-eligible");
 	check(!smmBaseballIsCurveballEligible($monster[none]), "none is not Curveball-eligible");
 
-	// --- 3. Accessory displacement guard --------------------------------------
+	// --- 3. Off-hand displacement guard -----------------------------------------
 	float budget0 = smmBaseballSlotBudget(0, 0, 2000);
 	float budget8 = smmBaseballSlotBudget(8, 0, 2000);
 	check(budget0 > 600 && budget0 < 700, "amortized budget for 9 slots across 3 innings is ~667 Meat: " + budget0);
@@ -100,43 +112,68 @@ void main() {
 	check(smmBaseballSlotBudget(9, 0, 2000) == 0.0 && smmBaseballSlotBudget(0, 3, 2000) == 0.0,
 		"zero budget when lineup is full or all 3 innings are spent");
 
+	check(to_slot($item[Baseball Diamond]) == $slot[off-hand], "KoLmafia puts Baseball Diamond in the off-hand");
+	slot offhand = $slot[off-hand];
 	item [slot] worn;
-	float [slot] loss;
-	worn[$slot[acc1]] = $item[mafia thumb ring]; loss[$slot[acc1]] = 0;
-	worn[$slot[acc2]] = $item[The Eternity Codpiece]; loss[$slot[acc2]] = 0;
-	worn[$slot[acc3]] = $item[none]; loss[$slot[acc3]] = 0;
-	check(smmBaseballBestSlot(worn, loss, 667, $item[none]) == $slot[acc3], "empty accessory slot is chosen with zero displacement");
+	worn[$slot[weapon]] = $item[June cleaver];
+	check(smmBaseballBestSlot(worn, 0, 667, $item[none]) == offhand, "an empty off-hand beside a one-handed weapon is chosen");
+	worn[$slot[weapon]] = $item[none];
+	check(smmBaseballBestSlot(worn, 0, 667, $item[none]) == offhand, "bare hands leave the off-hand free");
+	worn[$slot[weapon]] = $item[25-meat staff];
+	check(smmBaseballBestSlot(worn, 0, 667, $item[none]) == $slot[none], "a two-handed weapon leaves no off-hand for the Diamond");
+	worn[$slot[weapon]] = $item[June cleaver];
+	check(smmBaseballBestSlot(worn, 0, 0, $item[none]) == $slot[none], "no budget means no recruitment");
 
-	worn[$slot[acc3]] = $item[Baseball Diamond];
-	check(smmBaseballBestSlot(worn, loss, 667, $item[none]) == $slot[acc3], "already-worn Baseball Diamond reuses its slot");
-	check(smmBaseballWornSlot(worn) == $slot[acc3], "smmBaseballWornSlot locates an already-equipped Baseball Diamond");
+	// Accessories no longer matter: three protected ones do not block the off-hand.
+	worn[$slot[acc1]] = $item[mafia thumb ring];
+	worn[$slot[acc2]] = $item[The Eternity Codpiece];
+	worn[$slot[acc3]] = $item[lucky gold ring];
+	check(smmBaseballBestSlot(worn, 0, 667, $item[none]) == offhand, "full accessory slots do not block an off-hand");
+
+	worn[offhand] = $item[Baseball Diamond];
+	check(smmBaseballBestSlot(worn, 0, 667, $item[none]) == offhand, "already-worn Baseball Diamond reuses its slot");
+	worn[$slot[weapon]] = $item[legendary acorndion];
+	check(smmBaseballBestSlot(worn, 0, 667, $item[none]) == $slot[none], "a two-handed weapon the work will equip rules out even a worn Diamond");
+	worn[$slot[weapon]] = $item[June cleaver];
+	check(smmBaseballWornSlot(worn) == offhand, "smmBaseballWornSlot locates an already-equipped Baseball Diamond");
 	check(smmBaseballShouldUnequipForSkip(5, 0, true, false), "already-worn Diamond is unequipped on a declined filler so reserved slots stay protected");
 	check(smmBaseballShouldUnequipForSkip(9, 0, true, false), "already-worn Diamond is unequipped once lineup is full with unplayed innings");
 	check(!smmBaseballShouldUnequipForSkip(5, 0, true, true), "already-worn Diamond stays equipped when recruitment is accepted");
 	check(!smmBaseballShouldUnequipForSkip(5, 3, true, false), "no unequip needed after all 3 innings are already played");
 	check(!smmBaseballShouldUnequipForSkip(5, 0, false, false), "no unequip needed when Diamond is not worn");
 
-	worn[$slot[acc3]] = $item[lucky gold ring];
+	foreach it in $items[Kramco Sausage-o-Matic&trade;, cursed magnifying glass, latte lovers member's mug, aerogel attache case, shrunken head] {
+		worn[offhand] = it;
+		check(to_slot(it) == offhand && smmBaseballBestSlot(worn, 0, 667, $item[none]) == $slot[none], it + " is never displaced");
+	}
 	check(smmBaseballWornSlot(worn) == $slot[none], "smmBaseballWornSlot returns none when Diamond is not worn");
-	check(smmBaseballBestSlot(worn, loss, 667, $item[none]) == $slot[none], "all protected accessories block recruitment");
 
-	worn[$slot[acc3]] = $item[Mayor Ghost's sash]; loss[$slot[acc3]] = 1200;
-	check(smmBaseballBestSlot(worn, loss, 667, $item[none]) == $slot[none], "displacement loss >= budget blocks recruitment");
+	item plainOffhand = $item[none];
+	foreach it in $items[] if (plainOffhand == $item[none] && to_slot(it) == offhand && it != $item[Baseball Diamond]
+		&& !smmBaseballProtectedOffhand(it)) plainOffhand = it;
+	worn[offhand] = plainOffhand;
+	check(plainOffhand != $item[none] && smmBaseballBestSlot(worn, 1200, 667, $item[none]) == $slot[none], "displacement loss >= budget blocks recruitment");
+	check(smmBaseballBestSlot(worn, 667, 667, $item[none]) == $slot[none], "displacement loss equal to the budget blocks recruitment");
+	check(smmBaseballBestSlot(worn, 200, 667, $item[none]) == offhand, "non-protected off-hand losing less than budget is allowed");
+	check(smmBaseballBestSlot(worn, 200, 667, plainOffhand) == $slot[none], "a required off-hand is never displaced");
 
-	loss[$slot[acc3]] = 200;
-	check(smmBaseballBestSlot(worn, loss, 667, $item[none]) == $slot[acc3], "non-protected accessory losing less than budget is allowed");
-
-	check(smmBaseballBestSlot(worn, loss, 667, $item[Mayor Ghost's sash]) == $slot[none], "required worker accessory is never displaced");
-
-	// Unequipped required accessory (e.g. Peridot of Peril) reserves its own
-	// slot first: with 2 protected accessories + 1 open/non-protected slot,
-	// no slot remains for Baseball Diamond.
-	check(smmBaseballBestSlot(worn, loss, 667, $item[Peridot of Peril]) == $slot[none],
-		"unequipped Peridot of Peril + 2 protected accessories leaves no slot for Baseball Diamond");
-	worn[$slot[acc2]] = $item[none];
-	check(smmBaseballBestSlot(worn, loss, 667, $item[Peridot of Peril]) == $slot[acc3],
-		"unequipped Peridot takes empty acc2, leaving affordable acc3 for Baseball Diamond");
-	worn[$slot[acc2]] = $item[The Eternity Codpiece];
+	// Swapping the Diamond in, and putting the prior off-hand back (#767).
+	fakeOffhand = plainOffhand;
+	check(smmIRBaseballWear(plainOffhand, "fakeEquipOffhand") && fakeOffhand == $item[Baseball Diamond], "recruitment swaps the Diamond into the off-hand");
+	check(smmIRBaseballRestoreOffhand(plainOffhand, fakeOffhand, "fakeEquipOffhand") && fakeOffhand == plainOffhand, "the prior off-hand is back after the fight");
+	fakeEquips = 0;
+	check(smmIRBaseballRestoreOffhand(plainOffhand, fakeOffhand, "fakeEquipOffhand") && fakeEquips == 0, "an off-hand that never left is not equipped again");
+	fakeRefuses[$item[Baseball Diamond]] = true;
+	check(!smmIRBaseballWear(plainOffhand, "fakeEquipOffhand") && fakeOffhand == plainOffhand, "a refused Diamond leaves the prior off-hand on, not an empty hand");
+	fakeOffhand = $item[none];
+	check(!smmIRBaseballWear($item[none], "fakeEquipOffhand") && fakeOffhand == $item[none], "a refused Diamond over an empty off-hand leaves it empty");
+	fakeRefuses[plainOffhand] = true;
+	check(!smmIRBaseballRestoreOffhand(plainOffhand, $item[Baseball Diamond], "fakeEquipOffhand"), "a refused restore is reported");
+	clear(fakeRefuses);
+	fakeOffhand = $item[Baseball Diamond];
+	check(smmIRBaseballRestoreOffhand($item[none], fakeOffhand, "fakeEquipOffhand") && fakeOffhand == $item[none], "an off-hand that was empty is emptied again");
+	item [slot] savedGear = smmIRBaseballSaveAcc();
+	check((savedGear contains offhand) && (savedGear contains $slot[weapon]) && savedGear[offhand] == equipped_item(offhand), "the saved gear covers the off-hand and the weapon");
 
 	// Dressup exclusion guard (smmAutomation.ash)
 	check(smmBaseballShouldExcludeInDressup(5, 0, false, 1, false),
@@ -154,9 +191,9 @@ void main() {
 	check(smmBaseballDressupAllowed("fight", "fight", $location[The Oasis], 0, 0, 1, true, false),
 		"compatible fight dressup allows early-slot recruitment");
 	check(!smmBaseballDressupAllowed("meat", "meat", $location[Barf Mountain], 0, 0, 1, true, true),
-		"meat-farming dressup refuses accessory displacement");
+		"meat-farming dressup refuses off-hand displacement");
 	check(!smmBaseballDressupAllowed("item", "item", $location[The Oasis], 0, 0, 1, true, true),
-		"item-farming dressup refuses accessory displacement");
+		"item-farming dressup refuses off-hand displacement");
 	check(!smmBaseballDressupAllowed("-combat", "-combat", $location[The Oasis], 0, 0, 1, true, true),
 		"noncombat dressup refuses recruitment");
 	check(!smmBaseballDressupAllowed("fight", "fight, -equip Baseball Diamond", $location[The Oasis], 0, 0, 1, true, true),
@@ -246,24 +283,38 @@ void main() {
 	SmmIRWork bWork; bWork.kind = "baseball"; bWork.product = $item[Baseball Diamond]; bWork.counter = "_baseballInnings";
 	check(!smmIRDispatch(bWork), "logged-out / unwearable baseball dispatch refuses safely");
 
-	// Queue planning excludes unaffordable priority fights (including peridot.target
-	// when Peridot of Peril is unequipped and 2 accessories are protected) so an
-	// affordable filler at 8/9 is not skipped for a fight that fails displacement.
+	// Queue planning leaves out priority fights the Diamond cannot join, so an
+	// affordable filler at 8/9 is not skipped for one of them.
 	clear(smmIRWorkers);
 	SmmIRWork fillerWork; fillerWork.kind = "locket"; fillerWork.foe = bunny; fillerWork.allowed_turns = 1;
 	SmmIRWork prioPeridot; prioPeridot.kind = "peridot.target"; prioPeridot.zone = $location[The Goatlet]; prioPeridot.foe = goat; prioPeridot.allowed_turns = 1;
 	smmIRWorkers["filler"] = fillerWork;
 	smmIRWorkers["prio"] = prioPeridot;
+	SmmIRWork acornPlan; acornPlan.kind = "acorn.block"; acornPlan.zone = $location[The Goatlet]; acornPlan.allowed_turns = 5;
+	smmIRWorkers["acorn"] = acornPlan;
 	int [string] q; q["filler"] = 1; q["prio"] = 1;
 	item [slot] qWorn;
-	qWorn[$slot[acc1]] = $item[mafia thumb ring];
-	qWorn[$slot[acc2]] = $item[The Eternity Codpiece];
-	qWorn[$slot[acc3]] = $item[Mayor Ghost's sash];
+	qWorn[$slot[weapon]] = $item[June cleaver];
 	smmIRBaseballPlanQueueFor(q, qWorn, 8, 0);
-	check(smmIRBaseballQueuePriority == 0 && smmIRBaseballQueueOther == 1,
-		"unequipped peridot.target with 2 protected accessories is excluded from queue reservation: prio=" + smmIRBaseballQueuePriority + " other=" + smmIRBaseballQueueOther);
+	check(smmIRBaseballQueuePriority + smmIRBaseballQueueOther == 2, "with a free off-hand both the filler and the Peridot fight can recruit");
+	qWorn[offhand] = $item[cursed magnifying glass];
+	smmIRBaseballPlanQueueFor(q, qWorn, 8, 0);
+	check(smmIRBaseballQueuePriority == 0 && smmIRBaseballQueueOther == 0, "a protected off-hand keeps every fight out of the recruitment queue");
+	qWorn[offhand] = $item[none];
+	qWorn[$slot[weapon]] = $item[25-meat staff];
+	smmIRBaseballPlanQueueFor(q, qWorn, 8, 0);
+	check(smmIRBaseballQueuePriority == 0 && smmIRBaseballQueueOther == 0, "a two-handed weapon keeps every fight out of the recruitment queue");
+	qWorn[$slot[weapon]] = $item[June cleaver];
+	int [string] acornQueue; acornQueue["acorn"] = 5; acornQueue["filler"] = 1;
+	smmIRBaseballPlanQueueFor(acornQueue, qWorn, 8, 0);
+	check(smmIRBaseballQueuePriority + smmIRBaseballQueueOther == 1, "acorn.block fights with the two-handed acorndion, so only the filler counts");
+	qWorn[offhand] = $item[Baseball Diamond];
+	smmIRBaseballPlanQueueFor(acornQueue, qWorn, 8, 0);
+	check(smmIRBaseballQueuePriority + smmIRBaseballQueueOther == 1, "nor does acorn.block count when the Diamond is already worn");
+	qWorn[offhand] = $item[none];
 	check(smmBaseballShouldRecruitSlot(8, false, smmIRBaseballQueuePriority, 0),
 		"affordable filler at 8/9 recruits to complete the 9-monster lineup instead of stalling");
+	check(!smmIRBaseballHeadClaims(fillerWork, qWorn), "without a shrunken head nothing claims the off-hand first");
 	check(!smmIRPeridotDispatch(prioPeridot), "logged-out Peridot dispatch refuses without mutating gear");
 
 	// Multi-turn workers (farm, acorn.block, cupid.collect) re-evaluate per combat.
@@ -303,7 +354,7 @@ void main() {
 	smmIRBaseballConsumeTurn(fillerWork);
 	check(smmIRBaseballQueueOther == 2, "smmIRBaseballConsumeTurn decrements remaining count after an encounter");
 
-	// Sword of S Words replacement loot pricing for accessory displacement:
+	// Sword of S Words replacement loot pricing for off-hand displacement:
 	// item-drop loss uses swordTarget when eligible & kills < 100, while Meat loss stays on encountered foe.
 	check(smmIRBaseballLootMonsterFor(bunny, $familiar[Sword of S Words], "locket", goat, 50) == goat,
 		"Sword of S Words with < 100 kills resolves item-drop displacement against replacement target");
@@ -316,22 +367,22 @@ void main() {
 	check(smmIRBaseballLootMonsterFor($monster[Embering Hulk], $familiar[Sword of S Words], "locket", goat, 10) == $monster[Embering Hulk],
 		"uncopyable monster is not replaced by Sword of S Words");
 	// Verify displacement loss reflects replacement loot value when Sword is active.
-	item itemDropAcc = $item[none];
-	foreach it in $items[] if (to_slot(it) == $slot[acc1] && !smmBaseballProtectedAccessory(it)
+	item itemDropOffhand = $item[none];
+	foreach it in $items[] if (to_slot(it) == offhand && !smmBaseballProtectedOffhand(it)
 		&& numeric_modifier(it, "Item Drop") > numeric_modifier($item[Baseball Diamond], "Item Drop")) {
-		itemDropAcc = it;
+		itemDropOffhand = it;
 		break;
 	}
 	item [int] goatDrops;
 	foreach i, d in item_drops_array(goat) if (d.rate > 0 && (d.type == "" || d.type == "n" || d.type == "f")) goatDrops[count(goatDrops)] = d.drop;
-	if (itemDropAcc != $item[none] && count(goatDrops) > 0) {
+	if (itemDropOffhand != $item[none] && count(goatDrops) > 0) {
 		item sampleDrop = goatDrops[0];
 		float priorPrice = smmIRPrices[sampleDrop];
 		smmIRPrices[sampleDrop] = 5000.0;
 		try {
 			SmmIRWork swordFight; swordFight.kind = "locket"; swordFight.foe = bunny; swordFight.companion = $familiar[Sword of S Words]; swordFight.allowed_turns = 1;
-			float withSword = smmIRBaseballDisplacementLossFor(swordFight, itemDropAcc, goat, 10);
-			float noSword = smmIRBaseballDisplacementLossFor(swordFight, itemDropAcc, goat, 100);
+			float withSword = smmIRBaseballDisplacementLossFor(swordFight, itemDropOffhand, goat, 10);
+			float noSword = smmIRBaseballDisplacementLossFor(swordFight, itemDropOffhand, goat, 100);
 			check(withSword > noSword,
 				"Sword replacement loot increases item-drop displacement loss over low-value encountered monster (" + withSword + " vs " + noSword + ")");
 		} finally {
@@ -353,11 +404,12 @@ void main() {
 	check(smmBaseballFarmTurnAction(false, 4800.0, 4800.0, 4550.0) == "baseline",
 		"when not recruited and baseline clears floor, continue with baseline");
 
-	// Unreachable heart.lucky branch removed; inventory selection and refresh never clobber smmIRInventory.
+	// Required off-hands; inventory selection and refresh never clobber smmIRInventory.
 	SmmIRWork heartWork; heartWork.kind = "heart.lucky";
-	check(smmIRBaseballRequiredAccessory(heartWork) == $item[none]
-		&& smmIRBaseballRequiredAccessory(prioPeridot) == $item[Peridot of Peril],
-		"required accessory maps peridot.target to Peridot of Peril without unreachable heart.lucky branch");
+	check(smmIRBaseballRequiredOffhand(heartWork, worn) == $item[none], "work without a product requires no off-hand");
+	heartWork.product = plainOffhand;
+	check(smmIRBaseballRequiredOffhand(heartWork, worn) == plainOffhand, "a worn off-hand the work is about must stay on");
+	check(smmIRBaseballRequiredOffhand(heartWork, qWorn) == $item[none], "an off-hand product that is not worn does not hold the slot");
 	string priorInv = smmIRInventory;
 	string priorBaseballInv = smmIRBaseballInventory;
 	boolean priorRefreshed = smmIRBaseballLinkRefreshed;
