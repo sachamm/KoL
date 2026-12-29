@@ -63,6 +63,10 @@ void smmTestFcScreen() {
  int [item] yields; int [item] prices;
  yields[kilt] = 1;
  freeCraftingTestInputs[kilt,reserved] = 1;
+ freeCraftingTestInputs[kilt,spare] = 1;
+ boolean fixtureBefore = smmPGFixtureMode;
+ string fileBefore = smmPGFileOverride;
+ boolean loadedBefore = smmMuseumStoreLoaded;
  smmPGFixtureMode = true;
  smmPGFileOverride = "smm-pricegun-fc-test.txt";
  smmMuseumStoreLoaded = true;
@@ -105,8 +109,8 @@ void smmTestFcScreen() {
   clear(freeCraftingTestInputs); clear(freeCraftingRejected); clear(freeCraftingStockChecks);
   clear(freeCraftingSalePrices); clear(freeCraftingSalesUnits); clear(freeCraftingSalesDays);
   remove smmMuseumGoals[pants]; clear(freeCraftingCollectionTargets);
-  remove smmMuseumStore[reserved.to_int()]; smmMuseumStoreLoaded = false;
-  smmPGFixtureMode = false; smmPGFileOverride = "";
+  remove smmMuseumStore[reserved.to_int()]; smmMuseumStoreLoaded = loadedBefore;
+  smmPGFixtureMode = fixtureBefore; smmPGFileOverride = fileBefore;
  }
 }
 void main() {
