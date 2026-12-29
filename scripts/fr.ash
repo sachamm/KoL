@@ -78,7 +78,11 @@ string frSwampMaxString() {
 	return "-ml, " + kFRSwampResWeight + " stench res, equip fantasyrealm g. e. m., equip LyleCo premium monocle, equip LyleCo premium magnifying glass, -equip Kramco Sausage-o-Matic&trade;";
 }
 int frFightHpFloor(location frloc, int maxhp) {
-	return frloc == $location[The Putrid Swamp] ? maxhp : 0;
+	return ($locations[The Putrid Swamp, The Faerie Cyrkle] contains frloc) ? maxhp : 0;
+}
+
+void frRestoreSpellMP() {
+	smmRestoreMP(min(my_maxmp(), mp_cost($skill[Saucestorm]) * 10 + mp_cost($skill[Cannelloni Cocoon]) * 5));
 }
 
 void dressForFRZone(location frloc) {
@@ -105,13 +109,13 @@ void dressForFRZone(location frloc) {
 		case $location[The Bandit Crossroads]: // fantasy bandit
 			maxString = "-ml, equip fantasyrealm g. e. m., equip LyleCo premium monocle, equip LyleCo premium magnifying glass, -equip Kramco Sausage-o-Matic&trade;";
 			automate_dressup(frloc, "mainstat", "none", maxString);
-			smmRestoreMP(min(my_maxmp(), mp_cost($skill[Saucestorm]) * 10 + mp_cost($skill[Cannelloni Cocoon]) * 5));
+			frRestoreSpellMP();
 			break;
 
 		case $location[The Putrid Swamp]: // swamp monster
 			maxString = frSwampMaxString();
 			automate_dressup(frloc, "mainstat", "none", maxString);
-			smmRestoreMP(min(my_maxmp(), mp_cost($skill[Saucestorm]) * 10 + mp_cost($skill[Cannelloni Cocoon]) * 5));
+			frRestoreSpellMP();
 			break;
 
 		case $location[The Troll Fortress]: // swamp troll
@@ -126,7 +130,8 @@ void dressForFRZone(location frloc) {
 				maxString += ", equip hippy protest button, equip ancient stone head";
 			else
 				maxString += ", equip hippy protest button";
-			automate_dressup (frloc, "mus", "none", maxString);
+			automate_dressup(frloc, "mus", "none", maxString);
+			frRestoreSpellMP();
 			break;
 
 		case $location[The Foreboding Cave]: // rubber bat
@@ -270,13 +275,44 @@ boolean frChoiceOffered(int endChoice, string [int] options) {
 	return options contains endChoice;
 }
 
+// Four losses in eight visits on Dec 28. Allow five extra visits, once per
+// grind, without replenishing the allowance on a win.
+int frFightTryLimit(location frloc, int remaining) {
+	return remaining <= 0 ? 0 : remaining + (frloc == $location[The Faerie Cyrkle] ? 5 : 3);
+}
+
+// Do not run into the shared combat gate's hard stop on a late retry.
+boolean frCyrkleVisitAvailable() {
+	if (my_adventures() < 1) return false;
+	if (get_property("smm.daily.active") == "" || get_property("_smm.grind.active") == "") return true;
+	return smmDailyFundedTurnsLeft(total_turns_played(), get_property("_smm.grind.startTurns").to_int(),
+		get_property("_smm.grind.turnLimit").to_int()) > 0;
+}
+
+// Only the game's recorded wins count. Leaving the route unfinished lets
+// smmDNFantasyRealm report a task problem and the next run resume here.
+boolean frCyrkleFightsComplete(int [monster] killed) {
+	int wins = killed[$monster[quadfaerie]];
+	if (wins >= 5) return true;
+	print("FantasyRealm incomplete: " + wins + "/5 quadfaerie defeated in The Faerie Cyrkle. Leaving the route open.", "orange");
+	return false;
+}
+
+boolean frCyrkleRecovered() {
+	if (smmDCureBeatenUp()) return true;
+	print("FantasyRealm incomplete: " + smmDCureBeatenUpReason(), "orange");
+	return false;
+}
+
 // grind all of the given Fantasy Realm zone with the current outfit and state
 // also dresses for and selects the final choice of the zone if endChoice is > 0
-void grindFRZone(location frloc, int endChoice, string wearForChoice) {
+// Only the Cyrkle can return false. Its three routes must stop before awarding completion.
+boolean grindFRZone(location frloc, int endChoice, string wearForChoice) {
 	if (frZoneFinished(frloc)) {
 		print("FantasyRealm: "+frloc+" monsters and final choice are already complete.","green");
-		return;
+		return true;
 	}
+	boolean cyrkle = frloc == $location[The Faerie Cyrkle];
 	int [monster] monstersKilled = parseFantasyRealmMonstersKilled();
 	monster zonemon = zoneMonster(frloc);
 	boolean bossZone = zonemon == $monster[none];
@@ -289,12 +325,15 @@ void grindFRZone(location frloc, int endChoice, string wearForChoice) {
 		print("going to " + frloc + " to kill " + advToDo + " " + zonemon, "green");
 
 	// ADVENTURE
-	int tries = advToDo + 3;
+	int tries = frFightTryLimit(frloc, advToDo);
 	int emptyVisits = 0;
 	while (advToDo > 0 && tries > 0) {
+		if (cyrkle && !frCyrkleVisitAvailable()) break;
+		tries--;
 		int hpFloor = frFightHpFloor(frloc, my_maxhp());
 		if (hpFloor > 0) smmDCombatPrepare(frloc, hpFloor);
-		smmZoneRequest(frloc, 20);
+		// The Cyrkle opener is optional. Low MP after healing must reach the weapon fallback.
+		smmZoneRequest(frloc, cyrkle ? 0 : 20);
 
 		if (handling_choice()) // might get a choice sooner than we expect if we're in a boss zone
 			break;
@@ -302,9 +341,9 @@ void grindFRZone(location frloc, int endChoice, string wearForChoice) {
 			emptyVisits++;
 			if (frRetryEmptyVisit(emptyVisits)) {
 				print("grindFRZone: " + frloc + " returned neither a fight nor a choice (last adventure: " + get_property("lastAdventure") + "); trying once more", "orange");
-				tries--;
 				continue;
 			}
+			if (cyrkle) break;
 		} else
 			emptyVisits = 0;
 		assert(inCombat(), "grindFRZone: " + frloc + ", expecting " + advToDo + " more combats but we didn't get into combat, something's wrong");
@@ -313,10 +352,20 @@ void grindFRZone(location frloc, int endChoice, string wearForChoice) {
 
 		monstersKilled = parseFantasyRealmMonstersKilled();
 		advToDo = 5 - monstersKilled[zonemon];
-		tries--;
+		if (cyrkle && !frCyrkleRecovered()) return false;
 	}
-	assert(bossZone || monstersKilled[zonemon] >= 5, "wasn't able to kill all 5 " + zonemon + " in " + frloc);
 	assert(!inCombat(), "we finished grinding in " + frloc + " but we're in combat");
+	if (cyrkle) {
+		if (!frCyrkleFightsComplete(monstersKilled)) {
+			assert(!handling_choice(), "unexpected open choice before five quadfaerie wins");
+			return false;
+		}
+		if (endChoice > 0 && !frCyrkleVisitAvailable()) {
+			print("FantasyRealm incomplete: no turns left for the final choice in " + frloc, "orange");
+			return false;
+		}
+	} else
+		assert(bossZone || monstersKilled[zonemon] >= 5, "wasn't able to kill all 5 " + zonemon + " in " + frloc);
 
 	// FINAL CHOICE
 	if (endChoice > 0) {
@@ -352,25 +401,30 @@ void grindFRZone(location frloc, int endChoice, string wearForChoice) {
 	}
 
 	assert(!handling_choice() && !inCombat(), "something wrong while adventuring in " + frloc);
+	if (cyrkle && endChoice > 0 && !frZoneFinished(frloc)) {
+		print("FantasyRealm incomplete: final choice in " + frloc + " was not confirmed", "orange");
+		return false;
+	}
 	if (frloc == $location[The Ley Nexus]) burnMP(0); // spare MP after the last encounter
+	return true;
 }
 
 
-void grindFRZone(location frloc, int endChoice) {
-	grindFRZone(frloc, endChoice, "");
+boolean grindFRZone(location frloc, int endChoice) {
+	return grindFRZone(frloc, endChoice, "");
 }
 
 
 
 // dresses for and then adventures in the given location
 // NOTE: we're not wearing the kramco because wandering monsters don't appear -- also, can't copy into these zones
-void grindFRZoneWithDressup(location frloc, int endChoice, string wearForChoice) {
+boolean grindFRZoneWithDressup(location frloc, int endChoice, string wearForChoice) {
 	dressForFRZone(frloc);
-	grindFRZone(frloc, endChoice, wearForChoice);
+	return grindFRZone(frloc, endChoice, wearForChoice);
 }
 
-void grindFRZoneWithDressup(location frloc, int endChoice) {
-	grindFRZoneWithDressup(frloc, endChoice, "");
+boolean grindFRZoneWithDressup(location frloc, int endChoice) {
+	return grindFRZoneWithDressup(frloc, endChoice, "");
 }
 
 
@@ -486,7 +540,7 @@ void fantasyrealmGrind(item targetItem) {
 			grindFRZoneWithDressup($location[The Putrid Swamp], 2);
 			grindFRZone($location[The Troll Fortress], 2); // don't need to redress for this
 			grindFRZoneWithDressup($location[The Mystic Wood], 1);
-			grindFRZoneWithDressup($location[The Faerie Cyrkle], 2);
+			if (!grindFRZoneWithDressup($location[The Faerie Cyrkle], 2)) break;
 
 			museumSafeCreate(1, $item[denastified haunch]);
 			set_property("_fantasyRealmDone", "true");
@@ -566,7 +620,7 @@ void fantasyrealmGrind(item targetItem) {
 
 		case $item[The Ghoul King's ghoulottes]: // 5 hours
 			grindFRZoneWithDressup($location[The Mystic Wood], 1);
-			grindFRZoneWithDressup($location[The Faerie Cyrkle], 1);
+			if (!grindFRZoneWithDressup($location[The Faerie Cyrkle], 1)) break;
 			grindFRZoneWithDressup($location[The Sprawling Cemetery], 2);
 			grindFRZoneWithDressup($location[The Barrow Mounds], 3, "equip FantasyRealm Warrior's Helm");
 
@@ -633,7 +687,7 @@ void fantasyrealmGrind(item targetItem) {
 			grindFRZoneWithDressup($location[The Cursed Village], 2, "equip FantasyRealm Rogue's Mask");
 			grindFRZoneWithDressup($location[The Cursed Village Thieves' Guild], 2);
 			grindFRZoneWithDressup($location[The Mystic Wood], 1);
-			grindFRZoneWithDressup($location[The Faerie Cyrkle], 3, "equip FantasyRealm Rogue's Mask");
+			if (!grindFRZoneWithDressup($location[The Faerie Cyrkle], 3, "equip FantasyRealm Rogue's Mask")) break;
 
 			museumSafeUse(1, $item[universal antivenin]);
 			assert(have_effect($effect[Fantastic Immunity]) > 0, "didn't get the universal antivenin");
