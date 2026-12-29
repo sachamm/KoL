@@ -1,6 +1,6 @@
 // Baseball Diamond (2026-04 IoTM, #726): pure lineup parsing, Curveball /
-// Scorcher slot ordering, accessory displacement guards, and Eternity Codpiece
-// safety shared by the IoTM route and smmAutomation dressup.
+// Scorcher slot ordering, off-hand displacement guards (#767), and Eternity
+// Codpiece safety shared by the IoTM route and smmAutomation dressup.
 import <smmCodpiece.ash>
 
 int kSmmBaseballTeamSize = 9;
@@ -39,7 +39,7 @@ int smmBaseballTeamCount(string raw) {
 }
 
 // True when the Baseball Diamond is outside The Eternity Codpiece and can be
-// worn as an accessory. Never pulls or conflicts with codpiece gem rules.
+// worn in the off-hand. Never pulls or conflicts with codpiece gem rules.
 boolean smmBaseballDiamondWearable() {
 	return smmWearableAmount($item[Baseball Diamond]) > 0 && can_equip($item[Baseball Diamond]);
 }
@@ -84,30 +84,20 @@ boolean smmBaseballShouldRecruitSlot(int teamCount, boolean isPriority, int prio
 	return slotsLeft > reservedLate;
 }
 
-// Accessories whose special procs, zone access, or gem slots must never be
-// displaced for Baseball Diamond recruitment.
-boolean smmBaseballProtectedAccessory(item acc) {
-	if (acc == $item[none]) return false;
-	boolean [item] protectedAcc = $items[
-		The Eternity Codpiece,
-		mafia thumb ring,
-		lucky gold ring,
-		Mr. Cheeng's spectacles,
-		Mr. Screege's spectacles,
-		Everfull Dart Holster,
-		&quot;I Voted!&quot; sticker,
-		Heartstone,
-		Peridot of Peril,
-		blood cubic zirconia,
-		combat lover's locket,
-		continuum transfunctioner,
-		Talisman o' Namsilat,
-		Lil' Doctor&trade; bag,
-		backup camera,
-		Spring Shoes,
-		McHugeLarge left ski
+// Off-hands whose free fights, daily drops or one-shot use must never be
+// displaced for Baseball Diamond recruitment: none of it shows up as a Meat or
+// Item Drop modifier, so the displacement loss would price them at nothing. The
+// shrunken head is only worn here when smmIRHeadPrepare has just armed it.
+boolean smmBaseballProtectedOffhand(item offhand) {
+	if (offhand == $item[none]) return false;
+	boolean [item] protectedOffhands = $items[
+		Kramco Sausage-o-Matic&trade;,
+		cursed magnifying glass,
+		latte lovers member's mug,
+		aerogel attache case,
+		shrunken head
 	];
-	return protectedAcc contains acc;
+	return protectedOffhands contains offhand;
 }
 
 // Amortized EV budget per remaining recruitment slot across remaining daily innings.
@@ -118,60 +108,24 @@ float smmBaseballSlotBudget(int teamCount, int inningsPlayed, float inningEV) {
 	return (remainingInnings * inningEV) / remainingSlots;
 }
 
-// Pick the lowest-loss accessory slot to equip Baseball Diamond into, or
-// $slot[none] if every slot is protected or loses at least budget Meat.
-// When requiredAcc is not yet worn, reserve an open or lowest-loss
-// non-protected slot for requiredAcc first so queue planning and preparation
-// never assume both accessories can occupy the same last free slot.
-slot smmBaseballBestSlot(item [slot] wornAcc, float [slot] slotLoss, float budget, item requiredAcc) {
+// The slot to wear Baseball Diamond in: $slot[off-hand], or $slot[none] when a
+// two-handed weapon fills it, the off-hand there is protected or required, or
+// losing it costs at least budget Meat. worn maps weapon and off-hand to what
+// they hold; offhandLoss is the Meat lost by displacing the worn off-hand.
+slot smmBaseballBestSlot(item [slot] worn, float offhandLoss, float budget, item requiredOffhand) {
 	if (budget <= 0) return $slot[none];
-	item [slot] simWorn;
-	foreach s in $slots[acc1, acc2, acc3] simWorn[s] = wornAcc[s];
-	if (requiredAcc != $item[none] && requiredAcc != $item[Baseball Diamond]) {
-		boolean hasRequired = false;
-		foreach s in $slots[acc1, acc2, acc3]
-			if (simWorn[s] == requiredAcc) hasRequired = true;
-		if (!hasRequired) {
-			slot reqSlot = $slot[none];
-			foreach s in $slots[acc1, acc2, acc3]
-				if (simWorn[s] == $item[none]) { reqSlot = s; break; }
-			if (reqSlot == $slot[none]) {
-				float reqLoss = -1.0;
-				foreach s in $slots[acc1, acc2, acc3] {
-					item acc = simWorn[s];
-					if (smmBaseballProtectedAccessory(acc)) continue;
-					float loss = max(0.0, slotLoss[s]);
-					if (reqSlot == $slot[none] || loss < reqLoss) {
-						reqSlot = s;
-						reqLoss = loss;
-					}
-				}
-			}
-			if (reqSlot == $slot[none]) return $slot[none];
-			simWorn[reqSlot] = requiredAcc;
-		}
-	}
-	foreach s in $slots[acc1, acc2, acc3]
-		if (simWorn[s] == $item[Baseball Diamond]) return s;
-	foreach s in $slots[acc1, acc2, acc3]
-		if (simWorn[s] == $item[none]) return s;
-	slot best = $slot[none];
-	float bestLoss = budget;
-	foreach s in $slots[acc1, acc2, acc3] {
-		item acc = simWorn[s];
-		if (acc == requiredAcc || smmBaseballProtectedAccessory(acc)) continue;
-		float loss = max(0.0, slotLoss[s]);
-		if (loss < bestLoss) {
-			best = s;
-			bestLoss = loss;
-		}
-	}
-	return best;
+	if (requiredOffhand != $item[none] && requiredOffhand != $item[Baseball Diamond]) return $slot[none];
+	item offhand = worn[$slot[off-hand]];
+	if (offhand == $item[Baseball Diamond]) return $slot[off-hand];
+	if (weapon_hands(worn[$slot[weapon]]) > 1) return $slot[none];
+	if (offhand == $item[none]) return $slot[off-hand];
+	if (smmBaseballProtectedOffhand(offhand) || max(0.0, offhandLoss) >= budget) return $slot[none];
+	return $slot[off-hand];
 }
 
 // Guard for smmAutomation.ash maximizerStringForDressup: only ride on
-// compatible non-high-displacement combats with an open accessory slot, and
-// require a Curveball/Scorcher target once in the final 4 slots.
+// compatible non-high-displacement combats, and require a Curveball/Scorcher
+// target once in the final 4 slots. The caller checks that the off-hand is free.
 boolean smmBaseballDressupAllowed(string selector, string maxString, location advLocation, int teamCount, int inningsPlayed,
 	int wearable, boolean canEquip, boolean zoneHasPriorityTarget) {
 	if (inningsPlayed >= kSmmBaseballMaxInnings || teamCount >= kSmmBaseballTeamSize || wearable < 1 || !canEquip) return false;
@@ -181,20 +135,18 @@ boolean smmBaseballDressupAllowed(string selector, string maxString, location ad
 		|| lowMax.contains_text("-combat") || lowMax.contains_text("clownosity")
 		|| lowMax.contains_text("equip baseball diamond")) return false;
 	if (advLocation != $location[none] && advLocation.combat_percent <= 0) return false;
-	// Avoid displacing high-EV meat/item farming accessories in dressup outfits.
+	// Avoid displacing high-EV meat/item farming off-hands in dressup outfits.
 	if (lowSel.contains_text("meat") || lowSel.contains_text("item")) return false;
 	if (teamCount >= kSmmBaseballLateSlotStart && !zoneHasPriorityTarget) return false;
 	return true;
 }
 
-// Return the accessory slot currently holding Baseball Diamond, or $slot[none].
-slot smmBaseballWornSlot(item [slot] wornAcc) {
-	foreach s in $slots[acc1, acc2, acc3]
-		if (wornAcc[s] == $item[Baseball Diamond]) return s;
-	return $slot[none];
+// Return $slot[off-hand] when it holds Baseball Diamond, or $slot[none].
+slot smmBaseballWornSlot(item [slot] worn) {
+	return worn[$slot[off-hand]] == $item[Baseball Diamond] ? $slot[off-hand] : $slot[none];
 }
 
-// When Baseball Diamond is already worn in an accessory slot and innings are
+// When Baseball Diamond is already worn and innings are
 // still unplayed, unequip it for a fight where recruitment is declined so a
 // filler combat cannot consume a reserved late slot or shift a ready 9-monster
 // lineup before innings run.

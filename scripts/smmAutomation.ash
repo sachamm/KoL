@@ -1067,6 +1067,22 @@ boolean smmShouldEquipBatWings(string maxString, boolean inRoninNow, boolean has
 		&& !maxString.contains_text("clownosity");
 }
 
+// BASEBALL DIAMOND -- recruit a 9-monster lineup on compatible low-displacement combats (#726).
+// It is an off-hand, so it needs one left free by everything maxString already asks for (#767).
+// Returns maxString with the Diamond required, excluded, or left to the maximizer. wearable and
+// worn leave out a copy held in the Eternity Codpiece.
+string smmBaseballMaxString(string maxString, string selector, location advLocation, boolean recruit,
+	int teamCount, int innings, int wearable, boolean worn, boolean canEquip, boolean zoneHasPriorityTarget) {
+	item diamond = $item[Baseball Diamond];
+	if (!recruit || wantsToEquip(maxString, diamond) || wantsToNotEquip(maxString, diamond)) return maxString;
+	if (canEquipWithMaxString(maxString, diamond)
+		&& smmBaseballDressupAllowed(selector, maxString, advLocation, teamCount, innings, wearable, canEquip, zoneHasPriorityTarget))
+		return maxStringAppend(maxString, "equip Baseball Diamond");
+	else if (smmBaseballShouldExcludeInDressup(teamCount, innings, worn, wearable, false))
+		return maxStringAppend(maxString, "-equip Baseball Diamond");
+	return maxString;
+}
+
 // Build the automated outfit while respecting caller-specified gear.
 // A blank additionalMaxString disables redirection, not automated equipment.
 string maximizerStringForDressup(location advLocation, string selector, string additionalMaxString) {
@@ -1275,25 +1291,13 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 		maxString = maxStringAppend(maxString, "equip Lil' Doctor&trade; bag");
 	}
 
-	// BASEBALL DIAMOND -- recruit a 9-monster lineup on compatible low-displacement combats (#726)
-	if (!inRonin() && get_property("smm.IR.baseballRecruit") != "false"
-		&& !wantsToEquip(maxString, $item[Baseball Diamond])
-		&& !wantsToNotEquip(maxString, $item[Baseball Diamond])) {
-		int baseballTeamCnt = smmBaseballTeamCount(get_property("baseballTeam"));
-		int baseballInnings = get_property("_baseballInnings").to_int();
-		int baseballWearable = smmWearableAmount($item[Baseball Diamond]);
-		if (count_accessories(maxString) < 3
-			&& smmBaseballDressupAllowed(selector, maxString, advLocation,
-				baseballTeamCnt, baseballInnings,
-				baseballWearable,
-				can_equip($item[Baseball Diamond]),
-				smmBaseballZoneHasPriorityTarget(advLocation, item_drop_modifier(), meat_drop_modifier(), smmBaseballTargetMinValue()))) {
-			maxString = maxStringAppend(maxString, "equip Baseball Diamond");
-		} else if (smmBaseballShouldExcludeInDressup(baseballTeamCnt, baseballInnings,
-			smmWornAmount($item[Baseball Diamond]) > 0, baseballWearable, false)) {
-			maxString = maxStringAppend(maxString, "-equip Baseball Diamond");
-		}
-	}
+	// BASEBALL DIAMOND
+	boolean baseballRecruit = !inRonin() && get_property("smm.IR.baseballRecruit") != "false";
+	maxString = smmBaseballMaxString(maxString, selector, advLocation, baseballRecruit,
+		smmBaseballTeamCount(get_property("baseballTeam")), get_property("_baseballInnings").to_int(),
+		smmWearableAmount($item[Baseball Diamond]), smmWornAmount($item[Baseball Diamond]) > 0,
+		can_equip($item[Baseball Diamond]),
+		baseballRecruit && smmBaseballZoneHasPriorityTarget(advLocation, item_drop_modifier(), meat_drop_modifier(), smmBaseballTargetMinValue()));
 
 	// FISHING
 	if (!inRonin() && vipLoungeAvailable() && isFloundryLocation(advLocation)) {

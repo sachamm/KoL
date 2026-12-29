@@ -1,9 +1,10 @@
 // Baseball Diamond lineup recruitment riding on already-scheduled IoTM route
 // combats (#726). Mirrors smmIotmHead.ash and smmIotmBat.ash: never spends
 // extra turns, prioritizes Curveball/Scorcher targets in the final 3-4 lineup
-// slots, respects smmCodpiece.ash, and skips fights where accessory
-// displacement loses more than the amortized inning EV.
+// slots, respects smmCodpiece.ash, and skips fights where off-hand displacement
+// loses more than the amortized inning EV. The Diamond is an off-hand (#767).
 import <smmIotmRouteCore.ash>
+import <smmIotmHead.ash>
 
 int smmIRBaseballQueuePriority;
 int smmIRBaseballQueueOther;
@@ -47,22 +48,70 @@ boolean smmIRBaseballMultiTurn(SmmIRWork work) {
 	return work.kind == "farm" || work.kind == "acorn.block" || work.kind == "cupid.collect";
 }
 
+// The gear Baseball Diamond recruitment depends on: the off-hand it replaces and
+// the weapon that may leave no hand for it. (The multi-turn workers in other
+// files call these two by their "Acc" names, from when the Diamond was taken
+// for an accessory.)
 item [slot] smmIRBaseballSaveAcc() {
 	item [slot] saved;
-	foreach s in $slots[acc1, acc2, acc3] saved[s] = equipped_item(s);
+	foreach s in $slots[weapon, off-hand] saved[s] = equipped_item(s);
 	return saved;
+}
+
+boolean smmIRBaseballEquipOffhand(item it) {
+	boolean equipped = equip($slot[off-hand], it);
+	return equipped && equipped_item($slot[off-hand]) == it;
+}
+
+// Put the prior off-hand back. worn is what the off-hand holds now; equipper
+// names the function that changes it (the offline tests pass their own). A
+// refusal is only a warning: smmIRExecute restores the saved outfit after the
+// worker and stops the route if that fails too.
+boolean smmIRBaseballRestoreOffhand(item prior, item worn, string equipper) {
+	if (worn == prior) return true;
+	if (call boolean equipper(prior)) return true;
+	print("IoTM route: could not put " + prior + " back in the off-hand after Baseball Diamond recruitment.", "orange");
+	return false;
 }
 
 void smmIRBaseballRestoreAcc(item [slot] saved) {
 	if (handling_choice() || current_round() > 0) return;
-	foreach s in $slots[acc1, acc2, acc3]
-		if (equipped_item(s) != saved[s]) equip(s, saved[s]);
+	boolean restored = smmIRBaseballRestoreOffhand(saved[$slot[off-hand]], equipped_item($slot[off-hand]), "smmIRBaseballEquipOffhand");
 }
 
-item smmIRBaseballRequiredAccessory(SmmIRWork work) {
-	if (work.kind == "peridot.target") return $item[Peridot of Peril];
-	if (work.product != $item[none] && to_slot(work.product) == $slot[acc1]) return work.product;
-	return $item[none];
+// Swap the Diamond in for prior. If that fails, put prior back, so the fight
+// that follows never runs with a stripped off-hand.
+boolean smmIRBaseballWear(item prior, string equipper) {
+	if (call boolean equipper($item[Baseball Diamond])) return true;
+	boolean restored = smmIRBaseballRestoreOffhand(prior, $item[Baseball Diamond], equipper);
+	return false;
+}
+
+void smmIRBaseballTakeOff() {
+	if (!smmIRBaseballEquipOffhand($item[none]))
+		print("IoTM route: could not take Baseball Diamond off for a fight its lineup should skip.", "orange");
+}
+
+// An off-hand the work itself is about must stay on.
+item smmIRBaseballRequiredOffhand(SmmIRWork work, item [slot] worn) {
+	return worn[$slot[off-hand]] == work.product ? work.product : $item[none];
+}
+
+// The weapon the work will fight with: acorn.block equips the two-handed
+// acorndion only at dispatch, after the queue is planned.
+item smmIRBaseballWorkWeapon(SmmIRWork work, item [slot] worn) {
+	return work.kind == "acorn.block" ? $item[legendary acorndion] : worn[$slot[weapon]];
+}
+
+// Whether smmIRHeadPrepare will put the shrunken head in the empty off-hand for
+// this work, so queue planning does not count a fight the Diamond cannot join.
+boolean smmIRBaseballHeadClaims(SmmIRWork work, item [slot] worn) {
+	if (work.foe == $monster[none] || work.foe != smmIRHeadPreferred || smmIRHeadFailed || !smmIRHeadCarrier(work)
+		|| get_property("smm.IR.head") == "false" || get_property("shrunkenHeadZombieHP").to_int() > 0
+		|| item_amount($item[shrunken head]) < 1 || !can_equip($item[shrunken head])
+		|| worn[$slot[off-hand]] != $item[none] || weapon_hands(worn[$slot[weapon]]) > 1) return false;
+	string focus = get_property("smm.IR.headFocus") == "" ? "meat" : get_property("smm.IR.headFocus");
+	return smmIRHeadScore(work.foe, focus) >= max(1, smmIRSetting("headMinBonus", 30).to_int());
 }
 
 // Resolve the effective loot monster for item-drop displacement pricing:
@@ -78,12 +127,12 @@ monster smmIRBaseballLootMonsterFor(monster foe, familiar fam, string workKind, 
 	return foe;
 }
 
-// Expected Meat + Item Drop loss from replacing oldAcc with Baseball Diamond
+// Expected Meat + Item Drop loss from replacing oldOffhand with Baseball Diamond
 // for a single combat of work (multi-turn workers re-evaluate before each combat).
-float smmIRBaseballDisplacementLossFor(SmmIRWork work, item oldAcc, monster swordTarget, int swordKills) {
-	if (oldAcc == $item[none] || oldAcc == $item[Baseball Diamond]) return 0.0;
-	float lostMeatPct = max(0.0, numeric_modifier(oldAcc, "Meat Drop") - numeric_modifier($item[Baseball Diamond], "Meat Drop"));
-	float lostItemPct = max(0.0, numeric_modifier(oldAcc, "Item Drop") - numeric_modifier($item[Baseball Diamond], "Item Drop"));
+float smmIRBaseballDisplacementLossFor(SmmIRWork work, item oldOffhand, monster swordTarget, int swordKills) {
+	if (oldOffhand == $item[none] || oldOffhand == $item[Baseball Diamond]) return 0.0;
+	float lostMeatPct = max(0.0, numeric_modifier(oldOffhand, "Meat Drop") - numeric_modifier($item[Baseball Diamond], "Meat Drop"));
+	float lostItemPct = max(0.0, numeric_modifier(oldOffhand, "Item Drop") - numeric_modifier($item[Baseball Diamond], "Item Drop"));
 	if (lostMeatPct <= 0 && lostItemPct <= 0) return 0.0;
 	int turns = smmIRBaseballMultiTurn(work) ? 1 : max(1, work.allowed_turns);
 	familiar fam = work.companion != $familiar[none] ? work.companion : my_familiar();
@@ -110,29 +159,30 @@ float smmIRBaseballDisplacementLossFor(SmmIRWork work, item oldAcc, monster swor
 	return 0.0;
 }
 
-float smmIRBaseballDisplacementLoss(SmmIRWork work, item oldAcc) {
-	return smmIRBaseballDisplacementLossFor(work, oldAcc,
+float smmIRBaseballDisplacementLoss(SmmIRWork work, item oldOffhand) {
+	return smmIRBaseballDisplacementLossFor(work, oldOffhand,
 		to_monster(get_property("swordOfSWordsMonster")),
 		get_property("_swordOfSWordsKills").to_int());
 }
 
-slot smmIRBaseballTargetSlot(SmmIRWork work, item [slot] wornAcc, int teamCount, int innings) {
-	float [slot] slotLoss;
-	foreach s in $slots[acc1, acc2, acc3]
-		slotLoss[s] = smmIRBaseballDisplacementLoss(work, wornAcc[s]);
+slot smmIRBaseballTargetSlot(SmmIRWork work, item [slot] worn, int teamCount, int innings) {
+	item [slot] hands;
+	hands[$slot[weapon]] = smmIRBaseballWorkWeapon(work, worn);
+	hands[$slot[off-hand]] = worn[$slot[off-hand]];
 	float inningEV = max(0.0, smmIRSetting("baseballInningEV", kSmmBaseballDefaultInningEV));
 	float budget = smmBaseballSlotBudget(teamCount, innings, inningEV);
-	return smmBaseballBestSlot(wornAcc, slotLoss, budget, smmIRBaseballRequiredAccessory(work));
+	return smmBaseballBestSlot(hands, smmIRBaseballDisplacementLoss(work, hands[$slot[off-hand]]), budget,
+		smmIRBaseballRequiredOffhand(work, hands));
 }
 
-void smmIRBaseballPlanQueueFor(int [string] queue, item [slot] wornAcc, int teamCount, int innings) {
+void smmIRBaseballPlanQueueFor(int [string] queue, item [slot] worn, int teamCount, int innings) {
 	smmIRBaseballQueuePriority = 0;
 	smmIRBaseballQueueOther = 0;
 	foreach id, quantity in queue {
 		if (quantity < 1 || !(smmIRWorkers contains id)) continue;
 		SmmIRWork w = smmIRWorkers[id];
-		if (!smmIRBaseballCarrier(w)) continue;
-		if (smmIRBaseballTargetSlot(w, wornAcc, teamCount, innings) == $slot[none]) continue;
+		if (!smmIRBaseballCarrier(w) || smmIRBaseballHeadClaims(w, worn)) continue;
+		if (smmIRBaseballTargetSlot(w, worn, teamCount, innings) == $slot[none]) continue;
 		if (smmIRBaseballWorkIsPriority(w)) smmIRBaseballQueuePriority += quantity;
 		else smmIRBaseballQueueOther += quantity;
 	}
@@ -147,9 +197,7 @@ void smmIRBaseballPlanQueue(int [string] queue) {
 	if (!smmBaseballNeedsRecruit(rawTeam, innings,
 		smmWearableAmount($item[Baseball Diamond]), can_equip($item[Baseball Diamond])))
 		return;
-	item [slot] wornAcc;
-	foreach s in $slots[acc1, acc2, acc3] wornAcc[s] = equipped_item(s);
-	smmIRBaseballPlanQueueFor(queue, wornAcc, smmBaseballTeamCount(rawTeam), innings);
+	smmIRBaseballPlanQueueFor(queue, smmIRBaseballSaveAcc(), smmBaseballTeamCount(rawTeam), innings);
 }
 
 boolean smmIRBaseballPrepare(SmmIRWork work) {
@@ -157,14 +205,13 @@ boolean smmIRBaseballPrepare(SmmIRWork work) {
 	int innings = get_property("_baseballInnings").to_int();
 	string rawTeam = get_property("baseballTeam");
 	int teamCount = smmBaseballTeamCount(rawTeam);
-	item [slot] wornAcc;
-	foreach s in $slots[acc1, acc2, acc3] wornAcc[s] = equipped_item(s);
-	slot wornAt = smmBaseballWornSlot(wornAcc);
+	item [slot] worn = smmIRBaseballSaveAcc();
+	boolean diamondWorn = smmBaseballWornSlot(worn) != $slot[none];
 	if (!smmIRBaseballCarrier(work)) {
 		// Non-carrier route combats must still protect reserved late slots or
 		// a ready 9-monster lineup if Baseball Diamond was already worn.
-		if (smmIRMayFight(work) && smmBaseballShouldUnequipForSkip(teamCount, innings, wornAt != $slot[none], false))
-			equip(wornAt, $item[none]);
+		if (smmIRMayFight(work) && smmBaseballShouldUnequipForSkip(teamCount, innings, diamondWorn, false))
+			smmIRBaseballTakeOff();
 		return false;
 	}
 	boolean needsRecruit = smmBaseballNeedsRecruit(rawTeam, innings, smmWearableAmount($item[Baseball Diamond]), can_equip($item[Baseball Diamond]));
@@ -175,21 +222,21 @@ boolean smmIRBaseballPrepare(SmmIRWork work) {
 		// If Baseball Diamond was already worn entering this fight, temporarily
 		// unequip it so a declined filler cannot consume a reserved late slot
 		// or shift a ready 9-monster lineup; smmIRExecute restores gear after.
-		if (smmBaseballShouldUnequipForSkip(teamCount, innings, wornAt != $slot[none], false))
-			equip(wornAt, $item[none]);
+		if (smmBaseballShouldUnequipForSkip(teamCount, innings, diamondWorn, false))
+			smmIRBaseballTakeOff();
 		return false;
 	}
-	slot target = smmIRBaseballTargetSlot(work, wornAcc, teamCount, innings);
+	slot target = smmIRBaseballTargetSlot(work, worn, teamCount, innings);
 	if (target == $slot[none]) return false;
-	if (equipped_item(target) == $item[Baseball Diamond]) return true;
-	return smmIROwnedRetrieve(1, $item[Baseball Diamond]) && equip(target, $item[Baseball Diamond]);
+	if (diamondWorn) return true;
+	return smmIROwnedRetrieve(1, $item[Baseball Diamond]) && smmIRBaseballWear(worn[target], "smmIRBaseballEquipOffhand");
 }
 
 // Re-evaluate Baseball Diamond recruitment before each combat inside a
 // multi-turn worker (farm, acorn.block, cupid.collect), restoring from
-// baseAcc first so later combats never overwrite reserved or full lineups.
-boolean smmIRBaseballPrepareTurn(SmmIRWork work, item [slot] baseAcc) {
-	smmIRBaseballRestoreAcc(baseAcc);
+// baseGear first so later combats never overwrite reserved or full lineups.
+boolean smmIRBaseballPrepareTurn(SmmIRWork work, item [slot] baseGear) {
+	smmIRBaseballRestoreAcc(baseGear);
 	SmmIRWork turnWork = smmIRCopyWork(work);
 	turnWork.allowed_turns = 1;
 	return smmIRBaseballPrepare(turnWork);
