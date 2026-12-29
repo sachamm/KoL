@@ -40,9 +40,12 @@ record SmmDCPnlLab {
 	int adventures;
 	int [string] freeGems;
 	int freeKills;        // free-kill rows, no turn
-	int fightMeat;        // Meat gained in them (part of fightValue)
+	int paidKills;        // free-kill rows that did spend a turn (#766): paid victories
+	int fightMeat;        // Meat gained in them all (part of fightValue)
 	float fightValue;     // their Meat and items as the run valued them (realizedValue; pickaxes apart)
-	float fightModel;     // what the run expected of them (expectedEV, the same basis)
+	float fightModel;     // what the run expected of them (expectedEV, the same basis: not the EV that chose the room)
+	float freeValue;      // the part of both from fights that spent no turn
+	float freeModel;
 	int pickaxes;         // Crimbonium pickaxes they dropped
 	int [string] gems;    // element -> gems gained from piles and veins
 	int pileGems;
@@ -169,9 +172,14 @@ SmmDCPnlLab smmDCPnlLabFrom(SmmDCLTurn [string] log, string epoch, float [string
 			// room fights (#433): the run's own figures for the fight, so both
 			// sides of "realised against modelled" are on one basis
 			if (t.kind == "fight") lab.fights += 1;
+			else if (paid > 0) lab.paidKills += 1;
 			else lab.freeKills += 1;
-			if (paid == 0) foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze]
-				lab.freeGems[elem] += smmDCPnlItemCount(t.items, smmDCLElementGem(elem));
+			if (paid == 0) {
+				foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze]
+					lab.freeGems[elem] += smmDCPnlItemCount(t.items, smmDCLElementGem(elem));
+				lab.freeValue += t.realizedValue;
+				lab.freeModel += t.expectedEV;
+			}
 			lab.fightMeat += max(0, t.meat);
 			lab.fightValue += t.realizedValue;
 			lab.fightModel += t.expectedEV;
@@ -370,7 +378,9 @@ string smmDCPnlPricesText(float [string] gemValues) {
 float kSmmDCPnlSaleBasis = 0.7;
 
 // Whether the day has a rooms line (it sits after the two labyrinth lines).
-boolean smmDCPnlHasRooms(SmmDCPnlLab lab) { return lab.fights > 0 || lab.freeKills > 0; }
+boolean smmDCPnlHasRooms(SmmDCPnlLab lab) { return lab.fights > 0 || lab.freeKills > 0 || lab.paidKills > 0; }
+
+string smmDCPnlPaidKillsText(int n) { return n > 0 ? ", " + n + (n == 1 ? " paid victory" : " paid victories") : ""; }
 
 // The report's lines; itemValues prices garbo's items and the pickaxe
 // (missing = unvalued). itemSaleValues is the same items on the gems' basis;
@@ -386,18 +396,20 @@ string [int] smmDCPnlLines(string epoch, SmmDCPnlLab lab, float [string] gemValu
 	float pickaxeTurnValue = itemSaleValues contains kSmmDCPnlPickaxe ? lab.pickaxes * itemSaleValues[kSmmDCPnlPickaxe] : pickaxeValue;
 	float perTurn = lab.turns > 0 ? (lab.value + lab.fightValue + pickaxeTurnValue) / lab.turns : 0.0; // room value is 0 on a day without room rows
 	lines[count(lines)] = "labyrinth: " + lab.turns + " turns (" + lab.piles + " piles, " + lab.giants + " Giant Vein, " + lab.veins + " veins"
-		+ (lab.fights > 0 ? ", " + lab.fights + " room fights" : "") + "), "
+		+ (lab.fights > 0 ? ", " + lab.fights + " room fights" : "") + smmDCPnlPaidKillsText(lab.paidKills) + "), "
 		+ lab.skips + " zero-turn pile visits" + (lab.veinSkips > 0 ? ", " + lab.veinSkips + " veins with nothing to mine" : "")
 		+ "; gems " + smmDCPnlGemsText(lab.gems) + "; value " + round(lab.value)
 		+ " at " + smmDCPnlPricesText(gemValues) + "; " + round(perTurn) + " a turn against the floor " + round(floorValue)
-		+ " (" + lab.belowFloor + (lab.fights > 0 ? " pile and vein" : "") + " turns under it)";
+		+ " (" + lab.belowFloor + (lab.fights + lab.paidKills > 0 ? " pile and vein" : "") + " turns under it)";
 	string ratio = lab.pileModel > 0.0 ? to_string(round(100.0 * lab.pileGems / lab.pileModel)) + "%" : "n/a";
 	lines[count(lines)] = "realised against modelled: piles " + lab.pileGems + " of " + round(lab.pileModel) + " gems (" + ratio + ")"
 		+ "; Giant Vein " + lab.giantGems + " (" + (lab.giants * round(smmDCLGiantVeinGems())) + " modelled)"
 		+ "; veins " + lab.veinGems + " (" + (lab.veins > 0 ? to_string(round(10.0 * lab.veinGems / lab.veins) / 10.0) : "0") + " a vein)";
 	if (smmDCPnlHasRooms(lab))
-		lines[count(lines)] = "rooms: " + lab.fights + " fights" + (lab.freeKills > 0 ? " and " + lab.freeKills + " free kills" : "")
+		lines[count(lines)] = "rooms: " + lab.fights + " fights" + (lab.freeKills > 0 ? " and " + lab.freeKills + " free kills" : "") + smmDCPnlPaidKillsText(lab.paidKills)
 			+ "; Meat and items worth " + round(lab.fightValue) + " (Meat " + lab.fightMeat + ") against " + round(lab.fightModel) + " modelled"
+			+ (lab.paidKills > 0 ? " (without a turn " + round(lab.freeValue) + " against " + round(lab.freeModel)
+				+ ", paid " + round(lab.fightValue - lab.freeValue) + " against " + round(lab.fightModel - lab.freeModel) + ")" : "")
 			+ "; " + lab.pickaxes + " " + kSmmDCPnlPickaxe + (lab.pickaxes == 1 ? "" : "s")
 			+ (lab.pickaxes > 0 ? (pickaxeValued ? " worth " + round(pickaxeValue) : " (unvalued)") : "");
 	// garbo and garbo.final first, then any other task that ran garbo

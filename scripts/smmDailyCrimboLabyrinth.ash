@@ -487,7 +487,6 @@ string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, 
 	// Mandatory operational slots only (hard +equip).
 	if (forLocket) spec.append(", +equip combat lover's locket");
 	if (fkSource == "Chest X-Ray" || fkSource == "Reflex Hammer") spec.append(", +equip Lil' Doctor&trade; bag");
-	else if (fkSource == "Heartstone: BOOM") spec.append(", +equip Heartstone");
 	else if (fkSource == "Assert Your Authority") spec.append(", +equip Sheriff pistol, +equip Sheriff badge, +equip Sheriff moustache");
 	else if (fkSource == "Fire the Jokester's Gun") spec.append(", +equip The Jokester's gun");
 	if (overdrunkWineglass) spec.append(", +equip Drunkula's wineglass");
@@ -1991,9 +1990,10 @@ float smmDCLGemRawAskNow(string e){
 }
 // The journal's word for where a gem's (a) came from.
 string kSmmDCLPeKept = "kept from the day's earlier search";
+string kSmmDCLPeStore = "from crimbo.store's later search";
 string smmDCLPeSourceFrom(boolean askMall, float [string] searched, string elem, string block) {
 	if (!askMall) return "today's rule (crimboGemAskMall is false)";
-	if (smmDCLPeSearchedFrom(askMall, searched, elem)) return block == kSmmDCLPeKept ? kSmmDCLPeKept : "searched";
+	if (smmDCLPeSearchedFrom(askMall, searched, elem)) return (block == kSmmDCLPeKept || block == kSmmDCLPeStore) ? block : "searched";
 	if (!(searched contains elem)) return "today's rule (" + (block != "" ? block : "no search this game day") + ")";
 	return "today's rule (3.3 would list nothing" + (block != "" ? ": " + block : "") + ")";
 }
@@ -2005,17 +2005,66 @@ float smmDCLPeMergeFrom(float [string] prev, string elem, int ask, int searched)
 	if (searched <= 0 && (prev contains elem) && prev[elem] > 0.0) return prev[elem];
 	return 0.0;
 }
+string kSmmDCLPeLine = "P(e) (a) for veins and the Giant Vein: "; // how the day's P(e) journal lines start
+// The journal line of the day's last P(e) (a) asks; 0 when there is none.
+int smmDCLPeLineSeqFrom(SmmDLine [int] journal, string epoch) {
+	int last = 0;
+	foreach seq, line in journal if (seq > last && line.epoch == epoch && line.note.starts_with(kSmmDCLPeLine)) last = seq;
+	return last;
+}
+// crimbo.store's last search of a gem (#766), from its time|ask|line setting (kSmmDCGemAskKey). The
+// setting names no game day, so it counts only when this game day's journal holds the same line at the
+// same time; the line's place there says whether it is newer than the P(e) asks. seq 0: no such line.
+record SmmDCLStoreQuote { int seq; int ask; int searched; };
+SmmDCLStoreQuote smmDCLStoreQuoteFrom(string raw, SmmDLine [int] journal, string epoch) {
+	SmmDCLStoreQuote q;
+	matcher m = create_matcher("^([0-9:]+)\\|([0-9]+)\\|(gem ask .*, searched ([0-9]+|none) .*)$", raw);
+	if (epoch == "" || !m.find()) return q;
+	foreach seq, line in journal
+		if (seq > q.seq && line.epoch == epoch && line.at == m.group(1) && line.note == m.group(3)) q.seq = seq;
+	if (q.seq == 0) return q;
+	q.ask = m.group(2).to_int();
+	q.searched = m.group(4) == "none" ? 0 : m.group(4).to_int();
+	return q;
+}
+// The asks a bounded run takes from the store: a quote newer than the P(e) asks whose search did price
+// the gem, up or down. An ask of 0 there (3.3 would list nothing) is taken too: today's rule then. A
+// parked lot or a search with no price is no newer quote.
+float [string] smmDCLPeStoreAsksFrom(SmmDCLStoreQuote [string] quotes, int peSeq) {
+	float [string] out;
+	foreach elem, q in quotes if (q.seq > peSeq && q.searched > 0) out[elem] = max(0, q.ask).to_float();
+	return out;
+}
+float [string] smmDCLPeStoreAsksNow() {
+	SmmDCLStoreQuote [string] quotes;
+	smmDJournalLoad();
+	string epoch = smmDEpoch();
+	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] {
+		item gem = smmDCItem(smmDCLElementGem(elem));
+		if (gem != $item[none]) quotes[elem] = smmDCLStoreQuoteFrom(smmDGet(kSmmDCGemAskKey + gem.to_int()), smmDJournal, epoch);
+	}
+	return smmDCLPeStoreAsksFrom(quotes, smmDCLPeLineSeqFrom(smmDJournal, epoch));
+}
 // The start of crimbo.labyrinth: refresh_shop() once, then one search a gem (six requests), one
 // journal line for all six. Nothing is searched with crimboGemAskMall false, logged out or offline.
-void smmDCLPeSearchNow(string task) {
+// A bounded spend-down (reuseStore) runs hours later, so before it ranks a vein it takes the store's
+// newer asks and searches only the gems without one, once a run (#766: a diamond at 1,110 against the
+// store's 1,289 five minutes earlier).
+void smmDCLPeSearchNow(string task, boolean reuseStore) {
 	boolean on = smmDCGemAskMallOn();
 	if (!on) { smmDLog(task, "NOTE", "P(e) (a): crimboGemAskMall is false, so the gems are valued by today's rule and not searched"); return; }
-	if (smmDTestMode || smmDReadOnly || my_id().to_int() < 1) return;
-	if (!refresh_shop()) smmDLog(task, "NOTE", "P(e) (a): the shop did not refresh; own-lot sizes may be old");
+	if (smmDReadOnly) return;
+	float [string] store;
+	if (reuseStore) store = smmDCLPeStoreAsksNow();
+	boolean offline = smmDTestMode || my_id().to_int() < 1;
+	if (offline && count(store) == 0) return;
+	if (!offline && count(store) < 6 && !refresh_shop()) smmDLog(task, "NOTE", "P(e) (a): the shop did not refresh; own-lot sizes may be old");
 	float [string] asks;
 	string [string] blocks;
 	float [string] prev = smmDCLPeAsksNow();
 	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] {
+		if (store contains elem) { asks[elem] = store[elem]; blocks[elem] = kSmmDCLPeStore; continue; }
+		if (offline) { if (prev contains elem) { asks[elem] = prev[elem]; blocks[elem] = kSmmDCLPeKept; } continue; }
 		item gem = smmDCItem(smmDCLElementGem(elem));
 		if (gem == $item[none] || !gem.tradeable) { blocks[elem] = "not searched: this KoLmafia does not know the gem, or it is not tradeable"; continue; }
 		SmmDCGemAsk a = smmDCGemAskSearchNow(gem);
@@ -2029,7 +2078,7 @@ void smmDCLPeSearchNow(string task) {
 		boolean s = smmDCLPeSearchedFrom(on, asks, elem);
 		b.append(elem + " " + round(s ? asks[elem] : smmDCLGemTodayAskNow(elem)) + " " + smmDCLPeSourceFrom(on, asks, elem, (blocks contains elem) ? blocks[elem] : ""));
 	}
-	smmDLog(task, "NOTE", "P(e) (a) for veins and the Giant Vein: " + b.to_string());
+	smmDLog(task, "NOTE", kSmmDCLPeLine + b.to_string());
 	int pickaxeMall = smmDGet(kSmmDCPickaxeMallKey).to_int();
 	if (pickaxeMall > 1) {
 		buffer spread;
@@ -2044,6 +2093,7 @@ void smmDCLPeSearchNow(string task) {
 			smmDLog(task, "NOTE", "P(e) note (read-only; cached pickaxe mall " + pickaxeMall + "): hypothetical 1000-gem pickaxe spread " + spread.to_string());
 	}
 }
+void smmDCLPeSearchNow(string task) { smmDCLPeSearchNow(task, false); }
 // Plan v5 Definitions, vein value (#471): the turns file's mean gems a mined vein, kept separately with
 // and without a vein tool. A row's tool column is "" for a vein mined without one, and for every row
 // from before the column, which were all mined without one.
@@ -3766,21 +3816,17 @@ boolean smmDCFreeKillsDone() {
 	return smmDGet(kSmmDCLFkDoneKey) == smmDEpoch() || smmDGet(kSmmDCLFkStopKey) != "" || !smmDSettingBool("crimboFreeKills");
 }
 
-boolean smmDCLHeartstoneBoomOk(boolean [string] skipped, boolean unlocked, int used, int wearable) {
-	return !(skipped contains "Heartstone: BOOM") && smmHBoomAvailable(unlocked, used, wearable);
-}
-
 boolean smmDCLAssertAuthorityOk(boolean [string] skipped, boolean hasPistol, boolean hasBadge, boolean hasMoustache, int castUsed) {
 	return !(skipped contains "Assert Your Authority") && smmDNBAssertAvailable(hasPistol, hasBadge, hasMoustache, castUsed);
 }
 
 // Next available 0-turn free-kill source in lowest slot/ray opportunity-cost
-// order (excludes Spit jurassic acid which is a turn-consuming Yellow Ray, #370).
+// order (excludes Spit jurassic acid, a turn-consuming Yellow Ray, #370, and
+// Heartstone: BOOM, a certain kill that costs its turn, #766).
 string smmDCLNextFreeKill(boolean locketNeeded, float crimboEv, float garboBaseline, boolean [string] skipped) {
 	if (!(skipped contains "Shattering Punch") && have_skill($skill[Shattering Punch]) && get_property("_shatteringPunchUsed").to_int() < 3) return "Shattering Punch";
 	if (!(skipped contains "Gingerbread Mob Hit") && have_skill($skill[Gingerbread Mob Hit]) && !get_property("_gingerbreadMobHitUsed").to_boolean()) return "Gingerbread Mob Hit";
 	if (!(skipped contains "Shocking Lick") && get_property("shockingLickCharges").to_int() > 0) return "Shocking Lick";
-	if (smmDCLHeartstoneBoomOk(skipped, get_property("heartstoneKillUnlocked").to_boolean(), get_property("_heartstoneKillUsed").to_int(), smmWearableAmount($item[Heartstone]))) return "Heartstone: BOOM";
 	if (!(skipped contains "Chest X-Ray") && available_amount($item[Lil' Doctor&trade; bag]) > 0 && get_property("_chestXRayUsed").to_int() < 3) return "Chest X-Ray";
 	if (!(skipped contains "replica bat-oomerang") && item_amount($item[replica bat-oomerang]) > 0 && get_property("_usedReplicaBatoomerang").to_int() < 3) return "replica bat-oomerang";
 	if (!(skipped contains "Fire the Jokester's Gun") && available_amount($item[The Jokester's gun]) > 0 && !get_property("_firedJokestersGun").to_boolean()) return "Fire the Jokester's Gun";
@@ -3803,12 +3849,6 @@ boolean smmDCLFreeKillReadyNow(string fk) {
 	if (fk == "Shocking Lick") return get_property("shockingLickCharges").to_int() > 0;
 	if (fk == "replica bat-oomerang") return item_amount($item[replica bat-oomerang]) > 0;
 	if (fk == "shadow brick") return item_amount($item[shadow brick]) > 0;
-	if (fk == "Heartstone: BOOM") {
-		skill boom = to_skill(smmHSkillId("BOOM"));
-		return smmHBoomReady(get_property("heartstoneKillUnlocked").to_boolean(),
-			get_property("_heartstoneKillUsed").to_int(),
-			have_equipped($item[Heartstone]), my_mp(), mp_cost(boom));
-	}
 	if (fk == "Chest X-Ray") return have_equipped($item[Lil' Doctor&trade; bag]);
 	if (fk == "Fire the Jokester's Gun") return have_equipped($item[The Jokester's gun]);
 	if (fk == "Assert Your Authority") {
@@ -3829,7 +3869,6 @@ boolean smmDCLFreeKillReadyNow(string fk) {
 string smmDCLFreeKillMacro(string source) {
 	if (source == "replica bat-oomerang") return "use replica bat-oomerang;";
 	if (source == "shadow brick") return "use shadow brick;";
-	if (source == "Heartstone: BOOM") return smmHBoomMacro();
 	skill sk = smmDCSkill(source);
 	string ref = sk != $skill[none] ? sk.to_int().to_string() : source;
 	return "if hasskill " + ref + ";skill " + ref + ";endif;";
@@ -3901,6 +3940,25 @@ void smmDCLFinishFree(SmmDCLTurn turn, string page, int meatBefore, float gemPri
 		turn.realizedValue += qty * (elem == turn.element ? gemPrice : smmDCLItemValue(smmDCItem(name)));
 	}
 	smmDCLWrite(smmDEpoch() + "|" + my_turncount() + "|" + turn.pos, turn);
+}
+
+// A free-kill room is free only when neither the turn count nor the adventures
+// moved. A mafia thumb ring can hand the adventure back, so a turn spent is paid
+// even with none lost (1 turn, 0 adventures on 2026-12-28, #766).
+boolean smmDCLFreeKillPaidFrom(int turnsSpent, int advSpent) { return turnsSpent > 0 || advSpent > 0; }
+
+// What the room's fight is expected to drop, apart from what chose it: the
+// selection EV also counts the chance of a pickaxe and an element's heal cost.
+float smmDCLRoomLootEvFrom(float selectionEv, float pickaxeTerm, float healCost) {
+	return max(0.0, selectionEv - pickaxeTerm + max(0.0, healCost));
+}
+
+// The journal line of a finished room, free or paid.
+string smmDCLFreeKillLineFrom(boolean paid, int turnsSpent, int advSpent, string source, string foe, string pos, string room,
+		float selectionEv, float lootEv, float realized) {
+	return (paid ? "paid victory (" + source + ", " + turnsSpent + " turns, " + advSpent + " adventures)" : "free kill (" + source + ")")
+		+ " vs " + foe + " at " + pos + " (" + room + "); chosen at EV " + round(selectionEv)
+		+ ", Meat and items " + round(realized) + " against " + round(lootEv) + " modelled";
 }
 
 void smmDCLPrepCombatFamiliar(string task);
@@ -4086,7 +4144,7 @@ void smmDCFreeKills() {
 			SmmDCLTurn fkTurn = smmDCLNewTurn("freekill", pickPos, pickRow.name, pickRow.element);
 			fkTurn.freeKillSource = fk;
 			float pity = smmDCLPickaxePityTerm(smmDCLPickaxesDroppedNow(), smmDCValue(smmDCItem("Crimbonium pickaxe")));
-			fkTurn.expectedEV = max(0.0, ev - pity + (pickRow.element == "physical" ? 0 : max(0, smmDSettingInt("crimboHealCost"))));
+			fkTurn.expectedEV = smmDCLRoomLootEvFrom(ev, pity, pickRow.element == "physical" ? 0.0 : smmDSettingInt("crimboHealCost").to_float());
 			fkTurn.distance = smmDCLRoomDistanceNow(pickPos);
 			int fkMeat = my_meat();
 			float fkGem = smmDCLRoomGemValueNow(pickRow.element);
@@ -4124,13 +4182,17 @@ void smmDCFreeKills() {
 				break;
 			}
 			smmDCLFinishFree(fkTurn, page, fkMeat, fkGem, true);
-			if (my_turncount() > turnsBefore || my_adventures() < advBefore) {
+			int fkTurns = my_turncount() - turnsBefore;
+			int fkAdv = advBefore - my_adventures();
+			boolean fkPaid = smmDCLFreeKillPaidFrom(fkTurns, fkAdv);
+			smmDLog(task, "NOTE", smmDCLFreeKillLineFrom(fkPaid, fkTurns, fkAdv, fk, last_monster().to_string(), pickPos, pickRow.name,
+				ev, fkTurn.expectedEV, fkTurn.realizedValue));
+			if (fkPaid) {
 				smmDCLCount(turnsBefore); // account for any unavoidable paid turn before stopping
 				smmDCLFkStop("unexpected paid turn spent during free kill (" + fk + "); stopping immediately", true);
 				break;
 			}
 			kills += 1;
-			smmDLog(task, "NOTE", "free kill (" + fk + ") vs " + last_monster() + " at " + pickPos + " (" + pickRow.name + ")");
 			if (my_hp() < smmDSettingInt("crimboHpFloor")) {
 				if (pickRow.element != "physical" && !noElemental) {
 					noElemental = true;
@@ -6064,7 +6126,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
 	smmDCLRunReset(); // #392 2.3: this run's visits and unknowns
 	smmDCLUnknownSeenHold(); // plan v5 1.13: written once, when the run ends
-	if (!bounded && smmDCLHasLiveMap()) smmDCLPeSearchNow(task); // plan v5 Definitions, P(e) (a); a spend-down reuses the day's asks
+	if (smmDCLHasLiveMap()) smmDCLPeSearchNow(task, bounded); // plan v5 Definitions, P(e) (a); a spend-down takes the store's newer asks first (#766)
 	smmDCLLabReportsNow(task, !bounded); // plan v5: Giant Vein order every run; the vein-yield and looter-rank lines on unbounded runs
 	if (smmDCLSwitch(kSmmDCSwitchResistBoost)) smmDCLDeferSeenShortNow();
 	// gem piles and the Giant Vein first, worth-most first, while each beats a

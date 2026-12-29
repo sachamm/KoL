@@ -58,6 +58,14 @@ void main() {
 	smmDCLLog["20261224:1:7|30|30,0"] = vein("Hell diamond:5", "");
 	check(batchYield == 4.0 && batchValues["1,2"] / batchYield == 1800.0 && smmDCLVeinYieldGemsNow() == 4.5,
 		"sample 30 changes only the next batch, preserving the prior quote");
+	// #766: a fresher ask moves a vein's price, not the batch's yield, and never the floor
+	float [string] staleValues; float [string] freshValues;
+	float [string] staleAsk = { "physical": 1110.0 }; float [string] freshAsk = { "physical": 1289.0 }; float [string] collapsed = { "physical": 640.0 };
+	string [int] staleRank = smmDCLVeinsByValueFrom(batch, elements, staleAsk, 4500.0, staleValues, batchYield);
+	string [int] freshRank = smmDCLVeinsByValueFrom(batch, elements, freshAsk, 4500.0, freshValues, batchYield);
+	check(count(staleRank) == 0 && staleValues["1,1"] == 4440.0 && count(freshRank) == 2 && freshValues["1,1"] == 5156.0
+		&& freshValues["1,1"] / 1289.0 == staleValues["1,1"] / 1110.0, "1,110 -> 1,289 revalues the veins at the same 4 gems a vein");
+	check(count(smmDCLVeinsByValueFrom(batch, elements, collapsed, 4500.0, freshValues, batchYield)) == 0 && freshValues["1,1"] == 2560.0, "after a price collapse the same veins fall under the floor and stay unmined");
 	check(smmDCLVeinYieldGemsNow() == 4.5, "on, 30 veins without a tool (none owned offline): 4.5 gems");
 	string [int] veins = { 0: "1,1" };
 	string [int] elems = { 0: "physical" };

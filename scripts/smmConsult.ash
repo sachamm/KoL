@@ -299,8 +299,6 @@ DamageRecord [] expectedDamageDoneAfterBuffs(skill dmgSkill) {
 
 	} else if (dmgSkill == $skill[Weapon of the Pastalord]) {
 		rval[0] = new DamageRecord(48 + floor(0.5 * my_buffedstat($stat[mysticality])), 1, {$element[none]});
-	} else if (dmgSkill == $skill[Summon Cauldron of Bats]) {
-		rval[0] = new DamageRecord(5*my_level(), 2, {$element[none],$element[spooky]});
 	}
 
 	return rval;
@@ -404,7 +402,8 @@ int expectedRoundsToKill(monster foe, int monsterHP, int damageDone) {
 	return ceil(monsterHP / to_float(damageDone)); // int/int = int, which will truncate any fraction instead of rounding up
 }
 
-// Pure Heartstone: BOOM free-kill candidate builder (#727).
+// Pure Heartstone: BOOM candidate builder (#727). A certain kill that costs its
+// turn (#766), so it belongs in smmInstaKillSkillData() and never among the free kills.
 // wearable and worn exclude copies held in The Eternity Codpiece.
 PrioritySkillRecord smmHeartstoneBoomRecord(boolean unlocked, int used, int wearable, boolean worn, boolean inFight, boolean canDress) {
 	PrioritySkillRecord r = new PrioritySkillRecord();
@@ -432,19 +431,11 @@ PrioritySkillRecord smmAssertAuthorityRecord(boolean hasPistol, boolean hasBadge
 	return r;
 }
 
-// Repo-local free-kill wrappers extending KoLUtils instaKillSkillData() with
-// Heartstone: BOOM (5 free kills/day, skill 7586, #727) and Clan Photo Booth
-// Assert Your Authority (3 free kills/day, #729).
-PrioritySkillRecord [int] smmInstaKillSkillData() {
+// The kills that spend no turn: KoLUtils instaKillSkillData() and Clan Photo
+// Booth Assert Your Authority (3 a day, #729). Everything that counts or picks
+// a free kill reads this table.
+PrioritySkillRecord [int] smmFreeKillSkillData() {
 	PrioritySkillRecord [int] psrArray = instaKillSkillData();
-	boolean inFight = inCombat();
-	int wearable = smmWearableAmount($item[Heartstone]);
-	boolean worn = have_equipped($item[Heartstone]);
-	boolean canDress = !inFight && wearable > 0 && canEquipWithExistingAutomatedDressup($item[Heartstone]);
-	psrArray[count(psrArray)] = smmHeartstoneBoomRecord(
-		get_property("heartstoneKillUnlocked").to_boolean(),
-		get_property("_heartstoneKillUsed").to_int(),
-		wearable, worn, inFight, canDress);
 	boolean hasAssertEntry = false;
 	foreach idx, existing in psrArray
 		if (existing.theSkill == $skill[Assert Your Authority]) hasAssertEntry = true;
@@ -461,9 +452,26 @@ PrioritySkillRecord [int] smmInstaKillSkillData() {
 	return psrArray;
 }
 
+// Every certain kill: the free ones and Heartstone: BOOM (skill 7586, 5 a day),
+// which costs its turn. On 2026-12-28 it spent one in crimbo.freekills and
+// three on goodnight's giant sandworms (#766).
+PrioritySkillRecord [int] smmInstaKillSkillData() {
+	PrioritySkillRecord [int] psrArray = smmFreeKillSkillData();
+	boolean inFight = inCombat();
+	int wearable = smmWearableAmount($item[Heartstone]);
+	boolean worn = have_equipped($item[Heartstone]);
+	boolean canDress = !inFight && wearable > 0 && canEquipWithExistingAutomatedDressup($item[Heartstone]);
+	psrArray[count(psrArray)] = smmHeartstoneBoomRecord(
+		get_property("heartstoneKillUnlocked").to_boolean(),
+		get_property("_heartstoneKillUsed").to_int(),
+		wearable, worn, inFight, canDress);
+	return psrArray;
+}
+
+// Free kills left. Heartstone: BOOM is not one.
 int smmInstaKillsAvailable() {
 	int rval;
-	foreach idx, psr in smmInstaKillSkillData() {
+	foreach idx, psr in smmFreeKillSkillData() {
 		if (!psr.isAvailableNow) continue;
 		int uses = smmRPAllowedSkillUses(psr.theSkill, psr.usesAvailable);
 		if (uses <= 0) continue;
@@ -473,17 +481,18 @@ int smmInstaKillsAvailable() {
 	return rval;
 }
 
+// The next free kill, for callers that spend it instead of a turn.
 PrioritySkillRecord smmChooseInstaKillSkill() {
 	PrioritySkillRecord [int] excludedSkills;
 	if (!inCombat() && isAsdonWorkshed())
 		ensureAsdonMartinFuel(100);
-	return skillToUse(smmInstaKillSkillData(), $location[none], kMaxInt, excludedSkills);
+	return skillToUse(smmFreeKillSkillData(), $location[none], kMaxInt, excludedSkills);
 }
 
 // does NOT take into consideration any debuffing that might happen
 boolean smmConsultGuaranteedKill(monster foe,skill cast) {
 	if (cast==$skill[none] || foe.boss || !foe.instakillable || (gkNoInstaKillMonsters contains foe)) return false;
-	// A bullseye can miss, so its presence in the free-kill table is not a
+	// A bullseye can miss, so its presence in the insta-kill table is not a
 	// guarantee. The other modeled instant kills need one successful action.
 	if (cast==$skill[Darts: Aim for the Bullseye]) return false;
 	foreach i, source in smmInstaKillSkillData() if (source.theSkill==cast) return true;
@@ -1247,16 +1256,9 @@ ActionRecord defaultAttack(monster foe, int monsterHP) { // #defaultAction
 		theAction = new ActionRecord(true);
 	}
 
+	// The action is repeated until the foe is dead, so nothing KoL offers once a
+	// fight belongs here (kSmmConsultOncePerFight, #766).
 	if (theAction.skillToUse!=$skill[none]) {
-		if (theAction.skillToUse!=$skill[Free-for-all] && foe!=$monster[Normal hobo]
-			&& have_skill($skill[Summon Cauldron of Bats]) && numeric_modifier("Spell Damage")>=0 && numeric_modifier("Spell Damage Percent")>=0) {
-			ActionRecord bats; bats.skillToUse=$skill[Summon Cauldron of Bats];
-			int needed=expectedRoundsToKill(foe,monsterHP,bats);
-			int previous=expectedRoundsToKill(foe,monsterHP,theAction);
-			if (smmConsultSpellBudget(bats.skillToUse,needed) && needed<=previous
-				&& needed*mp_cost(bats.skillToUse)<previous*mp_cost(theAction.skillToUse)
-				&& willKillBeforeDying(foe,monsterHP,bats) && willKillBeforeTimeout(foe,monsterHP,bats)) theAction=bats;
-		}
 		int rounds=theAction.skillToUse==$skill[Free-for-all] ? 1 : expectedRoundsToKill(foe,monsterHP,theAction);
 		if (!smmConsultSpellBudget(theAction.skillToUse,rounds)) {
 			// Keep enough resources for every predicted cast, then compare safe
@@ -1404,7 +1406,22 @@ string setupAborts(monster foe) {
 // A goto resumes at its mark, so safety checks belong inside the loop, before
 // every action. Keep the repeat limit outside the checks so an exhausted loop
 // still exits without attempting another combat action.
+// Skills KoL offers once a fight. A second cast stops the macro ("Too many, or
+// zero, matches for skill") with the fight open, as Summon Cauldron of Bats did
+// against a shadow hexagon on 2026-12-28 (#766).
+boolean [skill] kSmmConsultOncePerFight = $skills[Summon Cauldron of Bats, Launch spikolodon spikes, McHugeLarge Avalanche];
+
+skill smmConsultOnceSkillIn(string action) {
+	foreach sk in kSmmConsultOncePerFight
+		if (create_matcher("(?i)(?:^|;)\\s*skill\\s+(?:" + sk + "|" + sk.to_int() + ")\\s*(?:;|$)", action).find()) return sk;
+	return $skill[none];
+}
+
+// An action with such a skill is sent once, never looped; the caller then finds
+// the fight still open and finishes it another way.
 string smmConsultLoopMacro(monster foe, string label, int rounds, string action, boolean missedLine) {
+	skill once = smmConsultOnceSkillIn(action);
+	if (once != $skill[none]) return rounds < 1 ? "" : setupAborts(foe, missedLine) + "if hasskill " + once.to_int() + ";" + action + ";endif;";
 	return "mark " + label + ";if !times " + rounds + ";" + setupAborts(foe, missedLine) + action + ";goto " + label + ";endif;";
 }
 

@@ -173,6 +173,91 @@ void main() {
 	smmDCLPeSearchNow("crimbo.labyrinth");
 	check(smmDTestProps["_smm.daily.crimboPeAsk"] == ep + "|physical=1500,hot=0", "offline nothing is searched and the day's asks are left");
 	remove smmDTestProps["_smm.daily.crimboPeAsk"];
+	// #766: a bounded run takes the store's newer asks. 28 Dec: the labyrinth searched the diamond
+	// at 1,110 (18:20), the store at 1,289 (18:42), and garbo.final ranked its veins at 1,110 (18:47).
+	string savedJournal = smmDJournalOverride; string savedEpoch = smmDTestEpoch; string savedRun = smmDRunEpoch;
+	smmDJournalOverride = "smm-daily-crimbo-tail-test.txt";
+	smmDTestEpoch = "20261228:231:1"; smmDRunEpoch = "";
+	string day = smmDEpoch();
+	string storeKey = "_smm.daily.crimboGemAsk.";
+	smmDCItemTestOverride["hell diamond"] = $item[seal tooth];
+	smmDCItemTestOverride["hell ruby"] = $item[turtle totem];
+	string diamondKey = storeKey + $item[seal tooth].to_int();
+	string rubyKey = storeKey + $item[turtle totem].to_int();
+	string storeLine(string gem, string ask, string searched, string end) {
+		return "gem ask " + gem + ": ask " + ask + ", searched " + searched + " (depth 200), 200-unit tier " + searched + ", 2000-unit tier " + searched
+			+ ", cached 1111 (0.02 days old), fifth unit after " + searched + ", day average 1109, lot 649 at 1868" + end;
+	}
+	SmmDLine journalLine(string epoch, string at, string text) { SmmDLine l; l.epoch = epoch; l.at = at; l.task = "t"; l.event = "NOTE"; l.note = text; return l; }
+	void morning(int diamond) { // the labyrinth's own search
+		clear(smmDJournal); smmDJournalLoaded = true; smmDJournalEpoch = day;
+		smmDJournal[1] = journalLine(day, "18:20:12", kSmmDCLPeLine + "physical " + diamond + " searched; hot 997 searched");
+		smmDTestProps["_smm.daily.crimboPeAsk"] = day + "|physical=" + diamond + ",hot=997";
+		remove smmDTestProps[diamondKey]; remove smmDTestProps[rubyKey];
+	}
+	void store(int seq, string epoch, string key, string at, string ask, string text) {
+		smmDJournal[seq] = journalLine(epoch, at, text);
+		smmDTestProps[key] = at + "|" + (ask == "none" ? "0" : ask) + "|" + text;
+	}
+	string up = storeLine("Hell diamond", "1289", "1290", "");
+	morning(1110);
+	smmDCLPeSearchNow("garbo.final", true);
+	check(smmDCLGemRawAskNow("physical") == 1110.0 && count(smmDJournal) == 1, "no store run since: the day's ask stands offline, and nothing is logged");
+	store(2, day, diamondKey, "18:42:45", "1289", up);
+	smmDCLPeSearchNow("crimbo.labyrinth");
+	check(smmDCLGemRawAskNow("physical") == 1110.0, "an unbounded run searches for itself and does not take the store's ask");
+	smmDCLPeSearchNow("garbo.final", true);
+	check(smmDCLGemRawAskNow("physical") == 1289.0 && smmDCLGemRawAskNow("hot") == 997.0, "1,110 -> 1,289: the newer store ask is taken; a gem without one keeps the day's (got " + smmDCLGemRawAskNow("physical") + ")");
+	check(smmDJournal[3].note.starts_with(kSmmDCLPeLine + "physical 1289 " + kSmmDCLPeStore) && smmDJournal[3].note.contains_text("hot 997 " + kSmmDCLPeKept), "the journal says where each came from: " + smmDJournal[3].note);
+	smmDCLPeSearchNow("diet.finish", true);
+	check(count(smmDJournal) == 3 && smmDCLGemRawAskNow("physical") == 1289.0, "the same quote is not taken twice");
+	store(4, day, diamondKey, "18:55:00", "640", storeLine("Hell diamond", "640", "641", ""));
+	smmDCLPeSearchNow("diet.finish", true);
+	check(smmDCLGemRawAskNow("physical") == 640.0, "a price collapse is taken as well: the newest ask, not the highest");
+	// older than the labyrinth's own search
+	morning(1110);
+	store(0, day, diamondKey, "18:10:00", "1289", up);
+	smmDCLPeSearchNow("garbo.final", true);
+	check(smmDCLGemRawAskNow("physical") == 1110.0, "a store ask from before the labyrinth's search is not newer");
+	// another game day's quote, and one the journal does not show
+	morning(1110);
+	store(2, "20261227:231:1", diamondKey, "18:42:45", "1289", up);
+	smmDCLPeSearchNow("garbo.final", true);
+	check(smmDCLGemRawAskNow("physical") == 1110.0, "a stale epoch's quote is ignored");
+	morning(1110);
+	smmDTestProps[diamondKey] = "18:42:45|1289|" + up;
+	smmDCLPeSearchNow("garbo.final", true);
+	check(smmDCLGemRawAskNow("physical") == 1110.0, "a quote with no journal line this game day is not verified, so not taken");
+	// blocked and unavailable searches
+	morning(1110);
+	store(2, day, diamondKey, "18:42:45", "none", storeLine("Hell diamond", "none", "none", "; nothing listed or repriced: no price from the search (12 units returned, own lot included; the depth is 200)"));
+	smmDCLPeSearchNow("garbo.final", true);
+	check(smmDCLGemRawAskNow("physical") == 1110.0, "a store search with no price keeps the day's ask");
+	store(3, day, diamondKey, "18:43:00", "none", storeLine("Hell diamond", "none", "none", "; parked: priced at 1000000 or more, so the lot is left and no search was made"));
+	smmDCLPeSearchNow("garbo.final", true);
+	check(smmDCLGemRawAskNow("physical") == 1110.0, "a parked lot is no quote");
+	store(4, day, diamondKey, "18:44:00", "none", storeLine("Hell diamond", "none", "500", "; nothing listed or repriced: mall - 1 (499) is under half the day average of 1109"));
+	smmDCLPeSearchNow("garbo.final", true);
+	check(smmDCLGemRawAskNow("physical") == 1425.0, "a priced gem 3.3 would not list falls back to today's rule, never to 0 or the old ask");
+	morning(1110);
+	store(2, day, diamondKey, "18:42:45", "1289", up);
+	smmDTestProps["smm.daily.crimboGemAskMall"] = "false";
+	smmDCLPeSearchNow("garbo.final", true);
+	remove smmDTestProps["smm.daily.crimboGemAskMall"];
+	check(smmDCLGemRawAskNow("physical") == 1110.0, "crimboGemAskMall = false takes no store ask");
+	check(smmDCLStoreQuoteFrom("", smmDJournal, day).seq == 0 && smmDCLStoreQuoteFrom("18:42:45|1289", smmDJournal, day).seq == 0
+		&& smmDCLStoreQuoteFrom("18:42:45|1289|" + up, smmDJournal, "").seq == 0 && smmDCLStoreQuoteFrom("18:42:45|1289|" + up, smmDJournal, day).searched == 1290, "a malformed quote is no quote");
+	string tailSrc = file_to_buffer("scripts/smmDailyCrimboLabyrinth.ash").to_string();
+	int coreAt = tailSrc.index_of("void smmDCLRunCore(");
+	int searchAt = tailSrc.index_of("smmDCLPeSearchNow(task, bounded);", coreAt);
+	check(coreAt > 0 && searchAt > coreAt && searchAt < tailSrc.index_of("while (noProg<10){", coreAt)
+		&& tailSrc.index_of("smmDCLPeSearchNow(", searchAt + 10) < 0, "a run refreshes once, before its first ranking, not once a pass or a turn");
+	clear(smmDCItemTestOverride);
+	clear(smmDJournal);
+	map_to_file(smmDJournal, smmDJournalOverride);
+	smmDJournalLoaded = false; smmDJournalEpoch = "";
+	smmDJournalOverride = savedJournal; smmDTestEpoch = savedEpoch; smmDRunEpoch = savedRun;
+	remove smmDTestProps[diamondKey]; remove smmDTestProps["_smm.daily.crimboPeAsk"];
 	remove smmDCLGemValues["physical"];
 	remove smmDCLGemValues["hot"];
 	// The Giant Vein at 620 x P(e): giantValues prices Giant Veins, gemValues the piles.
