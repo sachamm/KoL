@@ -298,8 +298,15 @@ boolean frCyrkleFightsComplete(int [monster] killed) {
 	return false;
 }
 
+boolean frCyrkleRecovered() {
+	if (smmDCureBeatenUp()) return true;
+	print("FantasyRealm incomplete: " + smmDCureBeatenUpReason(), "orange");
+	return false;
+}
+
 // grind all of the given Fantasy Realm zone with the current outfit and state
 // also dresses for and selects the final choice of the zone if endChoice is > 0
+// Only the Cyrkle can return false. Its three routes must stop before awarding completion.
 boolean grindFRZone(location frloc, int endChoice, string wearForChoice) {
 	if (frZoneFinished(frloc)) {
 		print("FantasyRealm: "+frloc+" monsters and final choice are already complete.","green");
@@ -325,7 +332,8 @@ boolean grindFRZone(location frloc, int endChoice, string wearForChoice) {
 		tries--;
 		int hpFloor = frFightHpFloor(frloc, my_maxhp());
 		if (hpFloor > 0) smmDCombatPrepare(frloc, hpFloor);
-		smmZoneRequest(frloc, 20);
+		// The Cyrkle opener is optional. Low MP after healing must reach the weapon fallback.
+		smmZoneRequest(frloc, cyrkle ? 0 : 20);
 
 		if (handling_choice()) // might get a choice sooner than we expect if we're in a boss zone
 			break;
@@ -344,10 +352,7 @@ boolean grindFRZone(location frloc, int endChoice, string wearForChoice) {
 
 		monstersKilled = parseFantasyRealmMonstersKilled();
 		advToDo = 5 - monstersKilled[zonemon];
-		if (cyrkle && !smmDCureBeatenUp()) {
-			print("FantasyRealm incomplete: " + smmDCureBeatenUpReason(), "orange");
-			return false;
-		}
+		if (cyrkle && !frCyrkleRecovered()) return false;
 	}
 	assert(!inCombat(), "we finished grinding in " + frloc + " but we're in combat");
 	if (cyrkle) {

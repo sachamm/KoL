@@ -60,7 +60,7 @@ consult smmConsult.ash
 
 [ faerie cyrkle ]
 # Try once. A blocked spell must not cost the rest of the fight.
-if hasskill saucestorm && !mpbelow 6
+if hasskill saucestorm && !mpbelow 15
     skill saucestorm
 endif
 attack with weapon

@@ -32,10 +32,17 @@ void main() {
 	killed[$monster[quadfaerie]] = 5;
 	check(frCyrkleFightsComplete(killed) && !frZoneFinished(cyrkle, "The Faerie Cyrkle,", killed), "the fifth win still needs the final choice");
 	check(frZoneFinished(cyrkle, "The Mystic Wood,", killed), "five wins and a consumed choice confirm a completed zone");
-	if (my_adventures() == 0) {
+	if (my_adventures() == 0 && get_property("_frMonstersKilled") == "") {
 		string done = get_property("_fantasyRealmDone");
 		check(!grindFRZone(cyrkle, 2) && get_property("_fantasyRealmDone") == done, "an unfunded visit returns to the caller without marking the route done");
 	}
+	smmDTestMode = true;
+	smmDTestBeatenUp = 3;
+	smmDTestHealingState.walrus = false;
+	check(!frCyrkleRecovered(), "an unavailable cure stops the route without another fight or a hard abort");
+	smmDTestBeatenUp = 0;
+	check(frCyrkleRecovered(), "a healthy character can continue without a cure");
+	smmDTestMode = false;
 	check(kFRSwampResWeight >= 100 && frSwampMaxString().starts_with("-ml, 100 stench res, ") && frSwampMaxString().contains_text("equip fantasyrealm g. e. m."), "the swamp dressup weighs stench resistance well above mainstat");
 	check(frRetryEmptyVisit(1), "the first visit with neither a fight nor a choice is retried");
 	check(!frRetryEmptyVisit(2), "a second empty visit in a row still stops the grind");
