@@ -55,6 +55,60 @@ int [item] smmTestFcRun(string outcomes, int maxCrafts, boolean castNeeded, bool
  freeCraftingRun(none, maxCrafts, receipt);
  return receipt;
 }
+void smmTestFcScreen() {
+ item kilt = $item[furry kilt];
+ item pants = $item[furry pants];
+ item reserved = $item[seal tooth];
+ item spare = $item[map to Madness Reef]; // non-displayable, no Museum reserve
+ int [item] yields; int [item] prices;
+ yields[kilt] = 1;
+ freeCraftingTestInputs[kilt,reserved] = 1;
+ smmPGFixtureMode = true;
+ smmPGFileOverride = "smm-pricegun-fc-test.txt";
+ smmMuseumStoreLoaded = true;
+ int requests = smmPGRequests;
+ int lookups = smmMuseumLookupsUsed();
+ try {
+  check(!freeCraftingInputsKnown(freeCraftingTestInputs[kilt]),"an unseen ingredient needs a ranking before it can be spent");
+  check(bestFreeCraftingChoice(yields,prices).result == $item[none] && !smmMuseumStored(reserved),"no ranking fetched for an unseen ingredient");
+  smmMuseumStore[reserved.to_int()] = new SmmMuseumEntry(1,1,0,0,"1. Collector: 100, ");
+  check(freeCraftingInputsKnown(freeCraftingTestInputs[kilt]) && !freeCraftingInputsSpare(freeCraftingTestInputs[kilt]),"the stored ranking reserves the ingredient");
+  check(bestFreeCraftingChoice(yields,prices).result == $item[none] && count(prices)==0 && count(freeCraftingStockChecks)==0
+   && smmPGRequests==requests && count(freeCraftingSalePrices)==0 && smmMuseumLookupsUsed()==lookups && count(freeCraftingCollectionTargets)==0,
+   "unspare inputs skip mall quotes, depth, Pricegun and Museum for sale and collection");
+
+  clear(freeCraftingTestInputs);
+  yields[pants] = 1;
+  prices[spare] = 100;
+  freeCraftingStockChecks[spare,100] = true;
+  foreach it in yields {
+   freeCraftingTestInputs[it,spare] = 1;
+   prices[it] = it == kilt ? 400 : 600;
+   freeCraftingStockChecks[it,prices[it]] = true;
+   freeCraftingSalePrices[it] = it == kilt ? 400 : 500;
+   freeCraftingSalesUnits[it] = 14;
+   freeCraftingSalesDays[it] = 14;
+  }
+  FreeCraftingChoice best = bestFreeCraftingChoice(yields,prices);
+  check(best.result==pants && !best.forDisplayCase && best.score==400 && best.profitPerTurn==400 && best.purchaseCost==0,
+   "spare recipes rank by supported sale price less ingredient cost");
+  freeCraftingSalesDays[pants] = 6;
+  smmMuseumGoals[pants] = new SmmMuseumGoal(true,111,101,1,111);
+  best = bestFreeCraftingChoice(yields,prices);
+  check(best.result==pants && best.forDisplayCase && best.score==400 && best.collectionTarget==111 && best.collectionNeed==111,
+   "a needed copy can still beat the best regular sale using the supported savings");
+  freeCraftingRejected[pants] = true;
+  remove prices[pants];
+  best = bestFreeCraftingChoice(yields,prices);
+  check(best.result==kilt && best.score==300 && !(prices contains pants),"a rejected winner is skipped before quoting it again");
+ } finally {
+  clear(freeCraftingTestInputs); clear(freeCraftingRejected); clear(freeCraftingStockChecks);
+  clear(freeCraftingSalePrices); clear(freeCraftingSalesUnits); clear(freeCraftingSalesDays);
+  remove smmMuseumGoals[pants]; clear(freeCraftingCollectionTargets);
+  remove smmMuseumStore[reserved.to_int()]; smmMuseumStoreLoaded = false;
+  smmPGFixtureMode = false; smmPGFileOverride = "";
+ }
+}
 void main() {
  check(smmSynthesisWithinCost(30,1,300,0,10),"a complete thirty-turn cast can exactly meet its cost ceiling");
  check(!smmSynthesisWithinCost(30,1,301,0,10),"a candy pair above the ceiling is refused");
@@ -147,6 +201,7 @@ void main() {
  check(freeCraftingRecipeTurns($item[furry kilt])==0,"smithing without a charge is not offered");
  freeCraftingAssumeInigos = true;
  check(freeCraftingRecipeTurns($item[furry kilt])==1,"smithing is offered when Inigo's could be cast");
+ smmTestFcScreen();
  freeCraftingAssumeInigos = assumed;
  // The fence puts every setting back.
  boolean craftTestBefore = smmMuseumCraftTestMode; string [string] craftPropsBefore = smmMuseumCraftTestProperties;

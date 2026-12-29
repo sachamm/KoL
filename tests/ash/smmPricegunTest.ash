@@ -134,7 +134,7 @@ void main() {
 	// tier-denial bypass of failure breaker, and order-independent admission.
 	check(kSmmPGDailyRequests==500 && smmPGFinishReserveFrom("","20261219")==10 && smmPGFinishReserveFrom("20261218|3","20261219")==10
 		&& smmPGFinishReserveFrom("20261219|4","20261219")==4 && smmPGFinishReserveFrom("20261219:231:2771003|4","20261219")==4
-		&& smmPGAuditReserveFrom("")==3 && smmPGAuditReserveFrom("5")==5 && smmPGAuditReserveFrom("0")==0,"500 cap & finish/audit reserve defaults");
+		&& smmPGAuditReserveFrom("")==10 && smmPGAuditReserveFrom("invalid")==10 && smmPGAuditReserveFrom("5")==5 && smmPGAuditReserveFrom("0")==0,"500 cap & finish/audit reserve defaults");
 	check(smmPGAdmitFrom("normal",186,0,0,10,3,false,false,200) && !smmPGAdmitFrom("normal",187,0,0,10,3,false,false,200)
 		&& smmPGAdmitFrom("finish",187,0,0,10,3,false,false,200) && smmPGAdmitFrom("finish",196,9,0,10,3,false,false,200) && !smmPGAdmitFrom("finish",197,10,0,10,3,false,false,200)
 		&& smmPGAdmitFrom("finish",100,10,0,10,3,false,false,500) && !smmPGAdmitFrom("finish",497,15,0,10,3,false,false,500)
@@ -166,6 +166,14 @@ void main() {
 	string prevCtx = smmPricegunSetContext("finish");
 	check(smmPricegunResponse($item[ketchup])==smmPGFixture[$item[ketchup]] && smmPGRequests==reqBefore+1 && !smmPricegunLastThrottled(),"finish fetches previously denied item");
 	smmPricegunSetContext(prevCtx);
+	// close.spend uses the normal tier after crafting and diet.finish release their holds.
+	smmPricegunMarkFinishTerminal();
+	smmPGTestProps[kSmmPGRequestsKey]="489";
+	smmPGFixture[lily]=real;
+	check(smmPricegunContext()=="normal" && smmPGAdmitRemainingNow("normal")==1,"one spend request left at 489");
+	check(smmPricegunResponse(lily)==smmPGFixture[lily] && smmPGTestProps[kSmmPGRequestsKey]=="490","spend can use request 490");
+	check(smmPricegunResponse(cola)=="" && smmPricegunLastThrottled() && smmPGRequests==reqBefore+2
+		&& smmPGAdmitRemainingNow("audit")==10,"spend stops at 490 and leaves ten requests for close.report");
 	map_to_file(empty,smmPGFileOverride);
 	if (failures==0) print("PASS smmPricegunTest: "+checks+" checks");
 	else print("FAILED smmPricegunTest: "+failures+" of "+checks);
