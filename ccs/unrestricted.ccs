@@ -59,14 +59,11 @@ call piraterealm_island
 consult smmConsult.ash
 
 [ faerie cyrkle ]
-sub faerie_cyrkle_main
-    attack with weapon
-endsub
-sub faerie_cyrkle
-    call faerie_cyrkle_main
-    "repeat"
-endsub
-call faerie_cyrkle
+# Try once. A blocked spell must not cost the rest of the fight.
+if hasskill saucestorm && !mpbelow 6
+    skill saucestorm
+endif
+attack with weapon
 
 [ fantasy forest faerie ]
 skill saucestorm

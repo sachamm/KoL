@@ -17,7 +17,25 @@ void main() {
 	check(!frShouldExitSameChoice(true, 1282, 1283), "transitioning to a different follow-up choice does not auto-leave");
 	check(!frShouldExitSameChoice(true, 0, 0), "unknown choice id (0) does not auto-leave");
 	check(!frShouldExitSameChoice(true, -1, -1), "negative choice id does not auto-leave");
-	check(frFightHpFloor($location[The Putrid Swamp], 850) == 850 && frFightHpFloor($location[The Mystic Wood], 850) == 0, "swamp fights start on full HP; other zones use the usual estimate");
+	location cyrkle = $location[The Faerie Cyrkle];
+	check(frFightHpFloor(cyrkle, 1317) == 1317, "quadfaerie fights start on full HP even after a loss");
+	check(frFightHpFloor($location[The Putrid Swamp], 850) == 850, "swamp fights still start on full HP");
+	check(frFightHpFloor($location[The Mystic Wood], 850) == 0, "the wood still uses the usual estimate");
+	check(frFightTryLimit(cyrkle, 5) == 10, "four losses in eight visits still leave room for the fifth win");
+	check(frFightTryLimit(cyrkle, 1) == 6 && frFightTryLimit(cyrkle, 0) == 0, "a resume budgets only the remaining wins plus bounded retries");
+	check(frFightTryLimit($location[The Putrid Swamp], 5) == 8, "other zones keep the original retry allowance");
+	int [monster] killed;
+	killed[$monster[fantasy forest faerie]] = 5;
+	check(!frCyrkleFightsComplete(killed), "the preceding wood fights do not count as quadfaerie wins");
+	killed[$monster[quadfaerie]] = 4;
+	check(!frCyrkleFightsComplete(killed) && !frZoneFinished(cyrkle, "", killed), "a short grind returns false without aborting or authorizing the reward");
+	killed[$monster[quadfaerie]] = 5;
+	check(frCyrkleFightsComplete(killed) && !frZoneFinished(cyrkle, "The Faerie Cyrkle,", killed), "the fifth win still needs the final choice");
+	check(frZoneFinished(cyrkle, "The Mystic Wood,", killed), "five wins and a consumed choice confirm a completed zone");
+	if (my_adventures() == 0) {
+		string done = get_property("_fantasyRealmDone");
+		check(!grindFRZone(cyrkle, 2) && get_property("_fantasyRealmDone") == done, "an unfunded visit returns to the caller without marking the route done");
+	}
 	check(kFRSwampResWeight >= 100 && frSwampMaxString().starts_with("-ml, 100 stench res, ") && frSwampMaxString().contains_text("equip fantasyrealm g. e. m."), "the swamp dressup weighs stench resistance well above mainstat");
 	check(frRetryEmptyVisit(1), "the first visit with neither a fight nor a choice is retried");
 	check(!frRetryEmptyVisit(2), "a second empty visit in a row still stops the grind");
