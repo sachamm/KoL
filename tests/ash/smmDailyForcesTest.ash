@@ -159,6 +159,7 @@ int skelFamCalls;
 int skelRestCalls;
 boolean skelSwitchOk;
 boolean skelRestOk;
+string skelFault;
 item skelAutoGearOnRestore = $item[none];
 familiar skelLastSwitched;
 string skelScriptDuringAction;
@@ -184,10 +185,28 @@ boolean skelEquipGearFixture(item gear) {
 boolean skelRunFixture(string cmd) {
  skelRestCalls += 1;
  skelEvents += (skelEvents == "" ? "" : ",") + "run:" + cmd;
- return skelRestOk;
+ if (!skelRestOk) return false;
+ if (cmd == "camp rest free campground") smmSkeletonRestTestRests += 1;
+ if (skelFault != "free") smmCinchRecoveryTestState.free -= 1;
+ if (skelFault != "cinch") smmCinchRecoveryTestState.cinch += 30;
+ if (skelFault == "hold") smmCinchRecoveryTestState.allowed = 0;
+ if (skelFault == "turn") smmCinchRecoveryTestState.turns += 1;
+ if (skelFault == "adventure") smmCinchRecoveryTestState.adventures -= 1;
+ if (skelFault == "meat") smmCinchRecoveryTestState.meat -= 1;
+ if (skelFault == "epoch") smmCinchRecoveryTestState.epoch = "tomorrow";
+ if (skelFault == "unequip") smmCinchRecoveryTestState.equipped = false;
+ if (skelFault == "inactive") smmCinchRecoveryTestState.active = false;
+ return true;
+}
+
+boolean skelDefaultRestFixture() {
+ return skelRunFixture("rest free");
 }
 
 void resetSkeletonFixtures() {
+ skelFault = "";
+ smmSkeletonRestTestCampground = true;
+ smmCinchRecoveryTestAction = "skelDefaultRestFixture";
  skelFamCalls = 0; skelRestCalls = 0;
  skelSwitchOk = true; skelRestOk = true;
  skelAutoGearOnRestore = $item[none];
@@ -224,7 +243,7 @@ void skeletonRestTests() {
   // camp rest switches to Skeleton, clears familiarScript during switch/rest, restores familiar, gear, and script in finally
   resetSkeletonFixtures();
   check(smmCampRestWithSkeleton(), "camp rest succeeds with Skeleton switch");
-  check(skelEvents == "fam:Skeleton of Crimbo Past,run:camp rest,fam:Robortender,gear:tiny stillsuit", "camp rest event order: " + skelEvents);
+  check(skelEvents == "fam:Skeleton of Crimbo Past,run:camp rest free campground,fam:Robortender,gear:tiny stillsuit", "camp rest event order: " + skelEvents);
   check(skelScriptDuringAction == "" && smmSkeletonRestGetFamScript() == "fixtureFamScript", "familiarScript cleared during switch and restored after");
   check(smmSkeletonRestTestCurrentFam == $familiar[Robortender] && smmSkeletonRestTestCurrentGear == $item[tiny stillsuit], "previous familiar and gear restored after camp rest");
 
@@ -239,34 +258,62 @@ void skeletonRestTests() {
   resetSkeletonFixtures();
   skelSwitchOk = false;
   check(smmCampRestWithSkeleton(), "camp rest still runs when Skeleton switch fails");
-  check(skelEvents == "fam:Skeleton of Crimbo Past,run:camp rest", "failed switch still runs rest without bogus restore: " + skelEvents);
+  check(skelEvents == "fam:Skeleton of Crimbo Past,run:camp rest free", "failed switch still runs rest without bogus restore: " + skelEvents);
   check(smmSkeletonRestTestCurrentGear == $item[tiny stillsuit] && smmSkeletonRestGetFamScript() == "fixtureFamScript", "gear and familiarScript restored after failed switch");
 
   // no switch when 5 rest knucklebones already taken or inside encounter
   resetSkeletonFixtures();
   smmSkeletonRestTestRests = 5;
-  check(smmCampRestWithSkeleton() && skelFamCalls == 0 && skelRestCalls == 1, "no switch once _knuckleboneRests == 5");
+  check(smmCampRestWithSkeleton() && skelEvents == "run:camp rest free", "use default free rest after the fifth knucklebone");
+  resetSkeletonFixtures();
+  smmSkeletonRestTestCampground = false;
+  check(smmCampRestWithSkeleton() && skelEvents == "run:camp rest free", "unavailable campground leaves rest location to Mafia");
+  resetSkeletonFixtures();
+  smmSkeletonRestTestCampground = false;
+  check(forcedNcReadyCinch(60) && skelEvents == "run:rest free", "no campground delegates to verified KoLUtils recovery");
+  resetSkeletonFixtures();
+  smmSkeletonRestTestCurrentFam = $familiar[Skeleton of Crimbo Past];
+  check(smmCampRestWithSkeleton() && skelEvents == "run:camp rest free campground", "already active Skeleton still needs campground");
   resetSkeletonFixtures();
   smmSkeletonRestTestInEncounter = true;
-  check(smmCampRestWithSkeleton() && skelFamCalls == 0 && skelRestCalls == 1, "no switch while in combat or choice");
+  check(!smmCampRestWithSkeleton() && !forcedNcReadyCinch(60) && skelEvents == "", "no rest in combat or choice");
 
   // forcedNcReadyCinch skips switching when Cinch is already sufficient
   resetSkeletonFixtures();
   smmCinchRecoveryTestState.cinch = 80;
-  check(forcedNcReadyCinch(60) && skelFamCalls == 0 && skelRestCalls == 1, "forcedNcReadyCinch skips familiar swap when cinch >= 60");
+  check(forcedNcReadyCinch(60) && skelFamCalls == 0 && skelRestCalls == 0, "forcedNcReadyCinch skips familiar swap when cinch >= 60");
 
   // forcedNcReadyCinch switches to Skeleton and restores when a rest is needed
   resetSkeletonFixtures();
   smmCinchRecoveryTestState.cinch = 30;
   check(forcedNcReadyCinch(60), "forcedNcReadyCinch succeeds when rest needed");
-  check(skelEvents == "fam:Skeleton of Crimbo Past,run:readyCinch:60,fam:Robortender,gear:tiny stillsuit", "forcedNcReadyCinch event order: " + skelEvents);
+  check(skelEvents == "fam:Skeleton of Crimbo Past,run:camp rest free campground,fam:Robortender,gear:tiny stillsuit", "forcedNcReadyCinch event order: " + skelEvents);
   check(smmSkeletonRestTestCurrentFam == $familiar[Robortender] && smmSkeletonRestTestCurrentGear == $item[tiny stillsuit] && smmSkeletonRestGetFamScript() == "fixtureFamScript",
    "forcedNcReadyCinch restores familiar, gear, and familiarScript");
 
   // forcedNcReadyCinch skips switching when no free rests remain
   resetSkeletonFixtures();
   smmCinchRecoveryTestState.free = 0;
-  check(forcedNcReadyCinch(60) && skelFamCalls == 0 && skelRestCalls == 1, "forcedNcReadyCinch skips swap when no free rests remain");
+  check(!smmCampRestWithSkeleton() && !forcedNcReadyCinch(60) && skelEvents == "", "never spend a paid rest");
+  resetSkeletonFixtures();
+  smmCinchRecoveryTestState.allowed = 0;
+  check(!smmCampRestWithSkeleton() && !forcedNcReadyCinch(60) && skelEvents == "", "respect free rest holds before switching");
+  resetSkeletonFixtures();
+  smmCinchRecoveryTestState.held = 10;
+  smmSkeletonRestTestRests = 4;
+  check(forcedNcReadyCinch(60) && skelEvents == "fam:Skeleton of Crimbo Past,run:camp rest free campground,fam:Robortender,gear:tiny stillsuit,run:rest free",
+   "held Cinch requires a second rest, back to ordinary recovery after knucklebone five: " + skelEvents);
+  resetSkeletonFixtures();
+  smmCinchRecoveryTestState.cinch = 0;
+  check(forcedNcReadyCinch(60) && skelRestCalls == 2 && smmSkeletonRestTestRests == 2, "each needed rest goes to the campground");
+  foreach fault in $strings[cinch,free,hold,turn,adventure,meat,epoch,unequip,inactive] {
+   resetSkeletonFixtures();
+   smmCinchRecoveryTestState.cinch = 0;
+   skelFault = fault;
+   check(!forcedNcReadyCinch(60) && skelRestCalls == 1 && smmSkeletonRestTestCurrentFam == $familiar[Robortender]
+    && smmSkeletonRestTestCurrentGear == $item[tiny stillsuit] && smmSkeletonRestGetFamScript() == "fixtureFamScript",
+    "Cinch recovery stops after one rest and restores everything on " + fault);
+  }
 
   // forcedNcReadyCinch restores familiar, gear, and script even when readyCinch fails
   resetSkeletonFixtures();
@@ -280,7 +327,7 @@ void skeletonRestTests() {
   smmSkeletonRestTestCurrentFam = $familiar[none];
   smmSkeletonRestTestCurrentGear = $item[none];
   check(smmCampRestWithSkeleton(), "camp rest succeeds starting with no familiar");
-  check(skelEvents == "fam:Skeleton of Crimbo Past,run:camp rest,fam:none" && smmSkeletonRestTestCurrentFam == $familiar[none] && smmSkeletonRestTestCurrentGear == $item[none],
+  check(skelEvents == "fam:Skeleton of Crimbo Past,run:camp rest free campground,fam:none" && smmSkeletonRestTestCurrentFam == $familiar[none] && smmSkeletonRestTestCurrentGear == $item[none],
    "camp rest restores $familiar[none] without gear equip: " + skelEvents);
 
   resetSkeletonFixtures();
@@ -288,7 +335,7 @@ void skeletonRestTests() {
   smmSkeletonRestTestCurrentGear = $item[none];
   smmCinchRecoveryTestState.cinch = 30;
   check(forcedNcReadyCinch(60), "forcedNcReadyCinch succeeds starting with no familiar");
-  check(skelEvents == "fam:Skeleton of Crimbo Past,run:readyCinch:60,fam:none" && smmSkeletonRestTestCurrentFam == $familiar[none] && smmSkeletonRestTestCurrentGear == $item[none],
+  check(skelEvents == "fam:Skeleton of Crimbo Past,run:camp rest free campground,fam:none" && smmSkeletonRestTestCurrentFam == $familiar[none] && smmSkeletonRestTestCurrentGear == $item[none],
    "forcedNcReadyCinch restores $familiar[none] without gear equip: " + skelEvents);
 
   // starting unequipped still unequips auto-transferred gear when switching back
@@ -296,7 +343,7 @@ void skeletonRestTests() {
   smmSkeletonRestTestCurrentGear = $item[none];
   skelAutoGearOnRestore = $item[tiny stillsuit];
   check(smmCampRestWithSkeleton(), "camp rest succeeds when unequipped familiar receives auto-transferred gear");
-  check(skelEvents == "fam:Skeleton of Crimbo Past,run:camp rest,fam:Robortender,gear:none" && smmSkeletonRestTestCurrentGear == $item[none],
+  check(skelEvents == "fam:Skeleton of Crimbo Past,run:camp rest free campground,fam:Robortender,gear:none" && smmSkeletonRestTestCurrentGear == $item[none],
    "camp rest clears auto-transferred gear on restore: " + skelEvents);
 
   resetSkeletonFixtures();
@@ -304,7 +351,7 @@ void skeletonRestTests() {
   skelAutoGearOnRestore = $item[tiny stillsuit];
   smmCinchRecoveryTestState.cinch = 30;
   check(forcedNcReadyCinch(60), "forcedNcReadyCinch succeeds when unequipped familiar receives auto-transferred gear");
-  check(skelEvents == "fam:Skeleton of Crimbo Past,run:readyCinch:60,fam:Robortender,gear:none" && smmSkeletonRestTestCurrentGear == $item[none],
+  check(skelEvents == "fam:Skeleton of Crimbo Past,run:camp rest free campground,fam:Robortender,gear:none" && smmSkeletonRestTestCurrentGear == $item[none],
    "forcedNcReadyCinch clears auto-transferred gear on restore: " + skelEvents);
  } finally {
   smmSkeletonRestTestMode = false;
@@ -315,6 +362,7 @@ void skeletonRestTests() {
   smmSkeletonRestEquipGearAction = "";
   smmSkeletonRestRunAction = "";
   smmCinchRecoveryTestMode = false;
+  smmCinchRecoveryTestAction = "";
  }
 }
 

@@ -676,7 +676,8 @@ string smmDTYachtzeeNobarfWhy() {
 boolean smmDTYachtzeeNobarfHook = smmDLYachtzeeSetNobarfFn("smmDTYachtzeeNobarfWhy");
 
 string smmDTNoBarfWhy() {
-	boolean labyrinth = smmDTestMode ? smmDTTestYachtzeeLabyrinthDay : smmDCLabyrinthDay();
+	// The pending task disappears before nightcap.before and the garbo.final spend-down.
+	boolean labyrinth = smmDLabyrinthDayMarked() || (smmDTestMode ? smmDTTestYachtzeeLabyrinthDay : smmDCLabyrinthDay());
 	boolean mapHold = smmDTestMode ? smmDTTestYachtzeeMapHold : smmDCLMapHoldNow();
 	boolean argsNoBarf = smmDCSHasNoBarfFrom(smmDSetting("garboArgs"));
 	boolean halloween = !smmDTestMode && isHalloween() && smmDHDayOn() && smmDHBlock(smmDSettingInt("halloweenBlocks")) == "";
@@ -2048,7 +2049,7 @@ string [int] smmDTPools = {
 	"Reflex Hammer|_reflexHammerUsed|3|item:Lil' Doctor&trade; bag",
 	"Shattering Punch|_shatteringPunchUsed|3|skill:Shattering Punch",
 	"Gingerbread Mob Hit|_gingerbreadMobHitUsed|1|skill:Gingerbread Mob Hit",
-	"Heartstone: BOOM (free kill)|_heartstoneKillUsed|5|pref:heartstoneKillUnlocked=true",
+	"Heartstone: BOOM (insta-kill)|_heartstoneKillUsed|5|pref:heartstoneKillUnlocked=true",
 	"Heartstone: LUCK (Lucky!)|_heartstoneLuckUsed|1|pref:heartstoneLuckUnlocked=true",
 	"Heartstone: BUDS (familiar weight)|_heartstonePalsUsed|5|pref:heartstonePalsUnlocked=true",
 	"Heartstone: GONE (banish)|_heartstoneBanishUsed|5|pref:heartstoneBanishUnlocked=true",
