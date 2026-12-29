@@ -4829,89 +4829,74 @@ boolean smmSkeletonRestEquipGear(item gear) {
 	return equip($slot[familiar], gear);
 }
 
+boolean smmSkeletonRestTestCampground;
+
+boolean smmSkeletonCampgroundReady() {
+	return smmSkeletonRestHasSkeleton() && smmSkeletonRestCount() < 5
+		&& (smmSkeletonRestTestMode ? smmSkeletonRestTestCampground : have_campground());
+}
+
 boolean smmCampRestWithSkeleton() {
+	if (smmSkeletonRestInEncounter()) return false;
+	int allowed = smmSkeletonRestTestMode ? min(smmCinchRecoveryTestState.free, smmCinchRecoveryTestState.allowed)
+		: smmGateUses("rest.free", freeRestsAvailableNow(total_free_rests(), get_property("timesRested").to_int()));
+	if (allowed < 1) return false;
+
 	familiar prev = smmSkeletonRestCurrentFam();
-	boolean shouldSwitch = !smmSkeletonRestInEncounter()
-		&& smmShouldEquipSkeletonForRest(smmSkeletonRestHasSkeleton(), smmSkeletonRestCount(), prev);
-	if (!shouldSwitch) {
-		if (smmSkeletonRestTestMode) {
-			if (smmSkeletonRestRunAction == "") return false;
-			string action = smmSkeletonRestRunAction;
-			return call boolean action("camp rest");
-		}
-		return cli_execute("camp rest");
-	}
+	boolean campground = smmSkeletonCampgroundReady();
+	boolean shouldSwitch = campground && smmShouldEquipSkeletonForRest(smmSkeletonRestHasSkeleton(), smmSkeletonRestCount(), prev);
 	item prevGear = smmSkeletonRestCurrentGear();
 	string prevFamScript = smmSkeletonRestGetFamScript();
-	boolean rested = false;
 	try {
-		if (prevFamScript != "") smmSkeletonRestSetFamScript("");
-		if (!smmSkeletonRestUseFam($familiar[Skeleton of Crimbo Past]))
-			print("Skeleton of Crimbo Past: could not switch before free rest; resting with current familiar.", "orange");
-		if (smmSkeletonRestTestMode) {
-			if (smmSkeletonRestRunAction == "") rested = false;
-			else {
-				string action = smmSkeletonRestRunAction;
-				rested = call boolean action("camp rest");
-			}
-		} else rested = cli_execute("camp rest");
+		if (shouldSwitch) {
+			if (prevFamScript != "") smmSkeletonRestSetFamScript("");
+			if (!smmSkeletonRestUseFam($familiar[Skeleton of Crimbo Past]))
+				print("Skeleton of Crimbo Past: could not switch before free rest; resting with current familiar.", "orange");
+			SmmCinchRecoveryState now = smmCinchRecoveryState();
+			if (smmSkeletonRestInEncounter() || now.free < 1 || now.allowed < 1) return false;
+		}
+		// Default rests can go to CampAway or the Chateau, which give no knucklebones.
+		string cmd = campground && smmSkeletonRestCurrentFam() == $familiar[Skeleton of Crimbo Past]
+			? "camp rest free campground" : "camp rest free";
+		if (!smmSkeletonRestTestMode) return cli_execute(cmd);
+		if (smmSkeletonRestRunAction == "") return false;
+		string action = smmSkeletonRestRunAction;
+		return call boolean action(cmd);
 	} finally {
 		try {
-			if (!smmSkeletonRestInEncounter()) {
+			if (shouldSwitch && !smmSkeletonRestInEncounter()) {
 				if (smmSkeletonRestCurrentFam() != prev && !smmSkeletonRestUseFam(prev))
 					print("Skeleton of Crimbo Past: could not restore " + prev + " after free rest.", "orange");
 				if (prev != $familiar[none] && smmSkeletonRestCurrentFam() == prev && smmSkeletonRestCurrentGear() != prevGear && !smmSkeletonRestEquipGear(prevGear))
 					print("Skeleton of Crimbo Past: could not restore " + prevGear + " after free rest.", "orange");
 			}
 		} finally {
-			if (prevFamScript != "") smmSkeletonRestSetFamScript(prevFamScript);
+			if (shouldSwitch && prevFamScript != "") smmSkeletonRestSetFamScript(prevFamScript);
 		}
 	}
-	return rested;
 }
 
 boolean forcedNcReadyCinch(int minCinch) {
-	SmmCinchRecoveryState state = smmCinchRecoveryState();
-	familiar prev = smmSkeletonRestCurrentFam();
-	boolean needRest = smmCinchNeedsFreeRest(state.cinch, state.held, minCinch, state.free)
-		&& state.allowed > 0 && state.equipped && state.active;
-	boolean shouldSwitch = needRest && !smmSkeletonRestInEncounter()
-		&& smmShouldEquipSkeletonForRest(smmSkeletonRestHasSkeleton(), smmSkeletonRestCount(), prev);
-	if (!shouldSwitch) {
-		if (smmSkeletonRestTestMode) {
-			if (smmSkeletonRestRunAction == "") return false;
-			string action = smmSkeletonRestRunAction;
-			return call boolean action("readyCinch:" + minCinch);
-		}
-		return readyCinch(minCinch);
+	// Route one rest at a time until the fifth knucklebone. KoLUtils handles
+	// ordinary recovery and the final readiness check, including held Cinch.
+	while (smmSkeletonCampgroundReady()) {
+		SmmCinchRecoveryState state = smmCinchRecoveryState();
+		if (!smmCinchNeedsFreeRest(state.cinch, state.held, minCinch, state.free)) break;
+		if (!state.active || !state.equipped || state.allowed < 1) return false;
+
+		// Match readyCinch's per-rest checks. Snapshot scalars because records alias.
+		int cinch = state.cinch;
+		int free = state.free;
+		int meat = state.meat;
+		int turns = state.turns;
+		int adventures = state.adventures;
+		string epoch = state.epoch;
+		if (!smmCampRestWithSkeleton()) return false;
+		state = smmCinchRecoveryState();
+		if (!state.active || !state.equipped || state.cinch <= cinch || state.free != free - 1
+			|| state.meat != meat || state.turns != turns || state.adventures != adventures || state.epoch != epoch) return false;
 	}
-	item prevGear = smmSkeletonRestCurrentGear();
-	string prevFamScript = smmSkeletonRestGetFamScript();
-	boolean ready = false;
-	try {
-		if (prevFamScript != "") smmSkeletonRestSetFamScript("");
-		if (!smmSkeletonRestUseFam($familiar[Skeleton of Crimbo Past]))
-			print("Skeleton of Crimbo Past: could not switch before Cinch rest; resting with current familiar.", "orange");
-		if (smmSkeletonRestTestMode) {
-			if (smmSkeletonRestRunAction == "") ready = false;
-			else {
-				string action = smmSkeletonRestRunAction;
-				ready = call boolean action("readyCinch:" + minCinch);
-			}
-		} else ready = readyCinch(minCinch);
-	} finally {
-		try {
-			if (!smmSkeletonRestInEncounter()) {
-				if (smmSkeletonRestCurrentFam() != prev && !smmSkeletonRestUseFam(prev))
-					print("Skeleton of Crimbo Past: could not restore " + prev + " after Cinch rest.", "orange");
-				if (prev != $familiar[none] && smmSkeletonRestCurrentFam() == prev && smmSkeletonRestCurrentGear() != prevGear && !smmSkeletonRestEquipGear(prevGear))
-					print("Skeleton of Crimbo Past: could not restore " + prevGear + " after Cinch rest.", "orange");
-			}
-		} finally {
-			if (prevFamScript != "") smmSkeletonRestSetFamScript(prevFamScript);
-		}
-	}
-	return ready;
+	return readyCinch(minCinch);
 }
 
 void burnFreeRests() {
@@ -6486,14 +6471,31 @@ location smmDNBPlannedLuckyDestination() {
 	return smmLuckyPick(values, reachable, $location[none], have_effect($effect[Ultrahydrated]) > 0);
 }
 
+// A free interruption (e.g. a June cleaver choice) can leave Lucky! intact.
+boolean smmDNBRetryLucky(int retries, int turnsSpent, int lucky, boolean fight, boolean choice, boolean beatenUp) {
+	return retries < 3 && turnsSpent == 0 && lucky > 0 && !fight && !choice && !beatenUp;
+}
+
 boolean smmDNBSpendLuckyOnce(string caller) {
 	if (my_id() < 1 || inRonin() || have_effect($effect[Lucky!]) <= 0 || my_adventures() <= 0
-		|| my_inebriety() > inebriety_limit() || current_round() > 0 || handling_choice()) return false;
+		|| my_inebriety() > inebriety_limit() || current_round() > 0 || handling_choice()
+		|| have_effect($effect[Beaten Up]) > 0) return false;
 	location dest = smmLuckyDestination($location[none]);
 	if (dest == $location[none] || !can_adventure(dest)) return false;
-	int before = have_effect($effect[Lucky!]);
-	smmAdv1(dest, 1, default_sub());
-	return have_effect($effect[Lucky!]) < before;
+	int start = my_turncount();
+	int retries = 0;
+	repeat {
+		smmAdv1(dest, 1, default_sub());
+		if (have_effect($effect[Lucky!]) == 0) return true;
+		if (!smmDNBRetryLucky(retries, my_turncount() - start, have_effect($effect[Lucky!]),
+			current_round() > 0, handling_choice(), have_effect($effect[Beaten Up]) > 0)) return false;
+		retries += 1;
+	} until (my_adventures() <= 0 || my_inebriety() > inebriety_limit() || get_property("noncombatForcers") != "" || !can_adventure(dest));
+	return false;
+}
+
+string smmDNBVoteOutfit(int used) {
+	return used >= 0 && used < kSmmDNBVoteFreeLimit ? smmVoteRedirectMaxString("item", used) : "";
 }
 
 boolean smmDNBClaimVoteFreeFightLive(string caller) {
@@ -6509,14 +6511,25 @@ boolean smmDNBClaimVoteFreeFightLive(string caller) {
 		have_effect($effect[Beaten Up]) > 0,
 		get_property("noncombatForcers") != "",
 		have_effect($effect[Lucky!]) > 0)) return false;
-	if (!wantVoteMonster()) return false;
 	location dest = redirectionDelayLocation();
 	if (dest == $location[none] || !can_adventure(dest)) return false;
-	string macro = default_sub();
-	if (smmGateFightProblem(macro, 0) != "") return false;
+	// This is a dedicated free fight. The previous dressup (often a broken
+	// champagne bottle) says nothing about the outfit for this redirect.
 	int before = get_property("_voteFreeFights").to_int();
-	smmAdv1(dest, 1, macro);
-	return get_property("_voteFreeFights").to_int() > before;
+	string spec = smmDNBVoteOutfit(before);
+	if (spec == "") return false;
+	SmmIRGear prior = smmIRSaveGear();
+	try {
+		if (!maximize(spec, false)
+			|| !have_equipped($item[&quot;I Voted!&quot; sticker]) || !voteMonsterNext()) return false;
+		string macro = default_sub();
+		if (smmGateFightProblem(macro, 0) != "") return false;
+		smmAdv1(dest, 1, macro);
+		return get_property("_voteFreeFights").to_int() > before;
+	} finally {
+		if (current_round() == 0 && !handling_choice() && !smmIRRestoreGear(prior))
+			abort(caller + ": could not restore gear after the vote fight.");
+	}
 }
 boolean smmDNBVoteFightHook = smmDNBSetVoteFightFn("smmDNBClaimVoteFreeFightLive");
 
@@ -6583,12 +6596,13 @@ void smmDNBReclaimForcedResourcesNow() {
 		location luckyDest = smmDNBPlannedLuckyDestination();
 		if (get_property("noncombatForcers") != "" || luckyDest == $location[none] || !can_adventure(luckyDest)) return;
 		cli_execute("pillkeeper free semirare");
-		if (have_effect($effect[Lucky!]) > 0) smmDNBSpendLuckyOnce("pillkeeper");
+		if (have_effect($effect[Lucky!]) > 0 && !smmDNBSpendLuckyOnce("pillkeeper")) return;
 	}
 
 	// Apriling band saxophone: if already owned on a nobarf day and Lucky! is net-positive, spend charges.
 	if (available_amount($item[Apriling band saxophone]) > 0 && get_property("noncombatForcers") == "" && smmDNBBestLuckyNetValue() > 0.0) {
 		while (get_property("_aprilBandSaxophoneUses").to_int() < 3 && have_effect($effect[Lucky!]) == 0
+			&& have_effect($effect[Beaten Up]) == 0
 			&& get_property("noncombatForcers") == ""
 			&& my_adventures() > 0 && my_inebriety() <= inebriety_limit()
 			&& current_round() == 0 && !handling_choice()) {

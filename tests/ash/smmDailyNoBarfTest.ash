@@ -37,7 +37,14 @@ void main() {
 	check(!smmDNBIsNoBarfNow(), "hook reports non-nobarf on normal Barf day");
 	smmDTTestYachtzeeLabyrinthDay = true;
 	check(smmDNBIsNoBarfNow(), "hook reports nobarf on Crimbo labyrinth day");
+	smmDTestEpoch = "20261228:231:1";
+	smmDMarkLabyrinthDay();
 	smmDTTestYachtzeeLabyrinthDay = false;
+	check(smmDNBNoBarfWhyNow() == "Crimbo labyrinth day", "nightcap and garbo.final keep nobarf after the labyrinth task finishes");
+	smmDTestEpoch = "20261229:231:1";
+	check(!smmDNBIsNoBarfNow(), "yesterday's labyrinth does not make today nobarf");
+	smmDSet(kSmmDLabyrinthDayKey, "");
+	smmDTestEpoch = "";
 	smmDTTestYachtzeeMapHold = true;
 	check(smmDNBIsNoBarfNow(), "hook reports nobarf on Crimbo map hold");
 	smmDTTestYachtzeeMapHold = false;
@@ -47,6 +54,14 @@ void main() {
 
 	// -----------------------------------------------------------------------
 	// 2. Eight Days a Week Pill Keeper (_freePillKeeperUsed)
+	check(smmDNBRetryLucky(0, 0, 1, false, false, false), "retry after Delicious Sprouts leaves Lucky! active");
+	check(smmDNBRetryLucky(2, 0, 1, false, false, false) && !smmDNBRetryLucky(3, 0, 1, false, false, false),
+		"at most three retries after free interruptions");
+	check(!smmDNBRetryLucky(0, 1, 1, false, false, false), "never retry after a spent turn");
+	check(!smmDNBRetryLucky(0, 0, 0, false, false, false), "do not retry a spent Lucky!");
+	check(!smmDNBRetryLucky(0, 0, 1, true, false, false), "stop in combat");
+	check(!smmDNBRetryLucky(0, 0, 1, false, true, false), "stop at an open choice");
+	check(!smmDNBRetryLucky(0, 0, 1, false, false, true), "stop when Beaten Up");
 	check(smmDNBPillKeeperChoice(false, true, false, true, 15000.0, false, true, 8000.0, false, true) == "",
 		"Pill Keeper does not double-claim on normal Barf days");
 	check(smmDNBPillKeeperChoice(true, true, true, true, 15000.0, false, true, 8000.0, false, true) == "",
@@ -134,6 +149,15 @@ void main() {
 
 	// -----------------------------------------------------------------------
 	// 4. Voting Booth free fights (_voteFreeFights, 3/day)
+	smmDSet(kDressupMaxStringKey, "equip broken champagne bottle");
+	string voteSpec = smmDNBVoteOutfit(2);
+	check(wanderingMonstersBad(smmDGet(kDressupMaxStringKey)) && !wanderingMonstersBad(voteSpec)
+		&& wantsToEquip(voteSpec, $item[&quot;I Voted!&quot; sticker])
+		&& wantsToNotEquip(voteSpec, $item[broken champagne bottle]) && wantsToNotEquip(voteSpec, $item[June cleaver])
+		&& wantsToNotEquip(voteSpec, $item[cursed magnifying glass]) && wantsToNotEquip(voteSpec, $item[Kramco Sausage-o-Matic&trade;]),
+		"dedicated vote outfit ignores stale dressup and excludes competing encounters");
+	check(smmDNBVoteOutfit(3) == "", "no dedicated outfit for paid vote fights");
+	smmDSet(kDressupMaxStringKey, "");
 	check(!smmDNBShouldClaimVoteFreeFight(false, true, 0, 50, false, false, false, false, false, false),
 		"Voting Booth reclaim does not double-claim on normal Barf days");
 	check(smmDNBShouldClaimVoteFreeFight(true, true, 0, 50, false, false, false, false, false, false),
@@ -169,6 +193,9 @@ void main() {
 	check(count(propsNoFit) == 0, "nobarf day does not waste a prop slot when remaining slots cannot complete Sheriff set");
 
 	// #727 free-kill coordination in smmConsult.ash and smmDailyCrimboLabyrinth.ash
+	boolean boomLabel;
+	foreach i, pool in smmDTPools if (pool.starts_with("Heartstone: BOOM (insta-kill)|_heartstoneKillUsed|5|")) boomLabel = true;
+	check(boomLabel, "audit identifies BOOM as an insta-kill");
 	PrioritySkillRecord boomRec = smmHeartstoneBoomRecord(true, 0, 1, false, false, true);
 	PrioritySkillRecord assertUnworn = smmAssertAuthorityRecord(true, true, true, 0, false, false);
 	check(assertUnworn.theSkill == $skill[Assert Your Authority] && assertUnworn.usesAvailable == 3 && !assertUnworn.isAvailableNow,
