@@ -104,7 +104,7 @@ item smmIRBaseballWorkWeapon(SmmIRWork work, item [slot] worn) {
 }
 
 // Whether smmIRHeadPrepare will put the shrunken head in the empty off-hand for
-// this work, so queue planning does not count a fight the Diamond cannot join.
+// this work, so queue planning leaves out the one fight the Diamond cannot join.
 boolean smmIRBaseballHeadClaims(SmmIRWork work, item [slot] worn) {
 	if (work.foe == $monster[none] || work.foe != smmIRHeadPreferred || smmIRHeadFailed || !smmIRHeadCarrier(work)
 		|| get_property("smm.IR.head") == "false" || get_property("shrunkenHeadZombieHP").to_int() > 0
@@ -181,10 +181,12 @@ void smmIRBaseballPlanQueueFor(int [string] queue, item [slot] worn, int teamCou
 	foreach id, quantity in queue {
 		if (quantity < 1 || !(smmIRWorkers contains id)) continue;
 		SmmIRWork w = smmIRWorkers[id];
-		if (!smmIRBaseballCarrier(w) || smmIRBaseballHeadClaims(w, worn)) continue;
+		if (!smmIRBaseballCarrier(w)) continue;
 		if (smmIRBaseballTargetSlot(w, worn, teamCount, innings) == $slot[none]) continue;
-		if (smmIRBaseballWorkIsPriority(w)) smmIRBaseballQueuePriority += quantity;
-		else smmIRBaseballQueueOther += quantity;
+		// The shrunken head takes the off-hand for one fight only.
+		int fights = smmIRBaseballHeadClaims(w, worn) ? quantity - 1 : quantity;
+		if (smmIRBaseballWorkIsPriority(w)) smmIRBaseballQueuePriority += fights;
+		else smmIRBaseballQueueOther += fights;
 	}
 }
 

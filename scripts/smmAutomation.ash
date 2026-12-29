@@ -1293,11 +1293,14 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 
 	// BASEBALL DIAMOND
 	boolean baseballRecruit = !inRonin() && get_property("smm.IR.baseballRecruit") != "false";
+	int baseballTeamCnt = smmBaseballTeamCount(get_property("baseballTeam"));
 	maxString = smmBaseballMaxString(maxString, selector, advLocation, baseballRecruit,
-		smmBaseballTeamCount(get_property("baseballTeam")), get_property("_baseballInnings").to_int(),
+		baseballTeamCnt, get_property("_baseballInnings").to_int(),
 		smmWearableAmount($item[Baseball Diamond]), smmWornAmount($item[Baseball Diamond]) > 0,
 		can_equip($item[Baseball Diamond]),
-		baseballRecruit && smmBaseballZoneHasPriorityTarget(advLocation, item_drop_modifier(), meat_drop_modifier(), smmBaseballTargetMinValue()));
+		// only the late slots ask for a priority target
+		baseballRecruit && baseballTeamCnt >= kSmmBaseballLateSlotStart && baseballTeamCnt < kSmmBaseballTeamSize
+			&& smmBaseballZoneHasPriorityTarget(advLocation, item_drop_modifier(), meat_drop_modifier(), smmBaseballTargetMinValue()));
 
 	// FISHING
 	if (!inRonin() && vipLoungeAvailable() && isFloundryLocation(advLocation)) {

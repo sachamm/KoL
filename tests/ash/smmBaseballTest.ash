@@ -132,6 +132,9 @@ void main() {
 
 	worn[offhand] = $item[Baseball Diamond];
 	check(smmBaseballBestSlot(worn, 0, 667, $item[none]) == offhand, "already-worn Baseball Diamond reuses its slot");
+	worn[$slot[weapon]] = $item[legendary acorndion];
+	check(smmBaseballBestSlot(worn, 0, 667, $item[none]) == $slot[none], "a two-handed weapon the work will equip rules out even a worn Diamond");
+	worn[$slot[weapon]] = $item[June cleaver];
 	check(smmBaseballWornSlot(worn) == offhand, "smmBaseballWornSlot locates an already-equipped Baseball Diamond");
 	check(smmBaseballShouldUnequipForSkip(5, 0, true, false), "already-worn Diamond is unequipped on a declined filler so reserved slots stay protected");
 	check(smmBaseballShouldUnequipForSkip(9, 0, true, false), "already-worn Diamond is unequipped once lineup is full with unplayed innings");
@@ -305,6 +308,10 @@ void main() {
 	int [string] acornQueue; acornQueue["acorn"] = 5; acornQueue["filler"] = 1;
 	smmIRBaseballPlanQueueFor(acornQueue, qWorn, 8, 0);
 	check(smmIRBaseballQueuePriority + smmIRBaseballQueueOther == 1, "acorn.block fights with the two-handed acorndion, so only the filler counts");
+	qWorn[offhand] = $item[Baseball Diamond];
+	smmIRBaseballPlanQueueFor(acornQueue, qWorn, 8, 0);
+	check(smmIRBaseballQueuePriority + smmIRBaseballQueueOther == 1, "nor does acorn.block count when the Diamond is already worn");
+	qWorn[offhand] = $item[none];
 	check(smmBaseballShouldRecruitSlot(8, false, smmIRBaseballQueuePriority, 0),
 		"affordable filler at 8/9 recruits to complete the 9-monster lineup instead of stalling");
 	check(!smmIRBaseballHeadClaims(fillerWork, qWorn), "without a shrunken head nothing claims the off-hand first");

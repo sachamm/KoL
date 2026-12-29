@@ -115,9 +115,10 @@ float smmBaseballSlotBudget(int teamCount, int inningsPlayed, float inningEV) {
 slot smmBaseballBestSlot(item [slot] worn, float offhandLoss, float budget, item requiredOffhand) {
 	if (budget <= 0) return $slot[none];
 	if (requiredOffhand != $item[none] && requiredOffhand != $item[Baseball Diamond]) return $slot[none];
+	// First: a planned weapon can be two-handed while the Diamond is still worn.
+	if (weapon_hands(worn[$slot[weapon]]) > 1) return $slot[none];
 	item offhand = worn[$slot[off-hand]];
 	if (offhand == $item[Baseball Diamond]) return $slot[off-hand];
-	if (weapon_hands(worn[$slot[weapon]]) > 1) return $slot[none];
 	if (offhand == $item[none]) return $slot[off-hand];
 	if (smmBaseballProtectedOffhand(offhand) || max(0.0, offhandLoss) >= budget) return $slot[none];
 	return $slot[off-hand];
