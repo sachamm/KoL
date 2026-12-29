@@ -390,7 +390,7 @@ void testPassiveOutfitAndFreeKills() {
 		"a room is free only when neither turns nor adventures moved");
 	check(!smmDCLFreeKillPaidFrom(0, -1), "adventures gained in a zero-turn win do not make it paid");
 	check(smmDCLRoomLootEvFrom(6000.0, 1500.0, 0.0) == 4500.0 && smmDCLRoomLootEvFrom(6000.0, 1500.0, 200.0) == 4700.0 && smmDCLRoomLootEvFrom(1000.0, 1500.0, 0.0) == 0.0,
-		"the room's modelled loot leaves out the pickaxe chance and heal cost that chose it");
+		"the room's modelled loot takes the pickaxe chance and heal cost back out of the EV that chose it");
 	string freeLine = smmDCLFreeKillLineFrom(false, 0, 0, "Shattering Punch", "Unwashed Soul", "-578,-593", "The Gazebo", 6000.0, 4500.0, 1200.0);
 	string paidLine = smmDCLFreeKillLineFrom(true, 1, 0, "Shattering Punch", "Unwashed Soul", "-578,-593", "The Gazebo", 6000.0, 4500.0, 1200.0);
 	check(freeLine == "free kill (Shattering Punch) vs Unwashed Soul at -578,-593 (The Gazebo); chosen at EV 6000, Meat and items 1200 against 4500 modelled", freeLine);

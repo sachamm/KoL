@@ -214,6 +214,16 @@ void main() {
 	store(4, day, diamondKey, "18:55:00", "640", storeLine("Hell diamond", "640", "641", ""));
 	smmDCLPeSearchNow("diet.finish", true);
 	check(smmDCLGemRawAskNow("physical") == 640.0, "a price collapse is taken as well: the newest ask, not the highest");
+	// the store's own line, written and set as smmDCStoreSnapshotNow does, through the journal file and back
+	morning(1110);
+	SmmDCGemAsk live; live.ask = 1289; live.searched = 1290; live.depth = 200; live.tier200 = 1290; live.tier2000 = 1290; live.cachedBefore = 1111;
+	live.cachedAge = 0.02; live.fifthAfter = 1290; live.dayAverage = 1109.4; live.lot = 649; live.ownPrice = 1868; live.ownQty = 100;
+	string liveText = smmDCGemAskLineFrom("Hell diamond", live);
+	SmmDLine liveLine = smmDLog("crimbo.store.lab", "NOTE", liveText);
+	smmDSet(kSmmDCGemAskKey + $item[seal tooth].to_int(), liveLine.at + "|" + live.ask + "|" + liveText);
+	smmDJournalLoaded = false;
+	smmDCLPeSearchNow("garbo.final", true);
+	check(smmDCLGemRawAskNow("physical") == 1289.0, "a quote from the store's own writer is read back after the journal reloads: " + liveText);
 	// older than the labyrinth's own search
 	morning(1110);
 	store(0, day, diamondKey, "18:10:00", "1289", up);
