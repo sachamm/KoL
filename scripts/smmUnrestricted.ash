@@ -2736,6 +2736,20 @@ item freeCraftingCheapest(item [int] candidates, float [item] costs, int [item] 
 // Recipes that failed in this run, never tried again until the next one.
 boolean [item] freeCraftingRejected;
 
+// freeCraftingInputsSpare can fetch a never-seen first-place ranking. Leave
+// those inputs protected until the Museum store has an answer. Explicit
+// spending and keep-to policies already use local information only.
+boolean freeCraftingInputsKnown(int [item] ingredients) {
+    if (!smmMuseumEnabled()) return true;
+    foreach it in ingredients
+        if (is_displayable(it) && !smmMuseumStored(it) && !smmMuseumSpendAllowed(it) && smmMuseumKeepTo(it) == "") return false;
+    return true;
+}
+
+// Logged out, get_ingredients is empty. Fixtures supply recipes with all
+// inputs on hand so the chooser can rank them without purchases.
+int [item,item] freeCraftingTestInputs;
+
 FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) {
     FreeCraftingChoice bestSale;
     float [item] costs;
@@ -2747,9 +2761,12 @@ FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) 
         if (!result.tradeable || quantity <= 0 || (freeCraftingRejected contains result)) continue;
         int turns = freeCraftingRecipeTurns(result);
         if (turns <= 0) continue;
-        int [item] ingredients = get_ingredients(result);
+        boolean fixture = my_id() == "0" && (freeCraftingTestInputs contains result);
+        int [item] ingredients = fixture ? freeCraftingTestInputs[result] : get_ingredients(result);
         if (count(ingredients) == 0) continue;
         if (freeCraftingHistoricallyUnprofitable(result, quantity, ingredients)) continue;
+        // Only spare recipes can reach pricing, including both collection passes.
+        if (!freeCraftingInputsKnown(ingredients) || !freeCraftingInputsSpare(ingredients)) continue;
         // Once a sale is in hand, a result already quoted whose whole batch at
         // its best unit value cannot beat it is skipped before any ingredient
         // search (an unquoted one is not searched just for this).
@@ -2760,7 +2777,7 @@ FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) 
         foreach ingredient, amount in ingredients {
             int price = freeCraftingIngredientPrice(ingredient, prices);
             if (price <= 0) { ready = false; break; }
-            int owned = freeCraftingOwned(ingredient);
+            int owned = fixture ? amount : freeCraftingOwned(ingredient);
             int missing = max(0, amount - owned);
             int ownedPrice = (freeCraftingThinMall contains ingredient) ? freeCraftingPrice(ingredient, prices) : price;
             cost += freeCraftingIngredientCost(price, ownedPrice, amount, owned);
@@ -2788,7 +2805,7 @@ FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) 
             int premium = freeCraftingNpcPremium(npc, price);
             if (premium < 0) { ready = false; break; }
             freeCraftingThinMall[ingredient] = true;
-            float extra = premium * to_float(max(0, amount - freeCraftingOwned(ingredient)));
+            float extra = fixture ? 0.0 : premium * to_float(max(0, amount - freeCraftingOwned(ingredient)));
             cost += extra;
             purchaseCost += extra;
         }
@@ -2801,7 +2818,7 @@ FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) 
         float profit = salePrice * quantity - cost;
         if (profit <= 0 || !freeCraftingWellStocked(result, marketPrice)) continue;
         float score = freeCraftingSalesScore(result, quantity, profit / turns);
-        if (score > bestSale.score && freeCraftingInputsSpare(ingredients)) {
+        if (score > bestSale.score) {
             bestSale = new FreeCraftingChoice(result, quantity, turns, profit, profit / turns);
             bestSale.score = score;
             bestSale.purchaseCost = purchaseCost;
@@ -2823,7 +2840,7 @@ FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) 
         if (needed <= 0) continue;
         // Value only the units still needed; bonus batch output gets no credit.
         float score = freeCraftingCollectionScore(buyPrice, salePrice, min(quantity, needed), cost, turns);
-        if (score <= best.score || !freeCraftingInputsSpare(get_ingredients(result))) continue;
+        if (score <= best.score) continue;
         best = new FreeCraftingChoice(result, quantity, turns, 0, 0);
         best.score = score;
         best.purchaseCost = purchases[result];

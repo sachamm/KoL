@@ -1036,7 +1036,7 @@ void testMarket() {
 	boolean [item] projects;
 	foreach i, it in products smmPGFixture[it] = '{"itemId":' + it.to_int() + '}';
 	int start = smmPGRequests;
-	smmPGTestProps[kSmmPGRequestsKey] = "486";
+	smmPGTestProps[kSmmPGRequestsKey] = (kSmmPGDailyRequests - kSmmPGFinishMaxReserve - kSmmPGAuditDefaultReserve - 1).to_string();
 	smmDFCDiscover(quotes, products, projects, 40, 100);
 	check(smmPGRequests == start + 1 && quotes[0].cursor == 1 && smmPGTierUsedToday(kSmmPGCraftUsedKey) == 1, "one admitted lookup preserves the first denied product");
 	check(!smmMuseumPauseHoldsFrom("top10", 7, 166) && !smmDFCPostFillHold("", 7, 166), "pre-fill and unpaused listings allowed");

@@ -38,7 +38,7 @@ string kSmmPGAuditDoneKey = "_smm.pricegun.auditDone"; // day when close.report'
 string kSmmPGAuditReserveSettingKey = "smm.daily.pricegunAuditReserve";
 int kSmmPGDailyRequests = 500;
 int kSmmPGFinishMaxReserve = 10;
-int kSmmPGAuditDefaultReserve = 3;
+int kSmmPGAuditDefaultReserve = 10;
 string smmPGLoadedDay;         // the KoL day smmPGResponses belongs to
 boolean [int] smmPGFailed;     // items whose request failed this run (not saved)
 string smmPGContext = "normal"; // active tier: normal | craft | finish | audit | cacheonly
