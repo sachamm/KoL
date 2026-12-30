@@ -241,6 +241,61 @@ void main() {
 	check(!parsed.wholeDay && smmDCCapVolumeFrom(parsed.threeDayVolume, parsed.lastDayVolume, parsed.wholeDay) == 40,
 		"the market read of an item first sold today has no whole day");
 
+	// --- #773: a spend-down does not search again a gem searched minutes earlier ---
+	int now = 1798500000000;
+	int minute = 60000;
+	string ep = smmDEpoch();
+	float [string] prev = smmDCLPeAsksFrom(ep + "|physical=1110,hot=997,cold=0", ep);
+	float [string] at;
+	smmDCLPeStamp(at, "physical", 1111, now - 9 * minute);
+	smmDCLPeStamp(at, "hot", 998, now - 11 * minute);
+	smmDCLPeStamp(at, "cold", 500, now - minute);
+	smmDCLPeStamp(at, "stench", 700, now - minute);
+	check(at["physical"] == (now - 9 * minute).to_float() && count(at) == 4, "a search that priced the gem records its time");
+	smmDCLPeStamp(at, "hot", 0, now); smmDCLPeStamp(at, "spooky", 0, now);
+	check(at["hot"] == (now - 11 * minute).to_float() && !(at contains "spooky"), "a search with no price is not a fresh search");
+	string atRaw = smmDCLPeFormatFrom(ep, at);
+	float [string] atRead = smmDCLPeAsksFrom(atRaw, ep);
+	check(count(atRead) == 4 && atRead["physical"] == at["physical"] && atRead["cold"] == at["cold"], "the times round-trip to the millisecond: " + atRaw);
+	check(count(smmDCLPeAsksFrom(atRaw, "20261225:232:1")) == 0 && count(smmDCLPeAsksFrom("", ep)) == 0, "another game day's times, or none, make nothing fresh");
+	check(smmDCLPeFreshFrom(prev, at, "physical", now), "searched 9 minutes ago: fresh");
+	check(!smmDCLPeFreshFrom(prev, at, "hot", now), "searched 11 minutes ago: stale");
+	check(smmDCLPeFreshFrom(prev, at, "cold", now), "a fresh search 3.3 would list nothing from is not repeated either");
+	check(!smmDCLPeFreshFrom(prev, at, "stench", now), "a time without an ask is not fresh");
+	check(!smmDCLPeFreshFrom(prev, at, "sleaze", now), "a gem never searched is not fresh");
+	check(smmDCLPeFreshFrom(prev, at, "physical", now + minute - 1) && !smmDCLPeFreshFrom(prev, at, "physical", now + minute), "exactly 10 minutes old is stale");
+	check(!smmDCLPeFreshFrom(prev, at, "physical", now - 10 * minute), "a time in the future (a clock set back) is not fresh");
+	float [string] store;
+	boolean [string] due = smmDCLPeToSearchFrom(true, store, prev, at, now);
+	check(count(due) == 4 && !(due contains "physical") && !(due contains "cold") && due["hot"] && due["stench"], "a bounded run skips the fresh gems and searches the stale and unsearched ones");
+	store["hot"] = 1289.0;
+	due = smmDCLPeToSearchFrom(true, store, prev, at, now);
+	check(count(due) == 3 && !(due contains "hot"), "a newer store ask spares the stale gem its search");
+	check(count(smmDCLPeToSearchFrom(false, store, prev, at, now)) == 6, "an unbounded run searches all six, fresh or not");
+	check(smmDCLPeSourceFrom(true, prev, "physical", kSmmDCLPeFresh) == kSmmDCLPeFresh && smmDCLPeSourceFrom(true, prev, "cold", kSmmDCLPeFresh).contains_text("3.3 would list nothing"),
+		"the journal says a fresh ask was kept, not searched");
+	// The run itself, offline: the store's newer ask wins over a fresh search; a fresh gem without one keeps its ask.
+	string savedJournal = smmDJournalOverride;
+	smmDJournalOverride = "smm-daily-crimbo-gem-ask-test.txt";
+	clear(smmDJournal); smmDJournalLoaded = true; smmDJournalEpoch = ep;
+	SmmDLine asksLine; asksLine.epoch = ep; asksLine.at = "18:20:12"; asksLine.note = kSmmDCLPeLine + "physical 1110 searched; hot 997 searched";
+	SmmDLine storeLine; storeLine.epoch = ep; storeLine.at = "18:25:00"; storeLine.note = "gem ask Hell diamond: ask 1289, searched 1290 (depth 200)";
+	smmDJournal[1] = asksLine; smmDJournal[2] = storeLine;
+	smmDCItemTestOverride["hell diamond"] = $item[seal tooth];
+	smmDSet(kSmmDCGemAskKey + $item[seal tooth].to_int(), "18:25:00|1289|" + storeLine.note);
+	smmDSet(kSmmDCLPeAskKey, ep + "|physical=1110,hot=997");
+	clear(at); smmDCLPeStamp(at, "physical", 1111, now_to_int()); smmDCLPeStamp(at, "hot", 998, now_to_int());
+	string stamped = smmDCLPeFormatFrom(ep, at);
+	smmDSet(kSmmDCLPeSearchedAtKey, stamped);
+	foreach elem in $strings[cold, stench, spooky, sleaze] smmDCLGemValues[elem] = 100.0; // today's rule, offline
+	smmDCLPeSearchNow("garbo.final", true);
+	check(smmDCLPeAsksNow()["physical"] == 1289.0 && smmDCLPeAsksNow()["hot"] == 997.0, "the store's newer ask overrides a fresh search; the other fresh ask stands");
+	check(smmDJournal[3].note.contains_text("physical 1289 " + kSmmDCLPeStore) && smmDJournal[3].note.contains_text("hot 997 " + kSmmDCLPeFresh), "and the journal says so: " + smmDJournal[3].note);
+	check(smmDGet(kSmmDCLPeSearchedAtKey) == stamped, "a run that searched nothing leaves the search times alone");
+	clear(smmDCLGemValues); clear(smmDCItemTestOverride); clear(smmDTestProps); clear(smmDJournal);
+	map_to_file(smmDJournal, smmDJournalOverride);
+	smmDJournalLoaded = false; smmDJournalEpoch = ""; smmDJournalOverride = savedJournal;
+
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboGemAskTest: " + checks + " checks");
 	else print("FAILED smmDailyCrimboGemAskTest: " + failures + " of " + checks);

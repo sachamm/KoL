@@ -561,19 +561,21 @@ void main() {
 	check(phaseLine.contains_text("SMM_COMPLETION_SUMMARY leprecondo=6 heartstone=8 locket=5 total=19 cap=100 freeFights=2") && phaseLine.contains_text("measuredForgoneMeat=87248") && phaseLine.contains_text("capForgoneMeat=450000"), "structured phase summary includes per-task split and full-cap projection");
 
 	// Heartstone Tier-1 priority, active Tier-2 prefix preservation, and unlocked steal macro
-	check(kSmmHTier1Words == "BOOM|GONE|LUCK" && kSmmHTier2Words == "STUN|BUDS|BUFF", "Heartstone Tier-1 and Tier-2 word partitions are explicit");
-	check(smmHIsTier1Word("BOOM") && smmHIsTier1Word("gone") && smmHIsTier1Word("LUCK") && !smmHIsTier1Word("STUN") && !smmHIsTier1Word("BUDS") && !smmHIsTier1Word("BUFF"), "Tier-1 word predicate distinguishes positive-ROI words from Tier-2");
-	check(smmHHasLockedTier1("BOOM|GONE") && smmHHasLockedTier1("LUCK") && !smmHHasLockedTier1("STUN|BUDS|BUFF") && !smmHHasLockedTier1(""), "locked Tier-1 detection identifies active Tier-1 priority");
-	check(smmHActiveLockedOf("", "", "") == "BOOM|GONE|LUCK", "with nothing unlocked or held, only Tier-1 words are active");
-	check(smmHWanted("", smmHActiveLockedOf("", "", "")) == "BGL", "Tier-1 priority never unions STUN's S ahead of BOOM|GONE|LUCK");
-	check(smmHActiveLockedOf("B", "", "") == "BOOM|GONE|LUCK" && smmHWanted("B", smmHActiveLockedOf("B", "", "")) == "O", "held B continues BOOM (Tier-1) without unioning BUDS/BUFF's U");
-	check(smmHActiveLockedOf("BO", "", "") == "BOOM|GONE|LUCK" && smmHWanted("BO", smmHActiveLockedOf("BO", "", "")) == "O", "held BO continues BOOM");
-	check(smmHActiveLockedOf("BOOM", "", "") == "BOOM|GONE|LUCK", "four held letters reset to active Tier-1 words");
+	check(kSmmHTier1Words == "GONE|LUCK" && kSmmHTier2Words == "BOOM|STUN|BUDS|BUFF", "Heartstone Tier-1 and Tier-2 word partitions are explicit; BOOM costs its turn, so it is Tier-2 (#773)");
+	check(!smmHIsTier1Word("BOOM") && smmHIsTier1Word("gone") && smmHIsTier1Word("LUCK") && !smmHIsTier1Word("STUN") && !smmHIsTier1Word("BUDS") && !smmHIsTier1Word("BUFF"), "Tier-1 word predicate distinguishes positive-ROI words from Tier-2");
+	check(smmHHasLockedTier1("BOOM|GONE") && smmHHasLockedTier1("LUCK") && !smmHHasLockedTier1("BOOM|STUN|BUDS|BUFF") && !smmHHasLockedTier1(""), "locked Tier-1 detection identifies active Tier-1 priority");
+	check(smmHActiveLockedOf("", "", "") == "GONE|LUCK", "with nothing unlocked or held, only Tier-1 words are active");
+	check(smmHWanted("", smmHActiveLockedOf("", "", "")) == "GL", "Tier-1 priority never unions BOOM's B or STUN's S ahead of GONE|LUCK");
+	check(smmHActiveLockedOf("B", "", "") == "BOOM|STUN|BUDS|BUFF" && smmHWanted("B", smmHActiveLockedOf("B", "", "")) == "OU", "held B continues Tier-2 BOOM, BUDS or BUFF while GONE and LUCK are locked");
+	check(smmHActiveLockedOf("BO", "", "") == "BOOM|STUN|BUDS|BUFF" && smmHWanted("BO", smmHActiveLockedOf("BO", "", "")) == "O", "held BO continues BOOM");
+	check(smmHActiveLockedOf("BOOM", "", "") == "GONE|LUCK", "four held letters reset to active Tier-1 words");
+	check(smmHActiveLockedOf("G", "", "") == "GONE|LUCK" && smmHWanted("G", smmHActiveLockedOf("G", "", "")) == "O", "held G stays on Tier-1 GONE");
 	check(smmHActiveLockedOf("", "BOOM", "GONE") == "LUCK" && smmHWanted("", smmHActiveLockedOf("", "BOOM", "GONE")) == "L", "partial Tier-1 unlock keeps remaining Tier-1 words ahead of Tier-2");
-	check(smmHActiveLockedOf("ST", "", "") == "STUN|BUDS|BUFF" && smmHWanted("ST", smmHActiveLockedOf("ST", "", "")) == "U", "an in-progress Tier-2 prefix (ST) finishes STUN instead of stranding loose letters");
-	check(smmHActiveLockedOf("BU", "", "") == "STUN|BUDS|BUFF" && smmHWanted("BU", smmHActiveLockedOf("BU", "", "")) == "DF", "an in-progress Tier-2 prefix (BU) finishes BUDS/BUFF even while BOOM is locked");
+	check(smmHActiveLockedOf("ST", "", "") == "BOOM|STUN|BUDS|BUFF" && smmHWanted("ST", smmHActiveLockedOf("ST", "", "")) == "U", "an in-progress Tier-2 prefix (ST) finishes STUN instead of stranding loose letters");
+	check(smmHActiveLockedOf("BU", "", "") == "BOOM|STUN|BUDS|BUFF" && smmHWanted("BU", smmHActiveLockedOf("BU", "", "")) == "DF", "an in-progress Tier-2 prefix (BU) finishes BUDS/BUFF, not BOOM");
 	check(smmHActiveLockedOf("B", "BOOM", "") == "STUN|BUDS|BUFF" && smmHWanted("B", smmHActiveLockedOf("B", "BOOM", "")) == "U", "held B with BOOM already unlocked finishes Tier-2 BUDS/BUFF instead of stranding B");
-	check(smmHActiveLockedOf("X", "", "") == "BOOM|GONE|LUCK" && smmHWanted("X", smmHActiveLockedOf("X", "", "")) == "", "an unmatchable prefix stops stealing cleanly");
+	check(smmHActiveLockedOf("X", "", "") == "GONE|LUCK" && smmHWanted("X", smmHActiveLockedOf("X", "", "")) == "", "an unmatchable prefix stops stealing cleanly");
+	check(smmHActiveLockedOf("", "GONE|LUCK", "") == "BOOM|STUN|BUDS|BUFF" && smmHWanted("", smmHActiveLockedOf("", "GONE|LUCK", "")) == "BS", "BOOM waits for GONE and LUCK, then is wanted with the other Tier-2 words");
 	check(smmHActiveLockedOf("", "BOOM|GONE|LUCK", "") == "STUN|BUDS|BUFF" && smmHWanted("", smmHActiveLockedOf("", "BOOM|GONE|LUCK", "")) == "SB", "once all Tier-1 words are unlocked, Tier-2 words become active");
 	check(smmHActiveLockedOf("", "BOOM|GONE", "LUCK|STUN") == "BUDS|BUFF", "spelled Tier-1 and Tier-2 words are excluded from active locked words");
 	check(smmHActiveLockedOf("", kSmmHWords, "") == "", "all six words unlocked leaves no active words");
@@ -608,16 +610,18 @@ void main() {
 	check(smmCUnlockValueNow() == 220000, "explicit smm.completion.unlockValue overrides placePrice derivation");
 
 	// Tier-1 & Tier-2 Heartstone NPV and per-letter values
-	check(smmCHeartWordNpv30d("BOOM", 4500) == 135000 && smmCHeartWordNpv30d("GONE", 4500) == 150000 && smmCHeartWordNpv30d("LUCK", 4500) == 480000,
-		"Tier-1 30-day NPVs match BOOM=30*turnValue, GONE=150k, LUCK=480k");
-	check(smmCHeartWordNpv30d("STUN", 4500) == 0 && smmCHeartWordNpv30d("NOPE", 4500) == 0, "Tier-2 and unknown words have 0 direct Meat NPV");
-	check(smmCHeartLetterValue("BOOM", 4, 4500, 100000) == 33750.0 && smmCHeartLetterValue("GONE", 4, 4500, 100000) == 37500.0 && smmCHeartLetterValue("LUCK", 4, 4500, 100000) == 120000.0,
-		"Tier-1 per-letter values at 4 letters remaining match 33.75k, 37.5k, 120k");
-	check(smmCHeartLetterValue("BOOM", 2, 4500, 100000) == 67500.0 && smmCHeartLetterValue("STUN", 4, 4500, 100000) == 25000.0 && smmCHeartLetterValue("STUN", 2, 4500, 100000) == 50000.0,
+	check(smmCHeartWordNpv30d("GONE", 4500) == 150000 && smmCHeartWordNpv30d("LUCK", 4500) == 480000,
+		"Tier-1 30-day NPVs match GONE=150k, LUCK=480k");
+	check(smmCHeartWordNpv30d("BOOM", 4500) == 0 && smmCHeartWordNpv30d("STUN", 4500) == 0 && smmCHeartWordNpv30d("NOPE", 4500) == 0, "Tier-2 and unknown words have 0 direct Meat NPV; BOOM saves no turn (#773)");
+	check(smmCHeartLetterValue("GONE", 4, 4500, 100000) == 37500.0 && smmCHeartLetterValue("LUCK", 4, 4500, 100000) == 120000.0,
+		"Tier-1 per-letter values at 4 letters remaining match 37.5k, 120k");
+	check(smmCHeartLetterValue("BOOM", 4, 4500, 100000) == 25000.0 && smmCHeartLetterValue("BOOM", 4, 9000, 100000) == 25000.0, "BOOM is worth its share of unlockValue, whatever a turn is worth");
+	check(smmCHeartLetterValue("BOOM", 2, 4500, 100000) == 50000.0 && smmCHeartLetterValue("STUN", 4, 4500, 100000) == 25000.0 && smmCHeartLetterValue("STUN", 2, 4500, 100000) == 50000.0,
 		"per-letter values scale inversely with remaining letters and use unlockValue for Tier-2");
-	check(smmCHeartMinLetterValue("", "BOOM|GONE|LUCK", 4500, 100000) == 33750.0, "min Tier-1 letter value with nothing held is BOOM's 33.75k");
-	check(smmCHeartMinLetterValue("L", "BOOM|GONE|LUCK", 4500, 100000) == 160000.0, "holding L narrows min letter value to LUCK (480k/3)");
-	check(smmCHeartMinLetterValue("", "STUN|BUDS|BUFF", 4500, 100000) == 25000.0 && smmCHeartMinLetterValue("X", "BOOM|GONE|LUCK", 4500, 100000) == 0.0,
+	check(smmCHeartMinLetterValue("", "GONE|LUCK", 4500, 100000) == 37500.0, "min Tier-1 letter value with nothing held is GONE's 37.5k");
+	check(smmCHeartMinLetterValue("B", smmHActiveLockedOf("B", "", ""), 4500, 90000) == 30000.0, "a held B is valued at unlockValue over the 3 letters left");
+	check(smmCHeartMinLetterValue("L", "GONE|LUCK", 4500, 100000) == 160000.0, "holding L narrows min letter value to LUCK (480k/3)");
+	check(smmCHeartMinLetterValue("", "BOOM|STUN|BUDS|BUFF", 4500, 100000) == 25000.0 && smmCHeartMinLetterValue("X", "GONE|LUCK", 4500, 100000) == 0.0,
 		"Tier-2 min letter value uses unlockValue/4 and unmatchable prefix returns 0");
 
 	// Unlock value clamping
@@ -626,12 +630,15 @@ void main() {
 		"unlock value uses explicit override or clamps 0.5*c* into [50k, 500k]");
 
 	// Tier-1 & Tier-2 Heartstone admission
-	check(smmCTier1Admit(0.20, 33750.0, 4500), "Tier-1 Heartstone admits 0.20 * 33.75k = 6750 >= 4500 (exempt from dailyBudget)");
-	check(!smmCTier1Admit(0.10, 33750.0, 4500) && !smmCTier1Admit(0.0, 120000.0, 4500) && !smmCTier1Admit(0.5, 0.0, 4500),
+	check(smmCTier1Admit(0.20, 37500.0, 4500), "Tier-1 Heartstone admits 0.20 * 37.5k = 7500 >= 4500 (exempt from dailyBudget)");
+	check(!smmCTier1Admit(0.10, 37500.0, 4500) && !smmCTier1Admit(0.0, 120000.0, 4500) && !smmCTier1Admit(0.5, 0.0, 4500),
 		"Tier-1 Heartstone rejects EV below turnValue or zero score/value");
 	check(smmCTier2HeartAdmit(0.25, 25000.0, 4500, 4500), "Tier-2 Heartstone admits when EV and remaining dailyBudget cover turnValue");
 	check(!smmCTier2HeartAdmit(0.25, 25000.0, 4500, 4499) && !smmCTier2HeartAdmit(0.10, 25000.0, 4500, 180000),
 		"Tier-2 Heartstone rejects when dailyBudget is short or EV is below turnValue");
+	float boomLetter = smmCHeartMinLetterValue("BO", smmHActiveLockedOf("BO", "", ""), 4500, 100000);
+	check(!smmHHasLockedTier1(smmHActiveLockedOf("BO", "", "")) && smmCTier2HeartAdmit(0.10, boomLetter, 4500, 4500) && !smmCTier2HeartAdmit(0.10, boomLetter, 4500, 4499),
+		"BOOM's letters are charged to the dailyBudget and stop when it is spent (#773)");
 
 	// Tier-2 Leprecondo admission
 	check(smmCLeprecondoAdmit(6, 0, 50000, 4500, 180000), "Leprecondo 1st piece/day admitted when 50k/6 >= 4500 and budget covers turn");

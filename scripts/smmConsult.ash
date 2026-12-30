@@ -1411,9 +1411,16 @@ string setupAborts(monster foe) {
 // against a shadow hexagon on 2026-12-28 (#766).
 boolean [skill] kSmmConsultOncePerFight = $skills[Summon Cauldron of Bats, Launch spikolodon spikes, McHugeLarge Avalanche];
 
+// Whether the action casts the skill, by name or by number. The name is quoted
+// (\Q...\E), so its dots, brackets and pluses match only themselves (#773).
+boolean smmConsultCasts(string action, string name, int id) {
+	string quoted = "\\Q" + replace_string(name, "\\E", "\\E\\\\E\\Q") + "\\E";
+	return create_matcher("(?i)(?:^|;)\\s*skill\\s+(?:" + quoted + "|" + id + ")\\s*(?:;|$)", action).find();
+}
+
 skill smmConsultOnceSkillIn(string action) {
 	foreach sk in kSmmConsultOncePerFight
-		if (create_matcher("(?i)(?:^|;)\\s*skill\\s+(?:" + sk + "|" + sk.to_int() + ")\\s*(?:;|$)", action).find()) return sk;
+		if (smmConsultCasts(action, sk.to_string(), sk.to_int())) return sk;
 	return $skill[none];
 }
 
