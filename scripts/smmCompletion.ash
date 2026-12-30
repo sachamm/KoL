@@ -341,11 +341,11 @@ int kSmmCCupidBowBonus = 1000;
 string kSmmCCupidExcludedFights = "fax|locket|spinner|sword";
 
 // 30-day NPV of unlocking a Tier-1 positive-ROI Heartstone word (Meat).
-// Tier-2 words (STUN|BUDS|BUFF) have no direct Meat NPV here; they use unlockValue
-// in smmCHeartLetterValue().
+// Tier-2 words (BOOM|STUN|BUDS|BUFF) have no direct Meat NPV here; they use
+// unlockValue in smmCHeartLetterValue(). BOOM is one of them: its kill costs its
+// turn (#766), so the unlock saves no turnValue a day (#773).
 int smmCHeartWordNpv30d(string word, int turnValue) {
 	switch (word.to_upper_case()) {
-		case "BOOM": return 30 * max(0, turnValue);
 		case "GONE": return 30 * 5000;
 		case "LUCK": return 30 * 16000;
 	}
@@ -383,14 +383,14 @@ int smmCUnlockValue(int explicitUnlockValue, int placePrice) {
 	return min(kSmmCMaxUnlockValue, max(kSmmCMinUnlockValue, max(0, placePrice) / 2));
 }
 
-// Tier 1 (Heartstone BOOM|GONE|LUCK): exempt from dailyBudget; admitted
+// Tier 1 (Heartstone GONE|LUCK): exempt from dailyBudget; admitted
 // whenever expected letter value for the turn covers turnValue.
 boolean smmCTier1Admit(float heartScore, float minLetterValue, int turnValue) {
 	if (heartScore <= 0.0 || minLetterValue <= 0.0) return false;
 	return heartScore * minLetterValue >= max(0, turnValue);
 }
 
-// Tier 2 (Heartstone STUN|BUDS|BUFF): charges dailyBudget.
+// Tier 2 (Heartstone BOOM|STUN|BUDS|BUFF): charges dailyBudget.
 boolean smmCTier2HeartAdmit(float heartScore, float minLetterValue, int turnValue, int remainingBudget) {
 	int tv = max(0, turnValue);
 	if (remainingBudget < tv) return false;

@@ -1988,12 +1988,36 @@ float smmDCLGemRawAskNow(string e){
 	if (smmDCLPeSearchedFrom(on, s, e)) return s[e];
 	return smmDCLPeAskFrom(on, s, e, smmDCLGemTodayAskNow(e));
 }
+// When each gem's last priced search was made (#773), kept beside the asks in the same epoch|elem=number
+// form, the number being now_to_int() in ms.
+string kSmmDCLPeSearchedAtKey = "_smm.daily.crimboPeSearchedAt";
+int kSmmDCLPeFreshMs = 600000; // 10 minutes
+// A search with no price (searched 0) leaves the time as it was, so that gem is searched again.
+void smmDCLPeStamp(float [string] searchedAt, string elem, int searched, int now) {
+	if (searched > 0) searchedAt[elem] = now.to_float();
+}
+// Whether a bounded run can take the day's ask (0 included) without another search. A time in the future
+// (the clock was set back) is not fresh.
+boolean smmDCLPeFreshFrom(float [string] prev, float [string] searchedAt, string elem, int now) {
+	if (!(prev contains elem) || !(searchedAt contains elem) || searchedAt[elem] <= 0.0) return false;
+	float age = now - searchedAt[elem];
+	return age >= 0.0 && age < kSmmDCLPeFreshMs;
+}
+// The gems a run searches: an unbounded one all six, a bounded one those with neither a newer store ask
+// nor a fresh search of its own.
+boolean [string] smmDCLPeToSearchFrom(boolean reuseStore, float [string] store, float [string] prev, float [string] searchedAt, int now) {
+	boolean [string] out;
+	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze]
+		if (!reuseStore || (!(store contains elem) && !smmDCLPeFreshFrom(prev, searchedAt, elem, now))) out[elem] = true;
+	return out;
+}
 // The journal's word for where a gem's (a) came from.
 string kSmmDCLPeKept = "kept from the day's earlier search";
 string kSmmDCLPeStore = "from crimbo.store's later search";
+string kSmmDCLPeFresh = "kept: searched in the last 10 minutes";
 string smmDCLPeSourceFrom(boolean askMall, float [string] searched, string elem, string block) {
 	if (!askMall) return "today's rule (crimboGemAskMall is false)";
-	if (smmDCLPeSearchedFrom(askMall, searched, elem)) return (block == kSmmDCLPeKept || block == kSmmDCLPeStore) ? block : "searched";
+	if (smmDCLPeSearchedFrom(askMall, searched, elem)) return (block == kSmmDCLPeKept || block == kSmmDCLPeStore || block == kSmmDCLPeFresh) ? block : "searched";
 	if (!(searched contains elem)) return "today's rule (" + (block != "" ? block : "no search this game day") + ")";
 	return "today's rule (3.3 would list nothing" + (block != "" ? ": " + block : "") + ")";
 }
@@ -2049,7 +2073,7 @@ float [string] smmDCLPeStoreAsksNow() {
 // journal line for all six. Nothing is searched with crimboGemAskMall false, logged out or offline.
 // A bounded spend-down (reuseStore) runs hours later, so before it ranks a vein it takes the store's
 // newer asks and searches only the gems without one, once a run (#766: a diamond at 1,110 against the
-// store's 1,289 five minutes earlier).
+// store's 1,289 five minutes earlier). A gem searched here in the last 10 minutes keeps its ask (#773).
 void smmDCLPeSearchNow(string task, boolean reuseStore) {
 	boolean on = smmDCGemAskMallOn();
 	if (!on) { smmDLog(task, "NOTE", "P(e) (a): crimboGemAskMall is false, so the gems are valued by today's rule and not searched"); return; }
@@ -2058,20 +2082,25 @@ void smmDCLPeSearchNow(string task, boolean reuseStore) {
 	if (reuseStore) store = smmDCLPeStoreAsksNow();
 	boolean offline = smmDTestMode || my_id().to_int() < 1;
 	if (offline && count(store) == 0) return;
-	if (!offline && count(store) < 6 && !refresh_shop()) smmDLog(task, "NOTE", "P(e) (a): the shop did not refresh; own-lot sizes may be old");
+	float [string] prev = smmDCLPeAsksNow();
+	float [string] searchedAt = smmDCLPeAsksFrom(smmDGet(kSmmDCLPeSearchedAtKey), smmDEpoch());
+	boolean [string] toSearch = smmDCLPeToSearchFrom(reuseStore, store, prev, searchedAt, now_to_int());
+	if (!offline && count(toSearch) > 0 && !refresh_shop()) smmDLog(task, "NOTE", "P(e) (a): the shop did not refresh; own-lot sizes may be old");
 	float [string] asks;
 	string [string] blocks;
-	float [string] prev = smmDCLPeAsksNow();
 	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] {
 		if (store contains elem) { asks[elem] = store[elem]; blocks[elem] = kSmmDCLPeStore; continue; }
+		if (!(toSearch contains elem)) { asks[elem] = prev[elem]; blocks[elem] = kSmmDCLPeFresh; continue; }
 		if (offline) { if (prev contains elem) { asks[elem] = prev[elem]; blocks[elem] = kSmmDCLPeKept; } continue; }
 		item gem = smmDCItem(smmDCLElementGem(elem));
 		if (gem == $item[none] || !gem.tradeable) { blocks[elem] = "not searched: this KoLmafia does not know the gem, or it is not tradeable"; continue; }
 		SmmDCGemAsk a = smmDCGemAskSearchNow(gem);
 		asks[elem] = smmDCLPeMergeFrom(prev, elem, a.ask, a.searched);
+		smmDCLPeStamp(searchedAt, elem, a.searched, now_to_int());
 		blocks[elem] = (a.ask <= 0 && asks[elem] > 0.0) ? kSmmDCLPeKept : a.block; // #528 review: say the ask was kept
 	}
 	smmDSet(kSmmDCLPeAskKey, smmDCLPeFormatFrom(smmDEpoch(), asks));
+	if (!offline) smmDSet(kSmmDCLPeSearchedAtKey, smmDCLPeFormatFrom(smmDEpoch(), searchedAt)); // after the asks it describes
 	buffer b;
 	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] {
 		if (length(b) > 0) b.append("; ");

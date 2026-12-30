@@ -9,8 +9,11 @@
 //
 // No imports: smmConsult.ash and smmCompletion.ash both use this file.
 
-string kSmmHTier1Words = "BOOM|GONE|LUCK";
-string kSmmHTier2Words = "STUN|BUDS|BUFF";
+// Tier 1 pays for its own turns, so it is exempt from the completion dailyBudget.
+// BOOM is Tier 2: its kill costs its turn (#766), so it saves none and is combat
+// utility like STUN, BUDS and BUFF, bought under the budget (#773).
+string kSmmHTier1Words = "GONE|LUCK";
+string kSmmHTier2Words = "BOOM|STUN|BUDS|BUFF";
 string kSmmHWords = "BOOM|GONE|STUN|LUCK|BUDS|BUFF";
 // Repeatable post-unlock word (4 odd-length steals -> Spooky VHS Tape).
 string kSmmHTapeWord = "TAPE";
@@ -191,10 +194,12 @@ SmmHRecord smmHSettled(SmmHRecord was, string page) {
 // Active locked words with Tier-1 priority (docs/maximize-daily-goals-plan.md §3.4):
 // - If held letters (length 1-3) already form a non-empty prefix of a locked
 //   Tier-2 word and NOT of any locked Tier-1 word, finish that Tier-2 word so
-//   loose letters are never stranded.
-// - Otherwise, while any Tier-1 word (BOOM, GONE, LUCK) remains locked, return
-//   only locked Tier-1 words so smmHWanted() never unions STUN/BUDS/BUFF ahead.
-// - Once all three Tier-1 words are unlocked/spelled, fall through to Tier-2.
+//   loose letters are never stranded (a held B finishes BOOM, BUDS or BUFF).
+// - Otherwise, while a Tier-1 word (GONE, LUCK) remains locked, return only
+//   locked Tier-1 words so smmHWanted() never unions a Tier-2 word ahead.
+// - Once both Tier-1 words are unlocked/spelled, fall through to Tier-2. BOOM is
+//   there because Heartstone: BOOM costs its turn (#766): it saves no turn, so
+//   its letters are charged to the dailyBudget (#773).
 string smmHActiveLockedOf(string letters, string unlocked, string spelled) {
 	string tier1 = smmHLockedIn(kSmmHTier1Words, unlocked, spelled);
 	string tier2 = smmHLockedIn(kSmmHTier2Words, unlocked, spelled);
@@ -284,8 +289,8 @@ string smmHUnconfirmed() {
 	return smmHUnconfirmedOf(r.unlocked, r.spelled);
 }
 
-// Active locked words prioritized by Tier-1 (BOOM|GONE|LUCK) before Tier-2
-// (STUN|BUDS|BUFF), preserving any in-progress Tier-2 prefix in heartstoneLetters.
+// Active locked words prioritized by Tier-1 (GONE|LUCK) before Tier-2
+// (BOOM|STUN|BUDS|BUFF), preserving any in-progress Tier-2 prefix in heartstoneLetters.
 string smmHLocked() {
 	SmmHRecord r = smmHRecordNow();
 	return smmHActiveLockedOf(r.letters, r.unlocked, r.spelled);

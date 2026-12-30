@@ -33,6 +33,12 @@ void main() {
  }
  ActionRecord geyser; geyser.skillToUse=$skill[Saucegeyser];
  check(smmConsultLoopMacro(loopFoe,"BS",19,macroForAction(geyser)).contains_text(";goto BS;"),"an ordinary spell still loops");
+ // #773: the skill's name is matched as text, never as a pattern.
+ check(smmConsultCasts("skill Foo (bar);","Foo (bar)",99999) && smmConsultCasts("attack; SKILL foo (BAR)","Foo (bar)",99999) && !smmConsultCasts("skill Foo bar;","Foo (bar)",99999),"brackets in a skill name match only themselves");
+ check(smmConsultCasts("skill A.B+;","A.B+",99999) && !smmConsultCasts("skill AxB;","A.B+",99999) && !smmConsultCasts("skill A.BB;","A.B+",99999),"a dot and a plus in a skill name match only themselves");
+ check(smmConsultCasts("skill One|Two;","One|Two",99999) && !smmConsultCasts("skill One;","One|Two",99999) && !smmConsultCasts("skill Two;","One|Two",99999),"a bar in a skill name does not split it");
+ check(smmConsultCasts("skill A\\E.B;","A\\E.B",99999) && !smmConsultCasts("skill A\\ExB;","A\\E.B",99999),"a name that holds the quote's own end mark stays quoted");
+ check(smmConsultCasts("skill 99999;","Foo (bar)",99999) && !smmConsultCasts("skill 999991;","Foo (bar)",99999) && !smmConsultCasts("skill Foo (bar) two;","Foo (bar)",99999),"the number still matches, and only a whole name or number does");
  check(smmConsultOnceSkillIn("skill Saucegeyser;")==$skill[none] && smmConsultOnceSkillIn("attack;")==$skill[none],"only the once-a-fight skills are held out of loops");
  string consultSrc=file_to_buffer("scripts/smmConsult.ash").to_string();
  int attackAt=consultSrc.index_of("ActionRecord defaultAttack(monster foe, int monsterHP)");
