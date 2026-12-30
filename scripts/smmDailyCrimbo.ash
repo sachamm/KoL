@@ -1030,6 +1030,70 @@ string [int] smmDCItemNames() {
 	return smmSpendCrimboItemNames();
 }
 
+// Crimbo 2026 Advent Calendar items not in smmSpendCrimboItemNames() (#785).
+// Kept separate from smmSpendCrimboItemNames() so crimbo.store and crimbo.close
+// do not treat them as managed-for-listing items.
+string [int] smmDCAdventItemNames() {
+	string [int] names;
+	foreach i, name in split_string("sublimated cocoa,cookie ashes,peppermint residue,eye-crossing Crimbo sweater", ",")
+		names[count(names)] = name;
+	return names;
+}
+
+// Union of all Crimbo 2026 displayable-item names for the daily Museum refresh:
+// smmDCItemNames(), the 4 Advent Calendar items, and Crimbo 2026 tiny plastics.
+string [int] smmDCEventMuseumNames() {
+	string [int] names;
+	boolean [string] seen;
+	foreach i, name in smmDCItemNames() {
+		string key = name.to_lower_case();
+		if (name == "" || (seen contains key)) continue;
+		seen[key] = true;
+		names[count(names)] = name;
+	}
+	foreach i, name in smmDCAdventItemNames() {
+		string key = name.to_lower_case();
+		if (name == "" || (seen contains key)) continue;
+		seen[key] = true;
+		names[count(names)] = name;
+	}
+	foreach it in $items[] {
+		if (!smmSpendCrimboTinyPlasticFrom(it.name, it.to_int())) continue;
+		string key = it.name.to_lower_case();
+		if (seen contains key) continue;
+		seen[key] = true;
+		names[count(names)] = it.name;
+	}
+	return names;
+}
+
+// Active Crimbo 2026 displayable items for daily Museum ranking refresh (#785).
+// Empty once smmDCEventEnded() is true.
+item [int] smmDCEventMuseumItems() {
+	item [int] out;
+	if (smmDCEventEnded()) return out;
+	boolean [int] seen;
+	foreach i, name in smmDCItemNames() {
+		item it = smmDCItem(name);
+		if (it == $item[none] || !is_displayable(it) || (seen contains it.to_int())) continue;
+		seen[it.to_int()] = true;
+		out[count(out)] = it;
+	}
+	foreach i, name in smmDCAdventItemNames() {
+		item it = smmDCItem(name);
+		if (it == $item[none] || !is_displayable(it) || (seen contains it.to_int())) continue;
+		seen[it.to_int()] = true;
+		out[count(out)] = it;
+	}
+	foreach it in $items[] {
+		if (!smmSpendCrimboTinyPlasticFrom(it.name, it.to_int()) || !is_displayable(it)) continue;
+		if (seen contains it.to_int()) continue;
+		seen[it.to_int()] = true;
+		out[count(out)] = it;
+	}
+	return out;
+}
+
 // Labyrinth-only bait-robust valuation (isolated from SmmDCMarket/smmDCValue/smmDCListPrice/smmDCStore).
 record SmmDCSale { float price; int qty; };
 

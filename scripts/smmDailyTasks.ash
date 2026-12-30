@@ -25,6 +25,7 @@ import <smmDailyCrimboPickaxe.ash>
 import <smmDailyCrimboTower.ash>
 import <smmDailyCrimboTammy.ash>
 import <smmDailyCrimboClose.ash>
+import <smmDailyEventMuseum.ash>
 import <smmAsdonLoad.ash>
 
 boolean smmDTPricegunSettings =
@@ -2723,6 +2724,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(0, "ask.fax", "ask now whether completion.fax may later ask clan chat to change the clan fax (dialog, no answer in a minute is no)", "smmDAskFaxReady", "", "smmDAskFax", "", "nobuy", "on", "on");
 	smmDTAdd(0, "ask.crimbo", "Crimbo 2026: ask now whether to spend labyrinth turns today (no answer in a minute is yes) and whether to read a spare Grimoire of Wrath (no answer is no)", "smmDCAskReady", "smmDCAskDone", "smmDCAsk", "", "repeat nobuy", "off", "on");
 	smmDTAdd(0, "crimbo.notice", "Crimbo 2026 close (plan v5 3.6): look for the closing notice (main.php, the island) until one is seen, and print the notice or the fallback in force", "smmDCCNoticeReady", "smmDCCNoticeDone", "smmDCCNotice", "", "repeat nobuy", "off", "on");
+	smmDTAdd(0, "event.museum", "refresh active event items' Museum rankings once a game day", "smmDTEventMuseumReady", "", "smmDTEventMuseum", "", "repeat nobuy", "off", "on");
 	smmDTAdd(0, "store.open", "restock the store", "", "", "smmDNStore", "smmDLStore", "", "legacy", "on");
 	// 1 breakfast
 	// first, before anything buys or uses a delivered item (#578)

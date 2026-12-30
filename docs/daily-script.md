@@ -65,10 +65,11 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | Phase | Task | What it runs | legacy | plan |
 |---|---|---|---|---|
 | preflight | `day.open` | Records the opening Meat, warns about settings, runs `smmPrefs apply`, saves the target register's opening counts | on | on |
-| | `store.open` | `stockStore` | legacy | on |
 | | `ask.fax` | Asks now, in a dialog, whether `completion.fax` may later ask clan chat to change the clan fax to the monster the locket lacks; no answer within a minute is no. Every question comes at the start of the run | on | on |
 | | `ask.crimbo` | Crimbo 2026: asks whether to spend labyrinth turns today (no answer in a minute, or headless, takes `smm.daily.crimboTrialDefault`, yes) and, when a spare unread Grimoire of Wrath is held, whether to read it (no answer is no). Asks only what applies. See **Crimbo 2026** below | off | on |
 | | `crimbo.notice` | Crimbo 2026 close: looks for the closing notice (`main.php`, the island) until one is seen and prints the notice or the fallback in force, every day of the event. See **Crimbo 2026 close** below | off | on |
+| | `event.museum` | Refreshes active event items' Museum rankings once per game day (`nobuy`, Phase 0, before `store.open`), with per-item same-day resume and soft outage handling. See **Daily active-event Museum refresh** below | off | on |
+| | `store.open` | `stockStore` | legacy | on |
 | breakfast | `eudora` | The correspondent (Eudora) slot, `smm.daily.eudora`: off, report (default) or act. Reads which correspondents are owned and active, records the day's delivery, New-You quest and VIP total, and (act only) sets the slot plan's default. See **Correspondent** below | off | on |
 | | `reserve.stock` | Buys each item the run uses up to its run reserve (`data/smm-run-reserve.txt`); see **Run reserves** below | on | on |
 | | `mp.bootstrap` | Restores MP from free sources, then repeats breakfast if a summon failed. A summon breakfast still cannot confirm is a shortfall: the task stays open and the next run repeats it, without spending one of its two critical attempts (#419) | on | on |
@@ -657,6 +658,7 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 | `scripts/smmDailyCrimboTammy.ash` | Crimbo 2026: `crimbo.tammy`, the daily Tammy visit, and the chrysalis guard (plan v5 3.4, #525). |
 | `scripts/smmDailyCrimboCloseRules.ash` | Crimbo 2026 close (plan v5 3.6, #527): the pure rules (the notice, the fallback dates, the Dec 30 cutoff, the top-up target, the D3 rows). Imported by `smmDailyCrimbo.ash`. |
 | `scripts/smmDailyCrimboClose.ash` | Crimbo 2026 close: `crimbo.notice`, `crimbo.close` and the D3 close list. |
+| `scripts/smmDailyEventMuseum.ash` | Active-event daily Museum ranking refresh (`event.museum`, #785): separate displayable-item registry, epoch-scoped completion, per-item same-day resume and outage probe. |
 | `scripts/smmPickaxeLedger.ash` | The ladder's own ledger: its purchases kept out of operating spend and its stock added back to the day's net. |
 | `scripts/smmDailyCrimboPnl.ash` | Crimbo 2026: the close-of-day P&L. It covers the labyrinth's realised gems against the pile model and the floor, its room fights (turns, Meat, items and pickaxes, realised against modelled, #433), garbo's raw Meat, item gains and mall buys from its session-log segments (the items also on the gems' 0.7 x basis; each `buy N X for P each from ...` line is a finished purchase, as KoLmafia logs no delivery line after it, #393), and what the store made and listed. Since #393's lane B follow-up the floor is O when the turn split is on, and it adds P(e) at the close (the Museum need and the approved sinks' remaining capacity, the day's gems at full P(e)), garbo.final's and diet.finish's turn split against their spend-down, Barf and other garbo turns (garbo's value against n x VOA + e(n), with the bone term the split assumed shown beside it, #526), and the Hell gems sold since the income report's opening shop book. |
 | `data/smm-crimbo26-rooms.txt` | Labyrinth place word -> room item, with the 16 Dec fights and drops. |
@@ -2311,6 +2313,39 @@ advance. Once a notice is in force and `crimboEventEnd` is still its estimate,
 the daily line asks for it to be set to the first game day the island is gone.
 The plan's "run the last game day as late as is safe" is a scheduling step, not
 code.
+
+**Daily active-event Museum refresh (`event.museum`, #785).** Runs in Phase 0
+right after `crimbo.notice` and before `store.open` (`nobuy`, `repeat`,
+`mode_legacy: off`, `mode_plan: on`), keeping `ask.fax` and `ask.crimbo` first
+so dialogs stay unattended afterward.
+
+- **Separate item registry.** `smmEventMuseumItems()` collects the active
+  event's displayable items (empty once `smmDCEventEnded()` is true). For
+  Crimbo 2026, `smmDCEventMuseumItems()` / `smmDCEventMuseumNames()` cover the
+  union of `smmDCItemNames()`, Crimbo 2026 tiny plastics matching
+  `smmSpendCrimboTinyPlasticFrom`, and the 4 Advent Calendar items not in the
+  selling list (`sublimated cocoa`, `cookie ashes`, `peppermint residue`,
+  `eye-crossing Crimbo sweater`). Tiny plastics and Advent items are kept out of
+  `smmSpendCrimboItemNames()` so `crimbo.store` and `crimbo.close` never treat
+  them as managed-for-listing items.
+- **Once per game day and resume.** Full completion is gated on the
+  epoch-scoped daily preference `_smm.daily.eventMuseumRefresh` rather than a
+  sliding 20-hour window. Per-item progress is recorded in
+  `_smm.daily.eventMuseumChecked` (`<epoch>|<sorted IDs>`), so an interrupted
+  run resumes only remaining items that day without refetching already-checked
+  ones, while rollover starts a fresh pass automatically.
+- **Safety and soft failures.** Fetches run through `smmMuseumFetch(it)` (1s
+  `_smm.museum.last` spacing), call `smmDRequireEpoch(epoch)` around requests,
+  invalidate `smmMuseumGoals[it]` on success, and make zero network calls when
+  logged out, in `dry`/`plan`/`decisions`, or with `smm.IR.museum=false`.
+  Failures leave stored entries untouched, never abort the day, and log a
+  `NOTE` summary. Because `smmMuseumParseEntry` returns `checked == 0` for both
+  HTTP errors and `"Museum :: Unknown item"`, 5 consecutive failures trigger a
+  read-only liveness probe against a permanent item (`seal tooth`) before
+  stopping early; a confirmed outage leaves `_smm.daily.eventMuseumRefresh`
+  unset so a later rerun finishes the remaining items.
+- **Interaction with `crimbo.close`.** `smmDCCRefreshRankings()` remains in
+  `scripts/smmDailyCrimboClose.ash` right before close-day top-up purchases.
 
 **`crimbo.close`** (phase 7, after `crimbo.store`, before `close.store`).
 `smm.daily.crimboClose` is `off`, `report` (the default) or `act`:
