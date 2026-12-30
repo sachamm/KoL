@@ -131,7 +131,7 @@ boolean smmIRClubReady(string kind,SmmIRClubValue row) {
  if (my_id()<1 || sk==$skill[none] || !have_skill(sk) || sk.dailylimit==0 || current_round()>0 || handling_choice() || isOverdrunk()
      || have_effect($effect[Beaten Up])>0 || have_effect($effect[Lucky!])>0 || get_property("noncombatForcers")!=""
      || (get_property("smm.IR.clubPendingReview")!="" && get_property("clubEmNextWeekMonster")!="")
-     || my_hp()<my_maxhp()/3 || my_mp()<30 || my_adventures()<row.horizon+1
+     || !smmDailyHpHealthy(my_hp(),my_maxhp()) || my_mp()<30 || my_adventures()<row.horizon+1
      || my_familiar()==$familiar[Sword of S Words] || equipped_item($slot[weapon])!=$item[legendary seal-clubbing club]
      || smmWornAmount($item[Peridot of Peril])<1 || !smmIRPeridotReady(row.zone) || row.zone.combat_percent<100
      || appearance_rates(row.zone)[row.carrier]<=0 || max(row.mp,mp_cost(sk))>smmIRMPAvailable()) return false;
@@ -235,7 +235,7 @@ boolean smmIRClubDispatch(SmmIRWork work) {
  if (get_property("clubEmNextWeekMonster")!=row.carrier.to_string() || get_property("clubEmNextWeekMonsterTurn").to_int()<1) return false;
  for encounter from 1 to row.horizon {
   if (smmIRTurns()-turns>=work.allowed_turns || smmIRPaidRemaining()<1 || my_adventures()<1 || isOverdrunk()
-      || my_hp()<my_maxhp()/3 || my_mp()<30 || have_effect($effect[Beaten Up])>0
+      || !smmDailyHpHealthy(my_hp(),my_maxhp()) || my_mp()<30 || have_effect($effect[Beaten Up])>0
       || get_property("clubEmNextWeekMonster")!=row.carrier.to_string()
       || smmIRZoneIncome(row.zone)<=smmIRTurnValue()+max(0,smmIRSetting("combatCost",50))) return false;
   set_property("smm.IR.lastWin","");

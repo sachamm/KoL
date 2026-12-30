@@ -257,16 +257,26 @@ boolean smmDCLNeedsFullHp(string elem, string letters) {
 	return low.contains_text("a") || low.contains_text("n");
 }
 
+// Safe starting HP for Crimbo labyrinth rooms and towers: full HP when maxHp
+// is small, capped on large aftercore outfits so outfit changes do not cast
+// dozens of Cocoons.
+int smmDCLStartHpTarget(int maxHp, int hotStartHp, int hpFloor, boolean needsFull) {
+	int base = max(hpFloor * 2, hotStartHp);
+	int cap = needsFull ? max(base * 2, hpFloor * 4) : base;
+	return min(maxHp, cap);
+}
+
 // HP survivability gate for both crimbo.freekills and crimbo.labyrinth (#370):
-// Elemental rooms require maxHp >= max(hotMaxHp, hotStartHp) and full HP;
-// A/N rooms (Init: 10000) require full HP; all rooms require curHp > hpFloor.
+// Elemental rooms require maxHp >= max(hotMaxHp, hotStartHp) and curHp >=
+// smmDCLStartHpTarget; A/N rooms (Init: 10000) require the same bounded start
+// target; all rooms require curHp > hpFloor.
 boolean smmDCLHpSafe(string elem, int maxHp, int curHp, int hotMaxHp, int hotStartHp, int hpFloor, boolean needsFull) {
 	if (curHp <= hpFloor || maxHp <= hpFloor) return false;
 	if (elem.to_lower_case() != "physical") {
 		if (maxHp < hotMaxHp || maxHp < hotStartHp) return false;
-		if (curHp < hotStartHp || curHp < maxHp) return false;
+		if (curHp < hotStartHp) return false;
 	}
-	if (needsFull && curHp < maxHp) return false;
+	if (needsFull && curHp < smmDCLStartHpTarget(maxHp, hotStartHp, hpFloor, true)) return false;
 	return true;
 }
 
@@ -4147,7 +4157,7 @@ void smmDCFreeKills() {
 				continue;
 			}
 			boolean needsFull = smmDCLNeedsFullHp(pickRow.element, pickRow.letters);
-			int targetHp = needsFull ? my_maxhp() : min(my_maxhp(), max(smmDSettingInt("crimboHpFloor") * 2, smmDSettingInt("crimboHotStartHp")));
+			int targetHp = smmDCLStartHpTarget(my_maxhp(), smmDSettingInt("crimboHotStartHp"), smmDSettingInt("crimboHpFloor"), needsFull);
 			if (my_hp() < targetHp) smmSpendRestoreOwnedHP(targetHp);
 			if (get_property("timesRested") != smmDGet("_smm.daily.crimboRested")) {
 				smmDCLFkStop("HP recovery used a free rest", true);
@@ -4911,7 +4921,7 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	string rLetters = count(rWords) == 3 ? (rWords[0].char_at(0) + rWords[1].char_at(0) + rWords[2].char_at(0)) : "";
 	boolean rNeedsFull = smmDCLNeedsFullHp(room.element, rLetters);
 	int mpWanted = smmDCLMpWanted();
-	int target = rNeedsFull ? my_maxhp() : min(my_maxhp(), max(floor * 2, smmDSettingInt("crimboHotStartHp")));
+	int target = smmDCLStartHpTarget(my_maxhp(), smmDSettingInt("crimboHotStartHp"), floor, rNeedsFull);
 	// Cocoons for the missing HP (about 1,000 HP and 20 MP each) plus the macro's spells
 	skill cocoon = $skill[Cannelloni Cocoon];
 	int healMp = my_hp() >= target || !have_skill(cocoon) ? 0 : ((target - my_hp()) / 1000 + 1) * mp_cost(cocoon);

@@ -58,7 +58,7 @@ float smmIRReweightGain(float average, float target_value, float target_fraction
 
 void smmIRGenerateMoreAcorns() {
     if (available_amount($item[legendary acorndion])<1 || !can_equip($item[legendary acorndion]) || smmIRPaidRemaining()<3
-        || my_adventures()<3 || my_hp()<my_maxhp()/3 || my_mp()<30) return;
+        || my_adventures()<3 || !smmDailyHpHealthy(my_hp(),my_maxhp()) || my_mp()<30) return;
     foreach zone, ignored in smmIRZones {
         if (smmIRPlantSlots(zone)<1) continue;
         string terrain=smmIRTerrain(zone);
@@ -404,7 +404,7 @@ boolean smmIRExtraDispatch(SmmIRWork work) {
         set_property("smm.IR.plantZone",work.zone); set_property("smm.IR.plantEffect",work.parameters);
         set_property("smm.IR.plantTarget",work.foe.to_int()); set_property("smm.IR.combatSkill",work.cast.to_int());
         for attempt from 1 to work.allowed_turns+3 {
-            if (smmIRTurns()-start>=work.allowed_turns || my_adventures()<1 || my_hp()<my_maxhp()/3 || my_mp()<30) break;
+            if (smmIRTurns()-start>=work.allowed_turns || my_adventures()<1 || !smmDailyHpHealthy(my_hp(),my_maxhp()) || my_mp()<30) break;
             if (smmIRZoneIncome(work.zone)<=smmIRTurnValue()+max(0,smmIRSetting("combatCost",50))) break;
             if (!smmIRAdventure(work.zone) || handling_choice() || current_round()>0) break;
         }

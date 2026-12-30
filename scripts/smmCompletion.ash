@@ -25,6 +25,7 @@ import <smmTrophies.ash>
 // and the like) is not completion work and is not read here.
 
 import <smmDailyCore.ash>
+import <smmDailyPolicy.ash>
 import <smmHeartstone.ash>
 import <smmTattoos.ash>
 import <smmSweepZones.ash>
@@ -2075,7 +2076,7 @@ void smmCSweep(string mode) {
 		// Headroom (+20) allows zero-turn free fights / wanderers without cutting a full sweep short.
 		for attempt from 1 to smmDSettingInt("completionTurns") + 20 {
 			if (smmCModeTurnsLeft(mode) < 1 || refused >= 3) break;
-			if (my_hp() < my_maxhp() / 3 || have_effect($effect[Beaten Up]) > 0) {
+			if (!smmDailyHpHealthy(my_hp(), my_maxhp()) || have_effect($effect[Beaten Up]) > 0) {
 				print("smmDaily: " + smmCSweepName(mode) + " stops: HP is low or Beaten Up.", "orange");
 				break;
 			}
@@ -2529,7 +2530,7 @@ string smmCFaxBaseReady() {
 string smmCFaxTurnBlock(string shared, int budgetLeft, int turnValue, int hp, int maxHp, boolean beatenUp) {
 	if (shared != "") return shared;
 	if (budgetLeft < turnValue) return "the completion dailyBudget left (" + budgetLeft + " Meat) is below the fight's turn (" + turnValue + ")";
-	if (hp < maxHp / 3 || beatenUp) return "HP is low or Beaten Up, so the photocopy would not be fought";
+	if (!smmDailyHpHealthy(hp, maxHp) || beatenUp) return "HP is low or Beaten Up, so the photocopy would not be fought";
 	return "";
 }
 

@@ -503,11 +503,39 @@ boolean smmDCureBeatenUp() {
 // realAdvLocation names it here, and it counts like the zone's own.
 boolean [monster] smmDRedirectMonsters;
 int smmDTestZoneDamage = -2; // offline tests only; -2 reads the game
+int smmDTestZoneScaling = -1; // offline tests only; -1 reads the game
 // A FantasyRealm boss chamber enters its listed boss through a choice. Other
 // zero-rate bosses (e.g. Mother Slime) need an explicit upcoming-monster signal.
 boolean smmDZoneCanRoll(location loc, monster foe, float rate) {
 	return rate > 0 || (loc.combat_percent < 0 && !foe.boss)
 		|| (loc.zone == "FantasyRealm" && loc.combat_percent == 0 && foe.boss);
+}
+boolean smmDZoneHasScalingMonster(location loc) {
+	if (smmDTestZoneScaling >= 0) return smmDTestZoneScaling > 0;
+	foreach m in smmDRedirectMonsters
+		if (smmDailyMonsterScales(m)) return true;
+	if (loc != $location[none]) {
+		float [monster] rates = appearance_rates(loc);
+		foreach i, m in get_monsters(loc)
+			if (smmDZoneCanRoll(loc, m, rates[m]) && smmDailyMonsterScales(m)) return true;
+	}
+	return false;
+}
+int smmDZoneAbortCap(location loc, int macroAbortPercent) {
+	if (macroAbortPercent > 0) return kSmmDailyCcsHpAbortCap;
+	string ccs = get_property("customCombatScript").to_lower_case();
+	if (ccs.ends_with(".ccs")) ccs = ccs.substring(0, length(ccs) - 4);
+	if (ccs != "unrestricted") return -1;
+	if (loc != $location[none]) {
+		float [monster] rates = appearance_rates(loc);
+		foreach i, m in get_monsters(loc)
+			if (smmDZoneCanRoll(loc, m, rates[m]) && (smmDailyCcsHpAbortTable contains m.to_string().to_lower_case()))
+				return kSmmDailyCcsHpAbortCap;
+	}
+	foreach m in smmDRedirectMonsters
+		if (smmDailyCcsHpAbortTable contains m.to_string().to_lower_case())
+			return kSmmDailyCcsHpAbortCap;
+	return 0;
 }
 int smmDZoneDamagePerRound(location loc) {
 	if (smmDTestZoneDamage > -2) return smmDTestZoneDamage;
@@ -566,22 +594,26 @@ boolean smmDScythePossible(location loc) {
 	return loc.to_string().contains_text("Shadow Rift") && smmDRedirectMonsters contains $monster[shadow scythe];
 }
 // HP to hold before a fight in loc (smmDailyCombatHpTarget), at least atLeast.
+// Non-scaling fights need no HP restore beyond 1 HP (plus any explicit caller
+// floor or Slime Tube environmental opening damage).
 int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent) {
 	if (smmDNoCombatEntry(loc))
 		return min(my_maxhp(), max(0, atLeast));
-	// The scythe has crossed its 50% abort line on its first attack in this outfit.
-	if (smmDScythePossible(loc)) return my_maxhp();
 	// A marked noncombat visit has no zone fight, but a wanderer can still
-	// take the turn: hold the combat script's abort line (its global line
-	// when no monster is named) and any named redirect's hits, not 60% of
-	// maximum for an unknown fight.
+	// take the turn: restore HP only if a named redirect is stat-scaling.
 	if (smmDNoncombatVisit(loc)) {
 		int redirects = count(smmDRedirectMonsters);
+		boolean redirectScaling = redirects > 0 && smmDZoneHasScalingMonster($location[none]);
+		int abortCap = redirectScaling ? smmDZoneAbortCap($location[none], macroAbortPercent) : 0;
 		return smmDailyNoncombatVisitHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent($location[none])),
-			redirects, redirects > 0 ? smmDZoneDamagePerRound($location[none]) : 0, smmDSettingInt("healRounds"), atLeast);
+			redirects, redirectScaling ? smmDZoneDamagePerRound($location[none]) : 0, smmDSettingInt("healRounds"), atLeast,
+			redirectScaling, abortCap);
 	}
 	int openingDamage = loc == $location[The Slime Tube] ? safeExpectedCoatedInSlimeDmg() : 0;
-	int target = smmDailyCombatHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent(loc)), smmDZoneDamagePerRound(loc), smmDSettingInt("healRounds"), openingDamage);
+	boolean scaling = smmDZoneHasScalingMonster(loc);
+	int abortCap = scaling ? smmDZoneAbortCap(loc, macroAbortPercent) : 0;
+	int target = smmDailyCombatHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent(loc)),
+		scaling ? smmDZoneDamagePerRound(loc) : 0, smmDSettingInt("healRounds"), openingDamage, scaling, abortCap);
 	return min(my_maxhp(), max(target, atLeast));
 }
 
@@ -608,7 +640,8 @@ void smmDCombatPrepare(location loc, int atLeast, int macroAbortPercent) {
 	if (current_round() > 0 || handling_choice()) return;
 	if (get_property("smm.daily.active") == "") {
 		smmDPrepareDebuffs(loc);
-		haveAtLeastHPWithMPRestore(smmDFightHpTarget(loc, atLeast, macroAbortPercent));
+		int target = smmDFightHpTarget(loc, atLeast, macroAbortPercent);
+		if (my_hp() < target) haveAtLeastHPWithMPRestore(target);
 		return;
 	}
 	string grind = get_property("_smm.grind.active");
@@ -626,11 +659,6 @@ void smmDCombatPrepare(location loc, int atLeast, int macroAbortPercent) {
   smmDHealMP(100 + cost);
  }
  boolean healingReady = smmDHealToTarget(target);
- // Preserve the pre-existing Rufus boss recovery exception after free MP is spent.
- if (!healingReady && smmDScythePossible(loc) && !isOverdrunk()) {
-  haveAtLeastHPWithMPRestore(target);
-  healingReady = my_hp() >= target;
- }
  smmDOverdrunkMP(min(my_maxmp(), 100));
 	if (!healingReady || my_hp() < target) {
 		smmDMarkHealShort(loc, target);

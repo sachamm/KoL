@@ -152,7 +152,7 @@ string smmDCyberMacro() {
 	string constructs;
 	foreach foe in kSmmDCyberConstructs
 		constructs+=(constructs=="" ? "" : " || ")+"monsterid "+foe.to_int();
-	string macro="abort pastround 25;abort hppercentbelow 50;";
+	string macro="abort pastround 25;abort hppercentbelow 50&&hpbelow "+kSmmDailyCcsHpAbortCap+";";
 	macro+="if "+constructs+";skill "+to_int($skill[Throw Cyber Rock])+";repeat;endif;";
 	// Hackers retain ordinary combat skills. Never spend a scarce cyber item.
 	macro+="if hasskill "+to_int($skill[Saucegeyser])+" && mpabove "+max(0,mp_cost($skill[Saucegeyser])-1)+";skill "+to_int($skill[Saucegeyser])+";repeat;endif;attack;repeat;";
@@ -200,7 +200,7 @@ void smmDCyber() {
 			int beforeUsed=get_property("_cyberFreeFights").to_int();
 			int beforeZone=get_property("_cyberZone1Turns").to_int();
 			int beforeTurns=total_turns_played();
-			smmDCombatPrepare($location[Cyberzone 1], ceil(my_maxhp() * 0.7), 50);
+			smmDCombatPrepare($location[Cyberzone 1], 0, 50);
 			// KoLmafia writes this at the start of every fight.
 			string priorFight=get_property("_lastCombatStarted");
 			set_property("_lastCombatStarted","");

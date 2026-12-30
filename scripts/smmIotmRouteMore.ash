@@ -307,7 +307,7 @@ boolean smmIRLeafFightReady(SmmIRWork work) {
     return my_id()>0 && work.kind=="more.leaves.fight" && smmIRLeafMonster(work.option)==work.foe
         && work.foe!=$monster[none] && work.allowed_turns==0 && work.batch>=0 && max(1,work.batch)==1
         && (get_campground() contains $item[A Guide to Burning Leaves]) && current_round()==0 && !handling_choice()
-        && !isOverdrunk() && have_effect($effect[Beaten Up])==0 && my_hp()>=max(1,my_maxhp()/3) && my_mp()>=30
+        && !isOverdrunk() && have_effect($effect[Beaten Up])==0 && smmDailyHpHealthy(my_hp(),my_maxhp()) && my_mp()>=30
         && smmRPSpendable("leaves.fights",smmIROwner,smmIRPools(),smmRPReservations())>0
         && item_amount($item[inflammable leaf])-max(0,smmIRSetting("leafReserve",0).to_int())>=work.option
         && smmIRMayConsume($item[inflammable leaf],work.option);

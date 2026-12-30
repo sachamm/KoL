@@ -29,7 +29,7 @@ sub clmain
 endsub
 sub convention_lobby
     "abort pastround 19"
-    "abort hppercentbelow 50"
+    "abort hppercentbelow 50 && hpbelow 50"
     #  call init
     #  skill Curse of Marinara
     call clmain
@@ -106,7 +106,7 @@ sub setup_aborts
     "abort haseffect teleportitis"
     "abort missed 7"
     "abort pastround 16"
-    "abort hppercentbelow 10"
+    "abort hppercentbelow 10 && hpbelow 50"
 endsub
 sub doClassStun
 endsub
@@ -221,7 +221,7 @@ endsub
 sub lov_enforcer
     "abort missed 6"
     "abort pastround 25"
-    "abort hppercentbelow 25"
+    "abort hppercentbelow 25 && hpbelow 200"
     call lov_enforcer_attack
     "repeat"
 endsub
@@ -364,21 +364,21 @@ section infernal seal
 #seal clubber
 
 [ shadow cauldron ]
-"abort hppercentbelow 50"
+"abort hppercentbelow 50 && hpbelow 50"
 "abort haseffect beaten up"
 "abort pastround 15"
 skill saucegeyser
 "repeat"
 
 [ shadow matrix ]
-"abort hppercentbelow 50"
+"abort hppercentbelow 50 && hpbelow 50"
 "abort haseffect beaten up"
 "abort pastround 15"
 skill saucegeyser
 "repeat"
 
 [ shadow orrery ]
-"abort hppercentbelow 50"
+"abort hppercentbelow 50 && hpbelow 50"
 item shard of double-ice
 item gas can,gas can
 item gas can,gas can
@@ -388,21 +388,21 @@ item gas can,gas can
 abort
 
 [ shadow scythe ]
-"abort hppercentbelow 50"
+"abort hppercentbelow 50 && hpbelow 50"
 "abort haseffect beaten up"
 "abort pastround 15"
 skill saucegeyser
 "repeat"
 
 [ shadow spire ]
-"abort hppercentbelow 66"
+"abort hppercentbelow 66 && hpbelow 50"
 "abort haseffect beaten up"
 "abort pastround 15"
 skill saucegeyser
 "repeat"
 
 [ shadow tongue ]
-"abort hppercentbelow 50"
+"abort hppercentbelow 50 && hpbelow 50"
 "abort haseffect beaten up"
 "abort pastround 15"
 skill saucegeyser
@@ -558,7 +558,7 @@ sub setup_aborts
     "abort haseffect teleportitis"
     "abort missed 3"
     "abort pastround 11"
-    "abort hppercentbelow 25"
+    "abort hppercentbelow 25 && hpbelow 200"
 endsub
 sub doClassStun
     skill club foot
@@ -575,7 +575,7 @@ sub setup_aborts
     "abort haseffect teleportitis"
     "abort missed 7"
     "abort pastround 16"
-    "abort hppercentbelow 10"
+    "abort hppercentbelow 10 && hpbelow 50"
 endsub
 sub doClassStun
 endsub
@@ -592,7 +592,7 @@ sub setup_aborts
     "abort haseffect teleportitis"
     "abort missed 3"
     "abort pastround 11"
-    "abort hppercentbelow 25"
+    "abort hppercentbelow 25 && hpbelow 200"
 endsub
 sub doClassStun
     if hasskill entangling noodles
@@ -613,7 +613,7 @@ sub setup_aborts
     "abort haseffect teleportitis"
     "abort missed 3"
     "abort pastround 11"
-    "abort hppercentbelow 25"
+    "abort hppercentbelow 25 && hpbelow 200"
 endsub
 sub doClassStun
     call heal
@@ -631,7 +631,7 @@ sub setup_aborts
     "abort haseffect teleportitis"
     "abort missed 2"
     "abort pastround 25"
-    "abort hppercentbelow 25"
+    "abort hppercentbelow 25 && hpbelow 200"
 endsub
 sub doClassStun
 endsub
@@ -657,7 +657,7 @@ sub setup_aborts
     "abort haseffect teleportitis"
     "abort missed 3"
     "abort pastround 11"
-    "abort hppercentbelow 25"
+    "abort hppercentbelow 25 && hpbelow 200"
 endsub
 sub doClassStun
     if hasskill Accordion Bash

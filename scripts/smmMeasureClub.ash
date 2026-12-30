@@ -249,7 +249,7 @@ string smmClubProblem(string kind, location zone) {
 	// Only Barf Mountain can meet a waiting copy; The Dire Warren has no wanderers.
 	if (get_property("clubEmNextWeekMonster") != "" && (kind == "club.across" || get_property("smm.IR.clubPendingReview") != "")) return "a Next Week copy still has to be resolved";
 	if (my_familiar() == $familiar[Sword of S Words]) return "the Sword of S Words would replace the monster's loot";
-	if (my_hp() < my_maxhp() / 3) return "HP is under a third";
+	if (!smmDailyHpHealthy(my_hp(), my_maxhp())) return "HP is under " + smmDailyHealthyHpFloor(my_maxhp());
 	if (smmIRMPAvailable() < mp_cost(sk)) return "not enough MP above the reserve";
 	if (smmRPAllowedSkillUses(sk, 1) < 1) return "the casts are reserved for another task";
 	if (!can_adventure(zone) || !smmIRWaterReady(zone)) return zone + " is not open to you now";

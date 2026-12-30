@@ -1384,10 +1384,13 @@ string setupAborts(monster foe, boolean missedLine) {
 		rval += "abort missed " + ar.missed + ";";
 	if (ar.pastround > 0)
 		rval += "abort pastround " + ar.pastround + ";";
-	if (ar.hpbelow > 0 && my_maxhp() > ar.hpbelow)
-		rval += "abort hppercentbelow 50&&hpbelow " + ar.hpbelow + ";";
-	if (ar.hppercentbelow > 0)
-		rval += "abort hppercentbelow " + ar.hppercentbelow + ";";
+	if (ar.hppercentbelow > 0) {
+		int hpCap = smmDailyConsultHpAbortFloor(my_maxhp(), ar.hppercentbelow, safeExpectedDamageTaken(foe));
+		if (hpCap > 0)
+			rval += "abort hppercentbelow " + ar.hppercentbelow + "&&hpbelow " + hpCap + ";";
+		else
+			rval += "abort hppercentbelow " + ar.hppercentbelow + ";";
+	}
 	if (ar.mpbelow > 0)
 		rval += "abort mppercentbelow 50&&mpbelow " + ar.mpbelow + ";";
 

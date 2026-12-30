@@ -59,7 +59,7 @@ boolean smmIRSeaReady(string kind,SmmIRSeaValue row) {
         && smmRPSpendable("monodent.wave",smmIROwner,smmIRPools(),smmRPReservations())>0;
     return kind=="sea.lightning" && smmIRSeaLightningTarget(row.foe)
         && smmIRPeridotReady(row.zone) && smmWornAmount($item[Peridot of Peril])>0 && appearance_rates(row.zone)[row.foe]>0
-        && row.horizon+1<=smmIRPaidRemaining() && my_hp()>=my_maxhp()/3 && my_mp()>=30
+        && row.horizon+1<=smmIRPaidRemaining() && smmDailyHpHealthy(my_hp(),my_maxhp()) && my_mp()>=30
         && smmRPSpendable("monodent.lightning",smmIROwner,smmIRPools(),smmRPReservations())>0
         && smmRPSpendable(smmRPBanishSlot($skill[Sea *dent: Throw a Lightning Bolt]),smmIROwner,smmIRPools(),smmRPReservations())>0;
 }
@@ -117,7 +117,7 @@ boolean smmIRSeaDispatch(SmmIRWork work) {
     } finally { set_property("smm.IR.combatSkill",""); set_property("smm.IR.lightningTarget",""); }
     if (!banished) return false;
     for encounter from 1 to row.horizon {
-        if (smmIRTurns()-turns>=work.allowed_turns || my_hp()<my_maxhp()/3 || my_mp()<30 || smmIRPaidRemaining()<1
+        if (smmIRTurns()-turns>=work.allowed_turns || !smmDailyHpHealthy(my_hp(),my_maxhp()) || my_mp()<30 || smmIRPaidRemaining()<1
             || have_effect($effect[Beaten Up])>0 || smmIRZoneIncome(work.zone)<=smmIRTurnValue()+max(0,smmIRSetting("combatCost",50))) return false;
         if (!smmIRAdventure(work.zone) || current_round()>0 || handling_choice()) return false;
     }

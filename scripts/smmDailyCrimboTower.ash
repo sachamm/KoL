@@ -358,14 +358,14 @@ string smmDGTPrep(string elem) {
 	if (!smmDCLDress(elem)) return "the outfit for a " + elem + " room could not be put on";
 	if (!smmSpendMood()) return "the mood used a free rest";
 	int mpWanted = smmDCLMpWanted();
-	int target = my_maxhp();
+	int target = smmDCLStartHpTarget(my_maxhp(), smmDSettingInt("crimboHotStartHp"), smmDSettingInt("crimboHpFloor"), true);
 	skill cocoon = $skill[Cannelloni Cocoon];
 	int healMp = my_hp() >= target || !have_skill(cocoon) ? 0 : ((target - my_hp()) / 1000 + 1) * mp_cost(cocoon);
 	if (my_mp() < mpWanted + healMp) smmRestoreOwnedMP(min(my_maxmp(), mpWanted + healMp)); // owned restorers only, never a rest
 	if (my_hp() < target) smmSpendRestoreOwnedHP(target);
 	if (get_property("timesRested") != rested) return "HP recovery used a free rest";
 	if (!smmDCLHpSafe(elem, my_maxhp(), my_hp(), smmDSettingInt("crimboHotMaxHp"), smmDSettingInt("crimboHotStartHp"), smmDSettingInt("crimboHpFloor"), true))
-		return "HP " + my_hp() + "/" + my_maxhp() + " is not full or is under the labyrinth's floors for a " + elem + " room";
+		return "HP " + my_hp() + "/" + my_maxhp() + " is under the labyrinth's floors for a " + elem + " room";
 	if (my_mp() < mpWanted) smmRestoreOwnedMP(min(my_maxmp(), mpWanted));
 	if (my_mp() < mpWanted && smmDSetting("crimboMacro") == "") return "owned MP restorers reached " + my_mp() + " of " + mpWanted + " MP for the macro's spells";
 	return smmGateFightProblem(macro, smmDSetting("crimboMacro") == "" ? smmDCLMacroMp() : 0);

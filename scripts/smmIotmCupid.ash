@@ -29,7 +29,7 @@ float smmIRCupidIncome(location zone,familiar fam) {
 
 void smmIRGenerateCupid() {
     if (!smmMuseumEnabled() || available_amount($item[toy Cupid bow])<1 || my_inebriety()>inebriety_limit()
-        || my_hp()<my_maxhp()/3 || my_mp()<30 || smmIRPaidRemaining()<1) return;
+        || !smmDailyHpHealthy(my_hp(),my_maxhp()) || my_mp()<30 || smmIRPaidRemaining()<1) return;
     foreach i, fam in smmIRFamiliars() {
         item product=familiar_equipment(fam);
         int fights=smmIRCupidFightsLeft(fam);
@@ -67,7 +67,7 @@ boolean smmIRCupidDispatch(SmmIRWork work) {
     try {
         for attempt from 1 to work.option+3 {
             if (smmIRCupidDone(work.companion,get_property("_cupidBowFamiliars"))) break;
-            if (smmIRTurns()-turns>=work.allowed_turns || my_adventures()<1 || my_hp()<my_maxhp()/3 || my_mp()<30
+            if (smmIRTurns()-turns>=work.allowed_turns || my_adventures()<1 || !smmDailyHpHealthy(my_hp(),my_maxhp()) || my_mp()<30
                 || my_familiar()!=work.companion || equipped_item($slot[familiar])!=$item[toy Cupid bow]) break;
             smmIRBaseballPrepareTurn(work,baseballBaseAcc);
             boolean advOk=smmIRAdventure(work.zone);

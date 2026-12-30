@@ -122,7 +122,7 @@ float smmIRRoseLayout(boolean remaining_only) {
     float value;
     foreach i, point in smmIRGarden {
         if (remaining_only && (point.done || !point.reachable)) continue;
-        if (remaining_only && point.kind=="monster" && (my_adventures()<1 || my_mp()<30 || my_hp()<my_maxhp()/3)) continue;
+        if (remaining_only && point.kind=="monster" && (my_adventures()<1 || my_mp()<30 || !smmDailyHpHealthy(my_hp(),my_maxhp()))) continue;
         if (point.kind=="food") value+=remaining_only ? smmIRRewardValue($item[black rose bowl])+smmMuseumProgress($item[black rose bowl],1) : smmIRSaleValue($item[black rose bowl]);
         else if (point.kind=="booze") value+=remaining_only ? smmIRRewardValue(to_item("black garden rosé"))+smmMuseumProgress(to_item("black garden rosé"),1) : smmIRSaleValue(to_item("black garden rosé"));
         else if ((point.kind=="incense" || point.kind=="spleen")) value+=remaining_only ? smmIRRewardValue($item[clove incense])+smmMuseumProgress($item[clove incense],1) : smmIRSaleValue($item[clove incense]);
@@ -199,7 +199,7 @@ void smmIRGardenEvaluate(boolean commit) {
 // The mushroom garden is a zone: it cannot be entered overdrunk, and the worker
 // carries no paid turns, so the route's overdrunk filter does not catch it.
 boolean smmIRMushroomReady(boolean visited, boolean overdrunk, int adventures, int mp, int hp, int maxhp) {
-    return !visited && !overdrunk && adventures>0 && mp>=30 && hp>=maxhp/3;
+    return !visited && !overdrunk && adventures>0 && mp>=30 && smmDailyHpHealthy(hp,maxhp);
 }
 
 // The day's first adventure in the garden is only the free piranha plant
