@@ -449,9 +449,29 @@ Keep a separate visit ledger. The daily metrics file accepts exactly its present
 | Do the demons' locket repeats pay? | Drops of the first locket fight of each productive demon | If the foods and drinks do not drop, the route values only the equipment |
 | How often does the attentive demon give a case? | Every attentive demon fought, and every case | Compare with section 3.4's table once a rate is known, here or published |
 
+**Measured: the Choir locket block, 2026-12-27** ([#646](https://github.com/sachamm/KoL/issues/646), recorded on 2026-12-29 from the worker's fight and visit ledgers and the session logs):
+
+- All seven demons were fought in Noob Cave, each the demon set: the vibrating demon free, then six paid turns. The defeated-demon count rose by one a fight.
+- The Combat Lover's Locket added all seven, with no refusal.
+- The abdominous and boozehound demons each reached the three-drop daily cap, of foods and of drinks.
+- Feel Envy on the overdressed demon dropped the complete Hellish Leathers set, and the Cenobite Tattoo was claimed the same day.
+- The one attentive demon fought gave no black sunglasses case.
+- The bells were silenced (`0000000`) and the workshed returned to the model train set.
+- On 2026-12-28 the first locket repeat of the overdressed demon dropped Hellish equipment. The first repeats of the abdominous and boozehound demons are still unmeasured ([#646](https://github.com/sachamm/KoL/issues/646)).
+
+This bears out, for Noob Cave, section 2's untested rules on a one-monster zone and on the locket taking the demons. Where sections 1 and 6 say that the block is still to come, or that the Cenobite Tattoo waits for it, this note supersedes them.
+
 No ordinary day has been logged with the train set in, because the labyrinth began the same week. Until it closes, 174,000 is an estimate from fight counts.
 
 ## 10. Follow-up issues
+
+**Status on 2026-12-29** of the follow-ups that the locket block (section 9) finishes:
+
+- **[#614](https://github.com/sachamm/KoL/issues/614), follow-up 6:** complete. The golden pet rock was hatched and the Finery tattoo claimed on 2026-12-25, and the Cenobite Tattoo on 2026-12-27. The fax and the wishes are superseded.
+- **[#615](https://github.com/sachamm/KoL/issues/615), follow-up 7:** complete. Answer (a); the box is opened and the block is done.
+- **[#647](https://github.com/sachamm/KoL/issues/647), follow-up 9:** complete. The selector merged in [#664](https://github.com/sachamm/KoL/pull/664) and [#678](https://github.com/sachamm/KoL/pull/678), and the block's measurements are in section 9.
+- **[#648](https://github.com/sachamm/KoL/issues/648), follow-up 10:** complete. It merged in [#652](https://github.com/sachamm/KoL/pull/652); the locket took all seven demons, so none went on the refusal list.
+- **[#646](https://github.com/sachamm/KoL/issues/646), follow-up 8:** still open, only for the drops of the first locket repeats of the abdominous and boozehound demons.
 
 Filed on 2026-12-24:
 
