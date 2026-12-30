@@ -25,7 +25,8 @@ void testCombatPolicy() {
  check(!smmDZoneHasScalingMonster($location[Barf Mountain]) && !smmDZoneHasScalingMonster($location[The Daily Dungeon]) && !smmDZoneHasScalingMonster($location[The Copperhead Club]), "non-scaling zones need no automatic HP restoration");
  check(smmDailyCombatHpTarget(100000, 25, 1, 5, 0, false, 200) == 251, "a harmless non-scaling fight holds the capped CCS abort floor plus a 50-HP hit cushion (251 HP), never 25% of 100,000");
  check(smmDailyCombatHpTarget(100000, 25, 1, 5, 0, false, 0) == 55, "a harmless non-scaling consult-only fight holds its consult floor plus a 50-HP cushion (55 HP)");
- check(smmDailyCombatHpTarget(100000, 25, 150, 5, 0, false, 200) == 631, "a harder non-scaling fight keeps its consult floor plus two hits so round 1 never aborts");
+ check(smmDailyCombatHpTarget(100000, 25, 150, 5, 0, false, 200) == 631, "a moderate non-scaling fight keeps its consult floor plus two hits so round 1 never aborts");
+ check(smmDailyCombatHpTarget(100000, 25, 500, 5, 0, false, 200) == 3601, "a heavy-hitting non-scaling monster (>200 dmg/round) budgets full rounds above its consult abort line");
  check(smmDailyCombatHpTarget(100000, 66, -1, 5, 0, false, 200) == 201, "an unknown or 0-damage non-scaling fight never asks for 60%-66% of max HP");
  check(smmDailyCombatHpTarget(100000, 25, 1, 5, 300, false, 200) == 551, "non-scaling Slime Tube still budgets explicit opening environmental damage above its abort floor");
  check(smmDailyCombatHpTarget(60000, 10, 600, 5, 0, true, 0) == 4321, "a stat-scaling fight budgets its damage-bounded consult floor plus five worst hits, not 10% of 60,000");
@@ -50,7 +51,7 @@ void testCombatPolicy() {
  check(smmDailyConsultHpAbortFloor(100000, 20, 2) == 4 && smmDailyConsultHpAbortFloor(100000, 20, 220) == 440 && smmDailyConsultHpAbortFloor(200, 20, 150) == 40, "consult HP abort floor scales with expected hit on large HP pools and keeps class % on small ones");
  check(smmDailyMonsterExpectedDamage($monster[drippy bat], 1, 10000) == 3000 && smmDailyMonsterExpectedDamage($monster[drippy tree], 1, 10000) == 3000 && smmDailyMonsterExpectedDamage($monster[drippy reveler], 1, 10000) == 3000, "Drip percentage-damage overrides are shared between consult and pre-fight preparation");
  check(smmDailyMonsterExpectedDamage($monster[amorphous blob], 100, 10000) == 2600 && smmDailyMonsterExpectedDamage($monster[angry tourist], 1, 10000) == 1, "amorphous blob adds 25% max HP while ordinary monsters keep their base damage");
- check(smmDailyCombatHpTarget(10000, 20, smmDailyMonsterExpectedDamage($monster[drippy bat], 1, 10000), 5, 0, false, 200) == 8001, "Drip preparation stays above the consult's 20% abort line plus two 30% hits");
+ check(smmDailyCombatHpTarget(10000, 20, smmDailyMonsterExpectedDamage($monster[drippy bat], 1, 10000), 5, 0, false, 200) == 10000, "Drip preparation budgets full rounds for its 30% max-HP hits (capped at max HP)");
  check(smmDailyHealthyHpFloor(100) == 33 && smmDailyHealthyHpFloor(1000) == 333 && smmDailyHealthyHpFloor(100000) == 1000, "routine healthy-HP gate caps at 1,000 HP on huge aftercore outfits");
  check(smmDailyHpHealthy(2000, 100000) && !smmDailyHpHealthy(999, 100000) && !smmDailyHpHealthy(30, 100) && smmDailyHpHealthy(33, 100), "healthy-HP check accepts 2,000/100,000 while keeping low-HP thresholds");
  check(!smmDZoneCanRoll($location[The Slime Tube], $monster[Mother Slime], 0), "routine Slime Tube entries exclude unsummoned Mother Slime");
@@ -65,7 +66,7 @@ void testCombatPolicy() {
  // 2026-12-16 science stop: the waiter disguise's Copperhead Club visit
  check(smmDailyNoncombatVisitHpTarget(99257, 25, 0, -1, 5, 0) == 2, "a marked noncombat visit without a scaling redirect needs only 2 HP (consult floor + 1)");
  check(smmDailyNoncombatVisitHpTarget(99257, 25, 1, 1, 5, 0, false, 200) == 251, "a harmless non-scaling redirect on a marked visit holds the capped CCS abort floor plus a 50-HP cushion");
- check(smmDailyNoncombatVisitHpTarget(99257, 25, 1, 600, 5, 0, false, 200) == 2521, "a heavy-hitting non-scaling redirect clears its consult abort floor plus two hits");
+ check(smmDailyNoncombatVisitHpTarget(99257, 25, 1, 600, 5, 0, false, 200) == 4321, "a heavy-hitting non-scaling redirect (>200 dmg/round) budgets full rounds above its consult abort line");
  check(smmDailyNoncombatVisitHpTarget(99257, 25, 1, 200, 5, 0, true, 0) == 1441, "a scaling redirect on a marked visit budgets its bounded damage");
  check(smmDailyNoncombatVisitHpTarget(99257, 25, 0, 0, 5, 30000) == 30000, "a caller's higher minimum wins");
  check(smmDailyNoncombatVisitHpTarget(1000, 25, 0, 0, 5, 5000) == 1000, "the target is capped at maximum");

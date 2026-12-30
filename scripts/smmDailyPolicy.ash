@@ -80,7 +80,7 @@ int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, in
 	int consultLine = smmDailyConsultHpAbortFloor(maximum, abortPercent, safeHit);
 	int line = abortCap < 0 ? pctLine : (abortCap > 0 ? max(consultLine, min(pctLine, abortCap)) : consultLine);
 	if (!scaling) {
-		int cushion = dmg > 0 ? max(dmg * 2, 50) : 0;
+		int cushion = dmg > 0 ? max(dmg > kSmmDailyCcsHpAbortCap ? dmg * max(1, rounds) : dmg * 2, 50) : 0;
 		int nonScaling = line + max(0, openingDamage) + cushion + 1;
 		return max(1, min(maximum, nonScaling));
 	}

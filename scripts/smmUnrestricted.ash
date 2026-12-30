@@ -3340,7 +3340,7 @@ int timeSpinnerHealMP() {
 }
 
 boolean timeSpinnerFightReady(monster foe) {
-	int healMP = smmDailyMonsterScales(foe) && my_hp() < my_maxhp() ? timeSpinnerHealMP() : 0; // non-scaling fights do not cast Cocoon
+	int healMP = (smmDailyMonsterScales(foe) || my_hp() <= kSmmDailyCcsHpAbortCap + 50) && my_hp() < my_maxhp() ? timeSpinnerHealMP() : 0;
 	int goal = timeSpinnerFightMPGoal(mp_cost($skill[Saucestorm]), healMP, my_maxmp());
 	if (goal < 0) {
 		print("Time-Spinner: this outfit holds only " + my_maxmp() + " MP, too little for a fight; skipping the fights left", "orange");
