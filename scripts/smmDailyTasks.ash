@@ -929,7 +929,7 @@ string smmDTGarboCommand(int leaveTurns, string args) {
 }
 
 string smmDTGarboReady() {
-	int voa = get_property("valueOfAdventure").to_int();
+	int voa = smmDGet("valueOfAdventure").to_int();
 	if (voa < 3500 || voa > 10000) return "valueOfAdventure is " + voa + ", outside 3,500 to 10,000";
 	string problem = smmDTGarboArgsProblem(smmDSetting("garboArgs"));
 	if (problem != "") return "smm.daily.garboArgs: " + problem;
@@ -940,7 +940,7 @@ string smmDTGarboReady() {
 // Few adventures left is not a sign that it ran: garbo eats and drinks the
 // day's diet first, which is where its adventures come from.
 boolean smmDTGarboDone() {
-	return get_property("_garboCompleted") != "";
+	return smmDGet("_garboCompleted") != "";
 }
 
 // What the tasks after garbo wait for: the garbo task has finished today. The
@@ -1434,8 +1434,8 @@ boolean smmDTGarboFinalCompletion(int adventures,int stopAt,boolean completed,bo
 }
 
 boolean smmDTGarboFinalDone() {
- return smmDTGarboFinalCompletion(my_adventures(),smmDTStopPoint(get_property("_smm.diet.stopAt")),
-     smmDTGarboDone(),current_round()==0 && !handling_choice());
+ return smmDTGarboFinalCompletion(smmDTAdventuresNow(),smmDTStopPoint(smmDGet("_smm.diet.stopAt")),
+     smmDTGarboDone(),!smmDInEncounter());
 }
 
 // The late labyrinth spend-down (garbo.final and diet.finish), after one map
@@ -1569,9 +1569,24 @@ void smmDTCrimboStore() {
 	smmDCPListManagedPickaxes(task, false);
 	smmDCStoreAs(task, snap);
 }
+boolean smmDTTestOverdrunk;
+boolean smmDTOverdrunk() {
+	return (smmDTestMode && smmDTTestOverdrunk) || my_inebriety() > inebriety_limit();
+}
+
+// Only a confirmed worker above the stop can delegate its remaining turns.
+// Keep the epoch and original stop in the END checkpoint, so a replay cannot
+// mistake a skip, soft rollover stop or interrupted command for this case.
+string smmDTGarboShortfallPrefix() {
+	return "postcondition remains false: garbo completed " + smmDEpoch() + " above stop ";
+}
+boolean smmDTSpendDownClean() {
+	return smmDTaskProblem == "" && smmDStopRun == "" && !smmDTOverdrunk()
+		&& !smmDInEncounter() && !smmDCapacityLocked() && smmDGet(kSmmDFencedKey) == "" && smmDFenceInspect().ok;
+}
 void smmDTGarboFinal() {
 	smmDSet(kSmmDTGarboFinalFailedKey, ""); // (c): set again only if this attempt's garbo fails
-	int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
+	int stopAt = smmDTStopPoint(smmDGet("_smm.diet.stopAt"));
 	if (smmDHSpendDown("garbo.final", stopAt)) return; // Halloween: blocks instead, garbo for what they can't reach
 	if (smmDStopRun != "" || smmDTaskProblem != "") return; // freecandy failed: not garbo on top of it
 	boolean sdOk=smmDTGarboFinalSpendDownNow();boolean spOn=smmDCLSplitOn();
@@ -1599,11 +1614,23 @@ void smmDTGarboFinal() {
 			return;
 		}
 	}
-	boolean unused = smmDTFinishGarboRun("garbo.final", garboStop, smmDSetting("garboArgs"), priced); // last call, the ticket guard (1.12 a, f)
+	boolean finished = smmDTFinishGarboRun("garbo.final", garboStop, smmDSetting("garboArgs"), priced);
+	if (finished && !smmDTFinishCutByLastCall && smmDTGarboDone() && smmDTAdventuresNow() > stopAt && smmDTSpendDownClean())
+		smmDTaskShortfall = smmDTGarboShortfallPrefix() + stopAt;
 }
 
-boolean smmDTOverdrunk() {
-	return my_inebriety() > inebriety_limit();
+// Called only on a successful spend-down, before diet resumes and can drink.
+// DONE leaves diet.finish's BEGIN open for interruption recovery.
+void smmDTReconcileGarboFinal(int stopAt) {
+	string error = smmDGet("_smm.daily.error.garbo.final");
+	string prefix = smmDTGarboShortfallPrefix();
+	if (!error.starts_with(prefix) || smmDTGarboFinalFailedToday() || smmDGet("_smm.daily.done.garbo.final") != "") return;
+	string original = error.substring(prefix.length());
+	if (!original.is_integer() || !smmDTGarboFinalCompletion(smmDTAdventuresNow(), min(stopAt, original.to_int()),
+			smmDTGarboDone(), smmDTSpendDownClean()) || smmDJournalOpenTask() != "diet.finish") return;
+	smmDCheckpoint("garbo.final", "DONE", "diet.finish spent down sober to " + smmDTAdventuresNow()
+		+ " adventures (original stop " + original + ", finish stop " + stopAt + ")",
+		smmDGet("_smm.daily.tries.garbo.final").to_int(), true, false, smmDMuseumTurnsUsed(), "");
 }
 
 string smmDTParseFinishStatus(string raw, string expectedToken) {
@@ -1732,6 +1759,7 @@ void smmDTDietFinish() {
 			boolean reached = smmDHSpendDown("diet.finish", stopAt);
 			if (smmDStopRun != "" || smmDTaskProblem != "") return;
 			if (reached) {
+				smmDTReconcileGarboFinal(stopAt);
 				spendDowns += 1;
 				continue;
 			}
@@ -1745,6 +1773,7 @@ void smmDTDietFinish() {
 			else reached=smmDCLSpendDown("diet.finish",stopAt);
 			if (smmDStopRun != "" || smmDTaskProblem != "") return;
 			if (reached) {
+				smmDTReconcileGarboFinal(stopAt);
 				spendDowns += 1;
 				continue;
 			}
@@ -1775,6 +1804,7 @@ void smmDTDietFinish() {
 		smmDLog("diet.finish", "NOTE", "finish's stop point is " + stopAt + " with " + my_adventures() + " adventures held: garbo down to it");
 		boolean finGarboRan = smmDTFinishGarboRun("diet.finish", stopAt, smmDSetting("garboArgs"), finPriced);
 		if (smmDStopRun != "" || smmDTaskProblem != "") return;
+		if (finGarboRan && !smmDTFinishCutByLastCall) smmDTReconcileGarboFinal(stopAt);
 		// garbo not called (no turn before last call, or the ticket guard), stopped at
 		// its own rollover buffer, or its count cut at last call (1.12 a): the turns over
 		// the stop point cannot be spent down this run, so plan 2.7's last-call nightcap

@@ -2614,6 +2614,17 @@ garbo call: no task problem, no stop, a journal note. The task stays open
 (`garbo.final` is a shortfall, not a failure). On a labyrinth day no overdrunk
 burn sink starts inside last call.
 
+**When the finish spends the remaining turns (#788).** A successful
+`garbo.final` worker can gain adventures and finish above the diet stop.
+The task stays open. Its END checkpoint records the day and stop only when
+garbo confirmed completion and the character returned sober and clear of
+encounters and fences. If a successful `diet.finish` spend-down that day
+reaches both that stop and the current stop (or lower) under the same
+conditions, the engine writes DONE for `garbo.final` before drinking.
+This adds no turns or calls. A skip, interrupted worker, rollover stop,
+or nightcap alone cannot supply that evidence. A restart replays DONE and
+still recovers an interrupted `diet.finish` separately.
+
 **(c) After last call or a failed `garbo.final`.** `diet.finish` drinks the
 nightcap at or under the stop point, or through the last-call finish
 (`crimboLastCallNightcap`), which since #542 always drinks it. Turns

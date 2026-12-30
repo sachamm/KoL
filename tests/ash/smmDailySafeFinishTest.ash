@@ -813,6 +813,97 @@ void testCraftStartup() {
     freshProps();
 }
 
+boolean spendHook(string command) {
+	if (command.starts_with("garbo ")) {
+		hookRuns += 1;
+		same(command, "garbo " + smmDTTestAdventures + " nodiet", "only the requested count runs");
+		smmDTTestAdventures = hookRuns == 1 ? 23 : hookRuns == 2 ? 1 : 0;
+		smmDSet("_garboCompleted", "yes");
+	} else {
+		boolean drink = smmDTTestAdventures == 0;
+		check((smmDGet("_smm.daily.done.garbo.final") == smmDEpoch()) == drink, "only the settled spend-down counts before drinking");
+		smmDTTestOverdrunk = drink;
+		smmDSet("_smm.diet.finishStatus", smmDGet("_smm.diet.finishToken") + (drink ? "|ok" : "|need_spend_down"));
+	}
+	return true;
+}
+
+void testFinalSpendDown() {
+	runnerFixture();
+	clear(smmDTasks);
+	clear(smmDTaskIndex);
+	smmDTAdd(6, "garbo.final", "final", "", "smmDTGarboFinalDone", "smmDTGarboFinal", "", "", "on", "on");
+	smmDTAdd(6, "diet.finish", "finish", "", "smmDTOverdrunk", "smmDTDietFinish", "", "", "on", "on");
+	smmDTestCommandHook = "spendHook";
+	smmDMarkLabyrinthDay();
+	smmDSet("_stenchAirportToday", "true");
+	smmDSet("smm.daily.crimboTurnSplit", "false");
+	smmDSet("valueOfAdventure", "5000");
+	smmDSet("_smm.diet.stopAt", "0");
+	smmDTestSecondsToRollover = 14400;
+	smmDTTestSpendDownEligible = "false";
+	smmDTTestAdventures = 267;
+	smmDRunTask(smmDTasks[smmDTaskIndex["garbo.final"]]);
+	string error = "_smm.daily.error.garbo.final";
+	same(smmDGet(error), smmDTGarboShortfallPrefix() + "0", "23 left is still incomplete");
+	check(smmDCompletionProblem().contains_text("garbo.final") && smmDGet("_smm.daily.tries.garbo.final") == "0", "shortfall costs no attempt");
+	smmDSet(error, "");
+	smmDJournalLoaded = false;
+	smmDRecoverState();
+	same(smmDGet(error), smmDTGarboShortfallPrefix() + "0", "reload restores the outstanding stop");
+	smmDRunTask(smmDTasks[smmDTaskIndex["diet.finish"]]);
+	check(hookRuns == 3 && smmDTTestOverdrunk && smmDCompletionProblem() == "", "267, 23, 1 then nightcap closes cleanly");
+	check(journalCount("garbo.final", "DONE", "diet.finish") == 1, "exactly one durable correction");
+	smmDSet(error, "stale");
+	smmDSet("_smm.daily.done.garbo.final", "");
+	smmDJournalLoaded = false;
+	smmDRecoverState();
+	smmDRunTask(smmDTasks[smmDTaskIndex["garbo.final"]]);
+	check(smmDCompletionProblem() == "" && hookRuns == 3 && smmDJournalOpenTask() == "", "replay skips final without another call");
+
+	runnerFixture();
+	smmDTTestOverdrunk = false;
+	smmDTTestAdventures = 2;
+	string pending = smmDTGarboShortfallPrefix() + "2";
+	smmDCheckpoint("garbo.final", "END", "short", 1, false, false, 7, pending);
+	smmDCheckpoint("diet.finish", "BEGIN", "finish", 1, false, false, 7, "");
+	smmDTReconcileGarboFinal(2);
+	check(smmDGet(error) == pending, "no native completion");
+	smmDSet("_garboCompleted", "yes");
+	smmDTReconcileGarboFinal(1);
+	smmDTTestAdventures = 3;
+	smmDTReconcileGarboFinal(3);
+	check(smmDGet(error) == pending, "both the old and new stops must be met");
+	smmDTTestAdventures = 1;
+	foreach problem in $strings[interrupted, postcondition remains false, command failed, old day] {
+		smmDSet(error, problem == "old day" ? pending.replace_string(smmDEpoch(), "yesterday").to_string() : problem);
+		smmDTReconcileGarboFinal(2);
+		check(smmDGet("_smm.daily.done.garbo.final") == "", "keeps " + problem);
+	}
+	smmDSet(error, pending);
+	foreach guard in $strings[encounter, drunk, fence, failure, stop, problem] {
+		smmDTestInEncounter = guard == "encounter";
+		smmDTTestOverdrunk = guard == "drunk";
+		smmDSet(kSmmDFencedKey, guard == "fence" ? "1:1" : "");
+		smmDSet(kSmmDTGarboFinalFailedKey, guard == "failure" ? smmDEpoch() : "");
+		smmDStopRun = guard == "stop" ? "halt" : "";
+		smmDTaskProblem = guard == "problem" ? "command failed" : "";
+		smmDTReconcileGarboFinal(2);
+		check(smmDGet(error) == pending, "keeps shortfall with " + guard);
+	}
+	smmDTaskProblem = "";
+	smmDSet("_smm.daily.error.other", "unrelated");
+	smmDTReconcileGarboFinal(2);
+	smmDJournalLoaded = false;
+	smmDRecoverState();
+	check(smmDJournalOpenTask() == "diet.finish" && smmDGet(error) == "" && smmDGet("_smm.daily.error.other") == "unrelated", "crash before drinking leaves finish open and other errors intact");
+	check(smmDGet("_smm.daily.tries.garbo.final") == "1" && smmDMuseumTurnsUsed() == 7, "attempt and Museum counters survive");
+	smmDCloseInterrupted();
+	check(smmDCompletionProblem().contains_text("diet.finish") && smmDGet(error) == "", "interruption charged only to finish");
+	smmDTTestAdventures = -1;
+	smmDTTestSpendDownEligible = "";
+}
+
 void main() {
 	smmDTestMode = true;
 	smmDJournalOverride = "smm-daily-test-safefinish.txt";
@@ -844,6 +935,7 @@ void main() {
 		smmDHookRunEnd = ""; smmDHookInterrupted = ""; smmDHookBeforeTask = "";
 		stubTable();
 		testEngine();
+		testFinalSpendDown();
 	} finally {
 		clear(smmDTasks);
 		clear(smmDTaskIndex);

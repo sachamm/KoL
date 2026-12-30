@@ -780,6 +780,7 @@ string smmDTaskStatus(SmmDTask t) {
 // The run
 
 string smmDTaskProblem;       // explicit command failure; never recorded as task completion
+string smmDTaskShortfall;     // optional detail for a false done-test, never a command failure
 boolean smmDCommandResult(string command, boolean ok) {
  if (!ok) smmDTaskProblem = "command failed: " + command;
  return ok;
@@ -1099,6 +1100,7 @@ void smmDRunTask(SmmDTask t) {
 		return;
 	}
 	smmDTaskProblem = "";
+	smmDTaskShortfall = "";
 	if (smmDGet(kSmmDHealShortKey) != "") smmDSet(kSmmDHealShortKey, ""); // only a mark set inside this task counts
 
 	print("smmDaily: " + t.id + " [" + mode + "] - " + t.about, "blue");
@@ -1148,7 +1150,7 @@ void smmDRunTask(SmmDTask t) {
 	boolean ranOut = smmDRanOutOfAdventures(t, turns, my_adventures());
 	if (ranOut) note += "; out of adventures, so it stays open";
 	string outcomeProblem = smmDTaskProblem;
-	if (outcomeProblem == "" && !finished) outcomeProblem = "postcondition remains false";
+	if (outcomeProblem == "" && !finished) outcomeProblem = smmDTaskShortfall == "" ? "postcondition remains false" : smmDTaskShortfall;
 	if (outcomeProblem == "" && ranOut) outcomeProblem = "out of adventures; task remains open";
 	int museum = smmDMuseumTurnsUsed() + (t.museum ? max(0, turns) : 0);
 	boolean fenceProblem = smmDIsFenceProblem(smmDTaskProblem) || smmDIsFenceProblem(smmDStopRun);
