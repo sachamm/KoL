@@ -42,7 +42,7 @@ void fresh() {
     smmGardenTestMode=true;
     clear(smmGardenTestProps); clear(smmGardenFakeSeeds); clear(smmGardenFakeLog); clear(smmGardenTestMaze); clear(smmGardenNotes);
     smmGardenFakeType="none"; rock(0); smmGardenFakeAge=0;
-    smmGardenFakeRefuse=false; smmGardenFakeHarvestFails=false; smmGardenFakePage=0; smmGardenFakeVisit="ok";
+    smmGardenFakeRefuse=false; smmGardenFakeHarvestFails=false; smmGardenFakePage=0; smmGardenFakeAdventures=10; smmGardenFakeGateMp=100;
     smmGardenFakeSpade=0; smmGardenFakeFertilizer=0; smmGardenFakeHeal="";
     smmGardenFakeChoiceFails=false; smmGardenFakeSpadeFails=false; smmGardenTestFights=true;
     smmGardenTestGate=true; smmGardenTestOverdrunk=false; smmGardenTestCloseReady=false;
@@ -51,7 +51,8 @@ void fresh() {
     clear(smmGardenTestLocket); clear(smmGardenLocket);
     smmGardenFakePhotoFails=false; smmGardenFakeNoPhoto=false; smmGardenFakeNoSpell=false;
     smmGardenTestMushroom=new SmmIRMushroomPlan();
-    smmGardenTestStock=false; smmGardenFakeBreak="ok"; smmGardenFakeRankAge=0; smmGardenFakeFetchFails=false; smmGardenFakeNextHeal="";
+    smmGardenTestStock=false; smmGardenFakeBreak="ok"; smmGardenFakeRankAge=0; smmGardenFakeFetchFails=false;
+    smmGardenFakeWings=false; smmGardenFakeBeaten=false; smmGardenFakeCocoonCost=-1; smmGardenFakeWalrusCost=-1;
     clear(smmGardenFakeLoose); clear(smmGardenFakeCase); clear(smmGardenFakeShop); clear(smmGardenTestGoals);
     smmGardenFakeShopFails=false; smmGardenShopKnown=false; smmGardenFakeShopPrice=0; smmGardenFakeAverage=0; smmGardenFakeSales=0; smmGardenFakeMall=0;
     clear(smmGardenTestPrices);
@@ -173,11 +174,11 @@ void photoTests() {
     locketDay(); maze(1,"rose golem",true); smmGardenTestGate=false;
     smmGardenOpen();
     check(did()=="plant black_rose|census"+rest && noted("locket fight's gate failed") && smmGardenOpenDone(),"gate failed: a note, and the day goes on ("+did()+")");
-    locketDay(); maze(1,"rose golem",true); smmGardenTestGate=false; smmGardenFakeHeal="Cannelloni Cocoon";
+    locketDay(); maze(1,"rose golem",true); smmGardenTestGate=false; smmGardenFakeWings=true; smmGardenFakeCocoonCost=10; smmGardenFakeHeal="Cannelloni Cocoon";
     smmGardenOpen();
-    check(did()=="plant black_rose|census|heal Cannelloni Cocoon|photo rose golem"+rest,"a free heal, then the fight ("+did()+")");
+    check(did()=="plant black_rose|census|heal bat wings|heal Cannelloni Cocoon|photo rose golem"+rest,"a free heal, then the fight ("+did()+")");
     check(prop("_smm.garden.healTried")=="","the heal may be tried again for the mushroom visit");
-    locketDay(); maze(1,"rose garden ghost",true); smmGardenTestGate=false; smmGardenFakeHeal="Cannelloni Cocoon";
+    locketDay(); maze(1,"rose garden ghost",true); smmGardenTestGate=false; smmGardenFakeCocoonCost=10; smmGardenFakeHeal="Cannelloni Cocoon";
     smmGardenOpen();
     check(did()=="plant black_rose|census|heal Cannelloni Cocoon|photo rose garden ghost"+rest,"too hurt for the ghost: healed first, then fought ("+did()+")");
     locketDay(); maze(1,"rose golem",true); smmGardenTestFights=false;
@@ -216,18 +217,42 @@ void gateTests() {
     smmGardenRetryMushroom();
     check(did()=="plant mushroom|mushroom visit|plant grass","nightcap.before retries the owed visit ("+did()+")");
     // Low HP with a free heal, and without.
-    fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestGate=false; smmGardenFakeHeal="Cannelloni Cocoon";
+    fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestGate=false; smmGardenFakeCocoonCost=10; smmGardenFakeHeal="Cannelloni Cocoon";
     smmGardenOpen();
     check(did().contains_text("heal Cannelloni Cocoon|plant mushroom|mushroom visit"),"low HP: a free heal, then the visit ("+did()+")");
     fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestGate=false;
     smmGardenOpen();
     check(!did().contains_text("heal") && !did().contains_text("mushroom visit"),"low HP with no heal: no Meat is spent, the visit is owed");
-    check(smmGardenHealSource(20,100,false,100,10,20,true,3)=="bat wings","a free bat-wing rest comes first");
-    check(smmGardenHealSource(20,100,false,100,10,20,false,0)=="Cannelloni Cocoon" && smmGardenHealSource(20,100,false,15,-1,10,false,0)=="Tongue of the Walrus","then a healing skill from spare MP");
-    check(smmGardenHealSource(20,100,false,5,10,20,true,11)=="" && smmGardenHealSource(90,100,false,100,10,20,true,0)=="","no heal without a source, none when HP is fine");
-    check(smmGardenHealSource(100,100,true,100,10,20,true,0)=="Tongue of the Walrus" && smmGardenHealSource(100,100,true,5,10,20,true,0)=="","Beaten Up needs the Walrus");
+    check(smmGardenHealSource(20,100,false,100,10,20,true,3,"")=="bat wings","a free bat-wing rest comes first");
+    check(smmGardenHealSource(20,100,false,100,10,20,false,0,"")=="Cannelloni Cocoon" && smmGardenHealSource(20,100,false,15,-1,10,false,0,"")=="Tongue of the Walrus","then a healing skill from spare MP");
+    check(smmGardenHealSource(20,100,false,5,10,20,true,11,"")=="" && smmGardenHealSource(90,100,false,100,10,20,true,0,"")=="","no heal without a source, none when HP is fine");
+    check(smmGardenHealSource(100,100,true,100,10,20,true,0,"")=="Tongue of the Walrus" && smmGardenHealSource(100,100,true,5,10,20,true,0,"")=="","Beaten Up needs the Walrus");
     check(smmGardenGate(false,false,10,50,100,100,false) && !smmGardenGate(false,false,10,50,20,100,false) && !smmGardenGate(false,false,10,50,100,100,true)
         && !smmGardenGate(false,true,10,50,100,100,false) && !smmGardenGate(false,false,0,50,100,100,false) && !smmGardenGate(false,false,10,20,100,100,false),"the gate: adventures, sobriety, MP, HP and Beaten Up");
+    // The first source stays available after each unsuccessful attempt.
+    fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestGate=false;
+    smmGardenFakeWings=true; smmGardenFakeCocoonCost=10; smmGardenFakeWalrusCost=20; smmGardenFakeHeal="Tongue of the Walrus";
+    smmGardenOpen();
+    check(did().contains_text("heal bat wings|heal Cannelloni Cocoon|heal Tongue of the Walrus|plant mushroom|mushroom visit"),"each eligible heal in order ("+did()+")");
+    fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestGate=false;
+    smmGardenFakeWings=true; smmGardenFakeCocoonCost=10; smmGardenFakeWalrusCost=20;
+    smmGardenOpen();
+    check(prop("_smm.garden.healTried")==",bat wings,Cannelloni Cocoon,Tongue of the Walrus" && noted("1 HP, need 33") && noted("no untried free heal") && !did().contains_text("mushroom visit"),"insufficient heals exhausted once ("+did()+")");
+    fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestGate=false;
+    smmGardenFakeGateMp=39; smmGardenFakeCocoonCost=10;
+    smmGardenOpen();
+    check(!did().contains_text("heal") && noted("9 spare MP"),"leave the visit's 30 MP untouched");
+    smmGardenFakeWings=true; smmGardenFakeBeaten=true; smmGardenFakeWalrusCost=5;
+    setp("_smm.garden.healTried",",Tongue of the Walrus");
+    SmmGardenFightGate g=smmGardenCheckFight(true,false);
+    check(g.heal=="" && g.block.contains_text("Beaten Up"),"persistent Beaten Up never falls through to HP heals");
+    smmGardenFakeBeaten=false;
+    foreach i, reason in split_string("lock,drunk,adventures,MP",",") {
+        smmGardenFakeAdventures=i==2 ? 0 : 1;
+        smmGardenFakeGateMp=i==3 ? 29 : 100;
+        g=smmGardenCheckFight(i!=0,i==1);
+        check(g.heal=="" && g.block.contains_text(reason),"no healing past a safety block: "+reason);
+    }
     // The spade's digs while the mushroom garden is planted.
     fresh(); everything(); planted("rock",1); roseDone(); smmGardenFakeSpade=2;
     smmGardenOpen();
@@ -286,10 +311,10 @@ void reviewTests() {
     smmGardenOpen();
     check(smmGardenOpenDone() && prop("_smm.garden.openDone")=="","overdrunk: done for now, without the day's mark");
     // Beaten Up, then low HP: two heals.
-    fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestGate=false; smmGardenFakeHeal="Tongue of the Walrus"; smmGardenFakeNextHeal="bat wings";
+    fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestGate=false; smmGardenFakeBeaten=true; smmGardenFakeWalrusCost=10; smmGardenFakeWings=true; smmGardenFakeHeal="bat wings";
     smmGardenOpen();
     check(did().contains_text("heal Tongue of the Walrus|heal bat wings|plant mushroom|mushroom visit"),"Beaten Up and low HP: the Walrus, then a rest ("+did()+")");
-    fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestGate=false; smmGardenFakeHeal="bat wings"; smmGardenFakeNextHeal="bat wings";
+    fresh(); everything(); planted("rock",1); roseDone(); smmGardenTestGate=false; smmGardenFakeWings=true;
     smmGardenOpen();
     check(did().contains_text("heal bat wings") && !did().contains_text("heal bat wings|heal") && smmGardenOpenDone(),"the same heal is not repeated");
     // The maze's age.
@@ -793,9 +818,10 @@ void passTests() {
     fresh(); everything(); planted("rock",1); visited(); setp("_blackRoseGardenToday","true"); smmGardenTestGate=false; maze("monster,food");
     smmGardenOpen();
     check(did().contains_text("maze food 1") && !did().contains_text("maze monster") && noted("the rest of the maze is left"),"gate failed: the items only ("+did()+")");
-    fresh(); everything(); planted("rock",1); visited(); setp("_blackRoseGardenToday","true"); smmGardenTestGate=false; smmGardenFakeHeal="Cannelloni Cocoon"; maze("monster");
+    fresh(); everything(); planted("rock",1); visited(); setp("_blackRoseGardenToday","true"); smmGardenTestGate=false; smmGardenFakeCocoonCost=10; smmGardenFakeHeal="Cannelloni Cocoon";
+    smmGardenFakeWings=true; maze("monster,food,monster");
     smmGardenOpen();
-    check(did().contains_text("heal Cannelloni Cocoon|maze monster 0"),"a free heal, then the maze fight ("+did()+")");
+    check(did().contains_text("maze food 1|heal bat wings|heal Cannelloni Cocoon|maze monster 0|maze monster 2"),"a free heal, then the maze fight ("+did()+")");
     fresh(); everything(); planted("rock",1); visited(); setp("_blackRoseGardenToday","true"); maze("monster,monster"); smmGardenFakePointFails[0]=true;
     smmGardenOpen();
     check(did().contains_text("maze monster 0|maze monster 1|") && smmGardenOpenDone(),"a point that fails is tried once, and the day goes on ("+did()+")");

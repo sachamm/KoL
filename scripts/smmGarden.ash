@@ -100,7 +100,12 @@ boolean smmGardenFakeHarvestFails; // a harvest request changes nothing
 int smmGardenFakePage;             // the Mushy Center's page level (smmIRMushroomPageLevel)
 boolean smmGardenFakeChoiceFails;  // the Mushy Center's choice does not finish
 boolean smmGardenFakeSpadeFails;   // a dig fails
-string smmGardenFakeVisit = "ok";  // ok | gate (the visit cannot be made)
+int smmGardenFakeAdventures = 10;
+int smmGardenFakeGateMp = 100;
+boolean smmGardenFakeBeaten;
+boolean smmGardenFakeWings;
+int smmGardenFakeCocoonCost = -1;
+int smmGardenFakeWalrusCost = -1;
 int smmGardenFakeSpade;            // spade digs left
 string [int] smmGardenFakeLog;     // what the executor did
 int smmGardenFakeFertilizer;       // Poké-Gro fertilizer held
@@ -117,7 +122,6 @@ int smmGardenFakeRankAge;          // days since the oldest ranking
 boolean smmGardenFakeFetchFails;
 float smmGardenFakeAverage; int smmGardenFakeSales; int smmGardenFakeMall; // the colossal's market
 string smmGardenFakeHeal = "";     // the heal that will work, "" when none
-string smmGardenFakeNextHeal = ""; // a second heal needed after it
 boolean smmGardenTestGate = true;  // the visit's gate passes (a heal that works makes it pass)
 
 int smmGardenFakePasses;           // pressed black garden roses on hand
@@ -325,26 +329,31 @@ boolean smmGardenGate(boolean visited, boolean overdrunk, int adventures, int mp
     return smmIRMushroomReady(visited,overdrunk,adventures,mp,hp,maxhp) && !beaten;
 }
 
-string smmGardenHealSource(int hp, int maxhp, boolean beaten, int mp, int cocoonCost, int walrusCost, boolean batWings, int batRests) {
-    if (beaten) return walrusCost>=0 && mp>=walrusCost ? "Tongue of the Walrus" : "";
+string smmGardenHealSource(int hp, int maxhp, boolean beaten, int mp, int cocoonCost, int walrusCost, boolean batWings, int batRests, string tried) {
+    boolean [string] used;
+    foreach i, name in split_string(tried,",") used[name]=true;
+    boolean walrus=!used["Tongue of the Walrus"] && walrusCost>=0 && mp>=walrusCost;
+    if (beaten) return walrus ? "Tongue of the Walrus" : "";
     if (smmDailyHpHealthy(hp,maxhp)) return "";
-    if (batWings && batRests<11) return "bat wings";
-    if (cocoonCost>=0 && mp>=cocoonCost) return "Cannelloni Cocoon";
-    if (walrusCost>=0 && mp>=walrusCost) return "Tongue of the Walrus";
-    return "";
+    if (!used["bat wings"] && batWings && batRests<11) return "bat wings";
+    if (!used["Cannelloni Cocoon"] && cocoonCost>=0 && mp>=cocoonCost) return "Cannelloni Cocoon";
+    return walrus ? "Tongue of the Walrus" : "";
 }
 
-string smmGardenHealNow() {
-    if (smmGardenTestMode) return smmGardenFakeHeal;
-    return smmGardenHealSource(my_hp(),my_maxhp(),have_effect($effect[Beaten Up])>0,
-        min(smmIRMPAvailable(),my_mp()-30), // the visit itself needs 30 MP
-        have_skill($skill[Cannelloni Cocoon]) ? mp_cost($skill[Cannelloni Cocoon]) : -1,
-        have_skill($skill[Tongue of the Walrus]) ? mp_cost($skill[Tongue of the Walrus]) : -1,
-        available_amount($item[bat wings])>0,get_property("_batWingsRestUsed").to_int());
-}
+record SmmGardenFightGate {
+    string block; // empty when ready
+    string heal;
+};
 
 boolean smmGardenHeal(string source) {
-    if (smmGardenTestMode) { smmGardenFakeDid("heal "+source); smmGardenFakeHeal=smmGardenFakeNextHeal; smmGardenFakeNextHeal=""; if (source!="" && smmGardenFakeHeal=="") smmGardenTestGate=true; return source!=""; }
+    // Record even a failed cast before re-reading the gate.
+    smmGardenSet("_smm.garden.healTried",smmGardenGet("_smm.garden.healTried")+","+source);
+    if (smmGardenTestMode) {
+        smmGardenFakeDid("heal "+source);
+        if (source=="Tongue of the Walrus") smmGardenFakeBeaten=false;
+        if (source==smmGardenFakeHeal) smmGardenTestGate=true;
+        return smmGardenTestGate;
+    }
     if (source=="bat wings") {
         item back=equipped_item($slot[back]);
         boolean ok=back==$item[bat wings] || equip($slot[back],$item[bat wings]);
@@ -484,8 +493,7 @@ record SmmGardenState {
     boolean mushroomOwed;   // today's mushroom visit not yet made
     boolean mushroomSkipped;// step 4 given up this pass (a note)
     boolean fights;         // garden fights allowed this pass (no route lock from today)
-    boolean gate;           // the visit's gate (smmGardenGate)
-    string heal;            // a free heal that could pass the gate
+    SmmGardenFightGate gate;
     boolean stockDone;      // the mushroom stock step is done today
     boolean spade;          // spade digs left, with the mushroom garden the last zone
     int fertilizer;         // yesterday's drops still to use on the grass (question 5)
@@ -524,9 +532,9 @@ SmmGardenStep smmGardenOpenStep(SmmGardenState s) {
     // other planting, for a held rose too.
     if (s.photoFoe!="" && s.roseDone && (s.current=="black_rose" || s.dayPass)) {
         if (!s.fights) return smmGardenStep("skipPhoto","","an IoTM route lock from today is in place, so no locket fight in the maze: garbo has it");
-        if (!s.gate) {
-            if (s.heal!="") return smmGardenStep("heal","",s.heal);
-            return smmGardenStep("skipPhoto","","the locket fight's gate failed (adventures, sobriety, MP, HP or Beaten Up): garbo has it");
+        if (s.gate.block!="") {
+            if (s.gate.heal!="") return smmGardenStep("heal","",s.gate.heal);
+            return smmGardenStep("skipPhoto","","the locket fight's gate failed ("+s.gate.block+"): garbo has it");
         }
         return smmGardenStep("photo",s.dayPass ? "" : "black_rose",s.photoFoe);
     }
@@ -562,9 +570,9 @@ SmmGardenStep smmGardenOpenStep(SmmGardenState s) {
     // 4. The mushroom visit, behind its gate; the spade's digs while the garden is planted.
     if (s.mushroomOwed && !s.mushroomSkipped && s.seeds["mushroom"]) {
         if (!s.fights) return smmGardenStep("skipMushroom","","an IoTM route lock from today is in place, so no garden fights this pass: the mushroom visit is owed");
-        if (!s.gate) {
-            if (s.heal!="") return smmGardenStep("heal","",s.heal);
-            return smmGardenStep("skipMushroom","","the mushroom visit's gate failed (adventures, sobriety, MP, HP or Beaten Up): the visit is owed");
+        if (s.gate.block!="") {
+            if (s.gate.heal!="") return smmGardenStep("heal","",s.gate.heal);
+            return smmGardenStep("skipMushroom","","the mushroom visit's gate failed ("+s.gate.block+"): the visit is owed");
         }
         return smmGardenPlantOr(s,"mushroom",smmGardenStep("mushroom","mushroom","the free fight, then fertilize or pick (5.2)"));
     }
@@ -764,6 +772,32 @@ boolean smmGardenDayPass() {
 
 boolean smmGardenOverdrunk() { return smmGardenTestMode ? smmGardenTestOverdrunk : my_inebriety()>inebriety_limit(); }
 
+// Re-read resources after every attempt. Only HP and Beaten Up permit healing.
+SmmGardenFightGate smmGardenCheckFight(boolean fights, boolean overdrunk) {
+    SmmGardenFightGate g;
+    int adv=smmGardenTestMode ? smmGardenFakeAdventures : my_adventures();
+    int mp=smmGardenTestMode ? smmGardenFakeGateMp : my_mp();
+    int hp=smmGardenHp();
+    int maxhp=smmGardenMaxHp();
+    boolean beaten=smmGardenTestMode ? smmGardenFakeBeaten : have_effect($effect[Beaten Up])>0;
+    if (!fights) g.block="IoTM route lock from today";
+    else if (overdrunk) g.block="overdrunk";
+    else if (adv<1) g.block="no adventures left";
+    else if (mp<30) g.block=mp+" MP, need 30";
+    else if (!smmGardenGate(false,overdrunk,adv,mp,hp,maxhp,beaten)) {
+        int spare=min(smmGardenTestMode ? mp : smmIRMPAvailable(),mp-30);
+        string tried=smmGardenGet("_smm.garden.healTried");
+        g.heal=smmGardenHealSource(hp,maxhp,beaten,spare,
+            smmGardenTestMode ? smmGardenFakeCocoonCost : (have_skill($skill[Cannelloni Cocoon]) ? mp_cost($skill[Cannelloni Cocoon]) : -1),
+            smmGardenTestMode ? smmGardenFakeWalrusCost : (have_skill($skill[Tongue of the Walrus]) ? mp_cost($skill[Tongue of the Walrus]) : -1),
+            smmGardenTestMode ? smmGardenFakeWings : available_amount($item[bat wings])>0,
+            smmGardenTestMode ? 0 : get_property("_batWingsRestUsed").to_int(),tried);
+        g.block=beaten ? "Beaten Up" : hp+" HP, need "+smmDailyHealthyHpFloor(maxhp);
+        if (g.heal=="") g.block+="; no untried "+(beaten ? "Tongue of the Walrus" : "free heal")+" available with "+spare+" spare MP";
+    }
+    return g;
+}
+
 boolean smmGardenPassDue() {
     int approved=smmGardenPassesApproved();
     if (approved<1 || smmGardenFlag("_smm.garden.passTried")) return false;
@@ -810,23 +844,17 @@ SmmGardenState smmGardenObserve(string mode) {
     s.mushroomSkipped=smmGardenFlag("_smm.garden.mushroomSkipped");
     s.stockDone=smmGardenFlag("_smm.garden.stockDone");
     s.fights=smmGardenTestMode ? smmGardenTestFights : smmGardenFightsAllowed;
+    s.gate=smmGardenCheckFight(s.fights,s.overdrunk);
     if (smmGardenTestMode) {
-        s.gate=smmGardenTestGate && smmGardenFakeVisit=="ok";
-        s.heal=smmGardenFakeHeal;
         s.spade=smmGardenFakeSpade>0 && smmGardenFlag("_smm.garden.visitedHere");
     } else {
-        s.gate=smmGardenGate(false,s.overdrunk,my_adventures(),my_mp(),my_hp(),my_maxhp(),have_effect($effect[Beaten Up])>0);
-        // Heal only when HP or Beaten Up is all that fails.
-        s.heal=!s.gate && smmGardenGate(false,s.overdrunk,my_adventures(),my_mp(),my_maxhp(),my_maxhp(),false) ? smmGardenHealNow() : "";
         s.spade=available_amount($item[Archaeologist's Spade])>0 && get_property("_archSpadeDigs").to_int()<kSmmGardenSpadeDigs
             && to_location(get_property("lastAdventure"))==$location[Your Mushroom Garden];
     }
     if (smmGardenFlag("_smm.garden.spadeSkipped")) s.spade=false;
-    // Each heal is tried once: Beaten Up may need the Walrus first, then HP.
-    foreach i, tried in split_string(smmGardenGet("_smm.garden.healTried"),",") if (tried==s.heal) s.heal="";
     // After the heal: a hurt character may still fight the ghost once healed.
     s.photoFoe=s.roseDone && (s.current=="black_rose" || s.dayPass) && !smmGardenFlag("_smm.garden.photoSkipped")
-        ? smmGardenPhotoFoe(s.heal!="" ? smmGardenMaxHp() : smmGardenHp()) : "";
+        ? smmGardenPhotoFoe(s.gate.heal!="" ? smmGardenMaxHp() : smmGardenHp()) : "";
     s.fertilizer=smmGardenFertilizerLeft();
     if (mode=="close") {
         s.closed=smmGardenFlag("_smm.garden.closed");
@@ -1240,25 +1268,6 @@ void smmGardenGarboFlags(boolean fightsLeft, boolean itemsLeft) {
     if (!itemsLeft) smmGardenSet("_garbo_roseGardenLooted","true");
 }
 
-// The gate for one maze fight: the mushroom visit's, inside today's shared combat setup.
-boolean smmGardenFightReady() {
-    if (smmGardenTestMode) return smmGardenTestFights && smmGardenTestGate;
-    return smmGardenFightsAllowed && smmGardenGate(false,smmGardenOverdrunk(),my_adventures(),my_mp(),my_hp(),my_maxhp(),have_effect($effect[Beaten Up])>0);
-}
-
-// One free heal, each source once a day, when HP or Beaten Up is all that fails.
-boolean smmGardenHealOnce() {
-    if (smmGardenTestMode ? !smmGardenTestFights
-        : !smmGardenFightsAllowed || !smmGardenGate(false,smmGardenOverdrunk(),my_adventures(),my_mp(),my_maxhp(),my_maxhp(),false)) return false;
-    string source=smmGardenHealNow();
-    string tried=smmGardenGet("_smm.garden.healTried");
-    foreach i, name in split_string(tried,",") if (name==source) return false;
-    if (source=="") return false;
-    smmGardenSet("_smm.garden.healTried",tried+","+source);
-    smmGardenHeal(source);
-    return true;
-}
-
 // The loot and fights still open to garbo, from the maze's points.
 void smmGardenMazeFlags(SmmIRGardenPoint [int] points) {
     boolean fights; boolean loot; boolean blockedLoot;
@@ -1405,7 +1414,8 @@ boolean smmGardenWorkMaze() {
     boolean [int] tried;
     for guard from 1 to 40 {
         SmmIRGardenPoint [int] points=smmGardenMaze();
-        boolean fight=smmGardenFightReady();
+        SmmGardenFightGate gate=smmGardenCheckFight(smmGardenTestMode ? smmGardenTestFights : smmGardenFightsAllowed,smmGardenOverdrunk());
+        boolean fight=gate.block=="";
         if (fight && !smmGardenFlag("_smm.garden.photoSkipped") && smmGardenPhotoFoe(smmGardenHp())!="") return false;
         // The ghost is left while no affordable spell can finish it (#596).
         boolean [monster] tooHard=smmGardenTooHard(points,fight ? smmGardenHp() : smmGardenMaxHp());
@@ -1413,8 +1423,8 @@ boolean smmGardenWorkMaze() {
         int next=smmGardenNextPoint(points,tried,fight,smmGardenMayOpenChest());
         if (next<0) {
             if (!fight && smmGardenNextPoint(points,tried,true,false)>=0) {
-                if (smmGardenHealOnce()) continue;
-                smmGardenNote("the gate for a maze fight failed (adventures, MP, HP or Beaten Up): the rest of the maze is left");
+                if (gate.heal!="") { smmGardenHeal(gate.heal); continue; }
+                smmGardenNote("the gate for a maze fight failed ("+gate.block+"): the rest of the maze is left");
             }
             break;
         }
@@ -1598,7 +1608,6 @@ boolean smmGardenDo(SmmGardenStep step, SmmGardenState s) {
         smmGardenSet("_smm.garden.rockDone","true");
         return true;
     case "heal":
-        smmGardenSet("_smm.garden.healTried",smmGardenGet("_smm.garden.healTried")+","+step.why);
         smmGardenHeal(step.why);
         return true;
     case "skipMushroom":
