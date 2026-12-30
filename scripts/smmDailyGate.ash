@@ -589,35 +589,36 @@ boolean smmDNoCombatEntry(location loc) {
 boolean smmDScythePossible(location loc) {
 	return loc.to_string().contains_text("Shadow Rift") && smmDRedirectMonsters contains $monster[shadow scythe];
 }
-// Bounded HP floor for the Init: 10000 shadow scythe round-0 hit: enough to
-// survive its opening attack and stay above its capped CCS abort line without
-// healing to 100% of a 100,000-HP outfit.
-int smmDScytheHpFloor(int maxHp, int scytheDamage) {
-	if (maxHp <= 0) return 0;
-	return min(maxHp, max(1000, max(0, scytheDamage) * 3 + 1));
+// The Init: 10000 shadow scythe's opening hit removes ~50% of max HP before
+// the first combat round, so a due Rufus entity encounter that can roll it
+// holds 60% of max HP (rather than 100%) to survive round 0 with margin.
+int smmDScytheHpFloor(int maxHp) {
+	return maxHp <= 0 ? 0 : max(1, ceil(maxHp * 0.6));
 }
 // HP to hold before a fight in loc (smmDailyCombatHpTarget), at least atLeast.
-// Non-scaling fights need no HP restore beyond 1 HP (plus any explicit caller
-// floor, Slime Tube environmental opening damage, or the bounded shadow scythe
-// round-0 floor).
+// Non-scaling fights hold only the tiny capped abort floor (so they never
+// start below their own CCS/consult abort line, 0 MP whenever HP >= 201),
+// plus explicit caller floors, Slime Tube opening damage, or the shadow scythe
+// round-0 survival margin when a Rufus scythe boss is due.
 int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent) {
 	if (smmDNoCombatEntry(loc))
 		return min(my_maxhp(), max(0, atLeast));
 	if (smmDScythePossible(loc))
-		return min(my_maxhp(), max(atLeast, smmDScytheHpFloor(my_maxhp(), expected_damage($monster[shadow scythe]))));
+		return min(my_maxhp(), max(atLeast, smmDScytheHpFloor(my_maxhp())));
 	// A marked noncombat visit has no zone fight, but a wanderer can still
-	// take the turn: restore HP only if a named redirect is stat-scaling.
+	// take the turn: restore HP only for a stat-scaling redirect (or the tiny
+	// capped abort floor if HP is critically low).
 	if (smmDNoncombatVisit(loc)) {
 		int redirects = count(smmDRedirectMonsters);
 		boolean redirectScaling = redirects > 0 && smmDZoneHasScalingMonster($location[none]);
-		int abortCap = redirectScaling ? smmDZoneAbortCap($location[none], macroAbortPercent) : 0;
+		int abortCap = smmDZoneAbortCap($location[none], macroAbortPercent);
 		return smmDailyNoncombatVisitHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent($location[none])),
 			redirects, redirectScaling ? smmDZoneDamagePerRound($location[none]) : 0, smmDSettingInt("healRounds"), atLeast,
 			redirectScaling, abortCap);
 	}
 	int openingDamage = loc == $location[The Slime Tube] ? safeExpectedCoatedInSlimeDmg() : 0;
 	boolean scaling = smmDZoneHasScalingMonster(loc);
-	int abortCap = scaling ? smmDZoneAbortCap(loc, macroAbortPercent) : 0;
+	int abortCap = smmDZoneAbortCap(loc, macroAbortPercent);
 	int target = smmDailyCombatHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent(loc)),
 		scaling ? smmDZoneDamagePerRound(loc) : 0, smmDSettingInt("healRounds"), openingDamage, scaling, abortCap);
 	return min(my_maxhp(), max(target, atLeast));
@@ -665,6 +666,11 @@ void smmDCombatPrepare(location loc, int atLeast, int macroAbortPercent) {
   smmDHealMP(100 + cost);
  }
  boolean healingReady = smmDHealToTarget(target);
+ // Preserve the pre-existing Rufus scythe boss recovery exception after free MP is spent.
+ if (!healingReady && smmDScythePossible(loc) && !isOverdrunk()) {
+  haveAtLeastHPWithMPRestore(target);
+  healingReady = my_hp() >= target;
+ }
  smmDOverdrunkMP(min(my_maxmp(), 100));
 	if (!healingReady || my_hp() < target) {
 		smmDMarkHealShort(loc, target);

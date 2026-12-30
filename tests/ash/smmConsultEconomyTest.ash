@@ -212,7 +212,8 @@ void main() {
 	AbortRecord hpOnly; hpOnly.hpbelow=40;
 	check(smmConsultHpAbortLines(hpOnly,1000,2)=="abort hppercentbelow 50&&hpbelow 40;","an hpbelow-only abort rule is preserved");
 	AbortRecord pctRule; pctRule.hppercentbelow=20; pctRule.hpbelow=20;
-	check(smmConsultHpAbortLines(pctRule,100000,2)=="abort hppercentbelow 20&&hpbelow 4;","a percentage abort on a huge HP pool is capped by expected damage");
+	check(smmConsultHpAbortLines(pctRule,100000,2)=="abort hppercentbelow 20&&hpbelow 20;","a percentage abort on a huge HP pool respects ar.hpbelow when above 2x expected hit");
+	check(smmConsultHpAbortLines(pctRule,100000,220)=="abort hppercentbelow 20&&hpbelow 440;","a percentage abort on a huge HP pool scales up with expected damage");
 	check(smmConsultHpAbortLines(pctRule,200,150)=="abort hppercentbelow 20&&hpbelow 40;","a percentage abort on a small HP pool keeps its class percentage");
 	AbortRecord zeroRule;
 	check(smmConsultHpAbortLines(zeroRule,100000,2)=="","a zeroed HP abort record emits no HP abort");

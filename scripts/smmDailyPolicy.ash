@@ -32,40 +32,46 @@ boolean smmDailyHpHealthy(int hp, int maxHp) {
 }
 
 // Absolute HP cap for smmConsult's hppercentbelow abort line: preserves the
-// class percentage on low-HP characters and caps it at 2x the expected hit on
-// large aftercore HP pools so harmless or low-damage fights never false-abort.
-int smmDailyConsultHpAbortFloor(int maxHp, int classPercent, int expectedHit) {
+// class percentage on low-HP characters and caps it at max(minFloor, 2x expected
+// hit) on large aftercore HP pools so harmless fights never abort at thousands
+// of HP while still keeping a real absolute safety floor.
+int smmDailyConsultHpAbortFloor(int maxHp, int classPercent, int expectedHit, int minFloor) {
 	if (maxHp <= 0 || classPercent <= 0) return 0;
 	int percentLine = ceil(maxHp * max(0, min(100, classPercent)) / 100.0);
-	int damageLine = max(1, max(0, expectedHit) * 2);
+	int damageLine = max(max(1, minFloor), max(0, expectedHit) * 2);
 	return min(percentLine, damageLine);
+}
+int smmDailyConsultHpAbortFloor(int maxHp, int classPercent, int expectedHit) {
+	return smmDailyConsultHpAbortFloor(maxHp, classPercent, expectedHit, 0);
 }
 
 // Cap applied to every "abort hppercentbelow ... && hpbelow <N>" line in
 // ccs/unrestricted.ccs (checked by tests/smmdaily-tests.sh section 7b).
 int kSmmDailyCcsHpAbortCap = 200;
 
-// The HP to hold before a fight (Sacha, 2026-12-29: restore HP only just
-// before stat-scaling fights, sized to expected combat damage and bounded
-// abort floors rather than an uncapped percentage of maximum HP).
-// - Non-scaling fights need no HP restore beyond 1 HP (so KoL permits entry)
-//   plus any explicit environmental opening damage (Slime Tube).
+// The HP to hold before a fight (Sacha, 2026-12-29: restore HP only for
+// stat-scaling fights beyond the tiny capped CCS/consult abort floor, never to
+// an uncapped percentage of maximum HP).
+// - Non-scaling fights skip per-round damage budgeting and hold only the capped
+//   abort floor (at most kSmmDailyCcsHpAbortCap on unrestricted.ccs, so 0 MP
+//   whenever HP >= 201) plus 1, or explicit opening environmental damage + 1.
 // - Stat-scaling fights hold their bounded abort floor plus rounds of expected
-//   damage plus 1, capped at maximum.
+//   damage plus 1, capped at maximum (unknown scaling damage uses a bounded
+//   200/round margin instead of 60% of maximum HP).
 // abortCap > 0 caps a CCS section's percentage abort line; abortCap == 0 uses
 // only the consult's damage-bounded floor; abortCap < 0 leaves an external
 // CCS's percentage abort line uncapped.
 int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds, int openingDamage, boolean scaling, int abortCap) {
 	if (maximum <= 0) return 0;
-	if (!scaling) {
-		int nonScaling = max(0, openingDamage) > 0 ? max(0, openingDamage) + 1 : 1;
-		return min(maximum, nonScaling);
-	}
-	int dmg = damagePerRound >= 0 ? damagePerRound : 0;
+	int dmg = damagePerRound >= 0 ? damagePerRound : (scaling ? min(maximum, 200) : 0);
 	int safeHit = dmg > 0 ? (dmg * 11 + 9) / 10 : 0;
 	int pctLine = ceil(maximum * max(0, min(100, abortPercent)) / 100.0);
 	int consultLine = smmDailyConsultHpAbortFloor(maximum, abortPercent, safeHit);
 	int line = abortCap < 0 ? pctLine : (abortCap > 0 ? max(consultLine, min(pctLine, abortCap)) : consultLine);
+	if (!scaling) {
+		int nonScaling = max(line, max(0, openingDamage)) + 1;
+		return max(1, min(maximum, nonScaling));
+	}
 	int target = line + max(0, openingDamage) + dmg * max(1, rounds) + 1;
 	return max(1, min(maximum, target));
 }

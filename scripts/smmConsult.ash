@@ -1376,7 +1376,7 @@ string isMonsterFromLocationScript(location aLocation) {
 string smmConsultHpAbortLines(AbortRecord ar, int maxHp, int expectedHit) {
 	string out;
 	if (ar.hppercentbelow > 0) {
-		int hpCap = smmDailyConsultHpAbortFloor(maxHp, ar.hppercentbelow, expectedHit);
+		int hpCap = smmDailyConsultHpAbortFloor(maxHp, ar.hppercentbelow, expectedHit, ar.hpbelow);
 		if (hpCap > 0)
 			out += "abort hppercentbelow " + ar.hppercentbelow + "&&hpbelow " + hpCap + ";";
 		else
