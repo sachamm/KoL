@@ -1389,6 +1389,29 @@ string dressupCacheFamiliarAction(string maxString, familiar cachedFamiliar, fam
 	return kDressupCacheStale;
 }
 
+// The slots dressup() may empty before it tries a failed maximize() again. Named one by one
+// rather than taken from $slots[]: that also holds the Eternity Codpiece's gem slots, so
+// unequipping "everything" popped all five gems (#776). The familiar's slot and the other
+// container slots (stickers, folders, card sleeve, boots) are left alone too.
+boolean [slot] kDressupBodySlots = $slots[hat, back, shirt, weapon, off-hand, pants, acc1, acc2, acc3];
+
+// worn: what each slot holds. Returns the body slots that hold something.
+boolean [slot] dressupSlotsToUnequip(item [slot] worn) {
+	boolean [slot] result;
+	foreach s in kDressupBodySlots
+		if (worn[s] != $item[none])
+			result[s] = true;
+	return result;
+}
+
+void dressupUnequipBodySlots() {
+	item [slot] worn;
+	foreach s in kDressupBodySlots
+		worn[s] = equipped_item(s);
+	foreach s in dressupSlotsToUnequip(worn)
+		equip(s, $item[none]);
+}
+
 // if selector is empty, doesn't make any changes to the max string (other than the tweak string when dressup(string tweak) calls this)
 void dressup(location advLocation, string selector, string familiarSelector, string additionalMaxString) {
     print("dressup: at location: " + advLocation + ", selector: " + selector + ", familiarSelector: " + familiarSelector + ", additionalMaxString: " + additionalMaxString, "blue");
@@ -1425,7 +1448,7 @@ void dressup(location advLocation, string selector, string familiarSelector, str
 		saveAndSetProperty("logPreferenceChange", "false"); // try to avoid log spam
 		try {
 			if (!maximize(maxString, false)) {
-				unequipAll(false); // don't need to unequip familiar
+				dressupUnequipBodySlots();
 				maximize(maxString, false);
 			}
 
