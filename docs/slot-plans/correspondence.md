@@ -271,7 +271,7 @@ Filed after the council approved the plan, in this order:
    - It records the day's item, VIP total and quest, as described in section 8. The recent events log announces the message. For the inventory method, it saves item counts at the end of each run, because the delivery arrives at login.
    - Once a month it prints, without acting, each owned correspondent's value at current averages and the last 30 days' real mean. That is the monthly price check in section 5.
    - It moves to `act` after one night's report matches the Options page.
-   - **Built** (2026-12-24), in `report`: see [Correspondent](../daily-script.md#correspondent). The item is read from the Apron's messages. Left: the move to `act`, and the first New-You message, to read its item and check its VIP sentence.
+   - **Done** ([#578](https://github.com/sachamm/KoL/issues/578)): built 2026-12-24 (see [Correspondent](../daily-script.md#correspondent)), moved `smm.daily.eudora` to `act` on 2026-12-25 (switching to New-You Club on 2026-12-26), and captured and parsed the first New-You Club message on 2026-12-27 (Daily Affirmation item table, VIP milestone bonus tables, and VIP points sentence wording verified).
 2. **Protect and place the kits, then find other unranked items** ([#579](https://github.com/sachamm/KoL/issues/579)). In this order:
    - Add a setting that lists items `smmSpend` must not buy, starting with the kits. Built: `smm.IR.museumPause.<item ID>=buy`, on for the kits by default ([Museum settings](../collection-objective.md)).
    - Then deposit the kits with `dc addall`, which stores their ranking. First check that the installed scripts have the block: this must print `Museum pause buy`. An error, or anything else, means stop.

@@ -16,13 +16,16 @@
 //   owned correspondents, the current one marked selected. smmDEOptionsFrom
 //   refuses anything else, and a page that disagrees with KoLmafia's own reading
 //   of the setting; the page is kept.
-// - The message list (api.php?what=kmail), saved the same day with 19 deliveries
-//   of the Black and White Apron. The messages.php inbox page leaves
-//   correspondence out, so it is not read. Only the Apron's messages have been
-//   seen: kSmmDESenders lists the senders whose item is read. Any other
-//   correspondent's item comes from the change in inventory until its first
-//   message, kept in KoLmafia's data folder, has been read.
-// - The New-You VIP total still rests on the KoL wiki's wording.
+// - The message list (api.php?what=kmail), verified from 19 Black and White
+//   Apron deliveries (saved 2026-12-24) and a New-You Club delivery (saved
+//   2026-12-27, including a VIP milestone block with Affirmation Cookie and
+//   skill tables alongside the Daily Affirmation item table). The messages.php
+//   inbox page leaves correspondence out, so it is not read. kSmmDESenders
+//   lists the senders whose item is read. Any other correspondent's item comes
+//   from the change in inventory until its first message, kept in KoLmafia's
+//   data folder, has been read.
+// - The New-You VIP total sentence wording was verified from the 2026-12-27
+//   capture (matching the KoL wiki's wording).
 // - The day's New-You quest comes from KoLmafia's own quest log preferences.
 //
 // Everything that touches the game goes through smmDEIo(), smmDECountNow() and
@@ -47,7 +50,7 @@ string [int] kSmmDENames = {1: "My Own Pen Pal kit", 2: "GameInformPowerDailyPro
 // What eudora() returns.
 string [int] kSmmDEMafiaNames = {1: "Penpal", 2: "GameInformPowerDailyPro Magazine", 3: "Xi Receiver Unit", 4: "New-You Club", 5: "Our Daily Candles", 6: "Black & White Apron"};
 // The sender of each correspondent whose message format is known, as the message list spells it.
-string [int] kSmmDESenders = {6: "Black &amp; White Apron"};
+string [int] kSmmDESenders = {4: "The New-You Club", 6: "Black &amp; White Apron"};
 // A text that names the correspondent, for knowing that a saved message list holds its message.
 string [int] kSmmDEMessageWords = {1: "pen pal", 2: "gameinform", 3: "planet xi", 4: "new-you", 5: "daily candles", 6: "white apron"};
 
@@ -390,7 +393,10 @@ record SmmDEDelivery {
 };
 
 // Today's delivery from its message: exactly one message of a known sender, with
-// exactly one attached item, whose number, name and correspondent agree.
+// exactly one delivered item, whose number, name and correspondent agree.
+// New-You Club VIP milestone messages can also include an Affirmation Cookie
+// item table and non-item tables (such as a skill table) alongside the Daily
+// Affirmation item table.
 SmmDEDelivery smmDEDeliveryFrom(SmmDEMail [int] mails, string today) {
 	SmmDEDelivery d;
 	foreach i, mail in mails {
@@ -399,15 +405,38 @@ SmmDEDelivery smmDEDeliveryFrom(SmmDEMail [int] mails, string today) {
 		foreach id, sender in kSmmDESenders if (mail.sender == sender) source = id;
 		if (source == 0) continue;
 		if (d.by != 0) { d.by = 0; d.items = ""; d.problem = "more than one delivery message today"; return d; }
-		matcher attached = create_matcher("(?s)<table class=\"item\"[^>]*? rel=\"id=([0-9]{1,6})&(?:[^\"]*&)?n=1(?:&[^\"]*)?\">(?:(?!<table).)*?You acquire an item: <b>([^<]+)</b>", mail.text);
+		matcher attached = create_matcher("(?s)<table class=\"item\"[^>]*? rel=\"id=([0-9]{1,6})&(?:[^\"]*&)?n=1(?:&[^\"]*)?\"[^>]*>(?:(?!</?table\\b).)*?You acquire an item: <b>([^<]+)</b>(?:(?!</?table\\b).)*?</table>", mail.text);
 		string name = smmDEName(source);
-		if (count(split_string(mail.text, "<table")) != 2 || !attached.find()) { d.problem = "the message from " + name + " does not show one attached item"; return d; }
-		item it = attached.group(1).to_int().to_item();
-		boolean expected = false;
-		foreach j, known in smmDEItems(source) if (known == it) expected = true;
-		if (!expected || it.name != attached.group(2)) { d.problem = "the message from " + name + " shows an item it is not known to send"; return d; }
+		if (source != kSmmDENewYou) {
+			if (count(split_string(mail.text, "<table")) != 2 || !attached.find()) { d.problem = "the message from " + name + " does not show one attached item"; return d; }
+			item it = attached.group(1).to_int().to_item();
+			boolean expected = false;
+			foreach j, known in smmDEItems(source) if (known == it) expected = true;
+			if (!expected || it.name != attached.group(2)) { d.problem = "the message from " + name + " shows an item it is not known to send"; return d; }
+			d.by = source;
+			d.items = it.to_int() + ":1";
+			continue;
+		}
+		int itemTables = 0;
+		matcher itemTag = create_matcher("(?i)<table\\b[^>]*\\bclass\\s*=\\s*[\"']?item(?=[\\s\"'>]|$)", mail.text);
+		while (itemTag.find()) itemTables += 1;
+		int parsedTables = 0;
+		int found = 0;
+		item delivered = $item[none];
+		while (attached.find()) {
+			parsedTables += 1;
+			item it = attached.group(1).to_int().to_item();
+			if (it == $item[none] || it.name != attached.group(2)) { d.problem = "the message from " + name + " shows an item it is not known to send"; return d; }
+			if (it == $item[Affirmation Cookie]) continue;
+			boolean expected = false;
+			foreach j, known in smmDEItems(source) if (known == it) expected = true;
+			if (!expected) { d.problem = "the message from " + name + " shows an item it is not known to send"; return d; }
+			found += 1;
+			delivered = it;
+		}
+		if (parsedTables != itemTables || found != 1) { d.problem = "the message from " + name + " does not show one attached item"; return d; }
 		d.by = source;
-		d.items = it.to_int() + ":1";
+		d.items = delivered.to_int() + ":1";
 	}
 	return d;
 }
@@ -424,10 +453,11 @@ record SmmDEVip {
 	int next;
 };
 
-// The VIP total, in the wiki's wording (New-You Club Messages): "You currently
-// have X VIP membership points. You'll reach the next VIP level at Y points!".
-// Older messages stay in the list: points only ever rise, so the largest total is
-// the latest. Any other wording gives no answer.
+// The VIP total, verified from the 2026-12-27 New-You Club capture (matching
+// the wiki's wording): "You currently have X VIP membership points. You'll
+// reach the next VIP level at Y points!". Older messages stay in the list:
+// points only ever rise, so the largest total is the latest. Any other wording
+// gives no answer.
 SmmDEVip smmDEVipFrom(string page) {
 	SmmDEVip v;
 	v.points = -1;
