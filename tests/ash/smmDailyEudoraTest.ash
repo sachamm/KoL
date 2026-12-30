@@ -3,9 +3,9 @@
 // switch and the monthly check, against a stand-in for the game.
 //
 // The fixtures are written by hand around the structure of the pages saved on
-// 2026-12-24: the options form, and the message list of api.php?what=kmail. All
-// names, numbers and texts of players in them are made up. The New-You text is
-// the KoL wiki's template: no New-You message has been seen yet.
+// 2026-12-24 (the options form and Apron message list) and 2026-12-27 (a
+// New-You Club message, including VIP milestone bonus tables). All names,
+// numbers and texts in them are made up.
 import <smmDailyTasks.ash>
 
 int checks;
@@ -34,11 +34,16 @@ string attachment(int id, string name) {
 	return "<center><table class=\"item\" style=\"float: none\" rel=\"id=" + id + "&s=0&q=0&d=0&g=0&t=1&n=1&m=0&p=0&u=u\"><tr><td><img src=\"https://example.invalid/box.gif\" alt=\"" + name + "\" title=\"" + name
 		+ "\" class=hand onClick='descitem(1)' ></td><td valign=center class=effect>You acquire an item: <b>" + name + "</b></td></tr></table></center>";
 }
+string skillTable(string name) {
+	return "<center><table><tr><td><img src=\"https://example.invalid/skill.gif\"></td><td valign=center class=effect>You acquire a skill: <b>" + name + "</b></td></tr></table></center>";
+}
 int noon(string today) { return date_to_timestamp("yyyyMMddZ", today + "-0700") / 1000 + 43200; } // noon in Arizona
 string kitName = "Black and White Apron Meal Kit";
 string apronSender = "Black &amp; White Apron";
+string newYouSender = "The New-You Club";
 string apronRow(string today) { return row("-1", apronSender, noon(today), "Made-up words about a meal." + attachment($item[Black and White Apron Meal Kit].to_int(), kitName)); }
-string newYouRow(string text) { return row("-1", "New-You Club", noon("20261225"), text); }
+string newYouRow(string today, string text) { return row("-1", newYouSender, noon(today), text); }
+string newYouRow(string text) { return newYouRow("20261225", text); }
 
 string fxToday;
 int fxActive;
@@ -99,6 +104,7 @@ void fresh(string mode, int active) {
 item kit = $item[Black and White Apron Meal Kit];
 item collecting = $item[Daily Affirmation: Always be Collecting];
 item winlose = $item[Daily Affirmation: Think Win-Lose];
+item cookie = $item[Affirmation Cookie];
 
 void testSettings() {
 	check(smmDEModeFrom("") == "report" && smmDEModeFrom("ACT") == "act" && smmDEModeFrom("off") == "off" && smmDEModeFrom("actt") == "report", "a typo is report, never act");
@@ -168,6 +174,8 @@ void testGain() {
 void testVip() {
 	SmmDEVip v = smmDEVipFrom(vipText(14, 21));
 	check(v.points == 14 && v.next == 21, "the wiki's sentence: " + v.points + "/" + v.next);
+	v = smmDEVipFrom("You currently have 31 VIP membership points.  You'll reach the next VIP level at 60 points!");
+	check(v.points == 31 && v.next == 60, "double-spaced VIP sentence: " + v.points + "/" + v.next);
 	check(smmDEVipFrom("You currently have 1 VIP membership point. You'll reach the next VIP level at 7 points!").points == 1, "one point");
 	v = smmDEVipFrom(vipText(35, 60) + " older: " + vipText(33, 60) + vipText(36, 60));
 	check(v.points == 36, "the largest total is the latest");
@@ -205,6 +213,7 @@ void testMailbox() {
 		"two messages today": apronRow("20261225") + "," + apronRow("20261225"),
 		"no attachment": row("-1", apronSender, noon("20261225"), "words"),
 		"two attachments": row("-1", apronSender, noon("20261225"), attachment(kit.to_int(), kitName) + attachment(kit.to_int(), kitName)),
+		"apron extra table": row("-1", apronSender, noon("20261225"), skillTable("Example Skill") + attachment(kit.to_int(), kitName)),
 		"another item": row("-1", apronSender, noon("20261225"), attachment(collecting.to_int(), collecting.name)),
 		"name and number disagree": row("-1", apronSender, noon("20261225"), attachment(kit.to_int(), "seal tooth")),
 		"several copies": row("-1", apronSender, noon("20261225"), attachment(kit.to_int(), kitName).replace_string("&n=1&", "&n=11&"))
@@ -213,8 +222,39 @@ void testMailbox() {
 		d = smmDEDeliveryFrom(smmDEMailboxFrom("[" + rows + "]").mails, "20261225");
 		check(d.by == 0 && d.items == "" && d.problem != "", "refused: " + what);
 	}
-	d = smmDEDeliveryFrom(smmDEMailboxFrom("[" + newYouRow("words" + attachment(collecting.to_int(), collecting.name)) + "]").mails, "20261225");
+	d = smmDEDeliveryFrom(smmDEMailboxFrom("[" + row("-1", "Our Daily Candles", noon("20261225"), "words" + attachment($item[ear candle].to_int(), "ear candle")) + "]").mails, "20261225");
 	check(d.by == 0 && d.problem == "", "a sender whose messages have not been read yet gives no item");
+
+	// New-You Club: ordinary single-table delivery and VIP milestone multi-table delivery
+	d = smmDEDeliveryFrom(smmDEMailboxFrom("[" + newYouRow("20261225", "Made-up affirmation words." + attachment(collecting.to_int(), collecting.name)) + "]").mails, "20261225");
+	check(d.by == 4 && d.items == collecting.to_int() + ":1" && d.problem == "", "ordinary New-You delivery: " + d.problem);
+	string milestoneHtml = "Made-up words. You currently have 31 VIP membership points.  You'll reach the next VIP level at 60 points!"
+		+ "<div style=\"border: 1px solid black\">" + attachment(cookie.to_int(), cookie.name) + skillTable("Incredible Self-Esteem") + "</div>"
+		+ attachment(winlose.to_int(), winlose.name);
+	box = smmDEMailboxFrom("[" + newYouRow("20261225", milestoneHtml) + "]");
+	d = smmDEDeliveryFrom(box.mails, "20261225");
+	check(d.by == 4 && d.items == winlose.to_int() + ":1" && d.problem == "", "New-You VIP milestone delivery: " + d.problem);
+	SmmDEVip mv = smmDEVipFrom(box.mails[0].text);
+	check(mv.points == 31 && mv.next == 60, "New-You VIP milestone points: " + mv.points + "/" + mv.next);
+
+	string malformedItem = "<table class=\"item\"><tr><td>broken item table</td></tr></table>";
+	string [string] badNewYou = {
+		"cookie only (0 affirmations)": newYouRow("20261225", "<div style=\"border: 1px solid black\">" + attachment(cookie.to_int(), cookie.name) + "</div>"),
+		"skill table only (0 affirmations)": newYouRow("20261225", "<div style=\"border: 1px solid black\">" + skillTable("Incredible Self-Esteem") + "</div>"),
+		"two affirmations": newYouRow("20261225", attachment(collecting.to_int(), collecting.name) + attachment(winlose.to_int(), winlose.name)),
+		"unknown non-cookie item": newYouRow("20261225", attachment(kit.to_int(), kitName)),
+		"unknown item alongside affirmation": newYouRow("20261225", attachment(kit.to_int(), kitName) + attachment(collecting.to_int(), collecting.name)),
+		"affirmation id/name mismatch": newYouRow("20261225", attachment(collecting.to_int(), "seal tooth")),
+		"cookie id/name mismatch": newYouRow("20261225", attachment(cookie.to_int(), "seal tooth") + attachment(collecting.to_int(), collecting.name)),
+		"malformed item table alone": newYouRow("20261225", malformedItem),
+		"malformed item table alongside affirmation": newYouRow("20261225", malformedItem + attachment(collecting.to_int(), collecting.name)),
+		"cookie with n=2 alongside affirmation": newYouRow("20261225", attachment(cookie.to_int(), cookie.name).replace_string("&n=1&", "&n=2&") + attachment(collecting.to_int(), collecting.name)),
+		"two New-You messages today": newYouRow("20261225", attachment(collecting.to_int(), collecting.name)) + "," + newYouRow("20261225", attachment(winlose.to_int(), winlose.name))
+	};
+	foreach what, rows in badNewYou {
+		d = smmDEDeliveryFrom(smmDEMailboxFrom("[" + rows + "]").mails, "20261225");
+		check(d.by == 0 && d.items == "" && d.problem != "", "refused New-You (" + what + "): " + d.by + " " + d.problem);
+	}
 }
 
 void testMessageDelivery() {
@@ -245,14 +285,27 @@ void testMessageDelivery() {
 	check(smmDELoadDays()["20261230"].by == 6, "the sender decides, not the setting");
 
 	fresh("report", 4);
+	fxMail = "[" + newYouRow("20261225", "Made-up words." + attachment(collecting.to_int(), collecting.name)) + "]";
+	smmDERun();
+	d = smmDELoadDays()["20261225"];
+	check(d.by == 4 && d.items == collecting.to_int() + ":1" && d.how == "message" && d.days == 1, "ordinary New-You message delivery: " + d.how);
+	smmDESaveCounts();
+	day("20261226");
+	fxMail = "[" + newYouRow("20261226", "You currently have 31 VIP membership points.  You'll reach the next VIP level at 60 points!<div style=\"border: 1px solid black\">"
+		+ attachment(cookie.to_int(), cookie.name) + skillTable("Incredible Self-Esteem") + "</div>" + attachment(winlose.to_int(), winlose.name)) + "]";
+	smmDERun();
+	d = smmDELoadDays()["20261226"];
+	check(d.by == 4 && d.items == winlose.to_int() + ":1" && d.how == "message" && d.days == 1 && d.vip == "31/60", "New-You VIP milestone message delivery: " + d.how + " " + d.vip);
+
+	fresh("report", 4);
 	smmDERun(); smmDESaveCounts();
 	day("20261226");
 	smmDETestCounts[collecting.to_int()] = 1;
 	fxActive = 5; // switched by hand after New-You's delivery
-	fxMail = "[" + newYouRow(vipText(31, 60)) + "]";
+	fxMail = "[" + newYouRow("20261226", vipText(31, 60) + attachment(collecting.to_int(), collecting.name)) + "]";
 	smmDERun();
 	d = smmDELoadDays()["20261226"];
-	check(d.by == 4 && d.vip == "31/60" && smmDGet("smm.daily.eudoraRaw.4") == "20261226", "New-You's first message is read and kept after a switch away: " + d.vip);
+	check(d.by == 4 && d.items == collecting.to_int() + ":1" && d.how == "message" && d.vip == "31/60" && smmDGet("smm.daily.eudoraRaw.4") == "20261226", "New-You's first message is read and kept after a switch away: " + d.how + " " + d.vip);
 }
 
 void testReport() {
