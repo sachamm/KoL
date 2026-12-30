@@ -475,6 +475,7 @@ string smmZoneRequest(location where, string url, int fightMP, int minHp) {
 	preAdventureChecks();
 	logEquipment(true);
 	smmDCombatPrepare(where, minHp);
+	smmDRequireZoneFightMP(where);
 	smmDRequireFightMP(fightMP);
 	return visit_url(url, false, false);
 }

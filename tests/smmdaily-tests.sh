@@ -1342,9 +1342,10 @@ policy_cap="$(sed -nE 's/^int kSmmDailyCcsHpAbortCap = ([0-9]+);/\1/p' "$REPO/sc
 abort_errs="$(awk -F'|' -v maxcap="${policy_cap:-0}" '
 	FNR == NR {
 		if ($1 == "") next
-		sec = $1; pct = $2 + 0; cap = $3; key = tolower(sec) "|" pct
+		sec = $1; pct = $2 + 0; cap = $3; low = tolower(sec); key = low "|" pct
 		ccs_all[key] = 1
-		if (cap == "" || (cap + 0) <= 0 || (cap + 0) > (maxcap + 0)) {
+		is_shadow_boss = (low == "shadow cauldron" || low == "shadow matrix" || low == "shadow orrery" || low == "shadow scythe" || low == "shadow spire" || low == "shadow tongue")
+		if (!is_shadow_boss && (cap == "" || (cap + 0) <= 0 || (cap + 0) > (maxcap + 0))) {
 			print "ccs/unrestricted.ccs [" sec "] hppercentbelow " pct " must be capped with && hpbelow <= " maxcap " (got: " (cap == "" ? "uncapped" : cap) ")"
 		}
 		if (sec == "global prefix") {

@@ -200,7 +200,7 @@ void smmDCyber() {
 			int beforeUsed=get_property("_cyberFreeFights").to_int();
 			int beforeZone=get_property("_cyberZone1Turns").to_int();
 			int beforeTurns=total_turns_played();
-			smmDCombatPrepare($location[Cyberzone 1], 0, 50);
+			smmDCombatPrepare($location[Cyberzone 1], 0, 50, kSmmDailyCcsHpAbortCap);
 			// KoLmafia writes this at the start of every fight.
 			string priorFight=get_property("_lastCombatStarted");
 			set_property("_lastCombatStarted","");

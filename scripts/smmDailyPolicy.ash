@@ -49,18 +49,18 @@ int smmDailyConsultHpAbortFloor(int maxHp, int classPercent, int expectedHit) {
 // ccs/unrestricted.ccs (checked by tests/smmdaily-tests.sh section 7b).
 int kSmmDailyCcsHpAbortCap = 200;
 
-// The HP to hold before a fight (Sacha, 2026-12-29: restore HP only for
-// stat-scaling fights beyond the tiny capped CCS/consult abort floor, never to
-// an uncapped percentage of maximum HP).
-// - Non-scaling fights skip per-round damage budgeting and hold only the capped
-//   abort floor (at most kSmmDailyCcsHpAbortCap on unrestricted.ccs, so 0 MP
-//   whenever HP >= 201) plus 1, or explicit opening environmental damage + 1.
+// The HP to hold before a fight (Sacha, 2026-12-29: restore HP primarily for
+// stat-scaling fights, never to an uncapped percentage of maximum HP).
+// - Non-scaling fights hold their bounded abort floor plus any explicit opening
+//   environmental damage plus a small hit buffer (max(2x expected hit, 50) when
+//   damage > 0) + 1, so HP stays above the abort line across fights without
+//   percentage-of-max-HP healing (typically ~251 HP = 0 Cocoons in aftercore).
 // - Stat-scaling fights hold their bounded abort floor plus rounds of expected
 //   damage plus 1, capped at maximum (unknown scaling damage uses a bounded
 //   200/round margin instead of 60% of maximum HP).
-// abortCap > 0 caps a CCS section's percentage abort line; abortCap == 0 uses
-// only the consult's damage-bounded floor; abortCap < 0 leaves an external
-// CCS's percentage abort line uncapped.
+// abortCap > 0 caps a CCS/macro percentage abort line; abortCap == 0 uses only
+// the consult's damage-bounded floor; abortCap < 0 leaves an uncapped CCS/macro
+// percentage abort line (e.g. external CCS or Shadow Rift boss) intact.
 int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds, int openingDamage, boolean scaling, int abortCap) {
 	if (maximum <= 0) return 0;
 	int dmg = damagePerRound >= 0 ? damagePerRound : (scaling ? min(maximum, 200) : 0);
@@ -69,7 +69,8 @@ int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, in
 	int consultLine = smmDailyConsultHpAbortFloor(maximum, abortPercent, safeHit);
 	int line = abortCap < 0 ? pctLine : (abortCap > 0 ? max(consultLine, min(pctLine, abortCap)) : consultLine);
 	if (!scaling) {
-		int nonScaling = max(line, max(0, openingDamage)) + 1;
+		int cushion = dmg > 0 ? max(dmg * 2, 50) : 0;
+		int nonScaling = line + max(0, openingDamage) + cushion + 1;
 		return max(1, min(maximum, nonScaling));
 	}
 	int target = line + max(0, openingDamage) + dmg * max(1, rounds) + 1;

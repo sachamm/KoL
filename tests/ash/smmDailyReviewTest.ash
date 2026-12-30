@@ -23,15 +23,21 @@ void testCombatPolicy() {
  check(!smmDailyMonsterScales($monster[angry tourist]) && !smmDailyMonsterScales($monster[dairy ooze]) && !smmDailyMonsterScales($monster[giant sandworm]) && !smmDailyMonsterScales($monster[shadow scythe]), "fixed-stat and non-stat-scaling monsters are excluded");
  check(smmDZoneHasScalingMonster($location[The Neverending Party]) && smmDZoneHasScalingMonster($location[The Tunnel of L.O.V.E.]) && smmDZoneHasScalingMonster($location[Cyberzone 1]), "zones with stat-scaling monsters are detected");
  check(!smmDZoneHasScalingMonster($location[Barf Mountain]) && !smmDZoneHasScalingMonster($location[The Daily Dungeon]) && !smmDZoneHasScalingMonster($location[The Copperhead Club]), "non-scaling zones need no automatic HP restoration");
- check(smmDailyCombatHpTarget(100000, 25, 1, 5, 0, false, 200) == 201, "a non-scaling fight holds only the capped CCS abort floor + 1 (201 HP), never 25% of 100,000");
- check(smmDailyCombatHpTarget(100000, 25, 1, 5, 0, false, 0) == 5, "a non-scaling consult-only fight holds only its damage-bounded floor + 1 (5 HP)");
- check(smmDailyCombatHpTarget(100000, 66, -1, 5, 0, false, 200) == 201, "an unknown or non-scaling fight never asks for 60%-66% of max HP");
- check(smmDailyCombatHpTarget(100000, 25, 1, 5, 300, false, 200) == 301, "non-scaling Slime Tube still budgets explicit opening environmental damage");
+ check(smmDailyCombatHpTarget(100000, 25, 1, 5, 0, false, 200) == 251, "a harmless non-scaling fight holds the capped CCS abort floor plus a 50-HP hit cushion (251 HP), never 25% of 100,000");
+ check(smmDailyCombatHpTarget(100000, 25, 1, 5, 0, false, 0) == 55, "a harmless non-scaling consult-only fight holds its consult floor plus a 50-HP cushion (55 HP)");
+ check(smmDailyCombatHpTarget(100000, 25, 150, 5, 0, false, 200) == 631, "a harder non-scaling fight keeps its consult floor plus two hits so round 1 never aborts");
+ check(smmDailyCombatHpTarget(100000, 66, -1, 5, 0, false, 200) == 201, "an unknown or 0-damage non-scaling fight never asks for 60%-66% of max HP");
+ check(smmDailyCombatHpTarget(100000, 25, 1, 5, 300, false, 200) == 551, "non-scaling Slime Tube still budgets explicit opening environmental damage above its abort floor");
  check(smmDailyCombatHpTarget(60000, 10, 600, 5, 0, true, 0) == 4321, "a stat-scaling fight budgets its damage-bounded consult floor plus five worst hits, not 10% of 60,000");
  check(smmDailyCombatHpTarget(100000, 25, 1, 5, 0, true, 0) == 10, "a capped stat-scaling monster dealing 1 damage needs negligible HP with consult-only floor");
  check(smmDailyCombatHpTarget(100000, 25, 10, 5, 0, true, kSmmDailyCcsHpAbortCap) == 251, "with unrestricted CCS cap, a low-damage scaling fight still clears the class-wide 200-HP abort cap");
  check(smmDailyCombatHpTarget(100000, 25, -1, 5, 0, true, 0) == 1441, "a stat-scaling fight with unknown damage budgets a bounded 200/round margin instead of 60% of 100,000");
- check(smmDScytheHpFloor(100000) == 60000 && smmDScytheHpFloor(790) == 474, "a due shadow scythe boss retains a 60% survival margin for its percentage round-0 hit");
+ smmDRedirectMonsters[$monster[shadow scythe]] = true;
+ check(smmDScythePossible($location[Shadow Rift (The 8-Bit Realm)]) && !smmDScythePossible($location[The Daily Dungeon]), "full HP is scoped to the possible scythe encounter");
+ check(smmDShadowBossPossible($location[Shadow Rift (The 8-Bit Realm)]) && smmDZoneAbortCap($location[Shadow Rift (The 8-Bit Realm)], 0, -1) == -1, "a due Shadow Rift boss keeps its uncapped CCS percentage abort line");
+ clear(smmDRedirectMonsters);
+ check(!smmDShadowBossPossible($location[Shadow Rift (The 8-Bit Realm)]), "ordinary Shadow Rift fights have no boss redirect and stay capped");
+ check(smmDZoneAbortCap($location[Cyberzone 1], 50, kSmmDailyCcsHpAbortCap) == kSmmDailyCcsHpAbortCap && smmDZoneAbortCap($location[Cyberzone 1], 50) == -1, "custom macro abort caps must be passed explicitly; omitted caps stay uncapped");
  check(smmDailyCombatHpTarget(100000, 25, 200, 5, 0, true, 0) == 1441, "a stat-scaling fight taking 200/round needs ~1,441 HP, not 26,001");
  check(smmDailyCombatHpTarget(100000, 50, 10, 5, 0, true, 200) == 251, "CyberRealm with capped abort floor needs ~251 HP, not 50,051 or 70,000");
  check(smmDailyCombatHpTarget(100000, 25, 8 + 9 + 10, 5, 0, true, 200) == 336, "the LOV choice chain budgets its capped abort line plus all three scaling fights");
@@ -55,8 +61,8 @@ void testCombatPolicy() {
  check(smmDNoCombatEntry($location[Sailing the PirateRealm Seas]), "clearing the redirect restores the no-combat entry");
  // 2026-12-16 science stop: the waiter disguise's Copperhead Club visit
  check(smmDailyNoncombatVisitHpTarget(99257, 25, 0, -1, 5, 0) == 2, "a marked noncombat visit without a scaling redirect needs only 2 HP (consult floor + 1)");
- check(smmDailyNoncombatVisitHpTarget(99257, 25, 1, 1, 5, 0, false, 200) == 201, "a harmless non-scaling redirect on a marked visit holds only the capped CCS abort floor + 1");
- check(smmDailyNoncombatVisitHpTarget(99257, 25, 1, 600, 5, 0, false, 200) == 1321, "a heavy-hitting non-scaling redirect still clears its consult abort floor without multi-round padding");
+ check(smmDailyNoncombatVisitHpTarget(99257, 25, 1, 1, 5, 0, false, 200) == 251, "a harmless non-scaling redirect on a marked visit holds the capped CCS abort floor plus a 50-HP cushion");
+ check(smmDailyNoncombatVisitHpTarget(99257, 25, 1, 600, 5, 0, false, 200) == 2521, "a heavy-hitting non-scaling redirect clears its consult abort floor plus two hits");
  check(smmDailyNoncombatVisitHpTarget(99257, 25, 1, 200, 5, 0, true, 0) == 1441, "a scaling redirect on a marked visit budgets its bounded damage");
  check(smmDailyNoncombatVisitHpTarget(99257, 25, 0, 0, 5, 30000) == 30000, "a caller's higher minimum wins");
  check(smmDailyNoncombatVisitHpTarget(1000, 25, 0, 0, 5, 5000) == 1000, "the target is capped at maximum");

@@ -521,17 +521,27 @@ boolean smmDZoneHasScalingMonster(location loc) {
 	}
 	return false;
 }
-// For unrestricted.ccs (whose sections and class templates all pair
-// hppercentbelow with && hpbelow <= kSmmDailyCcsHpAbortCap) or callers whose
-// custom macro caps hppercentbelow at kSmmDailyCcsHpAbortCap (e.g. CyberRealm),
-// cap the percentage abort line at kSmmDailyCcsHpAbortCap so scaling targets
-// never sit below the CCS's own class-wide setup_aborts line while staying tiny
-// on large aftercore HP pools. Other CCSes keep their uncapped line (-1).
-int smmDZoneAbortCap(location loc, int macroAbortPercent) {
-	if (macroAbortPercent > 0) return kSmmDailyCcsHpAbortCap;
+boolean [monster] kSmmDShadowBosses = $monsters[shadow cauldron, shadow matrix, shadow orrery, shadow scythe, shadow spire, shadow tongue];
+boolean smmDShadowBossPossible(location loc) {
+	if (!loc.to_string().contains_text("Shadow Rift")) return false;
+	foreach m in smmDRedirectMonsters
+		if (kSmmDShadowBosses contains m) return true;
+	return false;
+}
+// For unrestricted.ccs (whose non-shadow-boss sections all pair hppercentbelow
+// with && hpbelow <= kSmmDailyCcsHpAbortCap), cap the percentage abort line at
+// kSmmDailyCcsHpAbortCap so targets clear the CCS abort line without healing to
+// tens of thousands of HP. Custom macros pass macroAbortCap explicitly (-1 when
+// uncapped); due Shadow Rift bosses and external CCSes keep their uncapped line (-1).
+int smmDZoneAbortCap(location loc, int macroAbortPercent, int macroAbortCap) {
+	if (macroAbortPercent > 0) return macroAbortCap;
+	if (smmDShadowBossPossible(loc)) return -1;
 	string ccs = get_property("customCombatScript").to_lower_case();
 	if (ccs.ends_with(".ccs")) ccs = ccs.substring(0, length(ccs) - 4);
 	return ccs == "unrestricted" ? kSmmDailyCcsHpAbortCap : -1;
+}
+int smmDZoneAbortCap(location loc, int macroAbortPercent) {
+	return smmDZoneAbortCap(loc, macroAbortPercent, -1);
 }
 int smmDZoneDamagePerRound(location loc) {
 	if (smmDTestZoneDamage > -2) return smmDTestZoneDamage;
@@ -589,42 +599,36 @@ boolean smmDNoCombatEntry(location loc) {
 boolean smmDScythePossible(location loc) {
 	return loc.to_string().contains_text("Shadow Rift") && smmDRedirectMonsters contains $monster[shadow scythe];
 }
-// The Init: 10000 shadow scythe's opening hit removes ~50% of max HP before
-// the first combat round, so a due Rufus entity encounter that can roll it
-// holds 60% of max HP (rather than 100%) to survive round 0 with margin.
-int smmDScytheHpFloor(int maxHp) {
-	return maxHp <= 0 ? 0 : max(1, ceil(maxHp * 0.6));
-}
 // HP to hold before a fight in loc (smmDailyCombatHpTarget), at least atLeast.
-// Non-scaling fights hold only the tiny capped abort floor (so they never
-// start below their own CCS/consult abort line, 0 MP whenever HP >= 201),
-// plus explicit caller floors, Slime Tube opening damage, or the shadow scythe
-// round-0 survival margin when a Rufus scythe boss is due.
-int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent) {
+// Always reads actual zone/redirect damage so consult abort floors match
+// smmConsult.setupAborts(). A due shadow scythe retains full HP; other due
+// Shadow Rift bosses retain their uncapped CCS percentage abort line.
+int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent, int macroAbortCap) {
 	if (smmDNoCombatEntry(loc))
 		return min(my_maxhp(), max(0, atLeast));
-	if (smmDScythePossible(loc))
-		return min(my_maxhp(), max(atLeast, smmDScytheHpFloor(my_maxhp())));
+	// The scythe has crossed its 50% abort line on its first attack in this outfit.
+	if (smmDScythePossible(loc)) return my_maxhp();
 	// A marked noncombat visit has no zone fight, but a wanderer can still
-	// take the turn: restore HP only for a stat-scaling redirect (or the tiny
-	// capped abort floor if HP is critically low).
+	// take the turn: keep the real redirect damage estimate for abort floors
+	// and budget full rounds only when a redirect is stat-scaling.
 	if (smmDNoncombatVisit(loc)) {
 		int redirects = count(smmDRedirectMonsters);
 		boolean redirectScaling = redirects > 0 && smmDZoneHasScalingMonster($location[none]);
-		int abortCap = smmDZoneAbortCap($location[none], macroAbortPercent);
+		int abortCap = smmDZoneAbortCap($location[none], macroAbortPercent, macroAbortCap);
 		return smmDailyNoncombatVisitHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent($location[none])),
-			redirects, redirectScaling ? smmDZoneDamagePerRound($location[none]) : 0, smmDSettingInt("healRounds"), atLeast,
+			redirects, redirects > 0 ? smmDZoneDamagePerRound($location[none]) : 0, smmDSettingInt("healRounds"), atLeast,
 			redirectScaling, abortCap);
 	}
 	int openingDamage = loc == $location[The Slime Tube] ? safeExpectedCoatedInSlimeDmg() : 0;
 	boolean scaling = smmDZoneHasScalingMonster(loc);
-	int abortCap = smmDZoneAbortCap(loc, macroAbortPercent);
+	int abortCap = smmDZoneAbortCap(loc, macroAbortPercent, macroAbortCap);
 	int target = smmDailyCombatHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent(loc)),
-		scaling ? smmDZoneDamagePerRound(loc) : 0, smmDSettingInt("healRounds"), openingDamage, scaling, abortCap);
+		smmDZoneDamagePerRound(loc), smmDSettingInt("healRounds"), openingDamage, scaling, abortCap);
 	return min(my_maxhp(), max(target, atLeast));
 }
 
-int smmDFightHpTarget(location loc, int atLeast) { return smmDFightHpTarget(loc, atLeast, 0); }
+int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent) { return smmDFightHpTarget(loc, atLeast, macroAbortPercent, -1); }
+int smmDFightHpTarget(location loc, int atLeast) { return smmDFightHpTarget(loc, atLeast, 0, -1); }
 
 // Only a caller that previously requested debuff removal can acquire a cure.
 // Defer it to entry because curing Beaten Up can itself restore HP.
@@ -642,12 +646,12 @@ void smmDPrepareDebuffs(location loc) {
 	else if (smmDDeliberateBeatenUp(smmDBeatenUpTurns(), smmDGet("lastEncounter"))) smmDCureBeatenUp();
 }
 
-void smmDCombatPrepare(location loc, int atLeast, int macroAbortPercent) {
+void smmDCombatPrepare(location loc, int atLeast, int macroAbortPercent, int macroAbortCap) {
 	smmDRequireActiveDay();
 	if (current_round() > 0 || handling_choice()) return;
 	if (get_property("smm.daily.active") == "") {
 		smmDPrepareDebuffs(loc);
-		int target = smmDFightHpTarget(loc, atLeast, macroAbortPercent);
+		int target = smmDFightHpTarget(loc, atLeast, macroAbortPercent, macroAbortCap);
 		if (my_hp() < target) haveAtLeastHPWithMPRestore(target);
 		return;
 	}
@@ -657,7 +661,7 @@ void smmDCombatPrepare(location loc, int atLeast, int macroAbortPercent) {
  smmDFreeMP(min(my_maxmp(), max(100, smmDSettingInt("mpLow"))));
  smmDOverdrunkMP(min(my_maxmp(), 100));
 	smmDPrepareDebuffs(loc);
-	int target = smmDFightHpTarget(loc, atLeast, macroAbortPercent);
+	int target = smmDFightHpTarget(loc, atLeast, macroAbortPercent, macroAbortCap);
  // Enough MP for the Cocoons the heal needs (1,000 HP each), plus 100 for the fight.
  int missing = max(0, target - my_hp());
  if (missing > 0 && have_skill($skill[Cannelloni Cocoon])) {
@@ -677,18 +681,22 @@ void smmDCombatPrepare(location loc, int atLeast, int macroAbortPercent) {
 		abort("smmDaily: combat preparation needs " + target + " HP after dressing (have " + my_hp() + "); further affordable healing was not confirmed");
 	}
 }
-void smmDCombatPrepare(location loc, int atLeast) { smmDCombatPrepare(loc, atLeast, 0); }
+void smmDCombatPrepare(location loc, int atLeast, int macroAbortPercent) { smmDCombatPrepare(loc, atLeast, macroAbortPercent, -1); }
+void smmDCombatPrepare(location loc, int atLeast) { smmDCombatPrepare(loc, atLeast, 0, -1); }
 void smmDRequireFightMP(int needed) {
 	if (my_mp() >= needed) return;
 	if (isOverdrunk()) smmDOwnedMP(needed);
 	else smmRestoreMP(needed);
 	assert(my_mp() >= needed, "Encounter needs " + needed + " MP after healing (have " + my_mp() + ")");
 }
-void smmDCombatPrepare(location loc) {
-	smmDCombatPrepare(loc, 0);
+void smmDRequireZoneFightMP(location loc) {
 	if (current_round() > 0 || handling_choice()) return;
 	if (loc == $location[The Slime Tube]) smmDRequireFightMP(6 * mp_cost($skill[Saucestorm]));
 	if (loc == $location[Through the Spacegate]) smmDRequireFightMP(3 * mp_cost($skill[Weapon of the Pastalord]));
+}
+void smmDCombatPrepare(location loc) {
+	smmDCombatPrepare(loc, 0);
+	smmDRequireZoneFightMP(loc);
 }
 void smmDCombatPrepare() { smmDCombatPrepare($location[none]); }
 void smmDPrepareMonster(monster foe, int fightMP) {

@@ -358,7 +358,7 @@ string smmDGTPrep(string elem) {
 	if (!smmDCLDress(elem)) return "the outfit for a " + elem + " room could not be put on";
 	if (!smmSpendMood()) return "the mood used a free rest";
 	int mpWanted = smmDCLMpWanted();
-	int target = smmDCLStartHpTarget(my_maxhp(), smmDSettingInt("crimboHotStartHp"), smmDSettingInt("crimboHpFloor"), true);
+	int target = smmDCLStartHpTarget(elem, my_maxhp(), smmDSettingInt("crimboHotMaxHp"), smmDSettingInt("crimboHotStartHp"), smmDSettingInt("crimboHpFloor"), true);
 	skill cocoon = $skill[Cannelloni Cocoon];
 	int healMp = my_hp() >= target || !have_skill(cocoon) ? 0 : ((target - my_hp()) / 1000 + 1) * mp_cost(cocoon);
 	if (my_mp() < mpWanted + healMp) smmRestoreOwnedMP(min(my_maxmp(), mpWanted + healMp)); // owned restorers only, never a rest
