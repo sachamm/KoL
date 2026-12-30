@@ -467,7 +467,7 @@ No ordinary day has been logged with the train set in, because the labyrinth beg
 
 **Status on 2026-12-29** of the follow-ups that the locket block (section 9) finishes:
 
-- **[#614](https://github.com/sachamm/KoL/issues/614), follow-up 6:** complete. The golden pet rock was hatched and the Finery tattoo claimed on 2026-12-25, and the Cenobite Tattoo on 2026-12-27. The fax and the wishes are superseded.
+- **[#614](https://github.com/sachamm/KoL/issues/614), follow-up 6:** complete. The golden pet rock was hatched and the Finery tattoo claimed on 2026-12-25, and the Cenobite Tattoo on 2026-12-27. The fax and the wishes are superseded, so the first copy of each Cenobite piece that follow-up 1 expects from follow-up 6 came from the block's Feel Envy instead.
 - **[#615](https://github.com/sachamm/KoL/issues/615), follow-up 7:** complete. Answer (a); the box is opened and the block is done.
 - **[#647](https://github.com/sachamm/KoL/issues/647), follow-up 9:** complete. The selector merged in [#664](https://github.com/sachamm/KoL/pull/664) and [#678](https://github.com/sachamm/KoL/pull/678), and the block's measurements are in section 9.
 - **[#648](https://github.com/sachamm/KoL/issues/648), follow-up 10:** complete. It merged in [#652](https://github.com/sachamm/KoL/pull/652); the locket took all seven demons, so none went on the refusal list.
