@@ -14,6 +14,15 @@ import <smmGardenPlanner.ash>
 import <smmChoir.ash>
 import <smmChoirDrops.ash>
 
+SmmRPResource smmIRItemPool(item it, int inventory) {
+    // The shared pool also supplies crafts. Deposit-only floors and rank
+    // targets cap the deposit action, so a transfer still debits one per copy.
+    int keep=max(0,smmIRSetting("keepItem."+it.to_int(),0).to_int());
+    if (smmMuseumEnabled()) keep=max(keep,max(smmMuseumConsumptionReserve(it),smmMuseumKeep(it)));
+    if (it==$item[inflammable leaf]) keep=max(keep,max(0,smmIRSetting("leafReserve",0).to_int()));
+    return new SmmRPResource("Owned ingredient: "+it,max(0,inventory-keep),it!=$item[none],"");
+}
+
 SmmRPResource [string] smmIRResources(boolean seedOnly) {
     SmmRPResource [string] pools=smmRPLiveResources();
     pools["route.mp"]=new SmmRPResource("Unreserved MP above the route reserve",max(0,smmRPSpendable("mp.current",smmIROwner,pools,smmRPReservations())-max(0,smmIRSetting("mpReserve",30).to_int())),pools["mp.current"].known,"");
@@ -28,11 +37,8 @@ SmmRPResource [string] smmIRResources(boolean seedOnly) {
     pools["route.emberHulk"]=new SmmRPResource("Daily Embering Hulk",get_property("_emberingHulkFought").to_boolean() ? 0 : 1,true,"");
     pools["route.liver"]=new SmmRPResource("Available liver",max(0,inebriety_limit()-my_inebriety()),true,"");
     foreach id, action in smmIRActions foreach resource, cost in action.costs if (resource.starts_with("route.item.")) {
-        item it=to_item(substring(resource,11));
-        int keep=max(0,smmIRSetting("keepItem."+it.to_int(),0).to_int());
-        if (smmMuseumEnabled()) keep=max(keep,max(smmMuseumConsumptionReserve(it),smmMuseumKeep(it)));
-        if (it==$item[inflammable leaf]) keep=max(keep,max(0,smmIRSetting("leafReserve",0).to_int()));
-        pools[resource]=new SmmRPResource("Owned ingredient: "+it,max(0,item_amount(it)-keep),it!=$item[none],"");
+        item it=to_item(substring(resource,11).to_int());
+        pools[resource]=smmIRItemPool(it,item_amount(it));
     }
     pools["route.leafCrafts"]=new SmmRPResource("Leaf conversions left under today's cap",max(0,max(0,smmIRSetting("leafCraftCap",5).to_int())-smmIRDayCount("leafCrafts")),true,"");
     pools["route.kiwiBuys"]=new SmmRPResource("Kiwi trades left under today's cap",max(0,max(0,smmIRSetting("kiwiBuyCap",5).to_int())-smmIRDayCount("kiwiBuys")),true,"");
@@ -70,22 +76,25 @@ SmmRPResource [string] smmIRResources(boolean seedOnly) {
 
 SmmRPResource [string] smmIRResources() { return smmIRResources(smmIRSwordSeedOnly); }
 
+void smmIRAddMuseumDeposit(item it, int eligible) {
+    int remaining=max(0,smmMuseumMilestone(it)-smmMuseumDisplay(it));
+    int quantity=min(eligible,remaining);
+    if (quantity<1) return;
+    SmmIRWork work; work.kind="museum.deposit"; work.product=it; work.option=1;
+    string id="2026-11.00-display."+it.to_int();
+    smmIRAdd(id,"Place owned copies into Display Case: "+it,work,0,0,"",0);
+    if (!(smmIRActions contains id)) return;
+    smmIRActions[id].limit=quantity;
+    smmIRActions[id].goal="museum.placement."+it.to_int(); smmIRActions[id].missing=quantity;
+    SmmMuseumGoal target=smmMuseumGoal(it);
+    smmIRActions[id].collection_value=smmMuseumDisplay(it)>=target.first_minimum ? 0.01 : smmMuseumRankValue()/remaining;
+}
+
 void smmIRGenerateMuseumDeposits() {
     if (!smmMuseumEnabled() || !have_display() || get_property("smm.IR.museumDeposit")=="false") return;
     foreach it, amount in get_inventory() if (is_displayable(it) && (get_property("smm.IR.museumHold."+it.to_int()).to_int()>0
         || smmMuseumStored(it))) {
-        int quantity=min(smmMuseumDepositAmount(it),max(0,smmMuseumMilestone(it)-smmMuseumDisplay(it)));
-        if (quantity<1) continue;
-        SmmIRWork work; work.kind="museum.deposit"; work.product=it; work.option=1;
-        string id="2026-11.00-display."+it.to_int();
-        smmIRAdd(id,"Place owned copies into Display Case: "+it,work,0,0,"",0);
-        if (smmIRActions contains id) {
-            smmIRActions[id].limit=quantity;
-            smmIRActions[id].goal="museum.placement."+it.to_int(); smmIRActions[id].missing=quantity;
-            SmmMuseumGoal target=smmMuseumGoal(it);
-            float value=smmMuseumRankValue();
-            smmIRActions[id].collection_value=smmMuseumDisplay(it)>=target.first_minimum ? 0.01 : value/max(1,smmMuseumMilestone(it)-smmMuseumDisplay(it));
-        }
+        smmIRAddMuseumDeposit(it,smmMuseumDepositAmount(it));
     }
 }
 
@@ -364,7 +373,7 @@ boolean smmIRDispatch(SmmIRWork work) {
         if (envy && get_property("_feelEnvyUsed").to_int()!=envy_used+1)
             print("Feel Envy was not counted in the fight with "+work.foe+": its drops were left to chance.","red");
         return count(cllMonstersFought(false))>before && current_round()==0
-            && (work.kind!="sword.seed" || to_monster(get_property("swordOfSWordsMonster"))==work.foe);
+            && (work.kind!="sword.seed" || to_monster(get_property("swordOfSWordsMonster").to_int())==work.foe);
     }
     if (work.kind=="heart.lucky") {
         if (!smmIRCast(work.cast) || have_effect($effect[Lucky!])<1) return false;
@@ -538,10 +547,17 @@ string smmIRStaleReason(string id) {
     return "";
 }
 
-// Actions that make or buy identical copies and can do the whole planned
-// quantity in one worker call (see smmIRBatch).
+// Actions that handle identical copies in one worker call.
 boolean smmIRBatchable(string kind) {
-    return kind=="craft" || kind=="more.create" || kind=="more.buy" || kind=="more.kiwi";
+    return kind=="museum.deposit" || kind=="craft" || kind=="more.create" || kind=="more.buy" || kind=="more.kiwi";
+}
+
+int smmIRPrepareBatch(SmmIRWork work, int quantity) {
+    if (work.kind=="farm") work.allowed_turns=quantity;
+    else if (!smmIRBatchable(work.kind)) return 1;
+    else if (work.kind=="museum.deposit") work.option=quantity;
+    else work.batch=quantity;
+    return quantity;
 }
 
 // The state signature splits into its gates and modifiers (part 0) and its
@@ -803,16 +819,13 @@ void smmIRRunPlan(SmmRPPlan plan) {
                 smmIRBatPreferred=smmIRBatPick(plan.quantity);
                 smmIRBaseballPlanQueue(plan.quantity);
                 // Batched actions run their whole planned quantity in one worker.
-                int units=1;
-                if (work.kind=="museum.deposit") { units=plan.quantity[next]; work.option=units; }
-                else if (work.kind=="farm") { units=plan.quantity[next]; work.allowed_turns=units; }
-                else if (smmIRBatchable(work.kind)) { units=plan.quantity[next]; work.batch=units; }
+                int units=smmIRPrepareBatch(work,plan.quantity[next]);
                 print("IoTM route: "+smmIRActions[next].description+(units>1 && work.kind=="farm" ? " (up to "+units+" turns)" : units>1 && smmIRBatchable(work.kind) ? " x"+units+" in one batch" : ""),"blue");
                 print("    why: "+smmIRWhy[next],"gray"); print("    expected result: "+smmIRExpect[next],"gray");
                 if (smmIRThen[next]!="") print("    then: "+smmIRThen[next],"gray");
                 log.append("ATTEMPT\t"+next+"\n"); log.buffer_to_file("smm-iotm-route-last.txt");
                 SmmRPContext valuation=new SmmRPContext(smmIROwner,smmIRTurnValue(),true,0,20000);
-                smmIRSelectedLoss=max(0.0,-smmRPEconomicValue(smmIRActions[next],valuation))*(work.kind=="farm" || smmIRBatchable(work.kind) ? units : 1);
+                smmIRSelectedLoss=max(0.0,-smmRPEconomicValue(smmIRActions[next],valuation))*units;
                 string before=smmIRStateSignature();
                 int beaten=have_effect($effect[Beaten Up]);
                 SmmIRResult result=smmIRExecute(work); steps+=1;

@@ -663,7 +663,7 @@ float smmIRCashLoot(monster foe, float bonus) {
 float smmIRBoneValue() {
     if (my_id()<1 || !have_familiar($familiar[Skeleton of Crimbo Past])) return 0;
     coinmaster shop=$coinmaster[Skeleton of Crimbo Past];
-    item [int] goods={$item[Smoking Pope],$item[prize turkey],$item[medicinal gruel],to_item(get_property("_crimboPastDailySpecialItem"))};
+    item [int] goods={$item[Smoking Pope],$item[prize turkey],$item[medicinal gruel],to_item(get_property("_crimboPastDailySpecialItem").to_int())};
     string [int] flags={"_crimboPastSmokingPope","_crimboPastPrizeTurkey","_crimboPastMedicalGruel","_crimboPastDailySpecial"};
     int reserve=max(0,smmIRSetting("boneReserve",0).to_int());
     int demand; float floor=1000000000.0;
@@ -721,7 +721,7 @@ float smmIRFamiliarBonus(monster foe, familiar fam, item eq,string source) {
     float result=smmIRLoot(foe,quote.items,smmIREnvyWanted(foe,source,fam))+meat_drop(foe)*(1+quote.meat/100.0);
     float prospective=quote.items;
     foreach product, chance in smmCDChances(foe,source,prospective) result+=chance*smmIRRewardValue(product);
-    monster target=to_monster(get_property("swordOfSWordsMonster"));
+    monster target=to_monster(get_property("swordOfSWordsMonster").to_int());
     if (fam==$familiar[Sword of S Words] && target!=$monster[none] && target.copyable && foe.copyable && !foe.boss
         && get_property("_swordOfSWordsKills").to_int()<100) {
         if (!smmIRSimpleLoot(foe) || !smmIRSimpleLoot(target)) return 0;
@@ -787,8 +787,8 @@ boolean [item] smmIRExpectedOutputs(SmmIRWork work) {
     foreach foe in foes {
         monster loot=foe;
         if (work.kind!="sword.seed" && companion==$familiar[Sword of S Words] && foe.copyable && !foe.boss
-            && get_property("_swordOfSWordsKills").to_int()<100 && to_monster(get_property("swordOfSWordsMonster"))!=$monster[none])
-            loot=to_monster(get_property("swordOfSWordsMonster"));
+            && get_property("_swordOfSWordsKills").to_int()<100 && to_monster(get_property("swordOfSWordsMonster").to_int())!=$monster[none])
+            loot=to_monster(get_property("swordOfSWordsMonster").to_int());
         foreach i, drop in item_drops_array(loot) if (drop.rate>0 && (drop.type=="" || drop.type=="n" || drop.type=="f")) result[smmIRDropItem(loot,drop.drop)]=true;
         if (companion==$familiar[Robortender] && kRobortenderDrops()[foe.phylum]!=$item[none]) result[kRobortenderDrops()[foe.phylum]]=true;
         if (companion==$familiar[Mini Kiwi]) result[$item[mini kiwi]]=true;
@@ -831,7 +831,7 @@ float smmIRWorkProgress(SmmIRWork work) {
     if (work.kind=="locket" || work.kind=="sword.seed" || work.kind=="peridot.target" || work.kind=="more.leaves.fight" || (work.kind=="garden" && work.foe!=$monster[none])) {
         monster loot=work.foe;
         if (work.kind!="sword.seed" && work.companion==$familiar[Sword of S Words] && work.foe.copyable && !work.foe.boss && get_property("_swordOfSWordsKills").to_int()<100) {
-            monster target=to_monster(get_property("swordOfSWordsMonster")); if (target!=$monster[none]) loot=target;
+            monster target=to_monster(get_property("swordOfSWordsMonster").to_int()); if (target!=$monster[none]) loot=target;
         }
         float bonus;
         if (loot==work.foe) foreach product, chance in smmCDChances(loot,work.kind,item_drop_modifier()) bonus+=chance*smmMuseumProgress(product,1);
@@ -1249,7 +1249,7 @@ float smmIRZoneIncome(location zone) {
     SmmIRWork gear; gear.companion=my_familiar(); gear.companion_equipment=equipped_item($slot[familiar]);
     foreach foe, rate in appearance_rates(zone) if (foe!=$monster[none] && rate>0) {
         if (gear.companion==$familiar[Sword of S Words] && (!foe.copyable || !smmIRSimpleLoot(foe)
-            || get_property("_swordOfSWordsKills").to_int()>=100 || to_monster(get_property("swordOfSWordsMonster"))==$monster[none])) return 0;
+            || get_property("_swordOfSWordsKills").to_int()>=100 || to_monster(get_property("swordOfSWordsMonster").to_int())==$monster[none])) return 0;
         value += rate/100.0*smmIRCombatValue(foe,gear);
     }
     return value*min(1.0,max(0.0,zone.combat_percent/100.0));
@@ -1524,7 +1524,7 @@ void smmIRGenerateSwordSeed(boolean dedicated) {
         || !smmIRSeedMPReady(dedicated,my_mp(),my_maxmp(),smmIRSwordSeedMPNeeded())) return;
     if (smmIRSwordSeedOnly && smmIRSeedOnlySpent(smmIRSeedOnlyStartChanged, smmIRSeedOnlyStartLocket,
         get_property("_swordOfSWordsMonsterChanged").to_int(), count(cllMonstersFought(false)))) return;
-    monster old=to_monster(get_property("swordOfSWordsMonster"));
+    monster old=to_monster(get_property("swordOfSWordsMonster").to_int());
     boolean [int] excluded=smmIRSeedExcluded(get_property("smm.IR.swordSeedExclude"));
     float old_value=smmIRSeedOldValue(old,excluded);
     // Filter the shared ranking; its order is preserved.
@@ -1572,7 +1572,7 @@ boolean smmIRReserveBeretForGarbo() {
 void smmIRGenerate2025() {
     if (have_familiar($familiar[Skeleton of Crimbo Past])) {
         coinmaster shop=$coinmaster[Skeleton of Crimbo Past];
-        item [int] goods={$item[Smoking Pope],$item[prize turkey],$item[medicinal gruel],to_item(get_property("_crimboPastDailySpecialItem"))};
+        item [int] goods={$item[Smoking Pope],$item[prize turkey],$item[medicinal gruel],to_item(get_property("_crimboPastDailySpecialItem").to_int())};
         string [int] flags={"_crimboPastSmokingPope","_crimboPastPrizeTurkey","_crimboPastMedicalGruel","_crimboPastDailySpecial"};
         int reserve=max(0,smmIRSetting("boneReserve",0).to_int());
         foreach i, it in goods if (it!=$item[none] && !get_property(flags[i]).to_boolean()) {

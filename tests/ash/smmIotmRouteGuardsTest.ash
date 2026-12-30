@@ -2,6 +2,53 @@ import <smmIotmRoute.ash>
 int checks;
 int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
+
+// #774: use synthetic inventory on either side of the logged-out transfer.
+void checkDepositBatch(item it, int keep, int floorCopies) {
+ string pool="route.item."+it.to_int();
+ int inventory=8;
+ SmmMuseumGoal goal; goal.known=true; goal.tenth=10; goal.first_minimum=12; goal.first=15;
+ smmMuseumTestMode=true; smmMuseumCacheOnly=true; smmIRMarketTestMode=true; smmIRPropTestMode=true;
+ smmMuseumGoals[it]=goal; smmMuseumKeeps[it]=keep; smmIRTestStock[it]=inventory;
+ smmIRTestProps["smm.IR.keepItem."+it.to_int()]=keep.to_string();
+ smmMuseumTestSettings[kSmmPXHeldKey]=floorCopies.to_string();
+ smmCraftFileOverride="offline-route-deposit";
+ try {
+  int eligible=smmMuseumDepositAmountFrom(inventory,smmMuseumDepositKeep(it),0,goal.first);
+  check(eligible==inventory-keep-floorCopies,"the operating keep and any pickaxe floor stay out of the deposit");
+  smmIRAddMuseumDeposit(it,eligible);
+  SmmRPResource [string] pools=smmIRResources();
+  check(pools[pool].known && pools[pool].label=="Owned ingredient: "+it,"the route resolves "+pool+" by item ID");
+  pools[pool]=smmIRItemPool(it,inventory);
+  check(pools[pool].remaining==inventory-keep,"the shared ingredient pool keeps its own reserve");
+  SmmRPReservation [int] holds;
+  SmmRPPlan plan=smmRPSolve(smmIRActions,pools,holds,new SmmRPContext(smmIROwner,0,true,0,20000));
+  string next=smmIRNext(plan.quantity);
+  check(plan.valid && next=="2026-11.00-display."+it.to_int() && plan.quantity[next]==eligible,"the solver selects the eligible stack");
+  if (next=="") return;
+  SmmIRWork work=smmIRCopyWork(smmIRWorkers[next]);
+  int units=smmIRPrepareBatch(work,plan.quantity[next]);
+  check(smmIRBatchable(work.kind) && units>1 && units==eligible && work.option==units,"one deposit worker receives every planned copy");
+  string before=smmIRStateSignature();
+  smmIRTestStock[it]-=units;
+  string after=smmIRStateSignature();
+  string [string] state;
+  SmmIRResult result;
+  result.success=smmMuseumFinishDeposit(state,"",it,units,true,0,units,inventory,inventory-units);
+  check(result.success && smmCraftFixturePrefs["smm.IR.lastMuseumDeposit"]==it.to_int()+":"+units+";","the receipt records the whole transfer once");
+  smmIRPoolsBefore[pool]=pools[pool]; smmIRPoolsAfter[pool]=smmIRItemPool(it,inventory-units);
+  check(before!=after && smmIRMaterialChange(next,units,result,before,after,plan.quantity)=="","an exact batch leaves the remaining plan valid");
+  smmIRPoolsAfter[pool].remaining+=1;
+  check(smmIRMaterialChange(next,units,result,before,after,plan.quantity).contains_text(pool),"a short debit still requires replanning");
+ } finally {
+  smmIRClearCandidates(); clear(smmIRPoolsBefore); clear(smmIRPoolsAfter);
+  smmCraftFileOverride=""; clear(smmCraftFixturePrefs);
+  smmMuseumTestMode=false; smmMuseumCacheOnly=false; smmIRMarketTestMode=false; smmIRPropTestMode=false;
+  remove smmMuseumGoals[it]; remove smmMuseumKeeps[it]; remove smmMuseumTestSettings[kSmmPXHeldKey];
+  remove smmIRPrices[it]; remove smmIRReplacementPrices[it]; remove smmIRMarkets[it]; remove smmIRTestStock[it]; clear(smmIRTestProps);
+ }
+}
+
 void main() {
  // #448: the mushroom garden worker owes the Mushy Center after the free fight.
  check(smmIRMushroomReady(false,false,10,100,500,1000),"a sober character with the day's visit open gets the mushroom candidate");
@@ -47,6 +94,8 @@ void main() {
  check(!smmMuseumDepositConfirmed(4,1057,1061,37,37),"copies still in inventory are not a deposit");
  check(!smmMuseumDepositConfirmed(0,1057,1057,37,37),"an empty transfer is never confirmed");
  check(!smmMuseumDeposit($item[seal tooth],1),"logged out, no deposit is requested or reported");
+ checkDepositBatch($item[seal-clubbing club],2,0);
+ checkDepositBatch(to_item(12415),1,3);
 
  // #646: the Sword's excluded targets, and Feel Envy on the overdressed demon.
  monster demon=$monster[overdressed demon];
