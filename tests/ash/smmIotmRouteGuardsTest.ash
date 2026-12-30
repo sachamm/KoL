@@ -49,7 +49,44 @@ void checkDepositBatch(item it, int keep, int floorCopies) {
  }
 }
 
+void checkSpadeContext() {
+ smmIRPropTestMode=true;
+ location shrine=$location[An Overgrown Shrine (Northeast)];
+ location garden=$location[Your Mushroom Garden];
+ SmmIRWork visit; visit.kind="garden.mushroom"; visit.foe=$monster[piranha plant];
+ SmmIRWork farm; farm.kind="farm"; farm.zone=shrine;
+ smmIRTestProps["lastAdventure"]=shrine.to_string();
+ check(!smmIRDigReady(shrine,20),"restored lastAdventure alone cannot authorize a dig");
+ smmIRRecordDigZone(farm,true,0,20);
+ check(!smmIRDigReady(shrine,20),"no observed zone turn");
+ smmIRRecordDigZone(farm,true,1,20);
+ check(smmIRDigReady(shrine,20),"a real shrine visit remains eligible");
+ check(!smmIRDigReady(shrine,21),"a later turn expires the receipt");
+ smmIRRecordDigZone(visit,false,0,20);
+ check(!smmIRDigReady(shrine,20),"a missed mushroom visit invalidates the restored shrine");
+ smmIRTestProps["lastAdventure"]=garden.to_string();
+ smmIRRecordDigZone(visit,true,0,20);
+ check(!smmIRDigReady(garden,20),"missing garden confirmation");
+ smmIRTestProps["_mushroomGardenVisited"]="true";
+ smmIRRecordDigZone(visit,true,0,20);
+ smmIRTestProps["_archSpadeDigs"]="10";
+ check(smmIRDigReady(garden,20),"confirmed free garden visit allows the eleventh dig");
+ smmIRTestProps["_archSpadeDigs"]="11";
+ check(!smmIRDigReady(garden,20),"no twelfth dig");
+ smmIRTestProps["_archSpadeDigs"]="0";
+ smmIRTestProps["_smm.IR.digPending"]="true";
+ check(!smmIRDigReady(garden,20),"a rolled-back counter cannot retry an uncertain dig");
+ smmIRTestProps["_smm.IR.digPending"]="false";
+ smmIRTestProps["lastAdventure"]=shrine.to_string();
+ check(!smmIRDigReady(garden,20) && !smmIRDigReady(shrine,20),"changed location invalidates the planned dig");
+ smmIRTestProps["lastAdventure"]=garden.to_string();
+ smmIRTestProps["_lastCombatStarted"]="later";
+ check(!smmIRDigReady(garden,20),"a later free fight expires the garden visit");
+ clear(smmIRTestProps); smmIRPropTestMode=false; smmIRDigZone=$location[none];
+}
+
 void main() {
+ checkSpadeContext();
  // #448: the mushroom garden worker owes the Mushy Center after the free fight.
  check(smmIRMushroomReady(false,false,10,100,500,1000),"a sober character with the day's visit open gets the mushroom candidate");
  check(!smmIRMushroomReady(false,true,10,100,500,1000),"an overdrunk character gets no mushroom candidate: the garden is a zone");

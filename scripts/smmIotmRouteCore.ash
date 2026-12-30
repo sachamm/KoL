@@ -1215,10 +1215,37 @@ void smmIRGeneratePasta() {
     }
 }
 
+// lastAdventure can be restored after a failed visit. Keep evidence only from
+// this execution, including garden.open, which uses the same worker boundary.
+location smmIRDigZone;
+int smmIRDigTurn;
+string smmIRDigCombat;
+
+void smmIRRecordDigZone(SmmIRWork work, boolean success, int zoneTurns, int turn) {
+    if (work.kind=="spade" || !smmIRMayFight(work)) return;
+    smmIRDigZone=$location[none];
+    if (!success) return;
+    if (work.kind=="garden.mushroom" && smmIRGetProp("_mushroomGardenVisited").to_boolean())
+        smmIRDigZone=$location[Your Mushroom Garden];
+    else if (zoneTurns>0) smmIRDigZone=work.zone;
+    if (smmIRDigZone!=to_location(smmIRGetProp("lastAdventure"))) smmIRDigZone=$location[none];
+    smmIRDigTurn=turn;
+    smmIRDigCombat=smmIRGetProp("_lastCombatStarted");
+}
+
+boolean smmIRDigReady(location zone, int turn) {
+    return zone!=$location[none] && zone==smmIRDigZone && turn==smmIRDigTurn
+        && zone==to_location(smmIRGetProp("lastAdventure")) && smmIRDigCombat==smmIRGetProp("_lastCombatStarted")
+        && !smmIRGetProp("_smm.IR.digPending").to_boolean() && smmIRGetProp("_archSpadeDigs").to_int()<11;
+}
+
 void smmIRGenerateSpade() {
     if (available_amount($item[Archaeologist's Spade])<1 || get_property("_archSpadeDigs").to_int()>=11) return;
     location zone=to_location(get_property("lastAdventure"));
-    if (zone==$location[none]) return;
+    if (!smmIRDigReady(zone,smmIRTurns())) {
+        smmIRNote("Spade deferred to a confirmed visit or garbo: unverified location ("+zone+") or unresolved dig.");
+        return;
+    }
     SmmIRWork work; work.kind="spade"; work.zone=zone; work.option=1; work.counter="_archSpadeDigs";
     float value=smmIRLocalDigFloor(zone);
     float ancient=min(smmIRRewardValue($item[dinosaur bone fragment]),min(smmIRRewardValue($item[ancient Pork Elf pottery shard]),smmIRRewardValue($item[2015 landfill detritus])));
