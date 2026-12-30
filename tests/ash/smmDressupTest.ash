@@ -241,6 +241,26 @@ void main() {
 		buffForItemDrop(1, $location[Noob Cave], false);
 		expect("buffForItemDrop survives failing optional buff commands","returned","returned");
 	}
+	// The fallback after a failed maximize() empties the body slots only (#776): never the
+	// Eternity Codpiece's gem slots, the familiar's slot or another container slot.
+	// Every slot KoLmafia knows is "worn" here, so a slot is left out only by choice.
+	item [slot] allWorn;
+	foreach s in $slots[] allWorn[s] = $item[seal tooth];
+	boolean [slot] cleared = dressupSlotsToUnequip(allWorn);
+	foreach s in $slots[hat, back, shirt, weapon, off-hand, pants, acc1, acc2, acc3]
+		expect("the maximize fallback empties " + s, (cleared contains s).to_string(), "true");
+	expect("the maximize fallback empties nine slots and no more", count(cleared).to_string(), "9");
+	foreach s in $slots[codpiece1, codpiece2, codpiece3, codpiece4, codpiece5, familiar, sticker1, sticker2, sticker3,
+			folder1, folder2, folder3, folder4, folder5, card-sleeve, bootskin, bootspur] {
+		expect(s + " is one of the slots offered to the fallback", (allWorn contains s).to_string(), "true");
+		expect("the maximize fallback leaves " + s, (cleared contains s).to_string(), "false");
+	}
+	item [slot] bare;
+	expect("nothing worn, nothing to unequip", count(dressupSlotsToUnequip(bare)).to_string(), "0");
+	bare[$slot[acc2]] = $item[seal tooth];
+	bare[$slot[codpiece1]] = $item[seal tooth];
+	boolean [slot] one = dressupSlotsToUnequip(bare);
+	expect("only an occupied body slot is unequipped", count(one) + ":" + (one contains $slot[acc2]).to_string(), "1:true");
 	if (failed == 0)
 		print("PASS smmDressupTest: " + checks + " checks");
 	else
