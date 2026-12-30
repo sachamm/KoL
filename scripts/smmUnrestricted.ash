@@ -1307,7 +1307,7 @@ int grindBackupCameraFightHelper(int times, monster cameraMonster, string aPage)
 	while (completed<times) {
 		assert(inCombat() && last_monster()==cameraMonster,"Backup chain reached an unexpected monster");
 		boolean lecture=smmBackupMayLecture(times-completed,my_familiar()==$familiar[Pocket Professor],
-			pocketProfessorLecturesAvailable(),smmDailyHpHealthy(my_hp(),my_maxhp()),goalFinished) && cameraMonster.copyable && !cameraMonster.boss;
+			pocketProfessorLecturesAvailable(),my_hp()>=min(max(1,my_maxhp()/4),kSmmDailyHealthyHpCap),goalFinished) && cameraMonster.copyable && !cameraMonster.boss;
 		string scriptString=lecture ? "skill Lecture on Relativity;" : "";
 		boolean recall=have_skill($skill[Recall Facts: %phylum Circadian Rhythms]) && !get_property("_circadianRhythmsRecalled").to_boolean();
 		if (recall) scriptString+="if hasskill "+$skill[Recall Facts: %phylum Circadian Rhythms].to_int()+";skill "+$skill[Recall Facts: %phylum Circadian Rhythms].to_int()+";endif;";

@@ -27,7 +27,9 @@ void testCombatPolicy() {
  check(smmDailyCombatHpTarget(100000, 66, -1, 5, 0, false, 200) == 1, "an unknown or non-scaling fight never asks for 60%-66% of max HP");
  check(smmDailyCombatHpTarget(100000, 25, 1, 5, 300, false, 200) == 301, "non-scaling Slime Tube still budgets explicit opening environmental damage");
  check(smmDailyCombatHpTarget(60000, 10, 600, 5, 0, true, 0) == 4321, "a stat-scaling fight budgets its damage-bounded consult floor plus five worst hits, not 10% of 60,000");
- check(smmDailyCombatHpTarget(100000, 25, 1, 5, 0, true, 0) == 10, "a capped stat-scaling monster dealing 1 damage needs negligible HP");
+ check(smmDailyCombatHpTarget(100000, 25, 1, 5, 0, true, 0) == 10, "a capped stat-scaling monster dealing 1 damage needs negligible HP with consult-only floor");
+ check(smmDailyCombatHpTarget(100000, 25, 10, 5, 0, true, kSmmDailyCcsHpAbortCap) == 251, "with unrestricted CCS cap, a low-damage scaling fight still clears the class-wide 200-HP abort cap");
+ check(smmDScytheHpFloor(100000, 10) == 1000 && smmDScytheHpFloor(790, 10) == 790 && smmDScytheHpFloor(100000, 500) == 1501, "shadow scythe keeps a bounded round-0 survival floor without healing to 100,000 HP");
  check(smmDailyCombatHpTarget(100000, 25, 200, 5, 0, true, 0) == 1441, "a stat-scaling fight taking 200/round needs ~1,441 HP, not 26,001");
  check(smmDailyCombatHpTarget(100000, 50, 10, 5, 0, true, 200) == 251, "CyberRealm with capped abort floor needs ~251 HP, not 50,051 or 70,000");
  check(smmDailyCombatHpTarget(100000, 25, 8 + 9 + 10, 5, 0, true, 200) == 336, "the LOV choice chain budgets its capped abort line plus all three scaling fights");

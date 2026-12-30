@@ -1373,6 +1373,20 @@ string isMonsterFromLocationScript(location aLocation) {
 
 
 
+string smmConsultHpAbortLines(AbortRecord ar, int maxHp, int expectedHit) {
+	string out;
+	if (ar.hppercentbelow > 0) {
+		int hpCap = smmDailyConsultHpAbortFloor(maxHp, ar.hppercentbelow, expectedHit);
+		if (hpCap > 0)
+			out += "abort hppercentbelow " + ar.hppercentbelow + "&&hpbelow " + hpCap + ";";
+		else
+			out += "abort hppercentbelow " + ar.hppercentbelow + ";";
+	} else if (ar.hpbelow > 0 && maxHp > ar.hpbelow) {
+		out += "abort hppercentbelow 50&&hpbelow " + ar.hpbelow + ";";
+	}
+	return out;
+}
+
 // return aborts script. missedLine false leaves out "abort missed N": the
 // fallback spell loop runs after that line has already fired (#444).
 string setupAborts(monster foe, boolean missedLine) {
@@ -1384,13 +1398,7 @@ string setupAborts(monster foe, boolean missedLine) {
 		rval += "abort missed " + ar.missed + ";";
 	if (ar.pastround > 0)
 		rval += "abort pastround " + ar.pastround + ";";
-	if (ar.hppercentbelow > 0) {
-		int hpCap = smmDailyConsultHpAbortFloor(my_maxhp(), ar.hppercentbelow, safeExpectedDamageTaken(foe));
-		if (hpCap > 0)
-			rval += "abort hppercentbelow " + ar.hppercentbelow + "&&hpbelow " + hpCap + ";";
-		else
-			rval += "abort hppercentbelow " + ar.hppercentbelow + ";";
-	}
+	rval += smmConsultHpAbortLines(ar, my_maxhp(), safeExpectedDamageTaken(foe));
 	if (ar.mpbelow > 0)
 		rval += "abort mppercentbelow 50&&mpbelow " + ar.mpbelow + ";";
 

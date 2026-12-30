@@ -521,21 +521,17 @@ boolean smmDZoneHasScalingMonster(location loc) {
 	}
 	return false;
 }
+// For unrestricted.ccs (whose sections and class templates all pair
+// hppercentbelow with && hpbelow <= kSmmDailyCcsHpAbortCap) or callers whose
+// custom macro caps hppercentbelow at kSmmDailyCcsHpAbortCap (e.g. CyberRealm),
+// cap the percentage abort line at kSmmDailyCcsHpAbortCap so scaling targets
+// never sit below the CCS's own class-wide setup_aborts line while staying tiny
+// on large aftercore HP pools. Other CCSes keep their uncapped line (-1).
 int smmDZoneAbortCap(location loc, int macroAbortPercent) {
 	if (macroAbortPercent > 0) return kSmmDailyCcsHpAbortCap;
 	string ccs = get_property("customCombatScript").to_lower_case();
 	if (ccs.ends_with(".ccs")) ccs = ccs.substring(0, length(ccs) - 4);
-	if (ccs != "unrestricted") return -1;
-	if (loc != $location[none]) {
-		float [monster] rates = appearance_rates(loc);
-		foreach i, m in get_monsters(loc)
-			if (smmDZoneCanRoll(loc, m, rates[m]) && (smmDailyCcsHpAbortTable contains m.to_string().to_lower_case()))
-				return kSmmDailyCcsHpAbortCap;
-	}
-	foreach m in smmDRedirectMonsters
-		if (smmDailyCcsHpAbortTable contains m.to_string().to_lower_case())
-			return kSmmDailyCcsHpAbortCap;
-	return 0;
+	return ccs == "unrestricted" ? kSmmDailyCcsHpAbortCap : -1;
 }
 int smmDZoneDamagePerRound(location loc) {
 	if (smmDTestZoneDamage > -2) return smmDTestZoneDamage;
@@ -593,12 +589,22 @@ boolean smmDNoCombatEntry(location loc) {
 boolean smmDScythePossible(location loc) {
 	return loc.to_string().contains_text("Shadow Rift") && smmDRedirectMonsters contains $monster[shadow scythe];
 }
+// Bounded HP floor for the Init: 10000 shadow scythe round-0 hit: enough to
+// survive its opening attack and stay above its capped CCS abort line without
+// healing to 100% of a 100,000-HP outfit.
+int smmDScytheHpFloor(int maxHp, int scytheDamage) {
+	if (maxHp <= 0) return 0;
+	return min(maxHp, max(1000, max(0, scytheDamage) * 3 + 1));
+}
 // HP to hold before a fight in loc (smmDailyCombatHpTarget), at least atLeast.
 // Non-scaling fights need no HP restore beyond 1 HP (plus any explicit caller
-// floor or Slime Tube environmental opening damage).
+// floor, Slime Tube environmental opening damage, or the bounded shadow scythe
+// round-0 floor).
 int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent) {
 	if (smmDNoCombatEntry(loc))
 		return min(my_maxhp(), max(0, atLeast));
+	if (smmDScythePossible(loc))
+		return min(my_maxhp(), max(atLeast, smmDScytheHpFloor(my_maxhp(), expected_damage($monster[shadow scythe]))));
 	// A marked noncombat visit has no zone fight, but a wanderer can still
 	// take the turn: restore HP only if a named redirect is stat-scaling.
 	if (smmDNoncombatVisit(loc)) {
