@@ -549,9 +549,9 @@ int smmDZoneDamagePerRound(location loc) {
 	if (loc != $location[none]) {
 		float [monster] rates = appearance_rates(loc);
 		foreach i, m in get_monsters(loc)
-			if (smmDZoneCanRoll(loc, m, rates[m])) worst = max(worst, expected_damage(m));
+			if (smmDZoneCanRoll(loc, m, rates[m])) worst = max(worst, smmDailyMonsterExpectedDamage(m, expected_damage(m), my_maxhp()));
 	}
-	foreach m in smmDRedirectMonsters worst = max(worst, expected_damage(m));
+	foreach m in smmDRedirectMonsters worst = max(worst, smmDailyMonsterExpectedDamage(m, expected_damage(m), my_maxhp()));
 	return worst;
 }
 int smmDZoneHpAbortPercent(location loc) {

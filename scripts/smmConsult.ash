@@ -238,14 +238,7 @@ int maxRounds(monster foe) {
 
 // expected_damage taken by us, with a safety factor
 int safeExpectedDamageTaken(monster foe) {
-	int damage = max(expected_damage(), 1);
-
-	if (foe == $monster[drippy tree] || foe == $monster[drippy bat] || foe == $monster[drippy reveler])
-		damage = my_maxhp() * 0.3;
-
-	else if (foe == $monster[amorphous blob])
-		damage += my_maxhp() * 0.25;
-
+	int damage = smmDailyMonsterExpectedDamage(foe, max(expected_damage(), 1), my_maxhp());
 	return damage * kExpectedDamageSafetyFactor;
 }
 

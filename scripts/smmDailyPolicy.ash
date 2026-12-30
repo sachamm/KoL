@@ -20,6 +20,17 @@ boolean smmDailyMonsterScales(monster m) {
 	return m != $monster[none] && smmDailyMonsterScalesFrom(m.attributes);
 }
 
+// Special percentage-of-max-HP damage overrides shared between smmConsult
+// and pre-fight preparation so both agree on the consult's HP abort floor.
+int smmDailyMonsterExpectedDamage(monster foe, int baseDamage, int maxHp) {
+	int damage = baseDamage;
+	if (foe == $monster[drippy tree] || foe == $monster[drippy bat] || foe == $monster[drippy reveler])
+		damage = ceil(maxHp * 0.3);
+	else if (foe == $monster[amorphous blob])
+		damage += ceil(maxHp * 0.25);
+	return damage;
+}
+
 // Routine healthy-HP floor for IoTM route, garden and completion gates: a third
 // of max HP on a low-HP character, capped at 1,000 HP so large aftercore
 // outfits do not skip fights or burn MP healing to 33%+.

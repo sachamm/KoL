@@ -48,6 +48,9 @@ void testCombatPolicy() {
  check(smmDailyCombatHpTarget(1000, 25, 10, 5, 300, true, 200) == 551, "slime opening damage adds to the capped floor and expected hits");
  check(smmDailyCombatHpTarget(60000, 50, 100, 5, 0, true, -1) == 30501, "an external CCS with abortCap < 0 still preserves its uncapped abort line on scaling fights");
  check(smmDailyConsultHpAbortFloor(100000, 20, 2) == 4 && smmDailyConsultHpAbortFloor(100000, 20, 220) == 440 && smmDailyConsultHpAbortFloor(200, 20, 150) == 40, "consult HP abort floor scales with expected hit on large HP pools and keeps class % on small ones");
+ check(smmDailyMonsterExpectedDamage($monster[drippy bat], 1, 10000) == 3000 && smmDailyMonsterExpectedDamage($monster[drippy tree], 1, 10000) == 3000 && smmDailyMonsterExpectedDamage($monster[drippy reveler], 1, 10000) == 3000, "Drip percentage-damage overrides are shared between consult and pre-fight preparation");
+ check(smmDailyMonsterExpectedDamage($monster[amorphous blob], 100, 10000) == 2600 && smmDailyMonsterExpectedDamage($monster[angry tourist], 1, 10000) == 1, "amorphous blob adds 25% max HP while ordinary monsters keep their base damage");
+ check(smmDailyCombatHpTarget(10000, 20, smmDailyMonsterExpectedDamage($monster[drippy bat], 1, 10000), 5, 0, false, 200) == 8001, "Drip preparation stays above the consult's 20% abort line plus two 30% hits");
  check(smmDailyHealthyHpFloor(100) == 33 && smmDailyHealthyHpFloor(1000) == 333 && smmDailyHealthyHpFloor(100000) == 1000, "routine healthy-HP gate caps at 1,000 HP on huge aftercore outfits");
  check(smmDailyHpHealthy(2000, 100000) && !smmDailyHpHealthy(999, 100000) && !smmDailyHpHealthy(30, 100) && smmDailyHpHealthy(33, 100), "healthy-HP check accepts 2,000/100,000 while keeping low-HP thresholds");
  check(!smmDZoneCanRoll($location[The Slime Tube], $monster[Mother Slime], 0), "routine Slime Tube entries exclude unsummoned Mother Slime");
