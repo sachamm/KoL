@@ -471,16 +471,19 @@ boolean smmAdv1(location loc, int cost, string combat) {
 
 // Raw requests bypass KoLmafia's between-battle hook. Run the checks that can
 // change equipment before calculating HP in the final outfit.
-string smmZoneRequest(location where, string url, int fightMP) {
+string smmZoneRequest(location where, string url, int fightMP, int minHp) {
 	preAdventureChecks();
 	logEquipment(true);
-	smmDCombatPrepare(where);
+	smmDCombatPrepare(where, minHp);
+	smmDRequireZoneFightMP(where);
 	smmDRequireFightMP(fightMP);
 	return visit_url(url, false, false);
 }
-string smmZoneRequest(location where, string url) { return smmZoneRequest(where, url, 0); }
-string smmZoneRequest(location where, int fightMP) { return smmZoneRequest(where, to_url(where), fightMP); }
-string smmZoneRequest(location where) { return smmZoneRequest(where, to_url(where)); }
+string smmZoneRequest(location where, string url, int fightMP) { return smmZoneRequest(where, url, fightMP, 0); }
+string smmZoneRequest(location where, string url) { return smmZoneRequest(where, url, 0, 0); }
+string smmZoneRequest(location where, int fightMP, int minHp) { return smmZoneRequest(where, to_url(where), fightMP, minHp); }
+string smmZoneRequest(location where, int fightMP) { return smmZoneRequest(where, to_url(where), fightMP, 0); }
+string smmZoneRequest(location where) { return smmZoneRequest(where, to_url(where), 0, 0); }
 
 string smmMapAction(string action, int decision, location where) {
 	smmDRequireActiveDay();

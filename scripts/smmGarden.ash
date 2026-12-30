@@ -327,7 +327,7 @@ boolean smmGardenGate(boolean visited, boolean overdrunk, int adventures, int mp
 
 string smmGardenHealSource(int hp, int maxhp, boolean beaten, int mp, int cocoonCost, int walrusCost, boolean batWings, int batRests) {
     if (beaten) return walrusCost>=0 && mp>=walrusCost ? "Tongue of the Walrus" : "";
-    if (hp>=maxhp/3) return "";
+    if (smmDailyHpHealthy(hp,maxhp)) return "";
     if (batWings && batRests<11) return "bat wings";
     if (cocoonCost>=0 && mp>=cocoonCost) return "Cannelloni Cocoon";
     if (walrusCost>=0 && mp>=walrusCost) return "Tongue of the Walrus";

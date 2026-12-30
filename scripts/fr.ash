@@ -331,9 +331,8 @@ boolean grindFRZone(location frloc, int endChoice, string wearForChoice) {
 		if (cyrkle && !frCyrkleVisitAvailable()) break;
 		tries--;
 		int hpFloor = frFightHpFloor(frloc, my_maxhp());
-		if (hpFloor > 0) smmDCombatPrepare(frloc, hpFloor);
 		// The Cyrkle opener is optional. Low MP after healing must reach the weapon fallback.
-		smmZoneRequest(frloc, cyrkle ? 0 : 20);
+		smmZoneRequest(frloc, cyrkle ? 0 : 20, hpFloor);
 
 		if (handling_choice()) // might get a choice sooner than we expect if we're in a boss zone
 			break;

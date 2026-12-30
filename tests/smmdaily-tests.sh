@@ -1336,13 +1336,18 @@ else pass "smm.daily.runner is not shared"; fi
 # hppercentbelow" lines of ccs/unrestricted.ccs, which ASH cannot read. Every
 # monster section above the class line (25) must be in the table at its value,
 # and no global prefix line may be above 25.
-ccs_lines="$(awk '/^\[/{sec=$0; sub(/^\[ */,"",sec); sub(/ *\]$/,"",sec)} /abort hppercentbelow/{match($0,/[0-9]+/); print sec "|" substr($0,RSTART,RLENGTH)}' "$REPO/ccs/unrestricted.ccs" | grep -v "^this is to make sure")"
+ccs_lines="$(awk '/^\[/{sec=$0; sub(/^\[ */,"",sec); sub(/ *\]$/,"",sec)} /abort hppercentbelow/{match($0,/[0-9]+/); pct=substr($0,RSTART,RLENGTH); cap=""; if (match($0,/&&[[:blank:]]*hpbelow[[:blank:]]+[0-9]+/)) { s=substr($0,RSTART,RLENGTH); match(s,/[0-9]+/); cap=substr(s,RSTART,RLENGTH) } print sec "|" pct "|" cap}' "$REPO/ccs/unrestricted.ccs" | grep -v "^this is to make sure")"
 policy_lines="$(sed -nE 's/^[[:blank:]]+"([^"]+)": ([0-9]+),$/\1|\2/p' "$REPO/scripts/smmDailyPolicy.ash")"
-abort_errs="$(awk -F'|' '
+policy_cap="$(sed -nE 's/^int kSmmDailyCcsHpAbortCap = ([0-9]+);/\1/p' "$REPO/scripts/smmDailyPolicy.ash" | head -1)"
+abort_errs="$(awk -F'|' -v maxcap="${policy_cap:-0}" '
 	FNR == NR {
 		if ($1 == "") next
-		sec = $1; pct = $2 + 0; key = tolower(sec) "|" pct
+		sec = $1; pct = $2 + 0; cap = $3; low = tolower(sec); key = low "|" pct
 		ccs_all[key] = 1
+		is_shadow_boss = (low == "shadow cauldron" || low == "shadow matrix" || low == "shadow orrery" || low == "shadow scythe" || low == "shadow spire" || low == "shadow tongue")
+		if (!is_shadow_boss && (cap == "" || (cap + 0) <= 0 || (cap + 0) > (maxcap + 0))) {
+			print "ccs/unrestricted.ccs [" sec "] hppercentbelow " pct " must be capped with && hpbelow <= " maxcap " (got: " (cap == "" ? "uncapped" : cap) ")"
+		}
 		if (sec == "global prefix") {
 			if (pct > 25) print "ccs/unrestricted.ccs global prefix aborts under " pct "%, above the 25% smmDailyCcsHpAbortPercent assumes"
 		} else if (pct > 25) {

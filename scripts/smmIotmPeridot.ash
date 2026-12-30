@@ -67,7 +67,7 @@ boolean smmIRPeridotOffered(string page,monster foe) {
 
 void smmIRGeneratePeridot() {
     if (my_id()<1 || item_amount($item[Peridot of Peril])+smmWornAmount($item[Peridot of Peril])<1 || smmIRPaidRemaining()<1
-        || my_inebriety()>inebriety_limit() || my_hp()<my_maxhp()/3 || my_mp()<30
+        || my_inebriety()>inebriety_limit() || !smmDailyHpHealthy(my_hp(),my_maxhp()) || my_mp()<30
         || get_property("noncombatForcers")!="") return;
     string [int] outfits;
     if (smmWornAmount($item[Peridot of Peril])>0) outfits[0]="";
@@ -107,7 +107,7 @@ boolean smmIRPeridotDispatch(SmmIRWork work) {
         || !smmIRPeridotReady(work.zone) || work.foe==$monster[none] || work.foe.boss || !work.foe.copyable
         || work.companion!=my_familiar() || work.companion_equipment!=equipped_item($slot[familiar])
         || !(get_location_monsters(work.zone) contains work.foe) || smmIRPaidRemaining()<1
-        || my_hp()<my_maxhp()/3 || my_mp()<30 || get_property("noncombatForcers")!="") return false;
+        || !smmDailyHpHealthy(my_hp(),my_maxhp()) || my_mp()<30 || get_property("noncombatForcers")!="") return false;
     if (work.parameters!="") {
         string [int] fields=work.parameters.split_string("\\|");
         if (count(fields)!=4) return false;

@@ -34,7 +34,7 @@ void main() {
 	check(smmDCyberProgress(0,-1,1,0,0)!="","invalid before-state is rejected");
 	string macro=smmDCyberMacro();
 	check(macro.contains_text("monsterid 2459") && macro.contains_text("monsterid 2474") && macro.contains_text("skill 7542"),"construct combat uses the actual zero-RAM cyber skill");
-	check(macro.contains_text("abort pastround 25") && macro.contains_text("abort hppercentbelow 50"),"combat is bounded by rounds and health");
+	check(macro.contains_text("abort pastround 25") && macro.contains_text("abort hppercentbelow 50&&hpbelow 200"),"combat is bounded by rounds and a capped health line");
 	check(!macro.contains_text("skill 7548") && !macro.contains_text("skill 7547"),"cyber combat does not spend scarce grenades or banishes");
 
 	// Monster Level: 23 December 2026's gear, the device at 11 and +20 of buffs

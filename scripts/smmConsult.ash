@@ -238,14 +238,7 @@ int maxRounds(monster foe) {
 
 // expected_damage taken by us, with a safety factor
 int safeExpectedDamageTaken(monster foe) {
-	int damage = max(expected_damage(), 1);
-
-	if (foe == $monster[drippy tree] || foe == $monster[drippy bat] || foe == $monster[drippy reveler])
-		damage = my_maxhp() * 0.3;
-
-	else if (foe == $monster[amorphous blob])
-		damage += my_maxhp() * 0.25;
-
+	int damage = smmDailyMonsterExpectedDamage(foe, max(expected_damage(), 1), my_maxhp());
 	return damage * kExpectedDamageSafetyFactor;
 }
 
@@ -1373,6 +1366,20 @@ string isMonsterFromLocationScript(location aLocation) {
 
 
 
+string smmConsultHpAbortLines(AbortRecord ar, int maxHp, int expectedHit) {
+	string out;
+	if (ar.hppercentbelow > 0) {
+		int hpCap = smmDailyConsultHpAbortFloor(maxHp, ar.hppercentbelow, expectedHit, ar.hpbelow);
+		if (hpCap > 0)
+			out += "abort hppercentbelow " + ar.hppercentbelow + "&&hpbelow " + hpCap + ";";
+		else
+			out += "abort hppercentbelow " + ar.hppercentbelow + ";";
+	} else if (ar.hpbelow > 0 && maxHp > ar.hpbelow) {
+		out += "abort hppercentbelow 50&&hpbelow " + ar.hpbelow + ";";
+	}
+	return out;
+}
+
 // return aborts script. missedLine false leaves out "abort missed N": the
 // fallback spell loop runs after that line has already fired (#444).
 string setupAborts(monster foe, boolean missedLine) {
@@ -1384,10 +1391,7 @@ string setupAborts(monster foe, boolean missedLine) {
 		rval += "abort missed " + ar.missed + ";";
 	if (ar.pastround > 0)
 		rval += "abort pastround " + ar.pastround + ";";
-	if (ar.hpbelow > 0 && my_maxhp() > ar.hpbelow)
-		rval += "abort hppercentbelow 50&&hpbelow " + ar.hpbelow + ";";
-	if (ar.hppercentbelow > 0)
-		rval += "abort hppercentbelow " + ar.hppercentbelow + ";";
+	rval += smmConsultHpAbortLines(ar, my_maxhp(), safeExpectedDamageTaken(foe));
 	if (ar.mpbelow > 0)
 		rval += "abort mppercentbelow 50&&mpbelow " + ar.mpbelow + ";";
 

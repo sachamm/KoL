@@ -391,7 +391,7 @@ boolean smmIRDispatch(SmmIRWork work) {
         try {
             for attempt from 1 to work.allowed_turns+3 {
                 if (smmIRTurns()-start>=work.allowed_turns || smmIRPaidRemaining()<1 || my_adventures()<1) break;
-                if (my_hp()<my_maxhp()/3 || my_mp()<30 || have_effect($effect[Beaten Up])>0) break;
+                if (!smmDailyHpHealthy(my_hp(),my_maxhp()) || my_mp()<30 || have_effect($effect[Beaten Up])>0) break;
                 // Re-evaluate Baseball Diamond recruitment first, then check
                 // profitability on the actual combat loadout. If Diamond
                 // displacement drops income to/below floor, fall back to
@@ -512,7 +512,7 @@ void smmIRSpendCatalogueCredits() {
 // value on. Gates are recorded as crossings, not raw numbers, so ordinary
 // HP/MP/adventure movement does not look like a change.
 string smmIRStateSignature() {
-    string value=(my_adventures()>0)+"|"+(my_adventures()>=3)+"|"+(my_hp()<my_maxhp()/3)+"|"+(my_mp()<30)
+    string value=(my_adventures()>0)+"|"+(my_adventures()>=3)+"|"+(!smmDailyHpHealthy(my_hp(),my_maxhp()))+"|"+(my_mp()<30)
         +"|"+(my_inebriety()<inebriety_limit())+"|"+(my_inebriety()>inebriety_limit())
         +"|"+(have_effect($effect[Lucky!])>0)+"|"+(have_effect($effect[Fishy])>0)+"|"+(have_effect($effect[Beaten Up])>0)
         // Modifiers in coarse steps: an effect ticking down by a few percent

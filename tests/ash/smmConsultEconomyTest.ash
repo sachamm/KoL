@@ -209,6 +209,14 @@ void main() {
 	check(smmConsultFinishPlan(0,true,false)=="abort","no rounds left means no finisher");
 	string noMiss=setupAborts(loopFoe,false);
 	check(!noMiss.contains_text("abort missed") && noMiss.contains_text("abort pastround ") && noMiss.contains_text("abort hppercentbelow "),"the spell loop drops only the miss line, which has already fired");
+	AbortRecord hpOnly; hpOnly.hpbelow=40;
+	check(smmConsultHpAbortLines(hpOnly,1000,2)=="abort hppercentbelow 50&&hpbelow 40;","an hpbelow-only abort rule is preserved");
+	AbortRecord pctRule; pctRule.hppercentbelow=20; pctRule.hpbelow=20;
+	check(smmConsultHpAbortLines(pctRule,100000,2)=="abort hppercentbelow 20&&hpbelow 20;","a percentage abort on a huge HP pool respects ar.hpbelow when above 2x expected hit");
+	check(smmConsultHpAbortLines(pctRule,100000,220)=="abort hppercentbelow 20&&hpbelow 440;","a percentage abort on a huge HP pool scales up with expected damage");
+	check(smmConsultHpAbortLines(pctRule,200,150)=="abort hppercentbelow 20&&hpbelow 40;","a percentage abort on a small HP pool keeps its class percentage");
+	AbortRecord zeroRule;
+	check(smmConsultHpAbortLines(zeroRule,100000,2)=="","a zeroed HP abort record emits no HP abort");
 	check(smmConsultLoopMacro(loopFoe,"ESC",4,"skill Saucestorm;",false)=="mark ESC;if !times 4;"+noMiss+"skill Saucestorm;;goto ESC;endif;","the finisher loop checks every remaining abort line before each cast");
 	// #445: an item the executor's Museum guard would refuse never reaches it
 	check(smmConsultThrowMacro("abort missed 2;",$item[New Age hurting crystal],0)=="","no allowed throws emit no throws");

@@ -1307,7 +1307,7 @@ int grindBackupCameraFightHelper(int times, monster cameraMonster, string aPage)
 	while (completed<times) {
 		assert(inCombat() && last_monster()==cameraMonster,"Backup chain reached an unexpected monster");
 		boolean lecture=smmBackupMayLecture(times-completed,my_familiar()==$familiar[Pocket Professor],
-			pocketProfessorLecturesAvailable(),my_hp()>=my_maxhp()/4,goalFinished) && cameraMonster.copyable && !cameraMonster.boss;
+			pocketProfessorLecturesAvailable(),my_hp()>=min(max(1,my_maxhp()/4),kSmmDailyHealthyHpCap),goalFinished) && cameraMonster.copyable && !cameraMonster.boss;
 		string scriptString=lecture ? "skill Lecture on Relativity;" : "";
 		boolean recall=have_skill($skill[Recall Facts: %phylum Circadian Rhythms]) && !get_property("_circadianRhythmsRecalled").to_boolean();
 		if (recall) scriptString+="if hasskill "+$skill[Recall Facts: %phylum Circadian Rhythms].to_int()+";skill "+$skill[Recall Facts: %phylum Circadian Rhythms].to_int()+";endif;";
@@ -3340,7 +3340,7 @@ int timeSpinnerHealMP() {
 }
 
 boolean timeSpinnerFightReady(monster foe) {
-	int healMP = my_hp() >= my_maxhp() ? 0 : timeSpinnerHealMP(); // full HP: no Cocoon will be cast
+	int healMP = (smmDailyMonsterScales(foe) || my_hp() <= kSmmDailyCcsHpAbortCap + 50) && my_hp() < my_maxhp() ? timeSpinnerHealMP() : 0;
 	int goal = timeSpinnerFightMPGoal(mp_cost($skill[Saucestorm]), healMP, my_maxmp());
 	if (goal < 0) {
 		print("Time-Spinner: this outfit holds only " + my_maxmp() + " MP, too little for a fight; skipping the fights left", "orange");
@@ -4271,7 +4271,7 @@ void LOVadv(item clothes, effect buff, item emporium) {
 
 	// The three LOV fights follow one another inside the choice chain.
 	int damage = expected_damage($monster[LOV Enforcer]) + expected_damage($monster[LOV Engineer]) + expected_damage($monster[LOV Equivocator]);
-	int target = smmDailyCombatHpTarget(my_maxhp(), smmDZoneHpAbortPercent($location[The Tunnel of L.O.V.E.]), damage, smmDSettingInt("healRounds"));
+	int target = smmDailyCombatHpTarget(my_maxhp(), smmDZoneHpAbortPercent($location[The Tunnel of L.O.V.E.]), damage, smmDSettingInt("healRounds"), 0, true, kSmmDailyCcsHpAbortCap);
 	smmDCombatPrepare($location[The Tunnel of L.O.V.E.], target);
 	visit_url("/place.php?whichplace=town_wrong&action=townwrong_tunnel", true, false);
 	assert(handling_choice() && last_choice() == 1222, "not on the LOV Tunnel choice page");

@@ -3,26 +3,100 @@ boolean smmDailyRocketAllowed(boolean ronin, int copies, int effectTurns) {
 	return !ronin && copies > 0 && effectTurns <= 0;
 }
 
-// The HP to hold before a known fight (Sacha, 2026-12-11: top up just before
-// the fight, to what it can cost, not to maximum). The combat script's HP
-// abort line (abortPercent of the final outfit's maximum), plus the worst
-// expected hit of the zone's monsters for every round planned, plus one.
-// Capped at maximum. damagePerRound < 0 means the fight is unknown.
-int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds, int openingDamage) {
-	// For an unidentified opponent, retain the historical 60% readiness minimum.
-	boolean unknown = damagePerRound < 0;
-	if (unknown) damagePerRound = max(1, ceil(maximum / 100.0));
-	int line = ceil(maximum * max(0, min(100, abortPercent)) / 100.0);
-	int target = line + max(0, openingDamage) + damagePerRound * max(1, rounds) + 1;
-	if (unknown) target = max(target, ceil(maximum * 0.6));
+// True when a monster's KoLmafia attributes string marks it as stat-scaling:
+// either a Scale: attribute or a bracketed Atk: expression referencing player
+// stats (MOX, MUS, MYS, STAT, HP).
+boolean smmDailyMonsterScalesFrom(string attributes) {
+	if (attributes == "") return false;
+	if (create_matcher("(?i)(^|\\s)Scale:", attributes).find()) return true;
+	matcher atk = create_matcher("(?i)(^|\\s)Atk:\\s*\\[([^\\]]+)\\]", attributes);
+	if (atk.find()) {
+		string expr = atk.group(2);
+		if (create_matcher("\\b(MOX|MUS|MYS|STAT|HP)\\b", expr).find()) return true;
+	}
+	return false;
+}
+boolean smmDailyMonsterScales(monster m) {
+	return m != $monster[none] && smmDailyMonsterScalesFrom(m.attributes);
+}
+
+// Special percentage-of-max-HP damage overrides shared between smmConsult
+// and pre-fight preparation so both agree on the consult's HP abort floor.
+int smmDailyMonsterExpectedDamage(monster foe, int baseDamage, int maxHp) {
+	int damage = baseDamage;
+	if (foe == $monster[drippy tree] || foe == $monster[drippy bat] || foe == $monster[drippy reveler])
+		damage = ceil(maxHp * 0.3);
+	else if (foe == $monster[amorphous blob])
+		damage += ceil(maxHp * 0.25);
+	return damage;
+}
+
+// Routine healthy-HP floor for IoTM route, garden and completion gates: a third
+// of max HP on a low-HP character, capped at 1,000 HP so large aftercore
+// outfits do not skip fights or burn MP healing to 33%+.
+int kSmmDailyHealthyHpCap = 1000;
+int smmDailyHealthyHpFloor(int maxHp) {
+	return maxHp <= 0 ? 1 : min(max(1, maxHp / 3), kSmmDailyHealthyHpCap);
+}
+boolean smmDailyHpHealthy(int hp, int maxHp) {
+	return hp >= smmDailyHealthyHpFloor(maxHp);
+}
+
+// Absolute HP cap for smmConsult's hppercentbelow abort line: preserves the
+// class percentage on low-HP characters and caps it at max(minFloor, 2x expected
+// hit) on large aftercore HP pools so harmless fights never abort at thousands
+// of HP while still keeping a real absolute safety floor.
+int smmDailyConsultHpAbortFloor(int maxHp, int classPercent, int expectedHit, int minFloor) {
+	if (maxHp <= 0 || classPercent <= 0) return 0;
+	int percentLine = ceil(maxHp * max(0, min(100, classPercent)) / 100.0);
+	int damageLine = max(max(1, minFloor), max(0, expectedHit) * 2);
+	return min(percentLine, damageLine);
+}
+int smmDailyConsultHpAbortFloor(int maxHp, int classPercent, int expectedHit) {
+	return smmDailyConsultHpAbortFloor(maxHp, classPercent, expectedHit, 0);
+}
+
+// Cap applied to every "abort hppercentbelow ... && hpbelow <N>" line in
+// ccs/unrestricted.ccs (checked by tests/smmdaily-tests.sh section 7b).
+int kSmmDailyCcsHpAbortCap = 200;
+
+// The HP to hold before a fight (Sacha, 2026-12-29: restore HP primarily for
+// stat-scaling fights, never to an uncapped percentage of maximum HP).
+// - Non-scaling fights hold their bounded abort floor plus any explicit opening
+//   environmental damage plus a small hit buffer (max(2x expected hit, 50) when
+//   damage > 0) + 1, so HP stays above the abort line across fights without
+//   percentage-of-max-HP healing (typically ~251 HP = 0 Cocoons in aftercore).
+// - Stat-scaling fights hold their bounded abort floor plus rounds of expected
+//   damage plus 1, capped at maximum (unknown scaling damage uses a bounded
+//   200/round margin instead of 60% of maximum HP).
+// abortCap > 0 caps a CCS/macro percentage abort line; abortCap == 0 uses only
+// the consult's damage-bounded floor; abortCap < 0 leaves an uncapped CCS/macro
+// percentage abort line (e.g. external CCS or Shadow Rift boss) intact.
+int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds, int openingDamage, boolean scaling, int abortCap) {
+	if (maximum <= 0) return 0;
+	int dmg = damagePerRound >= 0 ? damagePerRound : (scaling ? min(maximum, 200) : 0);
+	int safeHit = dmg > 0 ? (dmg * 11 + 9) / 10 : 0;
+	int pctLine = ceil(maximum * max(0, min(100, abortPercent)) / 100.0);
+	int consultLine = smmDailyConsultHpAbortFloor(maximum, abortPercent, safeHit);
+	int line = abortCap < 0 ? pctLine : (abortCap > 0 ? max(consultLine, min(pctLine, abortCap)) : consultLine);
+	if (!scaling) {
+		int cushion = dmg > 0 ? max(dmg > kSmmDailyCcsHpAbortCap ? dmg * max(1, rounds) : dmg * 2, 50) : 0;
+		int nonScaling = line + max(0, openingDamage) + cushion + 1;
+		return max(1, min(maximum, nonScaling));
+	}
+	int target = line + max(0, openingDamage) + dmg * max(1, rounds) + 1;
 	return max(1, min(maximum, target));
 }
 
-int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds) {
-	return smmDailyCombatHpTarget(maximum, abortPercent, damagePerRound, rounds, 0);
+int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds, int openingDamage) {
+	return smmDailyCombatHpTarget(maximum, abortPercent, damagePerRound, rounds, openingDamage, true, kSmmDailyCcsHpAbortCap);
 }
 
-int smmDailyCombatHpTarget(int maximum) { return smmDailyCombatHpTarget(maximum, 0, -1, 1); }
+int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds) {
+	return smmDailyCombatHpTarget(maximum, abortPercent, damagePerRound, rounds, 0, true, kSmmDailyCcsHpAbortCap);
+}
+
+int smmDailyCombatHpTarget(int maximum) { return smmDailyCombatHpTarget(maximum, 0, -1, 1, 0, false, 0); }
 
 // Why nep has nothing to do today, "" when it has. KoLmafia sets
 // _questPartyFair to "unstarted" at rollover and to "" when the quest is
@@ -37,12 +111,14 @@ string smmDailyNepBlock(int freeTurnsUsed, string questStep) {
 }
 
 // A known noncombat visit (the waiter disguise's Copperhead Club choice,
-// 2026-12-16): no zone fight, but a wanderer can still take the turn. With
-// no named redirect only the abort line is held; a named redirect keeps its
-// own damage, -1 (unknown) included, so it still gets the 60% minimum.
-int smmDailyNoncombatVisitHpTarget(int maximum, int abortPercent, int redirects, int redirectDamage, int rounds, int atLeast) {
-	int target = smmDailyCombatHpTarget(maximum, abortPercent, redirects > 0 ? redirectDamage : 0, rounds, 0);
+// 2026-12-16): no zone fight, but a wanderer can still take the turn. Only a
+// stat-scaling redirect needs HP recovery beyond 1 HP (or atLeast).
+int smmDailyNoncombatVisitHpTarget(int maximum, int abortPercent, int redirects, int redirectDamage, int rounds, int atLeast, boolean redirectScaling, int abortCap) {
+	int target = smmDailyCombatHpTarget(maximum, abortPercent, redirects > 0 ? redirectDamage : 0, rounds, 0, redirects > 0 && redirectScaling, abortCap);
 	return min(maximum, max(target, atLeast));
+}
+int smmDailyNoncombatVisitHpTarget(int maximum, int abortPercent, int redirects, int redirectDamage, int rounds, int atLeast) {
+	return smmDailyNoncombatVisitHpTarget(maximum, abortPercent, redirects, redirectDamage, rounds, atLeast, false, 0);
 }
 // The mark for such a visit: the turn count and the zone, so a mark left by
 // a crash lapses once a turn is spent (and the daily property at rollover).

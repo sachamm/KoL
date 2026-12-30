@@ -1,4 +1,5 @@
 import <smmUtils.ash>
+import <smmDailyPolicy.ash>
 import <smmMuseumPolicy.ash>
 import <smmSpend.ash>
 import <smmTargets.ash>
@@ -1103,7 +1104,7 @@ void smmIRGenerateGarden() {
         float value;
         if (point.kind=="monster") {
             work.foe=to_monster(replace_string(point.label,"Fight ",""));
-            if (my_adventures()<1 || work.foe==$monster[none] || my_hp()<max(1,my_maxhp()/3) || my_mp()<30) continue;
+            if (my_adventures()<1 || work.foe==$monster[none] || !smmDailyHpHealthy(my_hp(),my_maxhp()) || my_mp()<30) continue;
             SmmIRWork gear=smmIRCombatLoadout(work.foe);
             work.companion=gear.companion; work.companion_equipment=gear.companion_equipment;
             value=smmIRCombatValue(work.foe,work);
@@ -1223,7 +1224,7 @@ void smmIRGenerateSpade() {
     float ancient=min(smmIRRewardValue($item[dinosaur bone fragment]),min(smmIRRewardValue($item[ancient Pork Elf pottery shard]),smmIRRewardValue($item[2015 landfill detritus])));
     if (ancient>value) { value=ancient; work.option=2; }
     if (value>0) smmIRAdd("2026-03.dig","Spade dig with conservative known output value",work,value,0,"spade.digs",1);
-    if (my_adventures()<1 || my_inebriety()>inebriety_limit() || my_mp()<30 || my_hp()<my_maxhp()/3) return;
+    if (my_adventures()<1 || my_inebriety()>inebriety_limit() || my_mp()<30 || !smmDailyHpHealthy(my_hp(),my_maxhp())) return;
     monster best; float best_value;
     foreach foe, ignored in get_location_monsters(zone) if (smmIRSkeleton(foe) && !foe.boss) {
         SmmIRWork gear=smmIRCombatLoadout(foe);
@@ -1375,7 +1376,7 @@ float smmIRTargetChance(item target,location zone) {
 
 boolean smmIRCollectionFarmReady(SmmIRWork work) {
     if (work.kind!="collection.farm" || work.allowed_turns!=1 || smmIRPaidRemaining()<1
-        || my_inebriety()>inebriety_limit() || my_hp()<my_maxhp()/3 || my_mp()<30
+        || my_inebriety()>inebriety_limit() || !smmDailyHpHealthy(my_hp(),my_maxhp()) || my_mp()<30
         || my_familiar()==$familiar[Sword of S Words] || have_effect($effect[Lucky!])>0
         || get_property("noncombatForcers")!="" || have_effect($effect[Beaten Up])>0
         || current_round()>0 || handling_choice() || !can_adventure(work.zone)
@@ -1409,7 +1410,7 @@ void smmIRGenerateCollectionFarming() {
 
 void smmIRGenerateFarming() {
     if (smmIRPaidRemaining()<1 || my_adventures()<1 || my_inebriety()>inebriety_limit()
-        || my_hp()<my_maxhp()/3 || my_mp()<30) return;
+        || !smmDailyHpHealthy(my_hp(),my_maxhp()) || my_mp()<30) return;
     foreach zone, ignored in smmIRZones {
         float income=smmIRZoneIncome(zone);
         if (income<=smmIRTurnValue()) continue;
@@ -1443,7 +1444,7 @@ monster [int] smmIRLocketRanked() {
 // while sober: they pay off in the fights that follow.)
 void smmIRGenerateLocket() {
     if (available_amount($item[combat lover's locket])<1 || my_adventures()<1
-        || count(cllMonstersFought(false))>=3 || my_hp()<my_maxhp()/3 || my_mp()<30) return;
+        || count(cllMonstersFought(false))>=3 || !smmDailyHpHealthy(my_hp(),my_maxhp()) || my_mp()<30) return;
     if (my_inebriety()<=inebriety_limit() && !get_property("smm.IR.locketWhenSober").to_boolean()) {
         smmIRNote("Locket fights wait for the overdrunk pass after the nightcap (smm.IR.locketWhenSober=true to fight them now).");
         return;
