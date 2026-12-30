@@ -325,14 +325,19 @@ boolean smmIRDispatch(SmmIRWork work) {
     }
     if (work.kind=="garden") return smmIRGardenPointVisit(work);
     if (work.kind=="spade") {
-        if (to_location(get_property("lastAdventure"))!=work.zone || !smmIROpenItem($item[Archaeologist's Spade],1596)) return false;
+        if (!smmIRDigReady(work.zone,smmIRTurns()) || !smmIROpenItem($item[Archaeologist's Spade],1596)) return false;
         int before=get_property("_archSpadeDigs").to_int();
         string [int] options=available_choice_options();
-        if (!(options contains work.option)) { smmIRLeaveChoice(1596,4); return false; }
+        if (!(options contains work.option) || !smmIRDigReady(work.zone,smmIRTurns())) { smmIRLeaveChoice(1596,4); return false; }
+        // A choice refresh can undo Mafia's optimistic increment. Never retry
+        // an interrupted or unconfirmed submission, even on another route pass.
+        set_property("_smm.IR.digPending",true);
         run_choice(work.option);
         if (current_round()>0) run_combat();
         smmIRLeaveChoice(1596,4);
-        return get_property("_archSpadeDigs").to_int()>before && current_round()==0;
+        if (get_property("_archSpadeDigs").to_int()<=before || current_round()>0 || handling_choice()) return false;
+        set_property("_smm.IR.digPending",false);
+        return true;
     }
     if (work.kind=="baseball") {
         if (smmWearableAmount($item[Baseball Diamond])<1) return false;
@@ -442,6 +447,7 @@ SmmIRResult smmIRExecute(SmmIRWork work) {
     int turns=smmIRTurns(); int adv=my_adventures(); int meat=my_meat();
     int heads=item_amount($item[shrunken head])+equipped_amount($item[shrunken head]);
     int beaten=have_effect($effect[Beaten Up]);
+    int zoneTurns=work.zone==$location[none] ? 0 : work.zone.turns_spent;
     try {
         result.attempted=true;
         result.success=smmIRDispatch(work);
@@ -475,6 +481,7 @@ SmmIRResult smmIRExecute(SmmIRWork work) {
         smmIRSelectedLoss=0;
         if (result.turns>work.allowed_turns) abort("An expected free/bounded action spent extra turns; recorded the actual cost and stopped the route.");
     }
+    smmIRRecordDigZone(work,result.success,work.zone==$location[none] ? 0 : work.zone.turns_spent-zoneTurns,smmIRTurns());
     return result;
 }
 
@@ -523,7 +530,8 @@ string smmIRStateSignature() {
         +"|"+get_property("_seadentWaveZone")+"|"+my_garden_type()
         +"|"+(smmBaseballTeamCount(get_property("baseballTeam"))>=kSmmBaseballTeamSize);
     // The spade candidates are tied to the last adventured zone.
-    if (available_amount($item[Archaeologist's Spade])>0 && get_property("_archSpadeDigs").to_int()<11) value+="|"+get_property("lastAdventure");
+    if (available_amount($item[Archaeologist's Spade])>0 && get_property("_archSpadeDigs").to_int()<11)
+        value+="|"+get_property("lastAdventure")+"|"+smmIRDigReady(smmIRDigZone,smmIRTurns());
     foreach id, point in smmIRGarden value+="|"+id+":"+point.done+":"+point.reachable;
     // A later batch cannot reuse demand capacity or Museum tiers consumed by
     // an earlier worker. Count total non-case ownership, not inventory moves.
