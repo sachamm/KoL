@@ -1431,6 +1431,28 @@ void main() {
 		map_to_file(smmDJournal, smmDJournalArchiveFile(smmDTestEpoch));
 		string ep = smmDTestEpoch;
 
+		// #804: use a nonfaxable sentinel to exercise selection without a bot.
+		boolean [monster] faxMissing;
+		faxMissing[$monster[none]] = true;
+		clear(smmDTestProps);
+		smmDCLMapLoaded = false;
+		smmDCLTestMapFailures = 0;
+		smmDCLTestMapCalls = 0;
+		smmDSet("smm.daily.profile", "plan");
+		smmDSet("_smm.crimbo.mapEpoch", "yesterday");
+		smmDSet("_smm.crimbo.mapStatus", "ok");
+		smmCFaxTarget(faxMissing, "ask.fax");
+		check(smmDCLTestMapCalls == 0, "outside Crimbo the fax does not request a map");
+		smmDSet("_smm.test.crimboEventDay", "true");
+		smmDSet("smm.daily.task.crimbo.freekills", "off");
+		smmCFaxTarget(faxMissing, "ask.fax");
+		check(smmDCLTestMapCalls == 0, "no map for a disabled free-kill sweep");
+		smmDSet("smm.daily.task.crimbo.freekills", "on");
+		smmCFaxTarget(faxMissing, "ask.fax");
+		check(smmDCLTestMapCalls == 1 && smmCCrimboSweepActive(), "the first fax selection loads today's free-kill map before ask.crimbo");
+		smmDCLPreGarboMap("ask.crimbo");
+		check(smmDCLTestMapCalls == 1, "ask.crimbo reuses the fax map attempt");
+
 		// an event day whose map stays down through 3 tries
 		clear(smmDTestProps);
 		smmDCLMapLoaded = false;
@@ -1471,8 +1493,9 @@ void main() {
 		smmDTestProps["_smm.test.crimboEventDay"] = "true";
 		smmDCLTestMapFailures = 2;
 		smmDCLTestMapCalls = 0;
-		smmDCLPreGarboMap("ask.crimbo");
-		check(smmDCLTestMapCalls == 3 && smmDGet(kSmmDCLMapDownKey) == "" && smmDCLHasLiveMap(), "event day: the third try loads the map");
+		smmDSet("smm.daily.profile", "plan");
+		smmCFaxTarget(faxMissing, "completion.fax");
+		check(smmDCLTestMapCalls == 3 && smmDGet(kSmmDCLMapDownKey) == "" && smmDCLHasLiveMap() && smmCCrimboSweepActive(), "standalone fax on an event day: the third try loads the map");
 
 		// not an event day: one try and no hold (yesterday's map alone is not an event day)
 		clear(smmDTestProps);

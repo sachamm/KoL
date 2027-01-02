@@ -424,7 +424,7 @@ void main() {
 	check(smmCFaxTurnBlock("", 10000, 4500, 100, 100, false) == "", "turns, budget and HP all there: it may fight");
 	check(smmCFaxTurnBlock("today's 100 completion turns are spent", 10000, 4500, 100, 100, false).contains_text("completion turns"), "no completion turn left: no fax");
 	check(smmCFaxTurnBlock("", 4000, 4500, 100, 100, false).contains_text("dailyBudget"), "a budget below one turn: no fax");
-	check(smmCFaxTurnBlock("", 10000, 4500, 30, 100, false).contains_text("HP") && smmCFaxTurnBlock("", 10000, 4500, 100, 100, true).contains_text("HP"), "low HP or Beaten Up: no fax, so a faxed copy is never left for garbo to send back");
+	check(smmCFaxTurnBlock("", 10000, 4500, 30, 100, false).contains_text("HP") && smmCFaxTurnBlock("", 10000, 4500, 100, 100, true).contains_text("HP"), "low HP or Beaten Up blocks the fight even after an early fetch");
 	check(smmDCompletionFaxReady() != "" && smmDAskFaxReady() != "", "without a locket neither the question nor the fax is ready");
 	boolean [monster] lacks; lacks[$monster[fluffy bunny]] = true; lacks[$monster[spooky vampire]] = true; lacks[$monster[none]] = true;
 	boolean [monster] near; near[$monster[fluffy bunny]] = true;
@@ -434,22 +434,37 @@ void main() {
 	lacks[$monster[fluffy bunny]] = true;
 	cands = smmCFaxCandidates(lacks, none2);
 	check(count(cands) == 2 && cands[0].to_int() < cands[1].to_int(), "fax candidates come lowest id first");
-	check(smmCFaxRefusal("Knob Goblin Embezzler", $monster[Knob Goblin Embezzler]) == "" && smmCFaxRefusal("knob goblin embezzler", $monster[Knob Goblin Embezzler]) == "", "the monster allowed at the start may be asked for");
-	check(smmCFaxRefusal("no", $monster[Knob Goblin Embezzler]) != "" && smmCFaxRefusal("none", $monster[Knob Goblin Embezzler]) != "" && smmCFaxRefusal("", $monster[Knob Goblin Embezzler]) != "", "no, no target and no answer all hold the fax");
-	check(smmCFaxRefusal("Knob Goblin Embezzler", $monster[fluffy bunny]) != "", "a different target than the one allowed holds the fax");
-	// #166: visit_url() never sends a chat request, so the answers come from
-	// KoLmafia's chat through chatbotScript, by kind and without words or names.
+	// #804: a saved answer can never start a second conversation.
+	SmmDTask askFax = smmDTasks[smmDTaskIndex["ask.fax"]];
+	check(askFax.phase == 0 && !askFax.spends_turns && askFax.nobuy, "the immediate switch runs before the diet and spends no turn");
+	foreach answer in $strings[no, none, spooky vampire] {
+		smmDSet(kSmmCFaxAllowedKey, answer);
+		check(smmDAskFaxReady().contains_text("already asked"), "no replay of " + answer);
+	}
+	smmDSet(kSmmCFaxAllowedKey, "");
+	foreach mode in $strings[off, dry] {
+		smmDSet("smm.daily.task.completion.fax", mode);
+		check(smmDAskFaxReady().contains_text("completion.fax"), mode + " fight blocks an early switch");
+	}
+	smmDSet("smm.daily.task.completion.fax", "");
+	smmDSet("smm.daily.completionTurns", "0");
+	check(smmDAskFaxReady().contains_text("completionTurns"), "zero completion turns blocks the switch before asking");
+	smmDSet("smm.daily.completionTurns", "");
+
 	check(smmCChatKind("TQuilla", "Hi all, may I change it?", "/clan", "Tquilla") == "echo" && smmCChatKind("Lord_Kobel", "x", "/clan", "lord kobel") == "echo", "our own clan line is the echo, whatever the case or underscores");
 	check(smmCChatKind("Pal", "sure", "/clan", "Tquilla") == "ok" && smmCChatKind("Pal", "<span style='color:red'>go ahead!</span>", "/clan", "Tquilla") == "ok", "a clear yes, chat effects and all");
-	check(smmCChatKind("Pal", "no, I&#39;m using it", "/clan", "Tquilla") == "hold" && smmCChatKind("Pal", "", "/clan", "Tquilla") == "hold", "anything else in clan chat holds");
-	check(smmCChatKind("Pal", "ok", "", "Tquilla") == "private" && smmCChatKind("Tquilla", "ok", "", "Tquilla") == "other", "a private message to us holds, even an ok");
+	check(smmCChatKind("Pal", "no, I&#39;m using it", "/clan", "Tquilla") == "hold" && smmCChatKind("Pal", "", "/clan", "Tquilla") == "hold", "anything else in clan chat needs a decision");
+	check(smmCChatKind("Pal", "ok", "", "Tquilla") == "private" && smmCChatKind("Tquilla", "ok", "", "Tquilla") == "other", "a private message to us needs a decision, even an ok");
 	check(smmCChatKind("Pal", "lol", "/hobopolis", "Tquilla") == "other" && smmCChatKind("", "Pal logged on.", "Events", "Tquilla") == "event", "other channels and events are not answers");
 	check(smmCChatKind("", "<font color=gray>" + kSmmCChatTest + "</font>", "Events", "Tquilla") == "test", "our own test event is told apart");
 	check(smmCChatKind("", "<b>stop</b>", "/clan", "Tquilla") == "unreadable", "a clan line without a sender is unreadable");
 	check(smmCChatKind("", "[clan] Pal: hmm", "Events", "Tquilla") == "unreadable", "a clan line KoLmafia could not take apart is unreadable");
-	check(smmCFaxVerdict("on|echo") == "" && smmCFaxVerdict("on|event|echo|ok|other") == "", "our question seen and no objection: the fax may change");
-	check(smmCFaxVerdict("on") != "" && smmCFaxVerdict("") != "" && smmCFaxVerdict("on|ok|event") != "", "without our own question the fax stays, whatever else was heard");
-	foreach kind in $strings[hold, private, unreadable] check(smmCFaxVerdict("on|echo|ok|" + kind) != "", kind + " holds the fax");
+	check(smmCFaxDeliveryBlock("on|echo") == "" && smmCFaxObjection("on|event|echo|ok|other") == "" && smmCFaxObjection("on|echo") == "", "silence or clear assent needs no cancellation prompt");
+	foreach kind in $strings[hold, private, unreadable] {
+		string replies = "on|echo|ok|" + kind;
+		check(smmCFaxDeliveryBlock(replies) == "" && smmCFaxObjection(replies) != "", kind + " keeps listening and asks the player");
+		check(smmCFaxDeliveryBlock("on|ok|" + kind) != "", "a missing echo still blocks even with " + kind);
+	}
 	check(smmCChatBlock(true, 9, true) == "", "the hook works and KoL lists us: chat can be read");
 	check(smmCChatBlock(false, 9, true).contains_text("smmFaxChat.ash") && smmCChatBlock(true, 0, false).contains_text("no list") && smmCChatBlock(true, 9, false).contains_text("/listen clan"), "each way chat cannot be read says so, and nothing is asked");
 	check(!smmCChatAgrees("ok &amp; thanks") && !smmCChatAgrees("&quot;ok&quot;") && smmCChatAgrees("go ahead!") && smmCChatAgrees("No problem") && !smmCChatAgrees("no") && !smmCChatAgrees("nope"), "what counts as a clear ok");
@@ -926,7 +941,7 @@ void main() {
 	check(smmCPeridotUsed(166, "158,166") && !smmCPeridotUsed(16, "158,166") && !smmCPeridotUsed(166, ""), "the Peridot works once a zone each day");
 	check(!smmCPeridotZone(sewers) && !smmCPeridotReady(sewers), "without a Peridot there is no pick");
 
-	// The fax as the last resort: hardest first, the allowed target kept, none
+	// The fax as the last resort: hardest first, none
 	check(smmCZoneHardness("The Cannon Museum", "PastEvents", "Removed", false) == 3 && smmCZoneHardness("The Mall of Loathing, 28 Days Later", "WhiteWed", "PastEvents", false) == 3 && smmCZoneHardness("Easter Island", "Holiday Islands", "Crimbo24", false) == 3, "zones that are gone are hardest");
 	check(smmCZoneHardness("Investigating a Plaintive Telegram", "LT&T", "Town", false) == 2, "a closed zone comes next");
 	check(smmCZoneHardness("The Primordial Stew", "Twitch", "Town", false) == 1 && smmCZoneHardness("Ye Olde Medievale Villagee", "Rumpelstiltskin's Home For Children", "Grimstone", false) == 1 && smmCZoneHardness("Noob Cave", "Mountain", "Mountain", true) == 1, "a checked, cheap to open or open zone is easiest");
@@ -941,12 +956,10 @@ void main() {
 	// #596: garden.open photographs the rose monsters for free.
 	check(count(smmCGardenFoes(true, true)) == 5 && (smmCGardenFoes(true, true) contains $monster[rose garden gnome]), "with the rose and the route on, the fax leaves the five rose monsters alone");
 	check(count(smmCGardenFoes(false, true)) == 0 && count(smmCGardenFoes(true, false)) == 0, "without the rose or the route, the fax may still get them");
-	check(smmCFaxAllowedOf(ranked, "Buzzard") == $monster[buzzard], "the monster allowed at the start stays the target while it is a candidate");
-	check(smmCFaxAllowedOf(ranked, "fluffy bunny") == $monster[none] && smmCFaxAllowedOf(ranked, "no") == $monster[none] && smmCFaxAllowedOf(ranked, "") == $monster[none], "and nothing else is");
 	int [monster] real = smmCHardness(wantFax);
 	check(real[$monster[zombie apathetic lizardman]] == 3 && real[$monster[buzzard]] == 2 && real[$monster[sewer gator]] == 1, "hardness read from KoLmafia's own zone list");
 	boolean [monster] nothingMissing;
-	check(smmCFaxTarget(nothingMissing, "") == $monster[none], "nothing missing: no fax target");
+	check(smmCFaxTarget(nothingMissing, "ask.fax") == $monster[none], "nothing missing: no fax target");
 
 	// #648 (workshed plan follow-up 10): the Choir demons and the locket's refusal list
 	check(count(kSmmChoirDemons) == 7, "seven Choir demons");

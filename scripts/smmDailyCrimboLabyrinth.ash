@@ -1555,7 +1555,7 @@ boolean smmDCLHasLiveMap() {
 }
 
 // Plan v5 2.6 (#471): "guard tower standing: <title> at X,Y" in the journal and
-// in red, at the first map load (ask.crimbo or garbo) and at the end of
+// in red, at the first map load (fax, ask.crimbo or garbo) and at the end of
 // crimbo.labyrinth; the list is kept in _smm.crimbo.guardTowers. Read-only.
 void smmDCLReportTowers(string who) {
 	if (!smmDCLHasLiveMap()) return;
@@ -1599,6 +1599,9 @@ boolean smmDCLRefreshMapOnce() {
 			return false;
 		}
 		smmDCLMapLoaded = true;
+		// Match the successful feed's preferences, also read by fax selection.
+		smmDSet("_smm.crimbo.mapEpoch", smmDEpoch());
+		smmDSet("_smm.crimbo.mapStatus", "ok");
 		return true;
 	}
 	return smmDCLRefreshMap(false);
@@ -1621,7 +1624,7 @@ boolean smmDCLMapDownNow() {
 	return smmDCLMapDownFrom(smmDGet(kSmmDCLMapDownKey), smmDEpoch(), smmDCLHasLiveMap());
 }
 
-// The first map load of the day, before garbo (ask.crimbo, or garbo itself).
+// The first map load of the day, shared by the fax tasks, ask.crimbo and garbo.
 void smmDCLPreGarboMap(string who) {
 	string epoch = smmDEpoch();
 	if (smmDGet("_smm.crimbo.mapAttemptEpoch") == epoch) return;
