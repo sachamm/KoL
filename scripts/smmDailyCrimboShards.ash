@@ -312,6 +312,7 @@ string smmDCSHIo(string op, string arg) {
 		case "pickmall": return smmDCPickaxeMall().to_string();
 		case "pickcap": return pickaxe == $item[none] ? "0" : smmPriceCap(smmSpendAveragePrice(pickaxe)).to_string();
 		case "meat": return my_meat().to_string();
+		case "sharedspent": return smmSpendSpent().to_string();
 		case "meatreserve": return max(smmDSettingInt("meatReserve"), smmSpendMeatReserve()).to_string();
 		case "fenced": return (get_property("smm.daily.buyFence") != "").to_string();
 		case "dryrun": return smmSpendDryRun().to_string();
@@ -508,6 +509,31 @@ int smmDCSHOwnedSparesNow() {
 	return smmDCSHOwnedSparePickaxesFrom(smmDCSHIoInt("pickinv"), smmDCSHIoInt("pickspare"), ladderHeld);
 }
 
+record SmmDCSHRunState {
+	int needed;
+	int digsLeft;
+	int digCount;
+	int gained;
+	boolean halted;
+	boolean digBlocked;
+	string haltWhy;
+};
+
+// Execute at least `minDigs` digs and continue draining any unreserved spare
+// pickaxes in inventory (including +11/+111 pickaxe jackpots) before returning.
+void smmDCSHDrain(SmmDCSHRunState st, SmmDCSHDigSpot [int] spots, int target, string label, int minDigs) {
+	int d = 0;
+	while (!st.halted && !st.digBlocked && st.needed > 0 && st.digsLeft > 0
+			&& (d < minDigs || smmDCSHOwnedSparesNow() > 0)) {
+		SmmDCSHDigOutcome res = smmDCSHDigOne(spots);
+		if (res.halted) { st.halted = true; st.digBlocked = true; st.haltWhy = res.reason; break; }
+		if (!res.ok) { st.digBlocked = true; smmDCSHNote(label + " dig stopped: " + res.reason); break; }
+		st.digCount += 1; st.digsLeft -= 1; st.gained += res.shardsGained; d += 1;
+		smmDCSHDepositHeldShards();
+		st.needed = smmDCSHShardsStillNeeded(target);
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Task callbacks
 
@@ -582,29 +608,20 @@ void smmDCSHRun() {
 	int ownedSpares = smmDCSHOwnedSparesNow();
 	int mallPrice = smmDCSHIoInt("pickmall");
 	int mallCap = smmDCSHIoInt("pickcap");
-	int digCountRun = 0;
-	int gainedRun = 0;
 	int spentRun = 0;
-	boolean halted = false;
-	boolean digBlocked = false;
-	string haltWhy = "";
+	SmmDCSHRunState st;
+	st.needed = needed;
+	st.digsLeft = digsLeft;
 
 	// --- Tier 0: Owned spare pickaxes ---
-	int tier0Use = min(needed, min(ownedSpares, digsLeft));
+	int tier0Use = min(st.needed, min(ownedSpares, st.digsLeft));
 	if (tier0Use > 0) {
 		if (!act) {
 			smmDCSHNote("report Tier 0: would dig " + tier0Use + " owned spare pickaxe(s)");
-			needed = max(0, needed - tier0Use);
-			digsLeft = max(0, digsLeft - tier0Use);
+			st.needed = max(0, st.needed - tier0Use);
+			st.digsLeft = max(0, st.digsLeft - tier0Use);
 		} else {
-			while (!halted && !digBlocked && needed > 0 && digsLeft > 0 && smmDCSHOwnedSparesNow() > 0) {
-				SmmDCSHDigOutcome res = smmDCSHDigOne(spots);
-				if (res.halted) { halted = true; digBlocked = true; haltWhy = res.reason; break; }
-				if (!res.ok) { digBlocked = true; smmDCSHNote("Tier 0 dig stopped: " + res.reason); break; }
-				digCountRun += 1; digsLeft -= 1; gainedRun += res.shardsGained;
-				smmDCSHDepositHeldShards();
-				needed = smmDCSHShardsStillNeeded(target);
-			}
+			smmDCSHDrain(st, spots, target, "Tier 0", 0);
 		}
 	}
 
@@ -614,11 +631,8 @@ void smmDCSHRun() {
 	boolean started = smmDCSHIo("spendstarted") == "true";
 	boolean canSpend = !fenced && !dryRun && started;
 
-	// --- Tier 1: A Demonic Store ROW1794-1798 (1,000 elemental gems -> 1 pickaxe) ---
-	// Enforces the unconditional 1-gem-exchange-per-day ceiling across all tasks
-	// and manual uses (#750), writes kSmmPXGemPendingKey quarantine before the
-	// request, verifies inventory refresh, and updates shared gem-exchange counters.
-	if (!halted && !digBlocked && needed > 0 && digsLeft > 0
+	// --- Tier 1: A Demonic Store ROW1794-1798 (1,000 elemental gems -> 1 pickaxe, 1/day #750) ---
+	if (!st.halted && !st.digBlocked && st.needed > 0 && st.digsLeft > 0
 			&& smmDCSHNextSpotFrom(spots, smmDGet(kSmmDCSHTriedSpotsKey)).pos != ""
 			&& smmDCSHIo("storeopen") == "true") {
 		string gemHistBlock = smmDGet(kSmmPXGemStopKey) != ""
@@ -639,7 +653,7 @@ void smmDCSHRun() {
 				smmDGet(kSmmDCSHGemRowsDoneKey), mallPrice);
 			string shopHtml = count(gemOpts) > 0 ? smmDCSHIo("demonicshop") : "";
 			foreach i, opt in gemOpts {
-				if (halted || needed <= 0 || digsLeft <= 0) break;
+				if (st.halted || st.needed <= 0 || st.digsLeft <= 0) break;
 				string descId = smmDCSHIo("gemdescid", opt.gem);
 				if (!smmPXGemRowOkFrom(shopHtml, opt.rowId, opt.gem, descId)) continue;
 				if (opt.cashCost > budgetLeft) continue;
@@ -647,16 +661,17 @@ void smmDCSHRun() {
 				if (!act) {
 					smmDCSHNote("report Tier 1: would craft 1 pickaxe via ROW" + opt.rowId + " (" + opt.gem
 						+ ", spare " + opt.spareGems + ", buy " + opt.gemsToBuy + ", est cost " + opt.unitCost + ", cash " + opt.cashCost + "; max 1/day #750) and dig");
-					needed = max(0, needed - 1);
-					digsLeft = max(0, digsLeft - 1);
+					st.needed = max(0, st.needed - 1);
+					st.digsLeft = max(0, st.digsLeft - 1);
 					budgetLeft = max(0, budgetLeft - opt.cashCost);
-					break; // unconditional 1/day ceiling (#750)
+					break;
 				}
 				int meatBefore = smmDCSHIoInt("meat");
+				int sharedBefore = smmDCSHIoInt("sharedspent");
 				boolean gemReady = true;
 				if (opt.gemsToBuy > 0) {
 					int gotG = smmDCSHIoInt("buygems", opt.gem + "|" + opt.gemsToBuy + "|" + gemLim[opt.gem] + "|" + budgetLeft + "|" + reserve);
-					int paidG = max(0, meatBefore - smmDCSHIoInt("meat"));
+					int paidG = max(max(0, meatBefore - smmDCSHIoInt("meat")), max(0, smmDCSHIoInt("sharedspent") - sharedBefore));
 					spentRun += paidG;
 					budgetLeft = max(0, budgetLeft - paidG);
 					smmDSet(kSmmDCSHSpentKey, (smmDGet(kSmmDCSHSpentKey).to_int() + paidG).to_string());
@@ -676,15 +691,15 @@ void smmDCSHRun() {
 					max(0, smmDGet(kSmmDCPUnlistedKey).to_int()), prevMadeRaw);
 				smmDSet(kSmmPXGemPendingKey, pendingRec);
 				if (smmDGet(kSmmPXGemPendingKey) != pendingRec) {
-					halted = true;
-					haltWhy = "Tier 1 pending quarantine record not verified; no exchange sent";
+					st.halted = true;
+					st.haltWhy = "Tier 1 pending quarantine record not verified; no exchange sent";
 					break;
 				}
 				string resp = smmDCSHIo("craftgemrow", opt.rowId.to_string());
 				if (smmDCSHIo("refreshinv") != "true") {
 					smmDSet(kSmmPXGemStopKey, "inventory refresh incomplete after crimbo.shards ROW" + opt.rowId);
-					halted = true;
-					haltWhy = "Tier 1 inventory refresh incomplete after ROW" + opt.rowId + "; reconcile smm.crimbo.gemPickaxePending";
+					st.halted = true;
+					st.haltWhy = "Tier 1 inventory refresh incomplete after ROW" + opt.rowId + "; reconcile smm.crimbo.gemPickaxePending";
 					break;
 				}
 				int pickAfter = smmDCSHIoInt("pickinv");
@@ -697,21 +712,8 @@ void smmDCSHRun() {
 					smmDSet(kSmmDCSHGemRowsDoneKey, smmDCSHRowDoneAdd(smmDGet(kSmmDCSHGemRowsDoneKey), opt.rowId));
 					smmDSet(kSmmPXGemPendingKey, "");
 					smmDCSHNote("Tier 1: crafted 1 pickaxe via ROW" + opt.rowId + " (" + opt.gem + ")");
-					SmmDCSHDigOutcome res = smmDCSHDigOne(spots);
-					if (res.halted) { halted = true; digBlocked = true; haltWhy = res.reason; break; }
-					if (!res.ok) { digBlocked = true; smmDCSHNote("Tier 1 dig stopped: " + res.reason); break; }
-					digCountRun += 1; digsLeft -= 1; gainedRun += res.shardsGained;
-					smmDCSHDepositHeldShards();
-					needed = smmDCSHShardsStillNeeded(target);
-					while (!halted && !digBlocked && needed > 0 && digsLeft > 0 && smmDCSHOwnedSparesNow() > 0) {
-						SmmDCSHDigOutcome jRes = smmDCSHDigOne(spots);
-						if (jRes.halted) { halted = true; digBlocked = true; haltWhy = jRes.reason; break; }
-						if (!jRes.ok) { digBlocked = true; smmDCSHNote("Tier 1 jackpot dig stopped: " + jRes.reason); break; }
-						digCountRun += 1; digsLeft -= 1; gainedRun += jRes.shardsGained;
-						smmDCSHDepositHeldShards();
-						needed = smmDCSHShardsStillNeeded(target);
-					}
-					break; // unconditional 1/day ceiling (#750)
+					smmDCSHDrain(st, spots, target, "Tier 1", 1);
+					break;
 				} else if (pickAfter == pickBefore && gemAfter == gemBefore && meatTxAfter == meatTxBefore
 						&& !create_matcher("(?i)You acquire", resp).find()) {
 					smmDSet(kSmmDCSHGemRowsDoneKey, smmDCSHRowDoneAdd(smmDGet(kSmmDCSHGemRowsDoneKey), opt.rowId));
@@ -721,8 +723,8 @@ void smmDCSHRun() {
 					break;
 				} else {
 					smmDSet(kSmmPXGemStopKey, "unexpected Tier 1 delta on ROW" + opt.rowId);
-					halted = true;
-					haltWhy = "unexpected Tier 1 delta on ROW" + opt.rowId + " (pick " + pickBefore + "->" + pickAfter + ", gem " + gemBefore + "->" + gemAfter + "); reconcile smm.crimbo.gemPickaxePending";
+					st.halted = true;
+					st.haltWhy = "unexpected Tier 1 delta on ROW" + opt.rowId + " (pick " + pickBefore + "->" + pickAfter + ", gem " + gemBefore + "->" + gemAfter + "); reconcile smm.crimbo.gemPickaxePending";
 					break;
 				}
 			}
@@ -730,7 +732,7 @@ void smmDCSHRun() {
 	}
 
 	// --- Tier 2: Uncle P's Antiques ROW1761 (-5% discount pants + -10% coupon, strictly < Mall price) ---
-	if (!halted && !digBlocked && needed > 0 && digsLeft > 0 && budgetLeft > 0 && mallPrice > 0
+	if (!st.halted && !st.digBlocked && st.needed > 0 && st.digsLeft > 0 && budgetLeft > 0 && mallPrice > 0
 			&& smmDCSHNextSpotFrom(spots, smmDGet(kSmmDCSHTriedSpotsKey)).pos != "" && (canSpend || !act)) {
 		string discountPants = smmDCSHIo("discountpants");
 		string prevPants = "";
@@ -755,19 +757,9 @@ void smmDCSHRun() {
 				int plainVilla = blackDay ? min(kSmmDCPVillaFull, page.villa + kSmmDCPCouponVilla) : page.villa;
 				int reportMeat = smmDCSHIoInt("meat");
 				int tries = 0;
-				while (!halted && !digBlocked && needed > 0 && digsLeft > 0 && tries < kSmmDCPMaxRungs
+				while (!st.halted && !st.digBlocked && st.needed > 0 && st.digsLeft > 0 && tries < kSmmDCPMaxRungs
 						&& smmDCSHNextSpotFrom(spots, smmDGet(kSmmDCSHTriedSpotsKey)).pos != "") {
-					if (act && smmDCSHOwnedSparesNow() > 0) {
-						while (!halted && !digBlocked && needed > 0 && digsLeft > 0 && smmDCSHOwnedSparesNow() > 0) {
-							SmmDCSHDigOutcome jRes = smmDCSHDigOne(spots);
-							if (jRes.halted) { halted = true; digBlocked = true; haltWhy = jRes.reason; break; }
-							if (!jRes.ok) { digBlocked = true; smmDCSHNote("Tier 2 spare/jackpot dig stopped: " + jRes.reason); break; }
-							digCountRun += 1; digsLeft -= 1; gainedRun += jRes.shardsGained;
-							smmDCSHDepositHeldShards();
-							needed = smmDCSHShardsStillNeeded(target);
-						}
-						continue;
-					}
+					if (act && smmDCSHOwnedSparesNow() > 0) { smmDCSHDrain(st, spots, target, "Tier 2", 0); continue; }
 					tries += 1;
 					if (!smmDCSHUnclePRungWorthFrom(page.price, page.full, page.villa, blackDay, couponsOff, couponPrice, mallPrice)) break;
 					boolean wantCoupon = smmDCSHUseCouponForRungFrom(blackDay, couponsOff, couponPrice, page.full, page.villa);
@@ -782,8 +774,8 @@ void smmDCSHRun() {
 							+ (wantCoupon ? " with coupon" : "") + " and dig");
 						reportMeat -= eff;
 						budgetLeft = max(0, budgetLeft - eff);
-						needed = max(0, needed - 1);
-						digsLeft = max(0, digsLeft - 1);
+						st.needed = max(0, st.needed - 1);
+						st.digsLeft = max(0, st.digsLeft - 1);
 						blackDay = false;
 						page.full += kSmmDCPStep;
 						page.rung += 1;
@@ -804,7 +796,7 @@ void smmDCSHRun() {
 						if (!chk.ok) {
 							couponsOff = true;
 							smmDCSHNote("Tier 2 coupon skipped: " + chk.reason);
-							if (chk.stop) { halted = true; haltWhy = "Uncle P coupon check failed: " + chk.reason; break; }
+							if (chk.stop) { st.halted = true; st.haltWhy = "Uncle P coupon check failed: " + chk.reason; break; }
 							continue;
 						}
 						spentRun += chk.paid;
@@ -813,7 +805,7 @@ void smmDCSHRun() {
 						smmDCSHIo("couponuse");
 						page = smmDCPParsePage(smmDCSHIo("unclepshop"));
 						blackDay = smmDCSHIo("blackday") == "true";
-						if (!page.ok) { halted = true; haltWhy = "Uncle P page invalid after coupon: " + page.problem; break; }
+						if (!page.ok) { st.halted = true; st.haltWhy = "Uncle P page invalid after coupon: " + page.problem; break; }
 					}
 					if (page.buyDisabled || page.price >= mallPrice || page.price > budgetLeft || smmDCSHIoInt("meat") - page.price < reserve) break;
 					int mBefore = smmDCSHIoInt("meat");
@@ -831,15 +823,10 @@ void smmDCSHRun() {
 					SmmDCPPage after = smmDCPParsePage(smmDCSHIo("unclepshop"));
 					blackDay = smmDCSHIo("blackday") == "true";
 					string prob = smmDCPAfterBuyProblem(page.price, mBefore, mAfter, spentMsg, pBefore, pAfter, page.full, after);
-					if (prob != "") { halted = true; haltWhy = "Uncle P pickaxe purchase check failed: " + prob; break; }
+					if (prob != "") { st.halted = true; st.haltWhy = "Uncle P pickaxe purchase check failed: " + prob; break; }
 					smmDCSHNote("Tier 2: bought 1 Uncle P pickaxe for " + paid + " (mall " + mallPrice + ")");
 					page = after;
-					SmmDCSHDigOutcome res = smmDCSHDigOne(spots);
-					if (res.halted) { halted = true; digBlocked = true; haltWhy = res.reason; break; }
-					if (!res.ok) { digBlocked = true; smmDCSHNote("Tier 2 dig stopped: " + res.reason); break; }
-					digCountRun += 1; digsLeft -= 1; gainedRun += res.shardsGained;
-					smmDCSHDepositHeldShards();
-					needed = smmDCSHShardsStillNeeded(target);
+					smmDCSHDrain(st, spots, target, "Tier 2", 1);
 				}
 			}
 		} finally {
@@ -851,25 +838,14 @@ void smmDCSHRun() {
 	}
 
 	// --- Tier 3: Mall pickaxes in small batches (ONLY on final day / notice / explicit opt-in) ---
-	if (!halted && !digBlocked && needed > 0 && digsLeft > 0 && budgetLeft > 0 && mallAllowed && mallCap > 0 && (canSpend || !act)) {
+	if (!st.halted && !st.digBlocked && st.needed > 0 && st.digsLeft > 0 && budgetLeft > 0 && mallAllowed && mallCap > 0 && (canSpend || !act)) {
 		int reportMeat = smmDCSHIoInt("meat");
-		while (!halted && !digBlocked && needed > 0 && digsLeft > 0
+		while (!st.halted && !st.digBlocked && st.needed > 0 && st.digsLeft > 0
 				&& smmDCSHNextSpotFrom(spots, smmDGet(kSmmDCSHTriedSpotsKey)).pos != "") {
-			if (act && smmDCSHOwnedSparesNow() > 0) {
-				while (!halted && !digBlocked && needed > 0 && digsLeft > 0 && smmDCSHOwnedSparesNow() > 0) {
-					SmmDCSHDigOutcome jRes = smmDCSHDigOne(spots);
-					if (jRes.halted) { halted = true; digBlocked = true; haltWhy = jRes.reason; break; }
-					if (!jRes.ok) { digBlocked = true; smmDCSHNote("Tier 3 spare/jackpot dig stopped: " + jRes.reason); break; }
-					digCountRun += 1; digsLeft -= 1; gainedRun += jRes.shardsGained;
-					smmDCSHDepositHeldShards();
-					needed = smmDCSHShardsStillNeeded(target);
-				}
-				continue;
-			}
+			if (act && smmDCSHOwnedSparesNow() > 0) { smmDCSHDrain(st, spots, target, "Tier 3", 0); continue; }
 			if (budgetLeft < mallCap) break;
-			// Before any dig has succeeded today, probe with 1 pickaxe so stale frontier spots never waste a full batch.
-			int effectiveBatch = (act && digsDone + digCountRun == 0) ? 1 : batchSize;
-			int wantBatch = min(effectiveBatch, min(needed, digsLeft));
+			int effectiveBatch = (act && digsDone + st.digCount == 0) ? 1 : batchSize;
+			int wantBatch = min(effectiveBatch, min(st.needed, st.digsLeft));
 			int cashBatch = max(0, (act ? smmDCSHIoInt("meat") : reportMeat) - reserve) / mallCap;
 			int budBatch = budgetLeft / mallCap;
 			int buyNow = min(wantBatch, min(cashBatch, budBatch));
@@ -879,13 +855,14 @@ void smmDCSHRun() {
 				smmDCSHNote("report Tier 3: would buy batch of " + buyNow + " Mall pickaxe(s) at up to " + mallCap + " each (~" + estBatch + ") and dig immediately");
 				reportMeat -= estBatch;
 				budgetLeft = max(0, budgetLeft - estBatch);
-				needed = max(0, needed - buyNow);
-				digsLeft = max(0, digsLeft - buyNow);
+				st.needed = max(0, st.needed - buyNow);
+				st.digsLeft = max(0, st.digsLeft - buyNow);
 				continue;
 			}
 			int mBefore = smmDCSHIoInt("meat");
+			int sharedBefore = smmDCSHIoInt("sharedspent");
 			int got = smmDCSHIoInt("buymallpickaxe", buyNow + "|" + mallCap + "|" + budgetLeft + "|" + reserve);
-			int paid = max(0, mBefore - smmDCSHIoInt("meat"));
+			int paid = max(max(0, mBefore - smmDCSHIoInt("meat")), max(0, smmDCSHIoInt("sharedspent") - sharedBefore));
 			spentRun += paid;
 			budgetLeft = max(0, budgetLeft - paid);
 			smmDSet(kSmmDCSHSpentKey, (smmDGet(kSmmDCSHSpentKey).to_int() + paid).to_string());
@@ -894,27 +871,19 @@ void smmDCSHRun() {
 				break;
 			}
 			smmDCSHNote("Tier 3: bought " + got + " Mall pickaxe(s) for " + paid + "; digging immediately");
-			int d = 0;
-			while ((d < got || smmDCSHOwnedSparesNow() > 0) && needed > 0 && digsLeft > 0) {
-				SmmDCSHDigOutcome res = smmDCSHDigOne(spots);
-				if (res.halted) { halted = true; digBlocked = true; haltWhy = res.reason; break; }
-				if (!res.ok) { digBlocked = true; smmDCSHNote("Tier 3 dig stopped: " + res.reason); break; }
-				digCountRun += 1; digsLeft -= 1; gainedRun += res.shardsGained; d += 1;
-				smmDCSHDepositHeldShards();
-				needed = smmDCSHShardsStillNeeded(target);
-			}
+			smmDCSHDrain(st, spots, target, "Tier 3", got);
 		}
 	}
 
-	if (halted) smmDCSHAlert(haltWhy);
+	if (st.halted) smmDCSHAlert(st.haltWhy);
 	int finalDisp = smmDCSHIoInt("sharddisplay");
 	string summary = "crimbo.shards [" + mode + "]: case " + finalDisp + "/" + target
 		+ " (top10 " + tenth + " + buffer " + smmDSettingInt("crimboShardBuffer") + ")"
-		+ (act ? "; dug " + digCountRun + ", gained " + gainedRun + " shard(s), spent " + spentRun : "; remaining gap " + needed + (mallAllowed ? " (Mall tier allowed)" : " (Mall tier waits for final day/notice)"))
-		+ (halted ? "; HALTED: " + haltWhy : "");
+		+ (act ? "; dug " + st.digCount + ", gained " + st.gained + " shard(s), spent " + spentRun : "; remaining gap " + st.needed + (mallAllowed ? " (Mall tier allowed)" : " (Mall tier waits for final day/notice)"))
+		+ (st.halted ? "; HALTED: " + st.haltWhy : "");
 	smmDSet(kSmmDCSHReportKey, summary);
 	smmDCSHNote(summary);
-	if (!smmDTestMode) print("smmDaily: " + summary, halted ? "red" : "blue");
+	if (!smmDTestMode) print("smmDaily: " + summary, st.halted ? "red" : "blue");
 }
 
 // ---------------------------------------------------------------------------

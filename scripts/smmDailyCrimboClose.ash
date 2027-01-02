@@ -380,7 +380,8 @@ int smmDCCTopUpItemTarget(string task, string name, int target, string passLabel
 	boolean makeFirst = storeCanCraft && (itemMall <= 0 || smmDCCraftBeatsMall(gemCount, gemOpp, itemMall));
 	int reserve = max(smmDSettingInt("meatReserve"), smmSpendMeatReserve());
 	// Can we buy gems at verified Pricegun cap to craft cheaper than buying the item in the Mall?
-	boolean craftFromBoughtGems = storeCanCraft && gemLimit > 0 && (limitEach <= 0 || smmDCCTopUpCostFrom(gemCount, gemLimit) < (itemMall > 0 ? min(itemMall, limitEach) : limitEach));
+	boolean mallBuyable = limitEach > 0 && (itemMall <= 0 || itemMall <= limitEach);
+	boolean craftFromBoughtGems = storeCanCraft && gemLimit > 0 && (!mallBuyable || smmDCCTopUpCostFrom(gemCount, gemLimit) < (itemMall > 0 ? itemMall : limitEach));
 	int effectiveUnitLimit = craftFromBoughtGems ? smmDCCTopUpCostFrom(gemCount, gemLimit) : limitEach;
 	int buyable = smmDCCBuyableFrom(ceilingLeft, effectiveUnitLimit);
 	int depositable = smmDCCDepositableNow(it, name);
@@ -692,7 +693,8 @@ void smmDCCBuyList(string task, SmmDCCPhase p) {
 		item rowItem = smmDCItem(r.name);
 		string line = smmDCCBuyLineFrom(r) + (r.name == "Hellish tattoo" && r.want > 0 ? " (the run cannot see a tattoo already unlocked: check it before setting a ceiling)" : "")
 			+ (rowItem != $item[none] && shop_amount(rowItem) > 0 && r.name != "chicken vapor" ? "; " + shop_amount(rowItem) + " in the store for sale (take one down by hand to keep it)" : "");
-		if (r.buy <= 0 || mode != "act") {
+		boolean canCraftCheck = mode == "act" && p.finalOn && r.want > 0 && r.ceiling > 0 && smmDCCRowGemCount(r.name) > 0;
+		if ((r.buy <= 0 && !canCraftCheck) || mode != "act") {
 			total += r.buy * r.price;
 			smmDLog(task, "NOTE", line);
 			continue;
@@ -713,7 +715,7 @@ void smmDCCBuyList(string task, SmmDCCPhase p) {
 		item rowGem = smmDCItem(smmDCCRowGem(r.name));
 		int rowGemCount = smmDCCRowGemCount(r.name);
 		coinmaster store = "A Demonic Store".to_coinmaster();
-		boolean recipeOk = rowGem != $item[none] && rowGemCount > 0 && r.buy == 1
+		boolean recipeOk = rowGem != $item[none] && rowGemCount > 0 && r.want == 1
 			&& !smmPXGemPendingBlocksItem(smmDGet(kSmmPXGemPendingKey), rowGem.name)
 			&& smmDCCStoreRecipeMatches(store, it, rowGem, rowGemCount);
 		int gemBuyLimit = (recipeOk && smmSpendBuyBlock(rowGem) == "") ? smmPriceCap(smmSpendAveragePrice(rowGem)) : 0;
@@ -741,6 +743,11 @@ void smmDCCBuyList(string task, SmmDCCPhase p) {
 			smmDLog(task, "NOTE", line + ": crafted " + got + " via " + rowGemCount + " " + rowGem.name + " (bought " + craftPlan.gemsToBuy + " gems) for " + rowSpent
 				+ (r.name.contains_text("sinner") && got > 0 ? " (use it by hand to get the familiar)" : ""));
 			if (got < 1) smmDTaskProblem = "D3 close list: crafting " + r.name + " via " + rowGem.name + " did not complete";
+			continue;
+		}
+		if (r.buy <= 0) {
+			if (craftPlan.craft && !started) fencedAny = true;
+			smmDLog(task, "NOTE", line);
 			continue;
 		}
 		SmmDCCGuardedBuy plan = smmDCCGuardedBuyPlanFrom(r.buy, r.ceiling, avg, started, cashAboveReserve,

@@ -583,6 +583,9 @@ void main() {
 		check(smmDCCBestUnitCostFrom(2000000, 1500000, 0, 0, false) == 0, "best unit cost treats over-cap Mall price as not buyable (0)");
 		check(closeSrc.contains_text("min(max(0, item_amount(it) - beforeAcquire), smmDCCDepositableNow(it, name))"),
 			"post-acquisition deposit reapplies smmDCCDepositableNow so unread grimoire copy #1 is preserved");
+		check(closeSrc.contains_text("boolean canCraftCheck = mode == \"act\" && p.finalOn && r.want > 0 && r.ceiling > 0")
+			&& closeSrc.contains_text("boolean mallBuyable = limitEach > 0 && (itemMall <= 0 || itemMall <= limitEach);"),
+			"D3 crafting runs before Mall-only r.buy<=0 skip and top-up treats over-cap Mall listings as unavailable");
 
 		SmmDCCTopUpPlanItem [int] rawItems;
 		rawItems[0] = new SmmDCCTopUpPlanItem("Hell ruby", false, 90000, 50000, 500, 0);

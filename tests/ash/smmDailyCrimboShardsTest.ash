@@ -16,6 +16,8 @@ int fxPickSpare;
 int fxPickMall;
 int fxPickCap;
 int fxMeat;
+int fxSharedSpent;
+int fxConcurrentSale;
 int fxReserve;
 boolean fxFenced;
 boolean fxDryRun;
@@ -116,6 +118,7 @@ string fxIo(string op, string arg) {
 		case "pickmall": return fxPickMall.to_string();
 		case "pickcap": return fxPickCap.to_string();
 		case "meat": return fxMeat.to_string();
+		case "sharedspent": return fxSharedSpent.to_string();
 		case "meatreserve": return fxReserve.to_string();
 		case "fenced": return fxFenced.to_string();
 		case "dryrun": return fxDryRun.to_string();
@@ -131,7 +134,8 @@ string fxIo(string op, string arg) {
 			string [int] p = split_string(arg, "\\|");
 			string g = p[0]; int qty = p[1].to_int(); int lim = p[2].to_int();
 			int cost = qty * lim;
-			fxMeat -= cost;
+			fxMeat = fxMeat - cost + fxConcurrentSale;
+			fxSharedSpent += cost;
 			fxGemInv[g] += qty;
 			fxGemSpare[g] += qty;
 			return qty.to_string();
@@ -200,7 +204,9 @@ string fxIo(string op, string arg) {
 			string [int] p = split_string(arg, "\\|");
 			int qty = p[0].to_int(); int lim = p[1].to_int();
 			int price = min(lim, fxPickMall);
-			fxMeat -= qty * price;
+			int cost = qty * price;
+			fxMeat = fxMeat - cost + fxConcurrentSale;
+			fxSharedSpent += cost;
 			fxPickInv += qty;
 			fxPickSpare += qty;
 			return qty.to_string();
@@ -256,7 +262,7 @@ void fxReset() {
 	clear(fxGemRowLimitNoop); clear(fxAlreadyDugPos);
 	fxShardDisp = 100; fxShardInv = 0; fxShardTenth = 105;
 	fxPickInv = 0; fxPickSpare = 0; fxPickMall = 1350000; fxPickCap = 1450000;
-	fxMeat = 200000000; fxReserve = 100000000;
+	fxMeat = 200000000; fxSharedSpent = 0; fxConcurrentSale = 0; fxReserve = 100000000;
 	fxFenced = false; fxDryRun = false; fxSpendStarted = true; fxStoreOpen = true;
 	fxDemonicShopHtml = fxGemShopHtml();
 	fxGemOpp["Hell emerald"] = 200; fxGemLim["Hell emerald"] = 220;
@@ -476,6 +482,20 @@ void main() {
 		smmDCSHRun();
 		check(fxNoted("ALERT: unexpected open choice or combat at dig spot 500,0") && !fxCalled("digvisit:501,0"),
 			"open combat on non-1650 dig visit halts immediately without continuing to next spot");
+
+		// 3g. Concurrent store sale during Mall buy still charges full shared-spend cost to crimboShardBudget
+		fxReset();
+		smmDTestEpoch = "20270103:231:1";
+		smmDTestProps["smm.daily.crimboShardDig"] = "act";
+		smmDTestProps["smm.daily.crimboShardBuffer"] = "0";
+		smmDTestProps["smm.daily.crimboShardBudget"] = "2000000";
+		fxShardDisp = 100; fxShardTenth = 105;
+		fxStoreOpen = false;
+		fxUnclePRung = 10;
+		fxConcurrentSale = 1150000; // wallet only drops 200k on a 1.35M buy
+		smmDCSHRun();
+		check(smmDGet(kSmmDCSHSpentKey).to_int() == 1350000 && fxDigCallNum == 1,
+			"concurrent sale during Mall buy still charges full 1.35M shared-spend delta to shard budget: spent=" + smmDGet(kSmmDCSHSpentKey));
 
 		// 4. Pending quarantine blocks shard digging
 		fxReset();
