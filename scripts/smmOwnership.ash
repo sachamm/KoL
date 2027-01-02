@@ -4,12 +4,14 @@
 // correspondent list on the game's Options page. It opens, uses, buys and moves
 // nothing.
 //
-// The covered items are the ones Sacha's statement of 2026-12-24 names
+// The covered items start from Sacha's statement of 2026-12-24
 // (docs/iotm-completion-audit.md, "Ownership", #626): every Item of the Month
-// from the Time-Spinner on except the three clan furnishings, and every Item of
-// the Year from Retrospecs on, The Eternity Codpiece included. That makes 123
-// Items of the Month (through January 2027, #816) and 7 Items of the Year (130
-// total). The Horsery contract and the
+// from the Time-Spinner through December 2026 except the three clan
+// furnishings, and every Item of the Year from Retrospecs on, The Eternity
+// Codpiece included. #816 extends the IoTM list to January 2027 (packaged
+// pegasus petasus; reported under ownership.unconfirmed until acquired/opened),
+// making 123 Items of the Month and 7 Items of the Year (130 total). The
+// Horsery contract and the
 // Portable Laughing Stock are exceptions; the wiki does not list either as an
 // Item of the Month. The list is written out instead of derived from item
 // numbers or dates so that the exceptions stay out. Change it together with

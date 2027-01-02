@@ -264,7 +264,7 @@ The statement does not cover the following, and the files show all of them owned
 - **deed to Oliver's Place:** a Mr. Store item from November 2022 to January 2024, never an Item of the Month (`ownsSpeakeasy=true`).
 - **potted tea tree:** KoL Con merchandise, in the campground.
 
-The av-snapshot list has 141 entries from the Time-Spinner on: the 122 and 7 above, the three earlier Items of the Year, the Speakeasy deed, the tea tree and the seven items not owned. Its order put the KoL Con items next to the Time-Spinner, which is why this audit once counted them as Items of the Month.
+The 2026-12-04 av-snapshot list has 141 entries from the Time-Spinner through December 2026: the 122 Items of the Month through the Hell's Bell Choir and 7 Items of the Year above, the three earlier Items of the Year, the Speakeasy deed, the tea tree and the seven items not owned. Its order put the KoL Con items next to the Time-Spinner, which is why this audit once counted them as Items of the Month. January 2027's `packaged pegasus petasus` ([#816](https://github.com/sachamm/KoL/issues/816)) was released after that av-snapshot list and brings the covered IoTM count to 123 (130 total covered).
 
 ### Where they are
 
