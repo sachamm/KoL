@@ -581,6 +581,10 @@ void main() {
 		check(smmDCCBestUnitCostFrom(1500000, 1600000, 100, 210, true) == 21000, "best unit cost prefers cheaper 100-gem craft over Mall");
 		check(smmDCCBestUnitCostFrom(1000, 1200, 10, 500, true) == 1000, "best unit cost prefers cheaper Mall over 10-gem craft");
 		check(smmDCCBestUnitCostFrom(2000000, 1500000, 0, 0, false) == 0, "best unit cost treats over-cap Mall price as not buyable (0)");
+		check(!smmDCCCraftFromBoughtGemsFrom(true, 10000, 500, 1200000, 1000000), "over-cap Mall listing does not allow crafting from gems above item cap (5M vs 1M)");
+		check(smmDCCCraftFromBoughtGemsFrom(true, 1000, 500, 1200000, 1000000), "over-cap Mall listing allows crafting from gems below item cap (500k vs 1M)");
+		check(smmDCCCraftFromBoughtGemsFrom(true, 1000, 500, 900000, 1000000), "in-cap Mall listing prefers cheaper gem craft (500k vs 900k)");
+		check(!smmDCCCraftFromBoughtGemsFrom(true, 1000, 950, 900000, 1000000), "in-cap Mall listing skips costlier gem craft (950k vs 900k)");
 		check(closeSrc.contains_text("min(max(0, item_amount(it) - beforeAcquire), smmDCCDepositableNow(it, name))"),
 			"post-acquisition deposit reapplies smmDCCDepositableNow so unread grimoire copy #1 is preserved");
 		check(closeSrc.contains_text("boolean canCraftCheck = mode == \"act\" && p.finalOn && r.want > 0 && r.ceiling > 0")

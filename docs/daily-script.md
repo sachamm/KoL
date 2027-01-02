@@ -202,7 +202,7 @@ The `close` tasks run on every `smmdaily run`, and come after `good_night`, so t
   - **Soft failure.** A lost fight is alerted, Beaten Up is cured with Tongue of the Walrus where owned MP allows, and the day goes on; the step fights no more towers that day and alerts the rest. Only a fight or choice left open (including a choice its way out did not close) marks the task failed, since nothing may start on top of it. The step never runs overdrunk.
   - `smmdaily decisions` prints, for each tower standing on today's cached map, what the step would do and why, with no request.
 - **Tower drops for inventory** (`crimbo.towerbuy`, D5, #515, #705; `smm.daily.crimboTowerBuy`, default `report`). One demonhorn cap, one double-ended trumpet, and one d3-99, held, not cased. It runs in the close phase between `close.store` and `close.spend`, after garbo, since it draws on the same shared allowance (and requires `smmSpendStarted()`). For each item: nothing when one is held anywhere (inventory, closet, Display Case, storage, worn or in the shop), including one Sacha bought by hand or a fight dropped; nothing when `smm.crimbo.towerDropsBought` says it was bought once already; otherwise a fresh mall search and Pricegun's average, and it buys one through `smmSpendGuardedBuy` at up to the lower of the unit ceiling (`smm.daily.crimboTowerCapCeiling` 16,000,000, `crimboTowerTrumpetCeiling` 9,000,000, `crimboTowerD399Ceiling` 0) and the verified average + 10%, only while the day's shared allowance covers that limit and no buy fence is up. Report mode logs the price it would pay and buys nothing. A buy is in KoLmafia's session log like any purchase (booked by the spending ledger as the script's own spend), in the journal, and in `smm.crimbo.towerDropsBought` (`item:Meat:yyyyMMdd`). KoLmafia r29564 knows all three guards and drops; an older KoLmafia skips any unknown item.
-- **Kept, never sold, and inventory-only floors** (#703, #705, #707). The tower drops (`12529`, `12534`, `12535`), `demon cuticle` (`12532`), `infernal shaker` (`12522`), and `encoded tattoo` (`12520`) default to `"all"` in `kSmmMuseumPauseDefaults` and are on the held-keep list (`smmSpendHeldKeepFrom`), so neither `crimbo.store`, `crimbo.close`, nor the portfolio deposits or sells them. Dynamic inventory-only floors (`smmMuseumMinInventoryFloor` + `smmMuseumDepositKeep`, enforced across `smmMuseumDepositAmount`, `smmMuseumStock`, `dc.ash`, `smmMuseumTransfer.ash`, and `smmSpend.ash`) keep 1 `Hellish tattoo` (`12426`) and 1 unhatched D3 sinner while `crimboCloseBuy != off`, 1 `gift-wrapping scissors` (`12533`) until Crimbo ends, and an additive keep (`smmMuseumKeep + pickaxeHeld`) for `Crimbonium pickaxe` (`12415`).
+- **Kept, never sold, and inventory-only floors** (#703, #705, #707, #824). The tower drops (`12529`, `12534`, `12535`), `infernal shaker` (`12522`), and `encoded tattoo` (`12520`) default to `"all"` in `kSmmMuseumPauseDefaults` and (except `encoded tattoo`) are on the held-keep list (`smmSpendHeldKeepFrom`), so neither `crimbo.store`, `crimbo.close`, nor the portfolio deposits or sells them (`demon cuticle` `12532` was unpaused in #824 to deposit once obtained by hand). Dynamic inventory-only floors (`smmMuseumMinInventoryFloor` + `smmMuseumDepositKeep`, enforced across `smmMuseumDepositAmount`, `smmMuseumStock`, `dc.ash`, `smmMuseumTransfer.ash`, and `smmSpend.ash`) keep 1 `Hellish tattoo` (`12426`) and 1 unhatched D3 sinner while `crimboCloseBuy != off`, 1 `gift-wrapping scissors` (`12533`) until Crimbo ends, and an additive keep (`smmMuseumKeep + pickaxeHeld`) for `Crimbonium pickaxe` (`12415`).
 - **Gem-to-pickaxe crafting** (`ROW1794-1798`, Crimbo v6 PR 4a/4b, #707, #708):
   - **Settings:** `smm.daily.crimboGemPickaxe` (`off` | `report` (default, rule 5.4) | `act`; crafting requires `crimboPickaxeResale = act`), `smm.daily.crimboGemPickaxeMaxPerDay` (default `5`; effective cap is `min(1, maxPerDay, floor(weekDailyVolume / 4))` across all colors and both store passes), `smm.daily.crimboGemPickaxeMaxStock` (default `10`, total unsold `shop + held`). `ROW1793` (`shard of Helletite` → `Hell diamond`) is never requested.
   - **Exchange limits (#750).** The unconditional ceiling is one gem exchange per player and game day, including a manual one. The conditional plan can show up to one per color, but reserves nothing beyond the one executable choice. It ranks forgone value against competing recipes and raw gems. The ceiling stays in place until separate limits are demonstrated and approved. A missing or incomplete session, uncertain exchange history, stale quote, disabled mall search, changed stock, mismatched row or insufficient margin prevents a request. The session log must include the player's day marker. The persistent `smm.crimbo.gemPickaxeUsed` count survives ascension. Exclusive account ownership is still required because purchases outside this KoLmafia session may be invisible. A sale with no corresponding change in the lots has unknown margin.
@@ -2359,13 +2359,11 @@ so dialogs stay unattended afterward.
 - **Interaction with `crimbo.close`.** `smmDCCRefreshRankings()` remains in
   `scripts/smmDailyCrimboClose.ash` right before close-day top-up purchases.
 
-**`crimbo.shards`** (phase 7, between `free.crafts` and `crimbo.shop.close`, #824).
-`smm.daily.crimboShardDig` is `off`, `report` (default, rule 5.4) or `act`:
+**`crimbo.shards`** (phase 7, before `crimbo.shop.close`, #824; `smm.daily.crimboShardDig`: `off`, `report` default, or `act`):
 
-- Targets `max(crimboShardTarget, goal.tenth + crimboShardBuffer)` Display Case copies of `shard of Helletite` (`12463`) before Crimbo 2026 ends, depositing held shards first and digging undug crystal walls (0 adventures, works overdrunk) from `smm-crimbo26-digs-<id>.txt` (emitted beside `smm-crimbo26-map-<id>.txt` by `scripts/smmCrimboMap.js`).
-- Acquires Crimbonium pickaxes strictly cheapest-first: (0) owned spare pickaxes above Museum reserve and `smm.crimbo.pickaxeHeld`; (1) A Demonic Store `ROW1794–1798` (1,000 elemental gems → 1 pickaxe, cheapest color first, honoring the shared `#750` 1-exchange-per-day ceiling across all tasks via `smm.crimbo.gemPickaxeUsed` and `smm.crimbo.gemPickaxePending` crash quarantine); (2) Uncle P's Antiques `ROW1761` with `-5%` discount pants and `-10%` `post-holiday sale coupon` strictly while effective cost < player Mall pickaxe price (never booked into resale ladder `smm.crimbo.pickaxeLots`); (3) player Mall pickaxes (`autoSatisfyWithNPCs=false`) in small batches (`crimboShardBatch`, default 10) ONLY on final day / closing notice / `crimboShardBuyMall=true`, digging immediately after each batch and depositing shards so 66/6,666-shard or 11/111-pickaxe jackpots immediately halt further buys.
-- Never visits Abuela's chrysalis or `ROW1793` (`smmDCSHUrlSafeFrom`).
-- Related `#824` updates: `crimbo.tower` equips `combat lover's locket` when missing a guard from `get_locket_monsters()` (falling back without it if prep/winnability fails); `demon cuticle` (`12532`) is unpaused for DC deposit; all expiring items (`it.quest`, `Lasts Until Rollover`, `perishable`) are excluded from Museum consideration.
+- Targets `max(crimboShardTarget, goal.tenth + crimboShardBuffer)` DC copies of `shard of Helletite` (`12463`) via 0-turn crystal wall digs (`smm-crimbo26-digs-<id>.txt` from `smmCrimboMap.js`).
+- Cheapest-first pickaxe waterfall: (0) owned spares above Museum reserve & `pickaxeHeld`; (1) A Demonic Store `ROW1794–1798` (1/day `#750` cap + `gemPickaxePending` quarantine); (2) Uncle P's `ROW1761` (`-5%` pants + `-10%` coupon strictly `< Mall`, not booked into `pickaxeLots`); (3) Mall batches (`crimboShardBatch`, 1-pickaxe probe before first dig) on final day / notice / `crimboShardBuyMall=true`, draining jackpot pickaxes before further buys. Never visits chrysalis or `ROW1793`.
+- Related `#824` changes: `crimbo.tower` equips `combat lover's locket` when missing a guard from `get_locket_monsters()` (falling back if prep/winnability fails); `demon cuticle` (`12532`) is unpaused; expiring items (`it.quest`, `Lasts Until Rollover`, `perishable`) are excluded from Museum consideration.
 
 **`crimbo.close`** (phase 7, after `crimbo.store`, before `close.store`).
 `smm.daily.crimboClose` is `off`, `report` (the default) or `act`:
@@ -2373,28 +2371,16 @@ so dialogs stay unattended afterward.
 - Before the close, once a day, a preview: each item's target from the stored
   ranking and what the top-up would deposit, make and buy. Nothing is refreshed,
   made, bought, deposited or listed.
-- From the close's first day, once a day (#824): refreshes any Museum rankings
-  of permanent non-expiring Crimbo 2026 items not already refreshed today by
-  `event.museum`, deposits eligible inventory copies (gems first, respecting
-  operating keeps, vapor ruby holds, and unread grimoire copy #1), then executes
-  a **two-pass cheapest-first** closing purchase plan within
-  `crimboCloseTopUpMeat` (default 25,000,000/day): **Pass 1** closes all
-  Crimbo 2026 Top-10 gaps cheapest total gap cost first; **Pass 2** spends any
-  remaining closing budget on #1 top-ups (`strongest + max(11, 10%)`) cheapest
-  first. This covers Display Case copies of all permanent non-expiring Crimbo
-  items (including 100/1,000/10,000-gem store items when their Top-10 gap fits
-  within `crimboCloseTopUpMeat`), separate from D3 (`crimboCloseBuy`), which
-  acquires personal-use copies held out of the Display Case under their own D3
-  ceilings. For all five A Demonic Store tiers (1, 10, 100, 1,000, and 10,000
-  gems; never `ROW1793`), crafting from spare gems or verified-cap Mall gems is
-  chosen whenever cheaper than buying the finished item in the Mall. Purchases
-  use `smmSpendClosingBuy` (enforcing the no-buy fence, dryRun, verified ledger
-  start, Museum buy blocks, verified Pricegun average + 10% cap, `meatReserve`,
-  and durable `crimboCloseTopUpMeat` reservation while booking into shared
-  spending tracking). `report` refreshes the rankings and logs the same lines
-  with "would". The once-a-day mark is kept with its kind (preview, report or
-  act), so switching to `act` after a preview or report the same game day still
-  tops up before anything is listed.
+- From the close's first day, once a day (#824): refreshes permanent non-expiring
+  Crimbo 2026 Museum rankings not already checked by `event.museum`, deposits
+  eligible inventory copies (gems first, keeping vapor rubies and unread grimoire
+  copy #1), then runs a two-pass cheapest-first plan within `crimboCloseTopUpMeat`
+  (default 25,000,000/day): Pass 1 closes all Top-10 gaps cheapest-first; Pass 2
+  funds #1 top-ups (`strongest + max(11, 10%)`) cheapest-first. Compares A Demonic
+  Store crafting (1/10/100/1,000/10,000 gems; never `ROW1793`) vs. Mall; buys use
+  `smmSpendClosingBuy` (fence, dryRun, ledger start, buy blocks, Pricegun avg+10%,
+  `meatReserve`, durable reservation, shared booking). `report` logs the same lines
+  with "would"; the once-a-day mark keeps its kind so `act` still runs after `report`.
 - From the close's first day, every run: every other spare Crimbo copy in
   inventory is listed with no daily cap, gems at the ask `crimbo.store` searched
   that run (none when it had none), other items at the store's rolling ask. A

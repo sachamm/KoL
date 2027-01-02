@@ -1,20 +1,8 @@
-// smmDaily during Crimbo 2026: efficient shard of Helletite (12463) acquisition
-// for Museum Top 10 by digging labyrinth crystal walls (0 adventures, works
-// overdrunk, consumes 1 Crimbonium pickaxe per dig; #824).
-//
-// Pickaxe cost waterfall (cheapest first):
-//   Tier 0: Owned spare Crimbonium pickaxes (above Museum reserve & resale ladder lots)
-//   Tier 1: A Demonic Store ROW1794-1798 (1,000 elemental gems -> 1 pickaxe, cheapest color first)
-//   Tier 2: Uncle P's Antiques ROW1761 (-5% discount pants + -10% sale coupon, strictly < Mall price)
-//   Tier 3: Player Mall pickaxes (autoSatisfyWithNPCs=false, ONLY on final day / closing notice /
-//           explicit opt-in crimboShardBuyMall=true), bought in small batches and dug immediately
-//           so jackpots (66/6,666 shards or 11/111 pickaxes) stop further buying immediately.
-//
-// Safety invariants:
-//   - Never visits Abuela's chrysalis or ROW1793 (shard -> 10 Hell diamonds).
-//   - Never touches smm.crimbo.pickaxeLots / smm.crimbo.pickaxeHeld resale ladder lots.
-//   - Report-only by default (smm.daily.crimboShardDig = report; rule 5.4).
-//   - All live game I/O goes through smmDCSHIo() so every branch is tested offline.
+// smmDaily during Crimbo 2026: shard of Helletite (12463) acquisition via
+// 0-turn crystal wall digging (works overdrunk; 1 Crimbonium pickaxe/dig; #824).
+// Waterfall: Tier 0 spares -> Tier 1 Demonic Store ROW1794-1798 (1/day #750) ->
+// Tier 2 Uncle P ROW1761 (< Mall) -> Tier 3 small Mall batches (final day/notice/opt-in).
+// Guards: no chrysalis/ROW1793, preserves pickaxeHeld/Museum reserves, report default.
 
 import <smmDailyCrimboClose.ash>
 import <smmDailyCrimboPickaxe.ash>
@@ -228,18 +216,13 @@ SmmDCSHDigSpot [int] smmDCSHTestSpots;
 
 string smmDCSHDigFile() { return "smm-crimbo26-digs-" + my_id() + ".txt"; }
 
-// Strictly player-Mall buy for Crimbonium pickaxes: disables autoSatisfyWithNPCs
-// and autoSatisfyWithCoinmasters inside try/finally so KoLmafia's buy() can
-// NEVER buy from Uncle P's rising-price NPC offer (#588, #824).
+// Player-Mall buy for Crimbonium pickaxes with NPC/coinmaster auto-satisfy off (#588, #824).
 int smmDCSHBuyMallPickaxesLive(int quantity, int maxPrice, int maxSpend, int reserve) {
 	item pickaxe = smmDCPPickaxe();
 	if (pickaxe == $item[none] || my_id().to_int() < 1 || quantity < 1 || maxPrice < 1) return 0;
 	if (current_round() > 0 || handling_choice()) return 0;
 	if (get_property("smm.daily.buyFence") != "" || smmSpendDryRun() || !smmSpendStarted()) return 0;
-	// smmSpendBuyBlock(pickaxe) also blocks whenever npc_price(pickaxe) > 0
-	// (Uncle P's rising NPC offer, #588); check the two non-NPC buy blocks
-	// explicitly here and disable autoSatisfyWithNPCs/Coinmasters below so
-	// KoLmafia's buy() only buys from player Mall shops.
+	// Explicit non-NPC buy blocks (smmSpendBuyBlock also blocks npc_price > 0, #588).
 	if (smmPXGemPendingBlocksItem(smmDGet(kSmmPXGemPendingKey), "Crimbonium pickaxe")) return 0;
 	if (smmMuseumPauseBlocksBuy(smmMuseumPause(pickaxe))) return 0;
 	float avg = smmSpendAveragePrice(pickaxe);

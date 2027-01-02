@@ -227,8 +227,18 @@ int smmDCCBestUnitCostFrom(int mallPrice, int mallCap, int gemCount, int gemUnit
 		mallUnit = mallCap;
 	}
 	int craftUnit = (canCraft && gemCount > 0 && gemUnitCost > 0) ? smmDCCTopUpCostFrom(gemCount, gemUnitCost) : 0;
+	if (craftUnit > 0 && mallCap > 0 && craftUnit >= mallCap && mallUnit == 0) craftUnit = 0;
 	if (craftUnit > 0 && mallUnit > 0) return min(craftUnit, mallUnit);
 	return craftUnit > 0 ? craftUnit : mallUnit;
+}
+
+boolean smmDCCCraftFromBoughtGemsFrom(boolean storeCanCraft, int gemCount, int gemLimit, int itemMall, int limitEach) {
+	if (!storeCanCraft || gemCount <= 0 || gemLimit <= 0) return false;
+	int craftCost = smmDCCTopUpCostFrom(gemCount, gemLimit);
+	if (craftCost <= 0) return false;
+	if (limitEach <= 0) return true;
+	boolean mallBuyable = itemMall > 0 && itemMall <= limitEach;
+	return craftCost < (mallBuyable ? itemMall : limitEach);
 }
 
 SmmDCCTopUpPlanItem [int] smmDCCTopUpOrderFrom(SmmDCCTopUpPlanItem [int] items) {

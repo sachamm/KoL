@@ -379,10 +379,10 @@ int smmDCCTopUpItemTarget(string task, string name, int target, string passLabel
 	float gemOpp = storeCanCraft ? max(smmDCValue(gem), mall_price(gem).to_float()) : 0.0;
 	boolean makeFirst = storeCanCraft && (itemMall <= 0 || smmDCCraftBeatsMall(gemCount, gemOpp, itemMall));
 	int reserve = max(smmDSettingInt("meatReserve"), smmSpendMeatReserve());
-	// Can we buy gems at verified Pricegun cap to craft cheaper than buying the item in the Mall?
+	// Can we buy gems at verified Pricegun cap to craft cheaper than buying the item in the Mall (and under the item's cap when Mall is over-cap)?
 	boolean mallBuyable = limitEach > 0 && (itemMall <= 0 || itemMall <= limitEach);
-	boolean craftFromBoughtGems = storeCanCraft && gemLimit > 0 && (!mallBuyable || smmDCCTopUpCostFrom(gemCount, gemLimit) < (itemMall > 0 ? itemMall : limitEach));
-	int effectiveUnitLimit = craftFromBoughtGems ? smmDCCTopUpCostFrom(gemCount, gemLimit) : limitEach;
+	boolean craftFromBoughtGems = smmDCCCraftFromBoughtGemsFrom(storeCanCraft, gemCount, gemLimit, itemMall, limitEach);
+	int effectiveUnitLimit = craftFromBoughtGems ? smmDCCTopUpCostFrom(gemCount, gemLimit) : (mallBuyable ? limitEach : 0);
 	int buyable = smmDCCBuyableFrom(ceilingLeft, effectiveUnitLimit);
 	int depositable = smmDCCDepositableNow(it, name);
 	SmmDCCTopUp u = smmDCCTopUpFrom(target, displayNow, depositable, makeable, buyable, makeFirst || craftFromBoughtGems);
