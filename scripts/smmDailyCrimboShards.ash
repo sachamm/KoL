@@ -292,8 +292,13 @@ string smmDCSHIo(string op, string arg) {
 		}
 		case "depositshards": {
 			int qty = arg.to_int();
-			if (shard == $item[none] || qty <= 0) return "0";
-			int allowed = min(qty, smmMuseumDepositAmount(shard));
+			if (shard == $item[none] || qty <= 0 || !smmMuseumEnabled()) return "0";
+			int allowed = min(qty, max(0, item_amount(shard) - smmMuseumDepositKeep(shard)));
+			if (smmMuseumPauseStopsDeposits(smmMuseumPause(shard))) {
+				SmmMuseumGoal g = smmMuseumGoal(shard);
+				int pCap = g.known ? smmMuseumPauseTarget(shard, g) : display_amount(shard);
+				allowed = min(allowed, max(0, pCap - display_amount(shard)));
+			}
 			if (allowed <= 0) return "0";
 			int before = display_amount(shard);
 			boolean ok = smmMuseumPut(allowed, shard);
@@ -499,7 +504,7 @@ int smmDCSHShardsStillNeeded(int target) {
 }
 
 int smmDCSHOwnedSparesNow() {
-	int ladderHeld = max(0, smmDGet(kSmmPXHeldKey).to_int()) + max(0, smmDGet(kSmmDCPUnlistedKey).to_int());
+	int ladderHeld = max(max(0, smmDGet(kSmmPXHeldKey).to_int()), max(0, smmDGet(kSmmDCPUnlistedKey).to_int()));
 	return smmDCSHOwnedSparePickaxesFrom(smmDCSHIoInt("pickinv"), smmDCSHIoInt("pickspare"), ladderHeld);
 }
 
