@@ -51,26 +51,6 @@ int kSmmGardenSwapCap = 10;      // verified swaps a day, garbo's not counted
 int kSmmGardenSpadeDigs = 11;
 int kSmmGardenFertilizer = 9761; // Poké-Gro fertilizer
 int kSmmGardenPassCap = 10;      // day passes in all, whatever the setting says (5.4)
-string kSmmGardenTag = "SMM_GARDEN"; // journal lines the garden ledger reads (#594)
-
-// ---------------------------------------------------------------------------
-// Properties, with the seam the offline test uses (tests/ash/smmGardenPlannerTest.ash).
-
-boolean smmGardenTestMode;
-string [string] smmGardenTestProps;
-string smmGardenTestToday = "20270110";
-
-string smmGardenGet(string key) {
-    if (smmGardenTestMode) return (smmGardenTestProps contains key) ? smmGardenTestProps[key] : "";
-    return get_property(key);
-}
-void smmGardenSet(string key, string value) {
-    if (smmGardenTestMode) smmGardenTestProps[key]=value;
-    else set_property(key,value);
-}
-boolean smmGardenFlag(string key) { return smmGardenGet(key)=="true"; }
-string smmGardenToday() { return smmGardenTestMode ? smmGardenTestToday : smmGameDate(); }
-
 // Whole days from one yyyyMMdd date to another (negative when `last` is earlier).
 int smmGardenDaysBetween(string first, string last) {
     if (first=="" || last=="") return 0;
@@ -83,7 +63,6 @@ void smmGardenNote(string text) {
     smmGardenNotes[count(smmGardenNotes)]=text;
     print("Garden: "+text,"orange");
 }
-void smmGardenJournal(string line) { print(kSmmGardenTag+" "+line,"gray"); }
 
 // ---------------------------------------------------------------------------
 // The garden itself, read and changed through this seam. In test mode a fake
@@ -461,6 +440,7 @@ int smmGardenNextPoint(SmmIRGardenPoint [int] points, boolean [int] tried, boole
     foreach n, wanted in order foreach i, point in points {
         if (point.done || !point.reachable || tried[i] || point.kind=="fountain") continue;
         string kind=point.kind=="monster" || point.kind=="chest" ? point.kind : "item";
+        if (kind=="chest" && smmGardenChestTried(point.id)) continue;
         if (kind!=wanted || (kind=="monster" && !fight) || (kind=="chest" && !chest)) continue;
         return i;
     }
@@ -1377,7 +1357,16 @@ boolean smmGardenUsePass() {
 // bookkeeping apply.
 boolean smmGardenWorkPoint(SmmIRGardenPoint point) {
     if (smmGardenTestMode) {
+        if (point.kind=="chest") {
+            if (!smmGardenMayOpenChest() || smmGardenChestTried(point.id)) return false;
+            smmGardenSet(smmGardenChestKey(point.id),"pending");
+        }
         smmGardenFakeDid("maze "+point.kind+" "+point.id);
+        if (point.kind=="chest") {
+            boolean done=!smmGardenFakePointFails[point.id];
+            smmGardenTestMaze[point.id].done=done;
+            return smmGardenChestReceipt(point.id,to_item(smmGardenFakeChest),done,1,1);
+        }
         if (smmGardenFakePointFails[point.id]) return false;
         smmGardenTestMaze[point.id].done=true;
         foreach blocked, blocker in smmGardenFakeBehind if (blocker==point.id) smmGardenTestMaze[blocked].reachable=true;
@@ -1395,13 +1384,6 @@ boolean smmGardenWorkPoint(SmmIRGardenPoint point) {
     SmmIRResult result=smmIRExecute(work);
     if (!result.success) smmGardenNote("the maze's "+point.kind+" (point "+point.id+") did not finish: "+result.reason);
     return result.success;
-}
-
-int [item] smmGardenChestCounts() {
-    int [item] held;
-    foreach it in $items[black thorn crown, black thorn whip, black thorn sarong, black thorn necklace, pressed black garden rose]
-        held[it]=smmGardenTestMode ? (smmGardenFakeChest==it.to_string() ? count(smmGardenFakeLog) : 0) : item_amount(it);
-    return held;
 }
 
 // Works a day-pass or held maze: items, fights behind the gate, and chests
@@ -1429,16 +1411,7 @@ boolean smmGardenWorkMaze() {
             break;
         }
         tried[next]=true;
-        int [item] before=smmGardenChestCounts();
-        boolean ok=smmGardenWorkPoint(points[next]);
-        if (points[next].kind=="chest" && ok) {
-            string got="unknown";
-            foreach it, n in smmGardenChestCounts() if (n>before[it]) got=it;
-            string log=smmGardenGet("smm.IR.gardenChests");
-            smmGardenSet("smm.IR.gardenChests",(log=="" ? "" : log+";")+smmGardenToday()+":"+got);
-            smmGardenJournal("chest contents="+replace_string(got," ","_"));
-            smmGardenNote("a chest held: "+got);
-        }
+        smmGardenWorkPoint(points[next]);
         if (!smmGardenTestMode && (handling_choice() || current_round()>0)) break;
     }
     if (!smmGardenDayPass()) smmGardenMazeFlags(smmGardenMaze());
