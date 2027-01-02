@@ -312,7 +312,6 @@ int fxGemBuyGemDelta;
 int fxGemBuyMeatDelta;
 string fxGemBuyLastRow;
 string fxGemLog;
-string fxGemEpoch;
 string fxGemBuyResponse;
 string fxGemSecondPage;
 int fxGemUpdatedAsk;
@@ -340,8 +339,8 @@ string fxAllGemShopHtml() {
 string fxGemIo(string op, string arg) {
 	fxGemCalls[count(fxGemCalls)] = op + (arg != "" ? " " + arg : "");
 	switch (op) {
-		case "today": return "20261228";
-		case "epoch": return fxGemEpoch;
+		case "today": return smmDCCTodayNow();
+		case "epoch": return smmDTestEpoch;
 		case "session": return fxGemLog;
 		case "player": return "Player";
 		case "refreshshop": return "true";
@@ -412,7 +411,7 @@ SmmDCStoreSnapshot fxGemSnap(boolean refreshed, boolean parkAme) {
 	SmmDCStoreSnapshot snap;
 	snap.ready = true;
 	snap.shopRefreshed = refreshed;
-	snap.today = 20261228;
+	snap.today = smmDCCTodayNow().to_int();
 	snap.pickaxeTrend = smmPXTrendFrom(pricegunJson("2026-12-24=1650000.0,2026-12-25=1640000.0,2026-12-26=1620000.0,2026-12-27=1610000.0"), 20261228);
 	snap.pickaxeDayAvg = snap.pickaxeTrend.yesterday;
 	snap.pickaxePrevDayAvg = snap.pickaxeTrend.prevDay;
@@ -456,7 +455,8 @@ void fxGemReset(string ladderMode, string gemMode) {
 	fxGemBuyGemDelta = -1000;
 	fxGemBuyMeatDelta = 0;
 	fxGemBuyLastRow = "";
-	fxGemEpoch = "20261228:1:1";
+	// The closing phase reads the core epoch independently of gem shop I/O.
+	smmDTestEpoch = "20261228:1:1";
 	fxGemLog = "\nInitializing session for Player...\nPreference lastCounterDay changed from 1 to 1798515000\n";
 	smmDTestProps["lastCounterDay"] = "1798515000";
 	fxGemBuyResponse = "You acquire an item: Crimbonium pickaxe";
@@ -468,6 +468,7 @@ void fxGemReset(string ladderMode, string gemMode) {
 }
 
 void testGemPickaxePR4b() {
+	string oldEpoch = smmDTestEpoch;
 	smmDCPGemTestIo = "fxGemIo";
 	try {
 		SmmPXCompeteRow [int] noCompete;
@@ -511,7 +512,7 @@ void testGemPickaxePR4b() {
 		check(gr.crafted == 1 && fxGemBuys == 1 && fxGemBuyLastRow == "1794" && fxGemSpare["Hell sapphire"] == 1686,
 			"2686 sapphires produce exactly one request and leave 1686: " + gr.ended);
 		fxGemHave["Hell emerald"] = 1500; fxGemSpare["Hell emerald"] = 1500;
-		fxGemEpoch = "20261228:2:1";
+		smmDTestEpoch = "20261228:2:1";
 		remove smmDTestProps[kSmmPXGemMadeKey]; // simulate a lost legacy counter
 		gr = smmDCPGemPickaxeRun("crimbo.shop.close", "", fxGemSnap(true, false), noCompete, true);
 		check(gr.crafted == 0 && gr.planned == 0 && fxGemBuys == 1 && gr.conditional.totalPickaxes == 1
@@ -566,6 +567,11 @@ void testGemPickaxePR4b() {
 		smmDTestProps["smm.daily.crimboEventEnd"] = "20261229";
 		gr = smmDCPGemPickaxeRun("crimbo.shop.close", "", fxGemSnap(true, false), noCompete, true);
 		check(fxGemBuys == 0 && gr.conditional.totalPickaxes == 0, "last event day blocks all plans");
+		fxGemReset("act", "act");
+		smmDTestEpoch = "20270102:1:1";
+		gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
+		check(gr.ended == "Crimbo closing phase is active" && gr.crafted == 0 && !fxGemCalled("buy"),
+			"Jan 2 fallback closes gem crafting before the configured event end: " + gr.ended);
 		fxGemReset("act", "act");
 		fxGemBuyResponse = "";
 		gr = smmDCPGemPickaxeRun("crimbo.store.lab", "", fxGemSnap(true, false), noCompete, true);
@@ -881,6 +887,7 @@ void testGemPickaxePR4b() {
 		check(listedExcl == 1 && fxShopPrice == 1599999,
 			"own-lot-excluded listing ignores 5 own copies at 1,000,000 and lists at 1,599,999: listed=" + listedExcl + " price=" + fxShopPrice);
 	} finally {
+		smmDTestEpoch = oldEpoch;
 		smmDCPGemTestIo = "";
 	}
 }
