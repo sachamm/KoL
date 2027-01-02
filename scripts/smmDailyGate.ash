@@ -521,24 +521,20 @@ boolean smmDZoneHasScalingMonster(location loc) {
 	}
 	return false;
 }
-boolean [monster] kSmmDShadowBosses = $monsters[shadow cauldron, shadow matrix, shadow orrery, shadow scythe, shadow spire, shadow tongue];
-boolean smmDShadowBossPossible(location loc) {
-	if (!loc.to_string().contains_text("Shadow Rift")) return false;
-	foreach m in smmDRedirectMonsters
-		if (kSmmDShadowBosses contains m) return true;
-	return false;
-}
-// For unrestricted.ccs (whose non-shadow-boss sections all pair hppercentbelow
-// with && hpbelow <= kSmmDailyCcsHpAbortCap), cap the percentage abort line at
-// kSmmDailyCcsHpAbortCap so targets clear the CCS abort line without healing to
-// tens of thousands of HP. Custom macros pass macroAbortCap explicitly (-1 when
-// uncapped); due Shadow Rift bosses and external CCSes keep their uncapped line (-1).
-int smmDZoneAbortCap(location loc, int macroAbortPercent, int macroAbortCap) {
+// For unrestricted.ccs (whose sections and class templates all pair
+// hppercentbelow with && hpbelow <= kSmmDailyCcsHpAbortCap, including all six
+// Shadow Rift bosses), cap the percentage abort line at kSmmDailyCcsHpAbortCap
+// so targets clear the CCS abort line without healing to tens of thousands of
+// HP. Custom macros pass macroAbortCap explicitly (-1 when uncapped); external
+// CCSes keep their uncapped line (-1).
+int smmDZoneAbortCapFrom(string ccs, int macroAbortPercent, int macroAbortCap) {
 	if (macroAbortPercent > 0) return macroAbortCap;
-	if (smmDShadowBossPossible(loc)) return -1;
-	string ccs = get_property("customCombatScript").to_lower_case();
-	if (ccs.ends_with(".ccs")) ccs = ccs.substring(0, length(ccs) - 4);
-	return ccs == "unrestricted" ? kSmmDailyCcsHpAbortCap : -1;
+	string name = ccs.to_lower_case();
+	if (name.ends_with(".ccs")) name = name.substring(0, length(name) - 4);
+	return name == "unrestricted" ? kSmmDailyCcsHpAbortCap : -1;
+}
+int smmDZoneAbortCap(location loc, int macroAbortPercent, int macroAbortCap) {
+	return smmDZoneAbortCapFrom(get_property("customCombatScript"), macroAbortPercent, macroAbortCap);
 }
 int smmDZoneAbortCap(location loc, int macroAbortPercent) {
 	return smmDZoneAbortCap(loc, macroAbortPercent, -1);
@@ -596,18 +592,25 @@ boolean smmDNoncombatVisit(location loc) {
 boolean smmDNoCombatEntry(location loc) {
 	return loc != $location[none] && loc.combat_percent == 0 && !loc.wanderers && count(get_monsters(loc)) == 0 && count(smmDRedirectMonsters) == 0;
 }
+int kSmmDScytheHpFloor = 1000;
 boolean smmDScythePossible(location loc) {
 	return loc.to_string().contains_text("Shadow Rift") && smmDRedirectMonsters contains $monster[shadow scythe];
 }
+// Bounded round-0 safety floor for the Init: 10000 shadow scythe: leaves room
+// above the capped 200-HP CCS abort line without healing to 100% of a ~190k-HP
+// aftercore outfit (at most 1 Cocoon from 1 HP, 0 Cocoons whenever HP >= 1,000).
+int smmDScytheHpFloor(int maxHp) {
+	return maxHp <= 0 ? 0 : min(maxHp, kSmmDScytheHpFloor);
+}
 // HP to hold before a fight in loc (smmDailyCombatHpTarget), at least atLeast.
 // Always reads actual zone/redirect damage so consult abort floors match
-// smmConsult.setupAborts(). A due shadow scythe retains full HP; other due
-// Shadow Rift bosses retain their uncapped CCS percentage abort line.
+// smmConsult.setupAborts(). All six Shadow Rift boss sections in
+// ccs/unrestricted.ccs cap hppercentbelow at kSmmDailyCcsHpAbortCap, so due
+// bosses never heal to 50%-66% of max HP; a due shadow scythe keeps only the
+// bounded kSmmDScytheHpFloor round-0 floor instead of full my_maxhp().
 int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent, int macroAbortCap) {
 	if (smmDNoCombatEntry(loc))
 		return min(my_maxhp(), max(0, atLeast));
-	// The scythe has crossed its 50% abort line on its first attack in this outfit.
-	if (smmDScythePossible(loc)) return my_maxhp();
 	// A marked noncombat visit has no zone fight, but a wanderer can still
 	// take the turn: keep the real redirect damage estimate for abort floors
 	// and budget full rounds only when a redirect is stat-scaling.
@@ -624,6 +627,8 @@ int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent, int macr
 	int abortCap = smmDZoneAbortCap(loc, macroAbortPercent, macroAbortCap);
 	int target = smmDailyCombatHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent(loc)),
 		smmDZoneDamagePerRound(loc), smmDSettingInt("healRounds"), openingDamage, scaling, abortCap);
+	if (smmDScythePossible(loc))
+		target = max(target, smmDScytheHpFloor(my_maxhp()));
 	return min(my_maxhp(), max(target, atLeast));
 }
 

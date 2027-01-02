@@ -34,10 +34,26 @@ void testCombatPolicy() {
  check(smmDailyCombatHpTarget(100000, 25, 10, 5, 0, true, kSmmDailyCcsHpAbortCap) == 251, "with unrestricted CCS cap, a low-damage scaling fight still clears the class-wide 200-HP abort cap");
  check(smmDailyCombatHpTarget(100000, 25, -1, 5, 0, true, 0) == 1441, "a stat-scaling fight with unknown damage budgets a bounded 200/round margin instead of 60% of 100,000");
  smmDRedirectMonsters[$monster[shadow scythe]] = true;
- check(smmDScythePossible($location[Shadow Rift (The 8-Bit Realm)]) && !smmDScythePossible($location[The Daily Dungeon]), "full HP is scoped to the possible scythe encounter");
- check(smmDShadowBossPossible($location[Shadow Rift (The 8-Bit Realm)]) && smmDZoneAbortCap($location[Shadow Rift (The 8-Bit Realm)], 0, -1) == -1, "a due Shadow Rift boss keeps its uncapped CCS percentage abort line");
+ check(smmDScythePossible($location[Shadow Rift (The 8-Bit Realm)]) && !smmDScythePossible($location[The Daily Dungeon]), "bounded scythe floor is scoped to the possible scythe encounter");
+ check(smmDScytheHpFloor(190000) == kSmmDScytheHpFloor && smmDScytheHpFloor(400) == 400 && smmDScytheHpFloor(0) == 0, "shadow scythe uses a bounded round-0 floor (1,000 HP) instead of 190,000 max HP");
+ foreach boss in $monsters[shadow cauldron, shadow matrix, shadow orrery, shadow scythe, shadow spire, shadow tongue] {
+  clear(smmDRedirectMonsters);
+  smmDRedirectMonsters[boss] = true;
+  check(!smmDailyMonsterScales(boss), "Shadow Rift boss " + boss + " is not stat-scaling");
+  int cap = smmDZoneAbortCapFrom("unrestricted", 0, -1);
+  check(cap == kSmmDailyCcsHpAbortCap, "unrestricted.ccs caps Shadow Rift boss " + boss + " at kSmmDailyCcsHpAbortCap");
+  int pct = smmDailyCcsHpAbortPercent("unrestricted", boss.to_string(), $class[turtle tamer]);
+  int target190k = smmDailyCombatHpTarget(190000, pct, 1, 5, 0, false, cap);
+  check(target190k == 251, "Shadow Rift boss " + boss + " (" + pct + "% CCS line) targets 251 HP on 190k max HP, never 95k-125k");
+  if (boss == $monster[shadow scythe]) {
+   int scytheTarget190k = max(target190k, smmDScytheHpFloor(190000));
+   check(scytheTarget190k == kSmmDScytheHpFloor, "due shadow scythe on 190k max HP holds bounded 1,000-HP floor, never 190k");
+  }
+ }
  clear(smmDRedirectMonsters);
- check(!smmDShadowBossPossible($location[Shadow Rift (The 8-Bit Realm)]), "ordinary Shadow Rift fights have no boss redirect and stay capped");
+ check(smmDZoneAbortCapFrom("Unrestricted.ccs", 0, -1) == kSmmDailyCcsHpAbortCap && smmDZoneAbortCapFrom("default", 0, -1) == -1, "abort cap matches unrestricted with or without .ccs and keeps external CCS uncapped");
+ check(smmDailyCombatHpTarget(200, 66, 1, 5, 0, false, kSmmDailyCcsHpAbortCap) == 183, "low-HP character still honors shadow spire's 66% line under the 200-HP cap");
+ check(smmDailyCombatHpTarget(190000, 50, 500, 5, 0, false, kSmmDailyCcsHpAbortCap) == 3601, "a heavy-hitting Shadow Rift boss on an unbuffed character still budgets full rounds");
  check(smmDZoneAbortCap($location[Cyberzone 1], 50, kSmmDailyCcsHpAbortCap) == kSmmDailyCcsHpAbortCap && smmDZoneAbortCap($location[Cyberzone 1], 50) == -1, "custom macro abort caps must be passed explicitly; omitted caps stay uncapped");
  check(smmDailyCombatHpTarget(100000, 25, 200, 5, 0, true, 0) == 1441, "a stat-scaling fight taking 200/round needs ~1,441 HP, not 26,001");
  check(smmDailyCombatHpTarget(100000, 50, 10, 5, 0, true, 200) == 251, "CyberRealm with capped abort floor needs ~251 HP, not 50,051 or 70,000");

@@ -71,7 +71,7 @@ int kSmmDailyCcsHpAbortCap = 200;
 //   200/round margin instead of 60% of maximum HP).
 // abortCap > 0 caps a CCS/macro percentage abort line; abortCap == 0 uses only
 // the consult's damage-bounded floor; abortCap < 0 leaves an uncapped CCS/macro
-// percentage abort line (e.g. external CCS or Shadow Rift boss) intact.
+// percentage abort line (e.g. external CCS or uncapped custom macro) intact.
 int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds, int openingDamage, boolean scaling, int abortCap) {
 	if (maximum <= 0) return 0;
 	int dmg = damagePerRound >= 0 ? damagePerRound : (scaling ? min(maximum, 200) : 0);
