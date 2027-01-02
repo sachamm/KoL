@@ -23,7 +23,7 @@ string smmCChatName(string name) {
 	return replace_string(name.to_lower_case(), "_", " ").to_string();
 }
 
-// A reply that clearly agrees. Anything else from a clanmate holds the fax.
+// A reply that clearly agrees. Other replies need the player to decide.
 boolean smmCChatAgrees(string text) {
 	return create_matcher("(?i)^\\s*(ok|okay|k|kk|sure|yes|yep|yeah|yup|go|go ahead|go for it|fine|fine by me|np|no problem|no prob|sounds good|all good|of course|ty|thanks)\\s*[.!]*\\s*$", smmCChatPlain(text)).find();
 }
@@ -68,18 +68,15 @@ string smmCChatBlock(boolean hooked, int listed, boolean me) {
 	return "";
 }
 
-// Why a reply keeps the fax as it is, "" when none does.
+// Which replies need a decision after the full listening window.
 string smmCFaxObjection(string heard) {
 	if (smmCHasEntry(heard, "unreadable")) return "a clan chat message could not be read";
-	if (smmCHasEntry(heard, "private")) return "a private message came in during the minute (see chat)";
-	if (smmCHasEntry(heard, "hold")) return "a clanmate said something other than a clear ok (see clan chat)";
+	if (smmCHasEntry(heard, "private")) return "a private message came in during the minute";
+	if (smmCHasEntry(heard, "hold")) return "a clanmate said something other than a clear ok";
 	return "";
 }
 
-// Whether the fax may change, from the kinds heard since the question: "" when
-// our own question was seen and nobody objected; otherwise why not.
-string smmCFaxVerdict(string heard) {
-	string objection = smmCFaxObjection(heard);
-	if (objection != "") return objection;
+// Missing delivery is a hard stop, even if someone else spoke.
+string smmCFaxDeliveryBlock(string heard) {
 	return smmCHasEntry(heard, "echo") ? "" : "our question did not show up in clan chat, so nobody could answer it";
 }

@@ -11,11 +11,10 @@ import <smmTrophies.ash>
 // completion.locket      spends what is left of the day's completion turns in
 //                        the zone with the most monsters the combat lover's
 //                        locket still lacks.
-// completion.fax         (phase 5, just before garbo) the last resort: faxes
-//                        in a monster the locket lacks that the sweep and the
-//                        other completion steps cannot reach at a fair cost,
-//                        hardest first, after asking clan chat, and fights it
-//                        at once: one turn.
+// ask.fax                (phase 0) asks the player and clan, then fetches
+//                        the hardest missing monster only a fax can reach.
+// completion.fax         (phase 5, just before garbo) fights a wanted
+//                        photocopy with the locket for one completion turn.
 //
 // All four wear the locket and the Heartstone, so every fight of the phase
 // can add a locket monster and a Heartstone letter. They share one daily cap,
@@ -30,6 +29,7 @@ import <smmHeartstone.ash>
 import <smmTattoos.ash>
 import <smmSweepZones.ash>
 import <smmFaxWatch.ash>
+import <smmConfirm.ash>
 import <smmMuseumPolicy.ash>
 import <smmCodpiece.ash>
 import <smmLocketRefusals.ash>
@@ -42,7 +42,7 @@ boolean smmCSettings =
 	&& smmDDeclare("completionCupidBow", "true", "true takes a familiar whose own equipment is not owned along on the phase's fights with the toy Cupid bow on: five fights with one familiar give its equipment, once a day each")
 	&& smmDDeclare("completionLocketDaily", "2", "most new combat lover's locket monsters a day the completion phase goes after (the locket sweep stops there and completion.fax waits); 0 stops both")
 	&& smmDDeclare("completionLocketExclude", smmLRChoirDemonList(), "monsters completion.locket, completion.fax and ask.fax leave alone, separated by | (names or ids); none clears it. The default is the seven Hell's Bell Choir demons, which the locket block fights (smmdaily choir block): leave it until each demon is in the locket, on smm.completion.locketRefused or given its wish or fax by Sacha. Never clear it for all seven at once: four of them need a prepared fight (docs/slot-plans/workshed.md 3.4 and 6.3)")
-	&& smmDDeclare("completionLocketFax", "true", "true lets completion.fax offer to change the clan fax to a monster the locket lacks that the sweep and the other completion steps cannot reach at a fair cost, hardest first. Clan rule: it asks in a dialog (cancel after 1 minute), then in clan chat, and changes the fax only if nobody objects within 1 minute")
+	&& smmDDeclare("completionLocketFax", "true", "true lets ask.fax ask the clan and change the fax immediately after approval for a missing locket monster, hardest first. Possible objections prompt for cancellation after the clan minute. Both dialogs cancel the switch on timeout")
 	&& smmDDeclare("completionNoncombatZones", "false", "true lets the locket sweep use every zone that also holds noncombat adventures. The default keeps to all-combat zones and the checked list in scripts/smmSweepZones.ash; the sweep leaves a choice without an answer and skips that zone from then on")
 	&& smmDDeclare("completionSafeMixedZones", "", "more mixed combat/noncombat zones the sweep may enter, besides the checked list in scripts/smmSweepZones.ash, separated by | (allowed even when completionNoncombatZones is false)")
 	&& smmDDeclare("completionGrimstoneMask", "true", "true lets the locket sweep use a grimstone mask already held to open Ye Olde Medievale Villagee (Rumpelstiltskin) while missing locket monsters live there, when no open zone is worth a turn: one per opening, never over another tale, never bought, and at most 2 ever (smm.completion.masksUsed). It may use masks the Museum rules reserve")
@@ -119,14 +119,6 @@ monster [int] smmCFaxCandidates(boolean [monster] missing, boolean [monster] rea
 monster [int] smmCFaxCandidates(boolean [monster] missing, boolean [monster] reachable) {
 	int [monster] same;
 	return smmCFaxCandidates(missing, reachable, same);
-}
-
-// The candidate allowed at the start of the run, while it still is one, so a
-// change in the order during the day does not void the answer.
-monster smmCFaxAllowedOf(monster [int] candidates, string allowed) {
-	foreach i, foe in candidates
-		if (foe.to_string().to_lower_case() == allowed.to_lower_case()) return foe;
-	return $monster[none];
 }
 
 boolean smmCListed(string list, string name) {
@@ -1941,10 +1933,16 @@ int smmCModeTurnsLeft(string mode) {
 	return max(0, left);
 }
 
-string smmCSharedReady() {
+string smmCCompletionTurnCapBlock() {
 	if (smmDSettingInt("completionTurns") < 1) return "smm.daily.completionTurns is 0";
 	if (smmDGet(kSmmCTurnsKey).to_int() >= smmDSettingInt("completionTurns"))
 		return "today's " + smmDSettingInt("completionTurns") + " completion turns are spent";
+	return "";
+}
+
+string smmCSharedReady() {
+	string cap = smmCCompletionTurnCapBlock();
+	if (cap != "") return cap;
 	if (smmCSweepTurnsLeft() < 1)
 		return my_adventures() + " adventures left, and " + smmCKeepAdventures() + " are kept for garbo and the end of the day";
 	return "";
@@ -2343,12 +2341,9 @@ void smmDCompletionHeartstone() { smmCSweep("heartstone"); }
 void smmDCompletionLeprecondo() { smmCSweep("leprecondo"); }
 
 // ---------------------------------------------------------------------------
-// completion.fax: the last resort, for a monster no other step reaches. The clan
-// fax machine is shared, and the clan's rule is to ask in clan chat before
-// changing it. So a dialog first asks whether to ask (no answer in a minute is
-// "no", which is every unattended run), then the question goes to clan chat,
-// and the fax changes only if nobody objects within a minute. The photocopy
-// is then fought at once, wearing the locket: one paid completion turn.
+// The clan requires a question before changing the shared fax. Keep the
+// player here for that conversation by asking and fetching on the same Yes
+// (#804). Only the fight needs the adventures provided by the diet.
 // It sits in phase 5, just before garbo (#166). Garbo fetches its own copy
 // target from a faxbot every day ("Discard Fax", then "Faxbot copytarget":
 // it sends back any photocopy held first), so in phase 6, after garbo, the
@@ -2482,7 +2477,6 @@ int [monster] smmCHardness(boolean [monster] missing) {
 	return hardness;
 }
 
-// allowed = the monster ask.fax was answered yes for, "" when nothing was.
 // garden.open photographs these for free, so the fax is not their last resort.
 boolean [monster] smmCGardenFoes(boolean routeOn, boolean rose) {
 	boolean [monster] out;
@@ -2494,15 +2488,13 @@ boolean [monster] smmCGardenFoesNow() {
 		my_garden_type() == "black_rose" || available_amount($item[black garden rose]) > 0);
 }
 
-monster smmCFaxTarget(boolean [monster] missing, string allowed) {
+monster smmCFaxTarget(boolean [monster] missing) {
 	// Reach and hardness are judged on the monsters the sweep goes after, so a
 	// monster left alone cannot make a zone look worth the sweep's turn.
 	boolean [monster] skip = smmCLeftAloneNow();
 	boolean [monster] workable = smmCWorkable(missing, skip);
 	foreach foe in smmCGardenFoesNow() skip[foe] = true;
 	monster [int] candidates = smmCFaxCandidates(missing, smmCReachable(workable), smmCHardness(workable), skip);
-	monster kept = smmCFaxAllowedOf(candidates, allowed);
-	if (kept != $monster[none] && can_faxbot(kept)) return kept;
 	foreach i, foe in candidates
 		if (can_faxbot(foe)) return foe;
 	return $monster[none];
@@ -2605,49 +2597,96 @@ string smmCAskClan(string question) {
 	for i from 1 to 12 {
 		wait(5);
 		// KoL's reply to our own line shows it at once. Without it, stop here.
-		if (smmCFaxVerdict(smmDGet(kSmmCHeardKey)) != "") break;
+		if (smmCFaxDeliveryBlock(smmDGet(kSmmCHeardKey)) != "") break;
 		cli_execute("chat");
 	}
 	boolean [string] there;
 	boolean me = false;
-	string verdict = smmCFaxVerdict(smmDGet(kSmmCHeardKey));
+	string verdict = smmCFaxDeliveryBlock(smmDGet(kSmmCHeardKey));
 	if (verdict == "") {
 		wait(12);
 		there = who_clan();
 		me = smmCInClanChat(there);
 		verdict = smmCChatBlock(smmDGet("chatbotScript") == kSmmCChatHook, count(there), me);
-		if (verdict == "") verdict = smmCFaxVerdict(smmDGet(kSmmCHeardKey));
+		if (verdict == "") verdict = smmCFaxDeliveryBlock(smmDGet(kSmmCHeardKey));
+		// One decision for the entire minute, including the last chat poll.
+		// A lost hook, missing echo or failed membership check cannot be waived.
+		string objection = smmCFaxObjection(smmDGet(kSmmCHeardKey));
+		if (verdict == "" && objection != "") {
+			string prompt = "Cancel the fax switch? Check chat because " + objection
+				+ ". Yes cancels. No or closing this dialog continues. No answer within a minute cancels.";
+			if (smmConfirm(prompt, true))
+				verdict = "cancelled after a possible objection: " + objection;
+			else {
+				there = who_clan();
+				me = smmCInClanChat(there);
+				verdict = smmCChatBlock(smmDGet("chatbotScript") == kSmmCChatHook, count(there), me);
+			}
+		}
 	}
 	smmCChatNote("after asking", verdict, count(there), me);
 	smmCChatWatchOff();
 	return verdict;
 }
 
-// Sacha, 2026-12-11: smmdaily asks every question at the start of the run, so
-// the rest runs unattended. The fax question is asked by ask.fax in phase 0 and
-// its answer kept here: the monster allowed, "no", or "none" (no target then). completion.fax (phase 6)
-// asks clan chat only for that monster.
+// A record of the question, never permission to contact the clan later.
+// Save it before chat so a crash, rerun or missing copy cannot replay a Yes.
 string kSmmCFaxAllowedKey = "_smm.completion.faxAllowed";
 
-// Why completion.fax may not ask clan chat for this target, "" when it may.
-string smmCFaxRefusal(string allowed, monster target) {
-	if (allowed == "" || allowed == "no") return "not allowed at the start of the run (cancelled, or no answer within a minute).";
-	if (allowed == "none") return "the start of the run had no fax target, so nothing was asked.";
-	if (allowed.to_lower_case() != target.to_string().to_lower_case()) return "the start of the run allowed " + allowed + ", but the target is now " + target + ".";
-	return "";
+// Leave a successful delivery pending for the turn-gated fight. Only a
+// terminal failure sets kSmmCFaxKey here, since that key blocks phase 5.
+boolean smmCFaxChange(monster target) {
+	string verdict = smmCAskClan("Hi all, may I change the clan fax to " + target + " for my combat lover's locket? I'll wait a minute. Please let me know if you need the current fax.");
+	if (verdict != "") {
+		print("smmDaily: completion.fax: the fax stays as it is: " + verdict, "orange");
+		smmDSet(kSmmCFaxKey, "held back");
+		return false;
+	}
+	// faxbot() needs empty hands, so the copy held goes into the machine. It is
+	// usually one left from an earlier day, but that is not checked, so a
+	// failure below says what the machine now holds.
+	monster putBack = $monster[none];
+	if (item_amount($item[photocopied monster]) > 0) {
+		putBack = get_property("photocopyMonster").to_monster();
+		if (!cli_execute("fax put") || item_amount($item[photocopied monster]) > 0) {
+			print("smmDaily: completion.fax: could not put the held photocopy (" + putBack + ") back, so the faxbot was not asked.", "orange");
+			chat_clan("Never mind, I could not clear my fax slot, so the fax is unchanged.");
+			smmDSet(kSmmCFaxKey, "fax put failed");
+			return false;
+		}
+	}
+	boolean got = faxbot(target);
+	if (!got || item_amount($item[photocopied monster]) < 1 || get_property("photocopyMonster").to_monster() != target) {
+		print("smmDaily: completion.fax: the faxbot did not deliver " + target + ".", "orange");
+		chat_clan("The faxbot did not come through. " + (putBack == $monster[none] ? "I did not touch the fax." : "I put back " + putBack + ", the copy I had, before asking the faxbot."));
+		smmDSet(kSmmCFaxKey, "faxbot failed");
+		return false;
+	}
+	chat_clan("Thanks, the fax is now " + target + ".");
+	print("smmDaily: completion.fax: the clan fax is now " + target + ". The photocopy is ready for completion.fax.", "blue");
+	return true;
 }
 
 // The dialog. No answer within a minute is "no".
-void smmCFaxAsk(monster target) {
+boolean smmCFaxAsk(monster target) {
+	if (is_headless() || smmDGet(kSmmCFaxAllowedKey) != "") return false;
 	boolean [monster] one;
 	one[target] = true;
 	string prompt = "smmdaily: the combat lover's locket lacks " + target + ". The fax is the last resort for it: the locket sweep and the other completion steps cannot get it at a fair cost ("
 		+ smmCHardnessText(smmCHardness(one)[target]) + "). "
-		+ "Clan rule: a fax change is asked in clan chat first. May I ask in clan chat and, if nobody objects within a minute, change the clan fax to "
+		+ "Clan rule: a fax change is asked in clan chat first. May I ask in clan chat now, wait a minute and change the clan fax to "
 		+ target + "? (No answer within a minute cancels.)";
-	boolean yes = user_confirm(prompt, 60000, false);
+	boolean yes = smmConfirm(prompt, false);
 	smmDSet(kSmmCFaxAllowedKey, yes ? target.to_string() : "no");
-	print("smmDaily: the clan fax question for " + target + ": " + (yes ? "yes, completion.fax may ask clan chat later in the run" : "no (cancelled, or no answer within a minute)") + ".", yes ? "blue" : "gray");
+	if (!yes) {
+		print("smmDaily: fax switch cancelled or unanswered for " + target + ".", "gray");
+		return false;
+	}
+	try {
+		return smmCFaxChange(target);
+	} finally {
+		smmCChatDone();
+	}
 }
 
 // The target completion.fax would ask for, or none. Says why when there is none.
@@ -2661,11 +2700,15 @@ monster smmCFaxTargetNow(boolean report) {
 	if (held != $monster[none] && ((missing contains held) || (smmCLeftAloneNow() contains held))) return $monster[none];
 	smmCSeeTower();
 	smmCRaidLook();
-	return smmCFaxTarget(missing, "");
+	return smmCFaxTarget(missing);
 }
 
 string smmDAskFaxReady() {
 	if (smmDGet(kSmmCFaxAllowedKey) != "") return "already asked today: " + smmDGet(kSmmCFaxAllowedKey);
+	if (!smmDTaskPending("completion.fax")) return "completion.fax is disabled, dry or finished";
+	string cap = smmCCompletionTurnCapBlock();
+	if (cap != "") return cap;
+	if (smmCBudgetRemainingNow() < smmCTurnValueNow()) return "completion budget is below one turn";
 	return smmCFaxBaseReady();
 }
 
@@ -2722,41 +2765,6 @@ int smmCFaxFight(monster foe, int held) {
 	return gained;
 }
 
-// Asks the clan, and with no objection changes the fax and fights it. held =
-// the locket monsters now.
-void smmCFaxChange(monster target, int held) {
-	string verdict = smmCAskClan("Hi all, may I change the clan fax to " + target + " for my combat lover's locket? I'll wait a minute; any reply other than ok holds it.");
-	if (verdict != "") {
-		print("smmDaily: completion.fax: the fax stays as it is: " + verdict, "orange");
-		smmDSet(kSmmCFaxKey, "held back");
-		return;
-	}
-	// faxbot() needs empty hands, so the copy held goes into the machine. It is
-	// usually one left from an earlier day, but that is not checked, so a
-	// failure below says what the machine now holds.
-	monster putBack = $monster[none];
-	if (item_amount($item[photocopied monster]) > 0) {
-		putBack = get_property("photocopyMonster").to_monster();
-		if (!cli_execute("fax put") || item_amount($item[photocopied monster]) > 0) {
-			print("smmDaily: completion.fax: could not put the held photocopy (" + putBack + ") back, so the faxbot was not asked.", "orange");
-			chat_clan("Never mind, I could not clear my fax slot, so the fax is unchanged.");
-			smmDSet(kSmmCFaxKey, "fax put failed");
-			return;
-		}
-	}
-	boolean got = faxbot(target);
-	if (!got || item_amount($item[photocopied monster]) < 1 || get_property("photocopyMonster").to_monster() != target) {
-		print("smmDaily: completion.fax: the faxbot did not deliver " + target + ".", "orange");
-		chat_clan("The faxbot did not come through. " + (putBack == $monster[none] ? "I did not touch the fax." : "I put back " + putBack + ", the copy I had, before asking the faxbot."));
-		smmDSet(kSmmCFaxKey, "faxbot failed");
-		return;
-	}
-	chat_clan("Thanks, the fax is now " + target + ".");
-	print("smmDaily: completion.fax: the clan fax is now " + target + "; fighting it now with the locket on.", "blue");
-	smmDSet(kSmmCFaxKey, "faxed " + target);
-	smmCFaxFight(target, held);
-}
-
 void smmDCompletionFax() {
 	if (smmDGet("chatbotScript") == kSmmCChatHook) smmCChatWatchOff(); // left by a crash
 	boolean [monster] have = smmCLocket();
@@ -2777,27 +2785,22 @@ void smmDCompletionFax() {
 		smmCFaxFight(held, count(have));
 		return;
 	}
+	// Never replay a phase 0 answer, even if the copy disappeared or the
+	// target is no longer missing. A standalone run can still ask once.
+	if (smmDGet(kSmmCFaxAllowedKey) != "") {
+		print("smmDaily: completion.fax: already asked or checked today. No wanted photocopy held.", "gray");
+		smmDSet(kSmmCFaxKey, "no wanted copy");
+		return;
+	}
 	smmCSeeTower();
-	monster target = smmCFaxTarget(missing, smmDGet(kSmmCFaxAllowedKey));
+	monster target = smmCFaxTarget(missing);
 	if (target == $monster[none]) {
 		print("smmDaily: completion.fax: no faxbot has a missing monster that only the fax can get; the clan fax stays as it is.", "gray");
 		smmDSet(kSmmCFaxKey, "none");
 		return;
 	}
-	if (is_headless()) {
-		print("smmDaily: completion.fax: " + target + " could come by fax; run smmdaily run completion.fax from the GUI to be asked.", "gray");
-		return;
-	}
-	if (smmDGet(kSmmCFaxAllowedKey) == "") smmCFaxAsk(target); // the start-of-run question did not run (a run of this task alone)
-	string refusal = smmCFaxRefusal(smmDGet(kSmmCFaxAllowedKey), target);
-	if (refusal != "") {
-		print("smmDaily: completion.fax: " + refusal + " The fax stays as it is. To be asked again today, clear _smm.completion.faxAllowed and run smmdaily run completion.fax from the GUI.", "gray");
-		smmDSet(kSmmCFaxKey, "not asked");
-		return;
-	}
-	try {
-		smmCFaxChange(target, count(have));
-	} finally {
-		smmCChatDone();
+	if (smmCFaxAsk(target)) {
+		smmDSet(kSmmCFaxKey, "faxed " + target);
+		smmCFaxFight(target, count(have));
 	}
 }

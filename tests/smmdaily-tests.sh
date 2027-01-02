@@ -293,6 +293,19 @@ return 1;'
 } > "$STAGE_DIR/scripts/smmPlannerGateUnderTest.ash" \
 	|| { echo "Could not generate smmPlannerGateUnderTest.ash."; exit 2; }
 
+# Run both fax tasks with a simulated clock, chat feed, dialogs and delivery.
+{ printf 'import <smmFaxFlowFake.ash>\n'
+  for fn in 'string smmCAskClan' 'boolean smmCFaxChange' 'boolean smmCFaxAsk' 'void smmDAskFax' 'void smmDCompletionFax'; do
+    gate_fn "$REPO/scripts/smmCompletion.ash" "$fn"
+  done | gate_swap smmCAskClan=testAskClan smmCFaxChange=testChange smmCFaxAsk=testAsk \
+    smmDAskFax=testStart smmDCompletionFax=testFinish smmCChatReady=faxReady smmCChatNote=faxNote \
+    is_headless=faxHeadless smmConfirm=faxPrompt wait=faxWait cli_execute=faxCommand chat_clan=faxChat \
+    who_clan=faxMembers smmCInClanChat=faxPresent item_amount=faxAmount get_property=smmDGet \
+    faxbot=faxFetch smmCFaxTargetNow=faxTargetNow smmCFaxTarget=faxTarget smmCLocket=faxLocket \
+    smmCSeeTower=faxTower smmCFaxFight=faxFight
+} > "$STAGE_DIR/scripts/smmFaxFlowUnderTest.ash" \
+	|| { echo "Could not generate smmFaxFlowUnderTest.ash."; exit 2; }
+
 # Exercise the configured hook's production main with a native destination and
 # no daily run or wrapper context. Stub the game actions while logged out.
 {
@@ -642,7 +655,7 @@ ASH_TESTS=(
 	smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest smmDailyNoBarfTest
 	smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmSpendPortfolioTest smmSpendCaseCountTest smmDailyBreakfastTest
 	smmDailyMappingTest smmDailyHealingTest smmDressupTest smmRedirectCastTest smmPlannerGateTest smmDietTest
-	smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest
+	smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmFaxFlowTest smmTargetsTest
 	smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest
 	smmSausageGrinderTest smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
 	smmDailyCrimboTest smmDailyCrimboActionsTest smmDailyCrimboUpgradeTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyCrimboTailTest smmDailyCrimboWatchTest smmDailyCrimboYieldTest smmDailyOrderTest
@@ -1193,11 +1206,9 @@ else echo "skip: no node here, so tools/crimbo-replay.cjs was not tested (CI run
 
 NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmCraftLedger.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyEudora.ash $REPO/scripts/smmDailyMuffin.ash $REPO/scripts/smmDailyFreeCrafts.ash $REPO/scripts/smmCraftRecipes.ash $REPO/scripts/smmDailyWorkshed.ash $REPO/scripts/smmChoir.ash $REPO/scripts/smmDailyChoir.ash $REPO/scripts/smmChoirDrops.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyCrimboPiles.ash $REPO/scripts/smmDailyCrimboPickaxe.ash $REPO/scripts/smmDailyCrimboTammy.ash $REPO/scripts/smmDailyCrimboTower.ash $REPO/scripts/smmPickaxeLedger.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmSweepZones.ash $REPO/scripts/smmSweepChoice.ash $REPO/scripts/smmFaxWatch.ash $REPO/scripts/smmFaxChat.ash $REPO/scripts/smmHeartstone.ash $REPO/scripts/smmDailyCrimboClose.ash $REPO/scripts/smmDailyCrimboCloseRules.ash $REPO/scripts/smmDailyEventMuseum.ash"
 NEW="$NEW $REPO/scripts/smmDailyCrimboActions.ash"
-# One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
-# whether to ask the clan about a fax change, with a one-minute timeout whose
-# default is "no", so an unattended run is never held and never says yes.
-if grep -n "user_confirm\|user_prompt\|user_notify" $NEW | grep -v "smmCompletion.ash:[0-9]*:.*user_confirm(prompt, 60000, false)"; then fail "the engine must never ask a question"
-else pass "no user_prompt or user_notify, and only a user_confirm that times out to no, in the smmDaily files"; fi
+# Timed fax questions use the same headless-safe helper as other dialogs.
+if grep -n "user_confirm\|user_prompt\|user_notify" $NEW; then fail "the engine must never prompt directly"
+else pass "no direct prompts in the smmDaily files"; fi
 
 # The Crimbo P&L counts garbo's share from the session log; garbo's own
 # tally (garboResultsItems) counts its own way and is never read (#393, 5.3).
@@ -1237,18 +1248,16 @@ if rerun_out="$(node --test "$REPO/tests/crimbo-rerun-tests.cjs" 2>&1)"; then
 	pass "crimbo-rerun-check.cjs: a true rerun spends, lists and crafts nothing ($(printf '%s\n' "$rerun_out" | grep -oE '^(# |ℹ )pass [0-9]+' | grep -oE '[0-9]+$') tests)"
 else fail "tests/crimbo-rerun-tests.cjs failed"; printf '%s\n' "$rerun_out" | tail -30; fi
 
-# Every active user_confirm call across scripts/ must go through smmConfirm or
-# smmCFaxAsk (#260), so headless runs are never held by a console prompt.
+# Every active user_confirm call across scripts/ goes through smmConfirm
+# (#260), so headless runs are never held by a console prompt.
 active_confirm="$(grep -n "user_confirm" "$REPO"/scripts/*.ash | grep -v ':[0-9]*:[[:space:]]*//' || true)"
-unexpected_confirm="$(printf '%s\n' "$active_confirm" | grep -v '^$' | grep -vE '/smmConfirm\.ash:[0-9]+:.*return user_confirm\(prompt, 60000, defaultAnswer\);|/smmCompletion\.ash:[0-9]+:.*boolean yes = user_confirm\(prompt, 60000, false\);' || true)"
 confirm_total="$(printf '%s\n' "$active_confirm" | grep -c 'user_confirm' || true)"
 confirm_in_fn="$(sed -n '/^boolean smmConfirm(/,/^}/p' "$REPO/scripts/smmConfirm.ash" | grep -c 'return user_confirm(prompt, 60000, defaultAnswer);' || true)"
-fax_in_fn="$(sed -n '/^void smmCFaxAsk(/,/^}/p' "$REPO/scripts/smmCompletion.ash" | grep -c 'boolean yes = user_confirm(prompt, 60000, false);' || true)"
-if [ -n "$unexpected_confirm" ] || [ "$confirm_total" -ne 2 ] || [ "$confirm_in_fn" -ne 1 ] || [ "$fax_in_fn" -ne 1 ]; then
-	fail "direct user_confirm call outside smmConfirm and smmCFaxAsk (total=$confirm_total, smmConfirm=$confirm_in_fn, smmCFaxAsk=$fax_in_fn)"
-	[ -n "$unexpected_confirm" ] && printf '%s\n' "$unexpected_confirm"
+if [ "$confirm_total" -ne 1 ] || [ "$confirm_in_fn" -ne 1 ]; then
+	fail "expected a single direct user_confirm in smmConfirm"
+	printf '%s\n' "$active_confirm"
 else
-	pass "all active user_confirm calls in scripts/ go through smmConfirm or smmCFaxAsk"
+	pass "all active user_confirm calls in scripts/ go through smmConfirm"
 fi
 
 # Casts and combat macros go through the planner's holds (#556): smmCast,
