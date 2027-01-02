@@ -99,25 +99,33 @@ void smmIRGenerateMuseumDeposits() {
 }
 
 // Prune candidate actions to maxTotal while never allowing zero-Meat Display Case
-// museum.deposit actions to evict real economic IoTM actions (#822).
+// museum.deposit actions to evict feasible economic IoTM actions (#822).
+// Infeasible economic actions pinned below -1e11 (over collection budget) drop first.
 boolean smmIRPruneActions(SmmRPAction [string] actions, SmmIRWork [string] workers, float [string] score, int maxTotal) {
     if (maxTotal < 1 || count(actions) <= maxTotal) return false;
     string [int] economic;
     string [int] deposits;
+    string [int] infeasible;
     foreach id in actions {
         boolean isDeposit = (workers contains id) && workers[id].kind == "museum.deposit";
         if (isDeposit) deposits[count(deposits)] = id;
+        else if (score[id] <= -100000000000.0) infeasible[count(infeasible)] = id;
         else economic[count(economic)] = id;
     }
     sort economic by score[value];
     sort deposits by score[value];
+    sort infeasible by score[value];
     int keepEcon = min(count(economic), maxTotal);
     int dropEcon = count(economic) - keepEcon;
     for (int i = 0; i < dropEcon; i++) { remove actions[economic[i]]; remove workers[economic[i]]; }
     int depSlots = max(0, maxTotal - keepEcon);
-    int dropDep = max(0, count(deposits) - depSlots);
+    int keepDep = min(count(deposits), depSlots);
+    int dropDep = count(deposits) - keepDep;
     for (int i = 0; i < dropDep; i++) { remove actions[deposits[i]]; remove workers[deposits[i]]; }
-    return dropEcon > 0 || dropDep > 0;
+    int infSlots = max(0, maxTotal - keepEcon - keepDep);
+    int dropInf = max(0, count(infeasible) - infSlots);
+    for (int i = 0; i < dropInf; i++) { remove actions[infeasible[i]]; remove workers[infeasible[i]]; }
+    return dropEcon > 0 || dropDep > 0 || dropInf > 0;
 }
 
 SmmRPPlan smmIRSolveRoute(boolean seedOnly) {

@@ -2159,7 +2159,7 @@ int [int, int] smmDietSplitPhases(DietRow [int] rows, DietSettings settings) {
 			else room[o] -= s[o] * r.amount;  // cleaning frees space for phase 1
 		}
 		boolean anchoredGluttony = false;
-		if (settings.gluttonyMinSize > 0 && !gluttonyRefunded && spec.item.type == "food" && s[0] >= settings.gluttonyMinSize && r.amount > 0) {
+		if (settings.gluttonyMinSize > 0 && !gluttonyRefunded && spec.item.type == "food" && s[0] >= settings.gluttonyMinSize && r.amount > 0 && room[0] >= s[0]) {
 			room[0] += 1;
 			gluttonyRefunded = true;
 			anchoredGluttony = true;
@@ -4337,7 +4337,25 @@ record SmmDietStep {
 };
 string smmDietYetiDrink;
 float smmDietYetiDrinkAdv;
-boolean smmDietYetiTriedThisRun;
+boolean smmDietYetiDeferredToNightcap;
+boolean smmDietYetiTargetTried;
+boolean smmDietYetiEffectTried;
+
+// Pure decision for Yeti preparation during smmDietConsumeUnit (#822):
+// returns "target" (try adventures, then effect if early), "effect" (effect-only
+// fallback when no target is pending/deferred), or "" (skip).
+string smmDietYetiActionFrom(string type, boolean noBoost, int stage, boolean isNightcap, string name,
+		string targetDrink, boolean deferredToNightcap, boolean targetTried, boolean effectTried,
+		string activeYetiMode, int lookingCoolTurns, int adventuresNow) {
+	if (type != "booze" || noBoost || activeYetiMode != "") return "";
+	if (stage > 2 && !isNightcap) return "";
+	if (targetDrink != "" && name == targetDrink) return targetTried ? "" : "target";
+	// Never run effect-only fallback while a better drink is deferred to nightcap
+	// or while a target drink in this run has not yet been attempted.
+	if (deferredToNightcap || (targetDrink != "" && !targetTried)) return "";
+	if (!isNightcap && stage <= 2 && !effectTried && lookingCoolTurns < 50 && adventuresNow >= 25) return "effect";
+	return "";
+}
 
 // Base adventures Cooler Yeti doubles on a drink (base range midpoint, never Ode).
 float smmDietYetiExtraAdv(DietSpec spec) {
@@ -4940,16 +4958,20 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 	if (!smmDietAcquire(name, 1)) return "cannot get " + name;
 	if (!smmDietResourcesReady(row)) return "organ capacity changed while acquiring " + name;
 	string type = spec.item.type;
-	boolean yetiStageOk = type == "booze" && !spec.item.noBoost && (step.stage <= 2 || row.isNightcap);
-	boolean yetiIsTarget = yetiStageOk && smmDietYetiDrink != "" && name == smmDietYetiDrink;
-	boolean yetiEffectFallback = type == "booze" && !spec.item.noBoost && step.stage <= 2 && !row.isNightcap
-		&& have_effect($effect[Looking Cool]) < 50 && my_adventures() >= 25;
-	if ((yetiIsTarget || yetiEffectFallback) && !smmDietYetiTriedThisRun && get_property("coolerYetiMode") == "") {
-		smmDietYetiTriedThisRun = true;
-		SmmYetiPlan yetiPlan = smmYetiSupply(yetiIsTarget ? smmDietYetiDrinkAdv : smmYetiDefaultDrinkAdv());
+	string yetiAction = smmDietYetiActionFrom(type, spec.item.noBoost, step.stage, row.isNightcap, name,
+		smmDietYetiDrink, smmDietYetiDeferredToNightcap, smmDietYetiTargetTried, smmDietYetiEffectTried,
+		get_property("coolerYetiMode"), have_effect($effect[Looking Cool]), my_adventures());
+	if (yetiAction == "target") {
+		smmDietYetiTargetTried = true;
+		SmmYetiPlan yetiPlan = smmYetiSupply(smmDietYetiDrinkAdv);
 		boolean prepared;
-		if (yetiIsTarget && yetiPlan.admitAdventures) prepared = smmYetiPrepare("adventures");
-		if (!prepared && yetiEffectFallback && yetiPlan.admitEffect) prepared = smmYetiPrepare("effect");
+		if (yetiPlan.admitAdventures) prepared = smmYetiPrepare("adventures");
+		if (!prepared && !row.isNightcap && yetiPlan.admitEffect && have_effect($effect[Looking Cool]) < 50 && my_adventures() >= 25)
+			prepared = smmYetiPrepare("effect");
+	} else if (yetiAction == "effect") {
+		smmDietYetiEffectTried = true;
+		SmmYetiPlan yetiPlan = smmYetiSupply(smmYetiDefaultDrinkAdv());
+		if (yetiPlan.admitEffect) smmYetiPrepare("effect");
 	}
 	if (!smmDietResourcesReady(row)) return "organ capacity changed during Yeti preparation for "+name;
 	string seasoningErr = smmDietFenceSeasoning(!row.isNightcap && (type == "food" || spec.item.eat), seasoningPlanned);
@@ -5353,7 +5375,9 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 		}
 	}
 	smmDietSortSteps(steps);
-	smmDietYetiTriedThisRun = false;
+	smmDietYetiTargetTried = false;
+	smmDietYetiEffectTried = false;
+	smmDietYetiDeferredToNightcap = false;
 	float plannedNightcapYetiAdv = 0.0;
 	foreach r, row in plan.rows {
 		if (!row.isNightcap || plan.parts[r, 4] <= 0) continue;
@@ -5363,6 +5387,7 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 	}
 	float bestYetiAdv = smmDietBestYetiDrinkAdv(steps, finish);
 	if (smmDietShouldDeferYetiToNightcap(finish, bestYetiAdv, plannedNightcapYetiAdv)) {
+		smmDietYetiDeferredToNightcap = true;
 		smmDietYetiDrink = "";
 		smmDietYetiDrinkAdv = 0.0;
 	} else {

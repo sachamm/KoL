@@ -3426,6 +3426,14 @@ void main() {
 		ySteps[count(ySteps)] = s3;
 		check(smmDietBestYetiDrink(ySteps, true) == "emergency margarita" && smmDietAbs(smmDietBestYetiDrinkAdv(ySteps, true) - 40.0) < 0.01,
 			"#822 Cooler Yeti skips stage-3 non-nightcap drink and selects nightcap emergency margarita (+40 base adv)");
+		// Early non-target drink before target drink must NOT consume Yeti or block target drink; deferred nightcap blocks effect fallback
+		check(smmDietYetiActionFrom("booze", false, 1, false, "Sacramento wine", "emergency margarita", false, false, false, "", 0, 100) == ""
+			&& smmDietYetiActionFrom("booze", false, 4, true, "emergency margarita", "emergency margarita", false, false, false, "", 0, 100) == "target"
+			&& smmDietYetiActionFrom("booze", false, 4, true, "emergency margarita", "emergency margarita", false, true, false, "", 0, 100) == ""
+			&& smmDietYetiActionFrom("booze", false, 1, false, "Sacramento wine", "", true, false, false, "", 0, 100) == ""
+			&& smmDietYetiActionFrom("booze", false, 1, false, "Sacramento wine", "", false, false, false, "", 0, 100) == "effect"
+			&& smmDietYetiActionFrom("booze", false, 1, false, "Sacramento wine", "", false, false, true, "", 0, 100) == "",
+			"#822 Cooler Yeti action guard never lets early non-target drink or deferral shadow target drink");
 	}
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");

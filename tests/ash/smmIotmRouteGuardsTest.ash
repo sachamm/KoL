@@ -213,6 +213,20 @@ void main() {
   check(didPrune2 && count(acts2) == 60 && !(acts2 contains "2025-12.econ.1") && !(acts2 contains "2025-12.econ.5")
    && (acts2 contains "2025-12.econ.6") && (acts2 contains "2025-12.econ.65") && !(acts2 contains "2026-11.00-display.5"),
    "#822 smmIRPruneActions keeps top 60 economic actions and drops lowest economic + all deposits when econ > 60");
+  // Infeasible economic actions pinned below -1e11 drop BEFORE Display Case deposits
+  SmmRPAction [string] acts3; SmmIRWork [string] wks3; float [string] sc3;
+  for i from 1 to 60 {
+   string id = "2026-11.00-display." + i;
+   SmmRPAction a; a.description = "dep " + i; acts3[id] = a;
+   SmmIRWork w; w.kind = "museum.deposit"; wks3[id] = w;
+   sc3[id] = 1000.0 + i;
+  }
+  SmmRPAction deadA; deadA.description = "over budget"; acts3["2025-12.dead"] = deadA;
+  SmmIRWork deadW; deadW.kind = "farm"; wks3["2025-12.dead"] = deadW;
+  sc3["2025-12.dead"] = -1000000000000.0;
+  boolean didPrune3 = smmIRPruneActions(acts3, wks3, sc3, 60);
+  check(didPrune3 && count(acts3) == 60 && !(acts3 contains "2025-12.dead") && (acts3 contains "2026-11.00-display.1"),
+   "#822 smmIRPruneActions drops infeasible (-1e12) economic actions before Display Case deposits");
  }
 
  if (failures==0) print("PASS smmIotmRouteGuardsTest: "+checks+" checks");

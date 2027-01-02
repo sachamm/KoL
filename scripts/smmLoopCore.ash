@@ -510,7 +510,9 @@ boolean smmLoopRunLeg1(boolean dry) {
 	if (dry || smmDIsDryRun() || !cfg.enabled || !smmDSettingBool("runner")) {
 		print("smmLoop leg1 [DRY RUN]: would run pre-ascension dailies (phases "
 			+ (runGrinds ? "0-4" : "0-2") + (crimboActive ? " + crimbo.freekills/labyrinth" : "")
-			+ (noDiet ? " + diet.turngen + borrowed time + overdrunk wineglass" : "") + ") and fenced '"
+			+ (noDiet ? " + diet.turngen" : "")
+			+ (cfg.leg1AscendGarbo ? " + borrowed time" : "")
+			+ (cfg.leg1AscendGarbo && noDiet ? " + overdrunk wineglass" : "") + ") and fenced '"
 			+ smmDTGarboCommandForLoop(0, smmDSetting("garboArgs"), noDiet, cfg.leg1AscendGarbo) + "'.", "blue");
 		return true;
 	}
