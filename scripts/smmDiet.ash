@@ -183,7 +183,8 @@ string kSmmDietAug16Name = "Aug. 16th: Roller Coaster Day!";
 string kSmmDietStillsuitName = "stillsuit distillate";
 int smmDietMaxEffectTurnsNow = kSmmDietMaxEffectTurns;
 int smmDietSynthTargetOverride = 0;
-int smmDietMeatEffectTurnsNow = 0; // split-day Meat Drop turn cap (0 = use smmDietMaxEffectTurnsNow, #796)
+int smmDietMeatEffectTurnsNow = 0; // split-day Meat Drop turn horizon (0 = use smmDietMaxEffectTurnsNow, #796)
+int smmDietMeatOffsetNow = 0;      // non-Barf turns ahead before Meat Drop effects pay off (e.g. pending labyrinth, #796)
 boolean [string] smmDietSynthExcluded;
 int smmDietSynthRepicks;
 int smmDietSynthBaseCasts;
@@ -1095,6 +1096,27 @@ void smmDietApplySynthPair(DietItem e, SmmDietSynthPair pair, int casts) {
 	smmDietSynthVerifiedPair = pair.verified ? smmDietSynthPairKey(e) : "";
 }
 
+// Effective Meat Drop turns covered by `duration` added on top of `existing`
+// when the first `offset` turns have 0 Meat value (e.g. pending Crimbo
+// labyrinth turns) and total useful horizon ends at `horizon` (0 = uncapped).
+int smmDietOffsetWindowTurns(int duration, int existing, int offset, int horizon) {
+	if (duration <= 0) return 0;
+	int start = max(0, existing);
+	int end = start + duration;
+	if (horizon > 0) end = min(end, horizon);
+	int winStart = max(start, max(0, offset));
+	return max(0, end - winStart);
+}
+
+// Per-cast Synthesis: Greed Meat value when `casts` casts (30t each) must span
+// `offset` non-Barf turns before reaching Barf turns up to `targetTurns`.
+float smmDietSynthGreedCastValue(int casts, int existingTurns, int offset, int targetTurns, float meatRate) {
+	if (casts <= 0 || !(meatRate > 0.0)) return 0.0;
+	int barfTurns = smmDietOffsetWindowTurns(casts * 30, existingTurns, offset, targetTurns);
+	if (barfTurns <= 0) return 0.0;
+	return to_float(round(to_float(barfTurns) * 300.0 * meatRate / to_float(casts)));
+}
+
 boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float [string] rates, int spleenRoom) {
 	if (!smmDietSynthesisGreedEnabled(smmDietPref("smm.diet.synthesisGreed"))) return false;
 	if (excluded[kSmmDietSynthGreedName] || !have_skill($skill[Sweet Synthesis])) return false;
@@ -1105,13 +1127,16 @@ boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float 
 	if (smmDietSynthTargetOverride > 0) targetTurns = min(targetTurns, smmDietSynthTargetOverride);
 	int maxCasts = smmDietIsNumber(smmDietPref("smm.diet.synthesisGreedMax"))
 		? max(0, smmDietInt(smmDietPref("smm.diet.synthesisGreedMax"))) : kSmmDietSynthMaxCasts;
-	int casts = smmDietSynthesisGreedCasts(targetTurns, have_effect($effect[Synthesis: Greed]), maxCasts, smmDietPrefInt("_smm.diet.synthGreedCasts"));
-	float effectVal = to_float(round(30.0 * 300.0 * meatRate));
+	int existingGreed = have_effect($effect[Synthesis: Greed]);
+	int casts = smmDietSynthesisGreedCasts(targetTurns, existingGreed, maxCasts, smmDietPrefInt("_smm.diet.synthGreedCasts"));
+	if (casts <= 0) return false;
+	float effectVal = smmDietSynthGreedCastValue(casts, existingGreed, smmDietMeatOffsetNow, targetTurns, meatRate);
 	if (spleenRoom >= 0) {
 		int feasible = smmDietMaxSynthSpleenCasts(spleenRoom, smmDietSpleenCleanerCapacity(dietConsumables, effectVal, smmDietSynthFullRoom, smmDietSynthDrunkRoom));
 		casts = min(casts, feasible);
+		effectVal = smmDietSynthGreedCastValue(casts, existingGreed, smmDietMeatOffsetNow, targetTurns, meatRate);
 	}
-	if (casts <= 0) return false;
+	if (casts <= 0 || !(effectVal > 0.0)) return false;
 	SmmDietSynthPair pair = smmDietFindSynthesisPair($effect[Synthesis: Greed], excluded, casts, effectVal);
 	if (!pair.ok) return false;
 	smmDietSynthBaseCasts = casts;
@@ -1291,10 +1316,11 @@ int smmDietEffectiveHorizon(int baseTurns, int specificTurns) {
 
 // The effect one of an item gives and what it is worth; false when it gives
 // none or none of its modifiers is valued. Positive effects are bounded to
-// maxEffectTurns (and meatEffectTurns for Meat Drop modifiers on split days)
-// across maxCopies copies so unlimited items cannot claim phantom turns (#796).
+// maxEffectTurns (and meatEffectTurns past meatOffset for Meat Drop modifiers
+// on split days) across maxCopies copies so unlimited items cannot claim
+// phantom turns or turns that expire before Barf starts (#796).
 // Raw per-copy duration is stored in e.effectRawTurns for post-plan scoring.
-boolean smmDietEffectOf(item it, float [string] rates, DietItem e, int maxEffectTurns, int maxCopies, int meatEffectTurns) {
+boolean smmDietEffectOf(item it, float [string] rates, DietItem e, int maxEffectTurns, int maxCopies, int meatEffectTurns, int meatOffset) {
 	effect eff = effect_modifier(it, "Effect");
 	if (eff == $effect[none]) return false;
 	float turns = numeric_modifier(it, "Effect Duration");
@@ -1317,7 +1343,17 @@ boolean smmDietEffectOf(item it, float [string] rates, DietItem e, int maxEffect
 		else otherCredited = 0.0;
 	}
 	float meatCredited = turns;
-	if (meatHorizon > 0) {
+	if (meatOffset > 0) {
+		if (meatPerTurn > 0.0) {
+			int copies = max(1, maxCopies);
+			int totalMeatTurns = smmDietOffsetWindowTurns(rawTurns * copies, existing, meatOffset, meatHorizon);
+			meatCredited = copies == 1 ? to_float(totalMeatTurns) : (to_float(totalMeatTurns) / to_float(copies));
+		} else if (meatPerTurn < 0.0) {
+			meatCredited = to_float(smmDietOffsetWindowTurns(rawTurns, existing, meatOffset, meatHorizon));
+		} else {
+			meatCredited = 0.0;
+		}
+	} else if (meatHorizon > 0) {
 		if (meatPerTurn > 0.0) meatCredited = smmDietAmortizedEffectTurns(rawTurns, existing, meatHorizon, maxCopies);
 		else if (meatPerTurn < 0.0) meatCredited = to_float(min(rawTurns, meatHorizon));
 		else meatCredited = 0.0;
@@ -1333,12 +1369,16 @@ boolean smmDietEffectOf(item it, float [string] rates, DietItem e, int maxEffect
 	return true;
 }
 
+boolean smmDietEffectOf(item it, float [string] rates, DietItem e, int maxEffectTurns, int maxCopies, int meatEffectTurns) {
+	return smmDietEffectOf(it, rates, e, maxEffectTurns, maxCopies, meatEffectTurns, 0);
+}
+
 boolean smmDietEffectOf(item it, float [string] rates, DietItem e, int maxEffectTurns, int maxCopies) {
-	return smmDietEffectOf(it, rates, e, maxEffectTurns, maxCopies, 0);
+	return smmDietEffectOf(it, rates, e, maxEffectTurns, maxCopies, 0, 0);
 }
 
 boolean smmDietEffectOf(item it, float [string] rates, DietItem e) {
-	return smmDietEffectOf(it, rates, e, 0, 1, 0);
+	return smmDietEffectOf(it, rates, e, 0, 1, 0, 0);
 }
 
 void smmDietParseAdventures(string s, DietItem e) {
@@ -1475,7 +1515,7 @@ void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string
 		if (count(rates) > 0) {
 			boolean pureEffect = e.advmax <= 0 && e.pvpfights == 0 && e.bonusadv == 0 && e.bonusvalue == 0 && !smmDietAnyNegative(e.size);
 			if (pureEffect) {
-				smmDietEffectOf(it, rates, e, smmDietMaxEffectTurnsNow, 1, smmDietMeatEffectTurnsNow);
+				smmDietEffectOf(it, rates, e, smmDietMaxEffectTurnsNow, 1, smmDietMeatEffectTurnsNow, smmDietMeatOffsetNow);
 				if (e.effectvalue > 0 && smmDietMaxEffectTurnsNow > 0) {
 					effect effPure = effect_modifier(it, "Effect");
 					boolean meatOnly = true;
@@ -1490,7 +1530,7 @@ void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string
 				int unitSz = e.size[0] > 0 ? e.size[0] : (e.size[1] > 0 ? e.size[1] : e.size[2]);
 				int maxCopies = (organRoom > 0 && unitSz > 0) ? max(1, organRoom / unitSz) : 1;
 				if (e.limit > 0) maxCopies = min(maxCopies, e.limit);
-				smmDietEffectOf(it, rates, e, smmDietMaxEffectTurnsNow, maxCopies, smmDietMeatEffectTurnsNow);
+				smmDietEffectOf(it, rates, e, smmDietMaxEffectTurnsNow, maxCopies, smmDietMeatEffectTurnsNow, smmDietMeatOffsetNow);
 			}
 		}
 		smmDietAdd(e);
@@ -5389,10 +5429,11 @@ float smmDietPlanNonAdvBenefit(DietPlan plan, int lastPhase, float [string] cons
 				}
 				if (meatPerTurn != 0.0) {
 					int usedMeat = rawTurns;
-					if (di.synthA == "" && meatPerTurn > 0.0 && meatHorizon > 0) {
-						int remMeat = max(0, meatHorizon - have_effect(eff) - creditedMeat[eff]);
-						usedMeat = min(rawTurns, remMeat);
-						creditedMeat[eff] += usedMeat;
+					if (meatPerTurn > 0.0 && (smmDietMeatOffsetNow > 0 || (di.synthA == "" && meatHorizon > 0))) {
+						int effStart = have_effect(eff) + creditedMeat[eff];
+						int capH = di.synthA != "" ? (smmDietSynthTargetOverride > 0 ? smmDietSynthTargetOverride : 0) : meatHorizon;
+						usedMeat = smmDietOffsetWindowTurns(rawTurns, effStart, smmDietMeatOffsetNow, capH);
+						creditedMeat[eff] += rawTurns;
 					}
 					total += round(to_float(usedMeat) * meatPerTurn);
 				}
@@ -5502,6 +5543,7 @@ void smmDietMainBody(string [string] opts) {
 	smmDietMaxEffectTurnsNow = smmDietMaxEffectTurns(opts);
 	smmDietSynthTargetOverride = smmDietIsNumber(opts["synthtarget"]) ? max(0, smmDietInt(opts["synthtarget"])) : 0;
 	smmDietMeatEffectTurnsNow = smmDietSynthTargetOverride;
+	smmDietMeatOffsetNow = smmDietIsNumber(opts["meatoffset"]) ? max(0, smmDietInt(opts["meatoffset"])) : 0;
 	smmDietMelangeNoted = "";
 	smmDietSlotCostCache = -1;
 	smmDietAutoYes = smmDietOpt(opts, "yes");
@@ -5600,7 +5642,9 @@ void smmDietMainBody(string [string] opts) {
 			}
 		}
 
-		boolean zeroMeatDrop = (opts contains "meatdrop") && smmDietNumber(opts["meatdrop"]) == 0.0;
+		// Only keep Meat Drop active in the Crimbo grid when the caller explicitly
+		// opted in for a split Crimbo/Barf day via synthtarget=N (and did not pass meatdrop=0).
+		boolean zeroMeatDrop = !(opts contains "synthtarget") || ((opts contains "meatdrop") && smmDietNumber(opts["meatdrop"]) == 0.0);
 		string [string] consistentOpts; foreach k, v in opts consistentOpts[k] = v;
 		consistentOpts["effectvalue"] = to_string(round(baseVal));
 		if (zeroMeatDrop) consistentOpts["meatdrop"] = "0";

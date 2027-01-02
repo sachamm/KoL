@@ -2825,25 +2825,37 @@ void main() {
 		{
 			int prevMax = smmDietMaxEffectTurnsNow;
 			int prevMeat = smmDietMeatEffectTurnsNow;
-			smmDietMaxEffectTurnsNow = 450; smmDietMeatEffectTurnsNow = 0;
+			int prevOff = smmDietMeatOffsetNow;
+			smmDietMaxEffectTurnsNow = 450; smmDietMeatEffectTurnsNow = 0; smmDietMeatOffsetNow = 0;
 			int wSpec = dtoNewSpec(cappedWine);
 			DietPlan wp2 = new DietPlan(); wp2.rows[0] = toyRow("Sacramento wine"); wp2.rows[0].spec = wSpec; wp2.rows[0].amount = 2; wp2.parts[0, 1] = 2;
 			near(smmDietPlanNonAdvBenefit(wp2, 4, testRates, 0.0, 0.0, 4500.0), 2500.0, "#796 P2-3 2 wines credit full 100 turns without double-discounting");
 			DietPlan wp20 = new DietPlan(); wp20.rows[0] = toyRow("Sacramento wine"); wp20.rows[0].spec = wSpec; wp20.rows[0].amount = 20; wp20.parts[0, 1] = 20;
 			near(smmDietPlanNonAdvBenefit(wp20, 4, testRates, 0.0, 0.0, 4500.0), 11250.0, "#796 P2-3 20 wines still cap cumulatively at 450 turns");
-			// P2-2: split-day Meat Drop horizon caps Meat-drop consumables to expected Barf turns (e.g. 30), not 450
+			// P2-2 + offset timing: split-day Meat Drop horizon & labyrinth offset exclude turns that expire before Barf starts
 			float [string] meatRates = {"Meat Drop": 3.0};
 			DietItem meatFull = smmDietNewItem("meat pie");
-			DietItem meatSplit = smmDietNewItem("meat pie");
 			check(smmDietEffectiveHorizon(450, 30) == 30 && smmDietEffectiveHorizon(450, 0) == 450 && smmDietEffectiveHorizon(0, 30) == 30,
 				"#796 P2-2 smmDietEffectiveHorizon bounds split-day Meat Drop horizon");
+			check(smmDietOffsetWindowTurns(50, 0, 180, 410) == 0
+				&& smmDietOffsetWindowTurns(250, 0, 180, 410) == 70
+				&& smmDietOffsetWindowTurns(420, 0, 180, 410) == 230
+				&& smmDietOffsetWindowTurns(50, 180, 180, 410) == 50,
+				"#796 split-day meatoffset credits only turns surviving past pending labyrinth turns");
+			near(smmDietSynthGreedCastValue(14, 0, 180, 410, 3.0), round(230.0 * 900.0 / 14.0),
+				"#796 Synthesis: Greed per-cast value discounts pending labyrinth turns");
+			near(smmDietSynthGreedCastValue(6, 0, 200, 410, 3.0), 0.0,
+				"#796 Synthesis: Greed casts that expire before Barf starts have 0 value");
 			meatFull.effectName = "Polka of Plenty"; meatFull.effectTurns = 50; meatFull.effectRawTurns = 50;
 			int mSpec = dtoNewSpec(meatFull);
 			DietPlan mp = new DietPlan(); mp.rows[0] = toyRow("meat pie"); mp.rows[0].spec = mSpec; mp.rows[0].amount = 5; mp.parts[0, 1] = 5;
-			smmDietMeatEffectTurnsNow = 30;
+			smmDietMeatEffectTurnsNow = 30; smmDietMeatOffsetNow = 0;
 			near(smmDietPlanNonAdvBenefit(mp, 4, meatRates, 0.0, 0.0, 4500.0), 30.0 * numeric_modifier($effect[Polka of Plenty], "Meat Drop") * 3.0,
 				"#796 P2-2 split-day Meat Drop benefit caps at 30 Barf turns instead of 250");
-			smmDietMaxEffectTurnsNow = prevMax; smmDietMeatEffectTurnsNow = prevMeat;
+			smmDietMeatEffectTurnsNow = 410; smmDietMeatOffsetNow = 200;
+			near(smmDietPlanNonAdvBenefit(mp, 4, meatRates, 0.0, 0.0, 4500.0), 50.0 * numeric_modifier($effect[Polka of Plenty], "Meat Drop") * 3.0,
+				"#796 split-day Meat Drop benefit with meatoffset=200 credits only the 50 turns past offset (250 - 200)");
+			smmDietMaxEffectTurnsNow = prevMax; smmDietMeatEffectTurnsNow = prevMeat; smmDietMeatOffsetNow = prevOff;
 		}
 
 		// Tiny Stillsuit distillate: round(sweat^0.4), unboosted 1-drunk booze, 0 cash, skipped by Ode/mime/Yeti/overdrink.
@@ -2877,9 +2889,10 @@ void main() {
 		check(sawDist && distUnboosted && !distOverdrink,
 			"#796 optimizer picks stillsuit distillate unboosted (no Ode/mime) and excludes it from overdrinks");
 		DietPlan sp = smmDietLatePlan(sr, ss, false, true, 0.0);
+		int [item] needBuyStill = smmDietTerminalNeedBuy(sp, 2, "spareNone");
 		check(!(smmDietPlanUnitsForPhase(sp, 2) contains kSmmDietStillsuitName)
 			&& smmDietVerifyOwnedSpares(sp, ss, 2, "spareNone") == ""
-			&& count(smmDietTerminalNeedBuy(sp, 2, "spareNone")) <= 1,
+			&& !(needBuyStill contains $item[none]) && !(needBuyStill contains $item[tiny stillsuit]),
 			"#796 stillsuit distillate requires no mall buy or inventory spare");
 		SmmDietStep [int] yetiSteps;
 		foreach ri, r in sp.rows {

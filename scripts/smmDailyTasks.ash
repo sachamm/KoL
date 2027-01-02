@@ -957,9 +957,9 @@ boolean smmDTGarboRanToday() { return smmDGarboRanToday(); }
 
 // garbo's price overrides: data/garbo_item_values.json, read by garbo as
 // {"item name": Meat}. Only items listed in smm.daily.garboValueItems are
-// written, either at an explicit "item=value" price (including 0, e.g.
-// knucklebone=500) or at their liquid value, so garbo stops valuing a drop it
-// cannot sell at its mall price. Empty list: "{}", which garbo ignores.
+// written, either at an explicit "item=value" price (e.g. knucklebone=500 or
+// item=0) or at their liquid value, so garbo stops valuing a drop it cannot
+// sell at its mall price. Empty list: "{}", which garbo ignores.
 record SmmDTGarboOverrideSpec {
 	item it;
 	boolean hasExplicit;
