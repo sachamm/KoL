@@ -1210,11 +1210,53 @@ int smmDietStillsuitMinSweat() {
 	return smmDietIsNumber(pref) ? max(10, smmDietInt(pref)) : kSmmDietStillsuitMinSweat;
 }
 
+boolean smmDietStillsuitTestMode;
+int smmDietStillsuitTestInv;
+int smmDietStillsuitTestEq;
+int smmDietStillsuitTestSweat;
+int smmDietStillsuitTestInebriety;
+familiar smmDietStillsuitTestActiveFam;
+item [familiar] smmDietStillsuitTestFamEquip;
+boolean smmDietStillsuitTestUnequipFail;
+boolean smmDietStillsuitTestRestoreFail;
+boolean smmDietStillsuitTestDrinkFail;
+int smmDietStillsuitTestUnequipCalls;
+int smmDietStillsuitTestRestoreCalls;
+int smmDietStillsuitTestDrinkCalls;
+
+int smmDietStillsuitInvNow() { return smmDietStillsuitTestMode ? smmDietStillsuitTestInv : item_amount($item[tiny stillsuit]); }
+int smmDietStillsuitEqNow() { return smmDietStillsuitTestMode ? smmDietStillsuitTestEq : equipped_amount($item[tiny stillsuit]); }
+familiar smmDietStillsuitActiveFamNow() { return smmDietStillsuitTestMode ? smmDietStillsuitTestActiveFam : my_familiar(); }
+item [familiar] smmDietStillsuitFamEquipNow() { return smmDietStillsuitTestMode ? smmDietStillsuitTestFamEquip : all_familiar_equipped_equipment(); }
+item smmDietStillsuitFamItemNow(familiar fam) {
+	if (smmDietStillsuitTestMode) return (smmDietStillsuitTestFamEquip contains fam) ? smmDietStillsuitTestFamEquip[fam] : $item[none];
+	return familiar_equipped_equipment(fam);
+}
+int smmDietStillsuitSweatNow() { return smmDietStillsuitTestMode ? smmDietStillsuitTestSweat : smmDietPrefInt("familiarSweat"); }
+int smmDietStillsuitInebrietyNow() { return smmDietStillsuitTestMode ? smmDietStillsuitTestInebriety : my_inebriety(); }
+
+boolean smmDietStillsuitReadyFrom(int invAmt, int eqAmt) {
+	return invAmt > 0 || eqAmt > 0;
+}
+
+// Locate an inactive terrarium familiar holding tiny stillsuit when it is not
+// already in inventory or equipped on the active familiar (#807).
+familiar smmDietStillsuitHolderFrom(int invAmt, int eqAmt, familiar activeFam, item [familiar] famEquip) {
+	if (smmDietStillsuitReadyFrom(invAmt, eqAmt)) return $familiar[none];
+	foreach fam, eq in famEquip
+		if (fam != $familiar[none] && fam != activeFam && eq == $item[tiny stillsuit]) return fam;
+	return $familiar[none];
+}
+
+// Only count inventory, active familiar, and inactive terrarium familiars:
+// KoLmafia's StillSuitRequest ignores closet/storage copies (#807).
+boolean smmDietHaveStillsuitFrom(int invAmt, int eqAmt, familiar activeFam, item [familiar] famEquip) {
+	return smmDietStillsuitReadyFrom(invAmt, eqAmt)
+		|| smmDietStillsuitHolderFrom(invAmt, eqAmt, activeFam, famEquip) != $familiar[none];
+}
+
 boolean smmDietHaveStillsuit() {
-	if (available_amount($item[tiny stillsuit]) > 0) return true;
-	foreach fam, eq in all_familiar_equipped_equipment()
-		if (eq == $item[tiny stillsuit]) return true;
-	return false;
+	return smmDietHaveStillsuitFrom(smmDietStillsuitInvNow(), smmDietStillsuitEqNow(), smmDietStillsuitActiveFamNow(), smmDietStillsuitFamEquipNow());
 }
 
 boolean smmDietStillsuitAvailable(boolean owned, int sweat, int minSweat, boolean canDrinkNow) {
@@ -4413,6 +4455,77 @@ boolean smmDietEnsureSynthCandyInInventory(item it, int need, int origReserved) 
 	return smmDietSynthCandyReady(item_amount(it), unreserved, need);
 }
 
+boolean smmDietStillsuitSetFamItem(familiar fam, item it) {
+	if (smmDietStillsuitTestMode) {
+		if (it == $item[none]) {
+			smmDietStillsuitTestUnequipCalls += 1;
+			if (smmDietStillsuitTestUnequipFail) return false;
+			if (smmDietStillsuitFamItemNow(fam) == $item[tiny stillsuit]) {
+				smmDietStillsuitTestFamEquip[fam] = $item[none];
+				smmDietStillsuitTestInv += 1;
+			}
+			return true;
+		}
+		smmDietStillsuitTestRestoreCalls += 1;
+		if (smmDietStillsuitTestRestoreFail) return false;
+		if (it == $item[tiny stillsuit] && smmDietStillsuitTestInv > 0) {
+			smmDietStillsuitTestInv -= 1;
+			smmDietStillsuitTestFamEquip[fam] = it;
+			return true;
+		}
+		return false;
+	}
+	return equip(fam, it);
+}
+
+boolean smmDietStillsuitExecDrink() {
+	if (smmDietStillsuitTestMode) {
+		smmDietStillsuitTestDrinkCalls += 1;
+		if (smmDietStillsuitTestDrinkFail) return false;
+		if (!smmDietStillsuitReadyFrom(smmDietStillsuitTestInv, smmDietStillsuitTestEq) || smmDietStillsuitTestSweat < 10) return false;
+		smmDietStillsuitTestInebriety += 1;
+		smmDietStillsuitTestSweat = 0;
+		return true;
+	}
+	return cli_execute("drink stillsuit distillate");
+}
+
+// KoLmafia's StillSuitRequest.canMake() requires tiny stillsuit in inventory or
+// equipped on the active familiar. When an inactive terrarium familiar holds it,
+// unequip it directly to inventory via equip(holder, $item[none]) without
+// changing my_familiar(), drink distillate, and restore it in finally (#807).
+string smmDietDrinkStillsuitDistillate(string [int] log) {
+	if (smmDietStillsuitSweatNow() < 10) return "stillsuit distillate not ready";
+	int invNow = smmDietStillsuitInvNow();
+	int eqNow = smmDietStillsuitEqNow();
+	familiar activeFam = smmDietStillsuitActiveFamNow();
+	familiar holder = smmDietStillsuitHolderFrom(invNow, eqNow, activeFam, smmDietStillsuitFamEquipNow());
+	if (!smmDietStillsuitReadyFrom(invNow, eqNow) && holder == $familiar[none])
+		return "stillsuit distillate not ready";
+	boolean attemptedUnequip = false;
+	try {
+		if (holder != $familiar[none]) {
+			attemptedUnequip = true;
+			boolean took = smmDietStillsuitSetFamItem(holder, $item[none]);
+			if (!smmDietStillsuitReadyFrom(smmDietStillsuitInvNow(), smmDietStillsuitEqNow()))
+				return "cannot unequip tiny stillsuit from " + holder;
+		}
+		int drunkBefore = smmDietStillsuitInebrietyNow();
+		boolean drunk = smmDietStillsuitExecDrink();
+		return (drunk && smmDietStillsuitInebrietyNow() > drunkBefore) ? "" : "stillsuit distillate failed";
+	} finally {
+		if (attemptedUnequip && holder != $familiar[none] && smmDietStillsuitInvNow() > invNow) {
+			if (holder == smmDietStillsuitActiveFamNow() || smmDietStillsuitFamItemNow(holder) != $item[none]) {
+				log[count(log)] = "warning: skipped restoring tiny stillsuit to " + holder + " (familiar state changed)";
+			} else {
+				boolean putBack = smmDietStillsuitSetFamItem(holder, $item[tiny stillsuit]);
+				if (!putBack || smmDietStillsuitFamItemNow(holder) != $item[tiny stillsuit])
+					log[count(log)] = "warning: could not restore tiny stillsuit to " + holder;
+			}
+		}
+	}
+}
+
 string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 	DietRow row = step.row;
 	if (!smmDietResourcesReady(row)) return "organ capacity reserved for another task: " + row.name;
@@ -4461,11 +4574,7 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 
 	if (!smmDietResourcesReady(row)) return "organ capacity changed during helper preparation for " + name;
 	if (name == kSmmDietStillsuitName) {
-		if (!smmDietHaveStillsuit() || smmDietPrefInt("familiarSweat") < 10)
-			return "stillsuit distillate not ready";
-		int drunkBefore = my_inebriety();
-		boolean drunk = cli_execute("drink stillsuit distillate");
-		return (drunk && my_inebriety() > drunkBefore) ? "" : "stillsuit distillate failed";
+		return smmDietDrinkStillsuitDistillate(log);
 	}
 	if (name == "Ancestral Recall") {
 		if (!smmDietAcquire("blue mana", 1)) return "cannot get blue mana";
@@ -5509,7 +5618,7 @@ string [string] smmDietShortlistPreviewOpts(string [string] opts, float baseVal)
 }
 string [string] smmDietBasePreviewOpts(string [string] opts, float baseVal) {
 	string [string] o; foreach k, v in opts o[k] = v;
-	remove o["fillBase"]; remove o["meatdrop"]; remove o["effectvalue"]; o["value"] = to_string(round(baseVal)); return o;
+	remove o["fillBase"]; remove o["meatdrop"]; remove o["effectvalue"]; remove o["synthtarget"]; remove o["meatoffset"]; o["value"] = to_string(round(baseVal)); return o;
 }
 string smmDietMuseumExecuteBlock(string museumErr, boolean executing) { return (museumErr != "" && executing) ? museumErr : ""; }
 string smmDietGridExecutionError(int winIdx, string termErr) { return (winIdx < 0 && termErr == "") ? "grid_no_valid_candidate" : termErr; }
@@ -5587,6 +5696,47 @@ string smmDietLastCallNote(int held, int gain, int overflow, int lapse, DietSett
 	if (s.sinkCapped) note += ", at most " + s.sinkTurns + " before the cutoff";
 	if (lapse > 0 || (s.sinkCapped && heldOver > s.sinkTurns)) note += "; about " + (lapse + max(0, heldOver - (s.sinkCapped ? s.sinkTurns : heldOver))) + " lapse";
 	return note + ".";
+}
+
+record SmmDietGridCandidatePlan {
+	DietSettings settings;
+	float fullVal;
+	DietPlan plan;
+	SmmDietFit fit;
+};
+
+// Plan one Crimbo diet grid candidate. B0 (g == 0) is the pure-Barf baseline,
+// so temporarily zero split-day labyrinth offset and Synthesis: Greed / Meat
+// Drop caps during B0 planning and restore them in finally before scoring or
+// evaluating C* candidates (#807).
+SmmDietGridCandidatePlan smmDietPlanGridCandidate(int g, string [string] opts, float gridV, float baseVal, boolean zeroMeatDrop,
+		boolean overdrunkNow, boolean finish, float room, string refreshFn, string spareFn) {
+	string [string] gOpts; foreach k, v in opts gOpts[k] = v;
+	gOpts["value"] = to_string(round(gridV));
+	if (g == 0) { remove gOpts["meatdrop"]; remove gOpts["effectvalue"]; remove gOpts["synthtarget"]; remove gOpts["meatoffset"]; }
+	else { gOpts["effectvalue"] = to_string(round(baseVal)); if (zeroMeatDrop) gOpts["meatdrop"] = "0"; }
+	int savedSynthTarget = smmDietSynthTargetOverride;
+	int savedMeatTurns = smmDietMeatEffectTurnsNow;
+	int savedMeatOffset = smmDietMeatOffsetNow;
+	SmmDietGridCandidatePlan out = new SmmDietGridCandidatePlan();
+	try {
+		if (g == 0) {
+			smmDietSynthTargetOverride = 0;
+			smmDietMeatEffectTurnsNow = 0;
+			smmDietMeatOffsetNow = 0;
+		}
+		out.settings = smmDietInitSettings(gOpts, overdrunkNow);
+		out.fullVal = out.settings.advValue;
+		smmDietBuildConsumables(out.settings.excluded, out.settings.luckyWanted, out.settings.effectRates, smmDietAllowRolloverEffectBonus(out.settings), out.settings.organs[2], out.settings.organs[0], out.settings.organs[1]);
+		DietPlan gPlan = smmDietPlanDay(out.settings, finish);
+		out.fit = smmDietFitPlan(gPlan, out.settings, finish, room, refreshFn, spareFn);
+		out.plan = out.fit.plan;
+	} finally {
+		smmDietSynthTargetOverride = savedSynthTarget;
+		smmDietMeatEffectTurnsNow = savedMeatTurns;
+		smmDietMeatOffsetNow = savedMeatOffset;
+	}
+	return out;
 }
 
 void smmDietMainBody(string [string] opts) {
@@ -5676,9 +5826,23 @@ void smmDietMainBody(string [string] opts) {
 			int p1Rem = max(0, pass1Lim - (smmPGRequestsToday - pass1StartReqs));
 			if (!finish || (room > 0.0 && p1Rem > 0)) {
 				string [string] basePrevOpts = smmDietBasePreviewOpts(opts, baseVal);
-				DietSettings basePrevS = smmDietInitSettings(basePrevOpts, overdrunkNow);
-				smmDietBuildConsumables(basePrevS.excluded, basePrevS.luckyWanted, basePrevS.effectRates, smmDietAllowRolloverEffectBonus(basePrevS), basePrevS.organs[2], basePrevS.organs[0], basePrevS.organs[1]);
-				DietPlan basePrevPlan = smmDietPlanDay(basePrevS, finish);
+				int savedBaseSynth = smmDietSynthTargetOverride;
+				int savedBaseMeatTurns = smmDietMeatEffectTurnsNow;
+				int savedBaseMeatOffset = smmDietMeatOffsetNow;
+				DietSettings basePrevS;
+				DietPlan basePrevPlan;
+				try {
+					smmDietSynthTargetOverride = 0;
+					smmDietMeatEffectTurnsNow = 0;
+					smmDietMeatOffsetNow = 0;
+					basePrevS = smmDietInitSettings(basePrevOpts, overdrunkNow);
+					smmDietBuildConsumables(basePrevS.excluded, basePrevS.luckyWanted, basePrevS.effectRates, smmDietAllowRolloverEffectBonus(basePrevS), basePrevS.organs[2], basePrevS.organs[0], basePrevS.organs[1]);
+					basePrevPlan = smmDietPlanDay(basePrevS, finish);
+				} finally {
+					smmDietSynthTargetOverride = savedBaseSynth;
+					smmDietMeatEffectTurnsNow = savedBaseMeatTurns;
+					smmDietMeatOffsetNow = savedBaseMeatOffset;
+				}
 				if (room > 0.0 && p1Rem > 0) {
 					item [int] baseShort = smmDietSelectShortlist(basePrevPlan, p1Rem, "smmDietSpareLive");
 					foreach bsi, bsit in baseShort {
@@ -5719,15 +5883,8 @@ void smmDietMainBody(string [string] opts) {
 		smmDietGridLiveSpareFn = "smmDietSpareLive";
 		try {
 			for (int g = 0; g < count(labels); g++) {
-				string [string] gOpts; foreach k, v in opts gOpts[k] = v;
-				gOpts["value"] = to_string(round(gridVs[g]));
-				if (g == 0) { remove gOpts["meatdrop"]; remove gOpts["effectvalue"]; }
-				else { gOpts["effectvalue"] = to_string(round(baseVal)); if (zeroMeatDrop) gOpts["meatdrop"] = "0"; }
-				DietSettings gSet = smmDietInitSettings(gOpts, overdrunkNow); float gFullVal = gSet.advValue;
-				smmDietBuildConsumables(gSet.excluded, gSet.luckyWanted, gSet.effectRates, smmDietAllowRolloverEffectBonus(gSet), gSet.organs[2], gSet.organs[0], gSet.organs[1]);
-				DietPlan gPlan = smmDietPlanDay(gSet, finish);
-				SmmDietFit gFit = smmDietFitPlan(gPlan, gSet, finish, room, gridRefreshFn, "smmDietSpareLive");
-				gPlan = gFit.plan;
+				SmmDietGridCandidatePlan gp = smmDietPlanGridCandidate(g, opts, gridVs[g], baseVal, zeroMeatDrop, overdrunkNow, finish, room, gridRefreshFn, "smmDietSpareLive");
+				DietSettings gSet = gp.settings; float gFullVal = gp.fullVal; DietPlan gPlan = gp.plan; SmmDietFit gFit = gp.fit;
 				string gErr = smmDietVerifyPlanTerminal(gPlan, gSet, targetPhase, room, true, "smmDietSpareLive");
 				SmmDietSpendDown gSd = smmDietFinishSpendDownFor(lastCall, gPlan.held, gPlan.stopAt, finish, finishHallowFloor, finishHallowBlocks);
 				float gTodayTurns = smmDietPlanTodayTurns(gPlan);
