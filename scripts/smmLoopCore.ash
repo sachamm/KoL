@@ -26,17 +26,17 @@ skill [int] smmLoopDefaultPermPriority() {
 		"Furious Wallop",
 		"Gluttony Enthusiast",
 		"Wrath Enthusiast",
-		"Sloth Enthusiast",
-		"Greed Enthusiast",
-		"Lust Enthusiast",
-		"Envy Enthusiast",
-		"Pride Enthusiast",
 		"Steely-Eyed Squint",
 		"OVERCLOCK(10)",
 		"SLEEP(5)",
 		"STATS+++",
 		"Pinch Ghost",
 		"Dinsey Operations Expert",
+		"Sloth Enthusiast",
+		"Greed Enthusiast",
+		"Lust Enthusiast",
+		"Envy Enthusiast",
+		"Pride Enthusiast",
 		"Pyromania",
 		"Olfactory Burnout",
 		"Garbage Nova",
@@ -551,12 +551,21 @@ boolean smmLoopRunLeg1(boolean dry) {
 	}
 	if (labDay) {
 		smmLoopRunDailySelector("garbo");
-		if (smmDStopRun != "" || smmDGet(kSmmDHaltKindKey) != "") return false;
+		if (smmDStopRun != "" || smmDGet(kSmmDHaltKindKey) != "") {
+			print("smmLoop leg1: stopped during garbo (" + (smmDStopRun != "" ? smmDStopRun : smmDGet(kSmmDHaltKindKey)) + ").", "red");
+			return false;
+		}
 		smmLoopRunDailySelector("crimbo.labyrinth");
-		if (smmDStopRun != "" || smmDGet(kSmmDHaltKindKey) != "") return false;
+		if (smmDStopRun != "" || smmDGet(kSmmDHaltKindKey) != "") {
+			print("smmLoop leg1: stopped during crimbo.labyrinth (" + (smmDStopRun != "" ? smmDStopRun : smmDGet(kSmmDHaltKindKey)) + ").", "red");
+			return false;
+		}
 		if (noDiet) {
 			smmLoopRunDailySelector("diet.turngen");
-			if (smmDStopRun != "" || smmDGet(kSmmDHaltKindKey) != "") return false;
+			if (smmDStopRun != "" || smmDGet(kSmmDHaltKindKey) != "") {
+				print("smmLoop leg1: stopped during diet.turngen (" + (smmDStopRun != "" ? smmDStopRun : smmDGet(kSmmDHaltKindKey)) + ").", "red");
+				return false;
+			}
 		}
 	}
 	// Use 1 spare borrowed time (+20 free sober turns; ascension erases the -20 rollover penalty).
@@ -581,9 +590,18 @@ boolean smmLoopRunLeg1(boolean dry) {
 		if (ok && stashOk && smmLoopShouldRunLeg1Overdrunk(cfg.leg1AscendGarbo, noDiet,
 				available_amount($item[Drunkula's wineglass]) > 0, can_equip($item[Drunkula's wineglass]))) {
 			smmLoopRunDailySelector("diet.finish");
-			if (smmDStopRun == "" && smmDGet(kSmmDHaltKindKey) == "" && my_inebriety() > inebriety_limit() && my_adventures() > 0) {
-				ok = smmDTGarboRunAscend("loop.leg1.overdrunk", smmDSetting("garboArgs"));
-				stashOk = smmDTGarboReturnStashIfNeeded("loop.leg1.overdrunk");
+			if (smmDStopRun != "" || smmDGet(kSmmDHaltKindKey) != "") {
+				print("smmLoop leg1: stopped during diet.finish (" + (smmDStopRun != "" ? smmDStopRun : smmDGet(kSmmDHaltKindKey)) + ").", "red");
+				ok = false;
+			} else if (my_adventures() > 0) {
+				if (my_inebriety() > inebriety_limit()) {
+					ok = smmDTGarboRunAscend("loop.leg1.overdrunk", smmDSetting("garboArgs"));
+					stashOk = smmDTGarboReturnStashIfNeeded("loop.leg1.overdrunk");
+				} else {
+					print("smmLoop leg1: diet.finish left " + my_adventures() + " sober adventure(s) (not overdrunk); spending before ascension.", "orange");
+					ok = smmDTGarboRunAscend("loop.leg1.postfinish", smmDSetting("garboArgs"));
+					stashOk = smmDTGarboReturnStashIfNeeded("loop.leg1.postfinish");
+				}
 			}
 		}
 	} finally {

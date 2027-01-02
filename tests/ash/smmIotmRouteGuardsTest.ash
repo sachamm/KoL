@@ -195,6 +195,24 @@ void main() {
   for i from 1 to 5 if (!(acts contains ("2025-12.econ." + i))) allEconKept = false;
   check(didPrune && count(acts) == 60 && allEconKept,
    "#822 smmIRPruneActions keeps all 5 economic IoTM actions and fills remaining 55 slots with top deposits");
+  // When economic actions alone exceed 60, keep top 60 economic actions and drop all deposits
+  SmmRPAction [string] acts2; SmmIRWork [string] wks2; float [string] sc2;
+  for i from 1 to 65 {
+   string id = "2025-12.econ." + i;
+   SmmRPAction a; a.description = "econ " + i; acts2[id] = a;
+   SmmIRWork w; w.kind = "baseball"; wks2[id] = w;
+   sc2[id] = i.to_float();
+  }
+  for i from 1 to 5 {
+   string id = "2026-11.00-display." + i;
+   SmmRPAction a; a.description = "dep " + i; acts2[id] = a;
+   SmmIRWork w; w.kind = "museum.deposit"; wks2[id] = w;
+   sc2[id] = 1000000.0 + i;
+  }
+  boolean didPrune2 = smmIRPruneActions(acts2, wks2, sc2, 60);
+  check(didPrune2 && count(acts2) == 60 && !(acts2 contains "2025-12.econ.1") && !(acts2 contains "2025-12.econ.5")
+   && (acts2 contains "2025-12.econ.6") && (acts2 contains "2025-12.econ.65") && !(acts2 contains "2026-11.00-display.5"),
+   "#822 smmIRPruneActions keeps top 60 economic actions and drops lowest economic + all deposits when econ > 60");
  }
 
  if (failures==0) print("PASS smmIotmRouteGuardsTest: "+checks+" checks");

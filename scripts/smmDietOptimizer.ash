@@ -91,7 +91,7 @@ record DietSettings {
 	boolean mime;
 	boolean speakeasy;
 	boolean ode;             // smm: Ode to Booze adventures count only with the skill
-	boolean gluttony;        // smm: Gluttony Enthusiast (+1 fullness recovery on first size-5+ food, #822)
+	int gluttonyMinSize;     // smm: Gluttony Enthusiast min fullness size (0 = disabled, default 5 when active, #822)
 	int semirares;
 	int luckyWanted;
 	float [string] effectRates;
@@ -703,6 +703,8 @@ int dtoBestSpleen(int capacity) {
 	return best;
 }
 
+int dtoGluttonyMinSize = 0;
+
 int dtoBestFoodIter(int fullness, int spleen, int idx, int gluttony) {
 	string key = fullness + "," + spleen + "," + idx + "," + gluttony;
 	if (dtoFoodCache contains key) return dtoFoodCache[key];
@@ -723,7 +725,7 @@ int dtoBestFoodIter(int fullness, int spleen, int idx, int gluttony) {
 			if (i > 0) {
 				if (sz[0] > 0 && remFull < sz[0]) break;
 				remFull -= sz[0];
-				if (remGlut > 0 && spec.item.type == "food" && sz[0] >= 5) {
+				if (remGlut > 0 && dtoGluttonyMinSize > 0 && spec.item.type == "food" && sz[0] >= dtoGluttonyMinSize) {
 					remFull += 1;
 					remGlut -= 1;
 				}
@@ -1046,7 +1048,8 @@ DietResult smmDietOptimize(DietSettings s) {
 	dtoFortuneValue = dietSemirareValue;
 	dtoAffirmationBonus = s.affirmationBonus;
 	dtoOverdrinkList = s.overdrinkCandidates;
-	dtoGluttonyAvailable = s.gluttony ? 1 : 0;
+	dtoGluttonyMinSize = max(0, s.gluttonyMinSize);
+	dtoGluttonyAvailable = dtoGluttonyMinSize > 0 ? 1 : 0;
 	boolean try_field_gar = s.fieldGar;
 	boolean [string] excluded = s.excluded;
 	string chocolate_weapon = dtoChocolateStartingWeapon(s.classid);
@@ -1241,7 +1244,7 @@ DietResult smmDietOptimize(DietSettings s) {
 		boolean has_spork = spec.opts["fudge spork"];
 		string plain = dtoSizeKey(sz);
 		string named = plain + it.name;
-		int effFull = (dtoGluttonyAvailable > 0 && it.type == "food" && sz[0] >= 5) ? sz[0] - 1 : sz[0];
+		int effFull = (dtoGluttonyAvailable > 0 && dtoGluttonyMinSize > 0 && it.type == "food" && sz[0] >= dtoGluttonyMinSize) ? sz[0] - 1 : sz[0];
 		if (sz[0] >= 0 && sz[1] >= 0 && sz[2] >= 0 && dtoQuickFill(effFull, sz[1], sz[2], 0) > spec.value) {
 			// useless: the normal consumables do better in the same space
 		} else if ((dtoBest.byKey contains plain) && dtoBest.byKey[plain] != sid && dtoSpecs[dtoBest.byKey[plain]].value > spec.value + kDietEpsilon) {

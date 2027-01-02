@@ -1204,15 +1204,20 @@ boolean smmDietXTattooEligible(int currentDrunk, int straightEdgyTurns, boolean 
 	return currentDrunk == 0 && straightEdgyTurns == 0 && (!canDrink || liverLimit <= 0);
 }
 
-// Gluttony Enthusiast (#822): recovers 1 fullness once per day on eating a size-5+ food.
-// Tracked via _smm.diet.gluttonyUsed (epoch-scoped) since r29587 defaults.txt has no pref yet.
+// Gluttony Enthusiast (#822): recovers 1 fullness once per calendar day on eating
+// a large food (fullness >= smm.diet.gluttonyMinSize, default 5). Keyed on game date
+// (not ascension epoch) so a 2-leg same-day loop never over-plans Leg 2 fullness.
 string kSmmDietGluttonyUsedKey = "_smm.diet.gluttonyUsed";
-boolean smmDietGluttonyAvailableFrom(boolean hasSkill, string usedEpoch, string todayEpoch) {
-	return hasSkill && usedEpoch != todayEpoch;
+int smmDietGluttonyMinSize() {
+	string raw = smmDietPref("smm.diet.gluttonyMinSize");
+	return smmDietIsNumber(raw) ? max(2, smmDietInt(raw)) : 5;
+}
+boolean smmDietGluttonyAvailableFrom(boolean hasSkill, string usedDay, string todayDate) {
+	return hasSkill && todayDate != "" && usedDay != todayDate;
 }
 boolean smmDietGluttonyAvailableNow() {
 	skill sk = to_skill("Gluttony Enthusiast");
-	return smmDietGluttonyAvailableFrom(sk != $skill[none] && have_skill(sk), smmDietPref(kSmmDietGluttonyUsedKey), smmDietEpochNow());
+	return smmDietGluttonyAvailableFrom(sk != $skill[none] && have_skill(sk), smmDietPref(kSmmDietGluttonyUsedKey), smmGameDate());
 }
 
 // Tiny Stillsuit distillate (#796): 1 inebriety, round(familiarSweat^0.4)
@@ -2000,7 +2005,7 @@ DietSettings smmDietBuildSettings(string [string] opts) {
 	s.mime = available_amount($item[mime army shotglass]) > 0 && !smmDietPrefBool("_mimeArmyShotglassUsed");
 	s.speakeasy = hasSpeakeasy;
 	s.ode = have_skill($skill[The Ode to Booze]);
-	s.gluttony = smmDietGluttonyAvailableNow();
+	s.gluttonyMinSize = smmDietGluttonyAvailableNow() ? smmDietGluttonyMinSize() : 0;
 	s.semirares = hasSpeakeasy ? min(lucky, speakeasyLeft) : 0;
 	s.luckyWanted = lucky;
 	s.effectRates = smmDietEffectRates(opts, advValue);
@@ -2153,15 +2158,19 @@ int [int, int] smmDietSplitPhases(DietRow [int] rows, DietSettings settings) {
 			if (s[o] > 0) used[o] += s[o] * r.amount;
 			else room[o] -= s[o] * r.amount;  // cleaning frees space for phase 1
 		}
-		if (settings.gluttony && !gluttonyRefunded && spec.item.type == "food" && s[0] >= 5 && r.amount > 0) {
+		boolean anchoredGluttony = false;
+		if (settings.gluttonyMinSize > 0 && !gluttonyRefunded && spec.item.type == "food" && s[0] >= settings.gluttonyMinSize && r.amount > 0) {
 			room[0] += 1;
 			gluttonyRefunded = true;
+			anchoredGluttony = true;
 		}
 		// Lucky! (fortune drinks, clovermint) is only worth something while
 		// you can still adventure, cleaners belong to phase 1, and Synthesis:
 		// Greed prefers phase 1 (only overflowing casts that require phase-3 gear move).
 		boolean canMove = smmDietAnyPositive(s) && !smmDietAnyNegative(s) && !spec.opts["fortune"] && spec.item.bonusvalue <= 0;
 		if (canMove) for (int k = 0; k < r.amount; k++) {
+			// Keep one unit of the Gluttony large food anchored in phase 1 so its +1 refund always occurs in phase 1.
+			if (anchoredGluttony && k == 0) continue;
 			SmmDietUnit u = new SmmDietUnit();
 			u.row = i;
 			u.size = s;
@@ -4309,7 +4318,7 @@ float smmDietOrderOf(DietRow row) {
 	if (row.name == "potion of the field gar") return -1;                         // used on demand
 	if (type == "simple" || smmDietIsChocolate(row.name) || row.name == "Ancestral Recall") return 1;
 	if (row.name == "spaghetti breakfast") return 2;
-	if (type == "food") return (spec.hasSize && spec.size[0] >= 5) ? 2.5 : 3;
+	if (type == "food") return (spec.hasSize && spec.size[0] >= smmDietGluttonyMinSize()) ? 2.5 : 3;
 	if (type == "spleen") return 4;
 	if (type == "booze" && !row.isNightcap) return row.mime ? 4.5 : 5;  // the shotglass takes the first 1-drunkenness drink
 	if (row.name == "temporary X tattoos") return 6;
@@ -4340,7 +4349,7 @@ string smmDietBestYetiDrink(SmmDietStep [int] steps, boolean includeNightcap) {
 	string best; float value;
 	foreach i, step in steps {
 		DietSpec spec = smmDietRowSpec(step.row);
-		if (!includeNightcap && (step.stage > 2 || step.row.isNightcap)) continue;
+		if (step.stage > 2 && !(includeNightcap && step.row.isNightcap)) continue;
 		if (spec.item.type != "booze" || spec.item.speakeasy > 0 || spec.item.noBoost) continue;
 		float gain = smmDietYetiExtraAdv(spec);
 		if (gain <= value) continue;
@@ -4353,7 +4362,7 @@ float smmDietBestYetiDrinkAdv(SmmDietStep [int] steps, boolean includeNightcap) 
 	float value;
 	foreach i, step in steps {
 		DietSpec spec = smmDietRowSpec(step.row);
-		if (!includeNightcap && (step.stage > 2 || step.row.isNightcap)) continue;
+		if (step.stage > 2 && !(includeNightcap && step.row.isNightcap)) continue;
 		if (spec.item.type != "booze" || spec.item.speakeasy > 0 || spec.item.noBoost) continue;
 		float gain = smmDietYetiExtraAdv(spec);
 		if (gain > value) value = gain;
@@ -4931,15 +4940,16 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 	if (!smmDietAcquire(name, 1)) return "cannot get " + name;
 	if (!smmDietResourcesReady(row)) return "organ capacity changed while acquiring " + name;
 	string type = spec.item.type;
-	boolean yetiTarget = type == "booze" && !spec.item.noBoost && name == smmDietYetiDrink && smmDietYetiDrink != ""
-		&& (step.stage <= 2 || row.isNightcap);
-	if (yetiTarget && !smmDietYetiTriedThisRun && get_property("coolerYetiMode") == "") {
+	boolean yetiStageOk = type == "booze" && !spec.item.noBoost && (step.stage <= 2 || row.isNightcap);
+	boolean yetiIsTarget = yetiStageOk && smmDietYetiDrink != "" && name == smmDietYetiDrink;
+	boolean yetiEffectFallback = type == "booze" && !spec.item.noBoost && step.stage <= 2 && !row.isNightcap
+		&& have_effect($effect[Looking Cool]) < 50 && my_adventures() >= 25;
+	if ((yetiIsTarget || yetiEffectFallback) && !smmDietYetiTriedThisRun && get_property("coolerYetiMode") == "") {
 		smmDietYetiTriedThisRun = true;
-		SmmYetiPlan yetiPlan = smmYetiSupply(smmDietYetiDrinkAdv);
+		SmmYetiPlan yetiPlan = smmYetiSupply(yetiIsTarget ? smmDietYetiDrinkAdv : smmYetiDefaultDrinkAdv());
 		boolean prepared;
-		if (yetiPlan.admitAdventures) prepared = smmYetiPrepare("adventures");
-		if (!prepared && !row.isNightcap && yetiPlan.admitEffect && have_effect($effect[Looking Cool]) < 50 && my_adventures() >= 25)
-			prepared = smmYetiPrepare("effect");
+		if (yetiIsTarget && yetiPlan.admitAdventures) prepared = smmYetiPrepare("adventures");
+		if (!prepared && yetiEffectFallback && yetiPlan.admitEffect) prepared = smmYetiPrepare("effect");
 	}
 	if (!smmDietResourcesReady(row)) return "organ capacity changed during Yeti preparation for "+name;
 	string seasoningErr = smmDietFenceSeasoning(!row.isNightcap && (type == "food" || spec.item.eat), seasoningPlanned);
@@ -4948,8 +4958,8 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 	if (row.isNightcap) ok = overdrink(1, it);
 	else if (type == "food") {
 		ok = eatsilent(1, it);
-		if (ok && spec.hasSize && spec.size[0] >= 5 && smmDietGluttonyAvailableNow())
-			set_property(kSmmDietGluttonyUsedKey, smmDietEpochNow());
+		if (ok && spec.hasSize && spec.size[0] >= smmDietGluttonyMinSize() && smmDietGluttonyAvailableNow())
+			set_property(kSmmDietGluttonyUsedKey, smmGameDate());
 	}
 	else if (type == "booze") ok = drinksilent(1, it);
 	else if (type == "spleen") ok = chew(1, it);

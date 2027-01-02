@@ -3370,16 +3370,18 @@ void main() {
 			"#822 temporary X tattoos is only eligible on sober non-drinking days without Straight-Edgy");
 		check(smmDietD8Copies($item[cuppa Voraci tea], 1) == 1 && smmDietD8Copies($item[cuppa Voraci tea], 3) == 1,
 			"#822 cuppa Voraci tea is included in D8 stock (1 owned copy usable)");
-		check(smmDietGluttonyAvailableFrom(true, "", "20270102:231:1")
-			&& !smmDietGluttonyAvailableFrom(true, "20270102:231:1", "20270102:231:1")
-			&& !smmDietGluttonyAvailableFrom(false, "", "20270102:231:1"),
-			"#822 Gluttony Enthusiast availability respects skill ownership and epoch key");
+		check(smmDietGluttonyAvailableFrom(true, "", "20270102")
+			&& !smmDietGluttonyAvailableFrom(true, "20270102", "20270102")
+			&& smmDietGluttonyAvailableFrom(true, "20270101", "20270102")
+			&& !smmDietGluttonyAvailableFrom(false, "", "20270102")
+			&& !smmDietGluttonyAvailableFrom(true, "", ""),
+			"#822 Gluttony Enthusiast availability is keyed per calendar day (same-day Leg 2 stays used)");
 		// Gluttony Enthusiast DP: 15-fullness stomach fits 1 size-5 food (recovering 1 fullness) + 11 size-1 foods = 16 gross fullness
 		clear(dietConsumables);
 		smmDietAdd(toy("water log", 32.5, "food", 5, 0, 0, 35000));
 		smmDietAdd(toy("jumping horseradish", 5.5, "food", 1, 0, 0, 700));
 		DietSettings gs = new DietSettings();
-		gs.advValue = 6000; gs.organs = dtoSize(15, 0, 0); gs.base = dtoSize(15, 0, 0); gs.gluttony = true;
+		gs.advValue = 6000; gs.organs = dtoSize(15, 0, 0); gs.base = dtoSize(15, 0, 0); gs.gluttonyMinSize = 5;
 		DietResult gr = smmDietOptimize(gs);
 		int waterLogs = 0; int horseradishes = 0;
 		foreach ri, r in gr.rows {
@@ -3398,7 +3400,7 @@ void main() {
 		int wl4 = 0;
 		foreach ri, r in gr4.rows if (r.name == "water log") wl4 += r.amount;
 		check(wl4 == 0, "#822 Gluttony Enthusiast never schedules a size-5 food into 4 remaining fullness");
-		// Cooler Yeti nightcap deferral & selection
+		// Cooler Yeti nightcap deferral & selection (including stage-3 non-nightcap exclusion parity)
 		check(smmDietShouldDeferYetiToNightcap(false, 8.0, 40.0)
 			&& !smmDietShouldDeferYetiToNightcap(true, 8.0, 40.0)
 			&& !smmDietShouldDeferYetiToNightcap(false, 40.0, 20.0),
@@ -3416,8 +3418,14 @@ void main() {
 			SmmDietStep st = new SmmDietStep(); st.row = r; st.stage = r.isNightcap ? 4 : 1; st.order = smmDietOrderOf(r);
 			ySteps[count(ySteps)] = st;
 		}
+		// Inject a stage-3 non-nightcap drink with higher base adv (55) to verify selection skips stage-3 non-nightcap
+		DietItem bItem = toy("bucket of wine", 55, "booze", 0, 10, 0, 15000);
+		int bSid = dtoNewSpec(bItem);
+		DietRow bRow = new DietRow(); bRow.name = "bucket of wine"; bRow.spec = bSid; bRow.amount = 1; bRow.isNightcap = false;
+		SmmDietStep s3 = new SmmDietStep(); s3.row = bRow; s3.stage = 3; s3.order = 5;
+		ySteps[count(ySteps)] = s3;
 		check(smmDietBestYetiDrink(ySteps, true) == "emergency margarita" && smmDietAbs(smmDietBestYetiDrinkAdv(ySteps, true) - 40.0) < 0.01,
-			"#822 Cooler Yeti selects nightcap emergency margarita (+40 base adv) on finish");
+			"#822 Cooler Yeti skips stage-3 non-nightcap drink and selects nightcap emergency margarita (+40 base adv)");
 	}
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");
