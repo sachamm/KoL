@@ -5752,6 +5752,7 @@ string [string] forcedNcRejectedFree;
 AdventureRecord [int] forcedNcTestFreeData;
 AdventureRecord forcedNcTestCarrier;
 string forcedNcTestRefresh;
+int forcedNcTestAnapests = -1; // offline tests only; -1 reads have_effect($effect[Just the Best Anapests])
 
 string forcedNcCarrierKey(AdventureRecord ar) {
 	return ar.funcString + "|" + ar.locationToUse.to_int() + "|" + ar.itemToUse.to_int() + "|" + ar.skillToUse.to_int();
@@ -5783,6 +5784,24 @@ string forcedNcNewForcer(string before, string after) {
 	foreach i, f in before.split_string("\\|") old[f] = true;
 	foreach i, f in after.split_string("\\|") if (f != "" && !(old contains f)) return f;
 	return "";
+}
+
+// Maps a forced-NC usage counter preference to the exact token KoLmafia writes
+// into noncombatForcers (CharPaneRequest.NONCOMBAT_FORCERS / api.php noncomforcers).
+string forcedNcExpectedForcer(string usesPref) {
+	if (usesPref == "_spikolodonSpikeUses") return "spikolodon";
+	if (usesPref == "_mcHugeLargeAvalancheUses") return "ski avalanche";
+	return "";
+}
+
+// True when KoLmafia missed incrementing usesPref (after == before) even though
+// KoL confirmed the exact expected forcer was newly added to noncombatForcers
+// during this launch (#818).
+boolean forcedNcReconcileMissedCounter(string usesPref, int before, int after, string forcersBefore, string forcersAfter) {
+	if (after != before) return false;
+	string expected = forcedNcExpectedForcer(usesPref);
+	if (expected == "") return false;
+	return forcedNcNewForcer(forcersBefore, forcersAfter) == expected;
 }
 
 // Remember the force a confirmed launch left pending, so that its target turn
@@ -5822,6 +5841,22 @@ boolean forcedNcObserved(string what, int before, int after, int expected, boole
 	return false;
 }
 
+int forcedNcAnapestsTurns() {
+	if (smmDTestMode && forcedNcTestAnapests >= 0) return forcedNcTestAnapests;
+	return have_effect($effect[Just the Best Anapests]);
+}
+
+// Refuses to launch a combat forced-NC carrier while Just the Best Anapests
+// is active: its text mangling breaks KoLmafia's in-combat usage tracking
+// (e.g. _spikolodonSpikeUses staying 0 -> 0 on 20270102, #818).
+boolean forcedNcEnsureNoAnapests(string what, string carrier) {
+	int turns = forcedNcAnapestsTurns();
+	if (turns <= 0) return true;
+	forcedNcFailure = what + " not launched [anapests-refusal] (" + carrier + " carrier): Just the Best Anapests (" + turns + " turns) alters combat text and breaks KoLmafia counter tracking; shrug it before retrying; nothing was spent";
+	print("forced noncombat: " + forcedNcFailure, "red");
+	return false;
+}
+
 // Refuses to launch a forced-noncombat carrier while Beaten Up. First tries
 // the MP-only cure (Tongue of the Walrus from MP already on hand; never buys
 // MP, rests, or spends a hot tub soak). When Beaten Up persists, records a
@@ -5847,6 +5882,7 @@ boolean forcedNcTryLaunch(string key, string what, string usesPref, string carri
 	smmDRequireActiveDay();
 	forcedNcCarrierUnavailable = false;
 	smmAdventureUnavailableReason = "";
+	if (!forcedNcEnsureNoAnapests(what, carrier)) return false;
 	// Beaten Up from before this carrier (the June cleaver's Poetic Justice gives
 	// it on purpose) says nothing about the carrier. Cure it first (MP-only) and
 	// refuse before spending any pending Rift turns or launching a carrier.
@@ -5856,6 +5892,7 @@ boolean forcedNcTryLaunch(string key, string what, string usesPref, string carri
 		print("forced noncombat: " + forcedNcFailure, "red");
 		return false;
 	}
+	if (!forcedNcEnsureNoAnapests(what, carrier)) return false;
 	if (!forcedNcEnsureNotBeatenUp(what, carrier)) return false;
 	smmDRequireActiveDay();
 	string epoch = smmDEpoch();
@@ -5899,7 +5936,16 @@ boolean forcedNcTryLaunch(string key, string what, string usesPref, string carri
 		print("forced noncombat: " + forcedNcFailure, "red");
 		return false;
 	}
-	if (!forcedNcObserved(what, before, smmDGet(usesPref).to_int(), 1, true)) return false;
+	int after = smmDGet(usesPref).to_int();
+	string forcersAfter = smmDGet("noncombatForcers");
+	if (smmAdventureUnavailableReason == "" && forcedNcReconcileMissedCounter(usesPref, before, after, forcers, forcersAfter)) {
+		smmDSet(usesPref, (before + 1).to_string());
+		print("forced noncombat: " + what + " confirmed via noncombatForcers (" + forcedNcExpectedForcer(usesPref)
+			+ ") while " + usesPref + " stayed at " + before + "; reconciling " + usesPref + " to " + (before + 1), "orange");
+		forcedNcMarkPending(forcers);
+		return true;
+	}
+	if (!forcedNcObserved(what, before, after, 1, true)) return false;
 	forcedNcMarkPending(forcers);
 	return true;
 }
