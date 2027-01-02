@@ -889,6 +889,23 @@ void testAuditTable() {
 		remove smmMuseumTestDisplay[leaf]; remove smmMuseumTestDisplay[drum]; remove smmMuseumTestDisplay[casing];
 		smmMuseumTestMode = prevMus;
 	}
+	// #797: clan stash loan detection, crash-safe returnstash, and loop garbo ascend command
+	{
+		check(!smmDTGarboStashHasLoans("") && !smmDTGarboStashHasLoans("  ")
+			&& !smmDTGarboStashHasLoans("{\"version\":1,\"loans\":[]}")
+			&& !smmDTGarboStashHasLoans("{ \"version\": 1, \"loans\" : [ ] }"),
+			"#797 empty or zero-loan garboStashItems reports no loans");
+		check(smmDTGarboStashHasLoans("{\"version\":1,\"loans\":[{\"clanId\":14909,\"itemId\":123,\"quantity\":1}]}")
+			&& smmDTGarboStashHasLoans("123,456")
+			&& smmDTGarboStashHasLoans("{malformed"),
+			"#797 active JSON, legacy CSV, and malformed garboStashItems fail closed as outstanding loans");
+		check(smmDTGarboCommandForLoop(10, "", true, false) == "garbo -10 nodiet"
+			&& smmDTGarboCommandForLoop(1, "", true, true) == "garbo ascend nodiet"
+			&& smmDTGarboCommandForLoop(1, "", false, true) == "garbo ascend",
+			"#797 loop garbo command injects ascend only when ascendMode=true");
+		check(smmDTGarboArgsProblem("ascend") != "",
+			"#797 manual ascend in smm.daily.garboArgs remains refused on non-loop days");
+	}
 	check(smmMuseumRankValue("", "", 4500.0) == 4500.0, "no Museum price yet: a milestone is worth a turn");
 	check(smmMuseumRankValue("", "600000", 4500.0) == 300000.0, "a milestone is half a point at the Museum's Meat price");
 	check(smmMuseumRankValue("12345", "600000", 4500.0) == 12345.0, "an explicit rank value wins");

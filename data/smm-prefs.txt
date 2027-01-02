@@ -74,6 +74,9 @@ maximizerList	mainstat | mus | mys | mox | familiar weight | HP | MP | ML | DA |
 errorOnAmbiguousFold	true
 shadowLabyrinthGoal	browser
 garbo_vipClan	14909
+# Sacha's choice, 2027-01-01 (#797): allow garbo to borrow and return clan stash items
+# (automatically returned in garbo's finally block + smmdaily's crash-safe returnstash recovery).
+garbo_stashClan	14909
 garbo_skipPillCheck	true
 garbo_autoUserConfirm_targetInvocationsThreshold	1
 freecandy_treatOutfit	Ceramic Suit

@@ -129,9 +129,10 @@ void smmDailyCommand(string command) {
 		smmDSet("smm.daily.active", "");
 		smmDSet("_smm.daily.garboUnguarded", "");
 		smmDGarboPrefsRestore();
+		smmDTGarboReturnStashIfNeeded("reset");
 		smmDResetStaleRunState(); // #420: the no-buy fence and the grind marker a killed run left
 		smmDLRunEnd();
-		print("smmDaily: cleared the run lock, lifted any no-buy fence a stopped run left and cleared its collection-grind marker. Finished tasks, daily counters and spending were kept.");
+		print("smmDaily: cleared the run lock, lifted any no-buy fence a stopped run left, checked clan stash returns and cleared its collection-grind marker. Finished tasks, daily counters and spending were kept.");
 		break;
 	default:
 		abort("Use smmdaily plan | dry | run [phase|task] | status | decisions | journal [n] | retry <task> | book | audit | income | fence-status | unfence [accept-missing] | choir [arm today|tomorrow | disarm | block [extra] [check] | repeat <demon>] | settings | reset");
