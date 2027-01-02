@@ -25,6 +25,7 @@ import <smmDailyCrimboPickaxe.ash>
 import <smmDailyCrimboTower.ash>
 import <smmDailyCrimboTammy.ash>
 import <smmDailyCrimboClose.ash>
+import <smmDailyCrimboShards.ash>
 import <smmDailyEventMuseum.ash>
 import <smmAsdonLoad.ash>
 
@@ -3061,6 +3062,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "garden.close", "the night's garden crop (garden.md 5.1), once the day's fighting is over: spores until the test night has passed, then the daily crop; an absence crop when one is declared", "smmDTGardenCloseReady", "", "smmDTGardenClose", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "free.crafts", "report candidate uses of daily free crafts", "smmDFCReady", "", "smmDFCRun", "", "repeat", "on", "on");
+	smmDTAdd(7, "crimbo.shards", "Crimbo 2026 (#824): acquire shard of Helletite for Museum Top 10 via 0-turn crystal wall digging (owned spares -> Demonic Store gem rows -> discounted Uncle P's -> small Mall batches on final day; smm.daily.crimboShardDig: off, report or act)", "smmDCSHReady", "", "smmDCSHRun", "", "repeat", "off", "on");
 	smmDTAdd(7, "crimbo.shop.close", "Crimbo 2026: A Demonic Store 1/10/100-gem Museum & arbitrage crafts after today's gems and garbo Meat", "smmDCShopReady", "smmDCShopDone", "smmDTCrimboShopClose", "", "", "off", "on");
 	smmDTAdd(7, "crimbo.store", "Crimbo 2026: Display Case deposits up to the Museum target, spare copies listed within the daily sales caps", "smmDCStoreReady", "", "smmDTCrimboStore", "", "repeat nobuy", "off", "on");
 	smmDTAdd(7, "crimbo.close", "Crimbo 2026 close (plan v5 3.6, D3; smm.daily.crimboClose and crimboCloseBuy: off, report or act): from the notice or game day Jan 2, rankings refreshed, the gems and 1- and 10-gem store items topped up, everything else listed; the account's close list bought from the final day", "smmDCCReady", "", "smmDCCRun", "", "repeat", "off", "on");

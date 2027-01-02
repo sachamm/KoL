@@ -30,7 +30,7 @@ import <smmDailyCrimbo.ash>
 import <smmDailyEventMuseum.ash>
 
 boolean smmDCCSettings =
-	smmDDeclare("crimboCloseTopUpMeat", "10000000", "plan v5 3.6: the most Meat crimbo.close spends a game day buying top-up copies (each copy also within the shared price cap and allowance)")
+	smmDDeclare("crimboCloseTopUpMeat", "25000000", "plan v5 3.6 (#824): the most Meat crimbo.close spends a game day buying closing top-up copies (Pass 1 all Crimbo Top-10 gaps cheapest-first, then Pass 2 #1 gaps cheapest-first; each copy within verified price cap and above meatReserve)")
 	&& smmDDeclare("crimboCloseSinnerMax", "0", "D3: the most one sinner (each of the five) may cost in the mall; 0 never buys")
 	&& smmDDeclare("crimboCloseTattooMax", "0", "D3: the most the Hellish tattoo may cost in the mall; 0 never buys (the run cannot see a tattoo already unlocked)")
 	&& smmDDeclare("crimboCloseGrimoireMax", "0", "D3: the most one unread sin grimoire may cost in the mall; 0 never buys")
@@ -160,25 +160,74 @@ void smmDCCNotice() {
 // ---------------------------------------------------------------------------
 // The top-up
 
-// The six gems, then the 1-gem rows, then the 10-gem rows: gems go into the
-// case before any is spent making a row.
+// All non-expiring displayable Crimbo 2026 items (#824): the six gems first
+// (so gem deposits happen before store rows spend spare gems), followed by
+// every remaining permanent displayable Crimbo 2026 item (excluding held-keep
+// items like guard tower drops and infernal shaker).
 string [int] smmDCCTopUpNames() {
 	string [int] names;
-	foreach i, gem in split_string("Hell ruby,Hell sapphire,Hell emerald,Hell hematite,Hell amethyst,Hell diamond", ",") names[count(names)] = gem;
-	foreach row in smmDCOneGemRows() names[count(names)] = row;
-	foreach row in smmDCTenGemRows() names[count(names)] = row;
+	boolean [string] seen;
+	foreach i, gem in split_string("Hell ruby,Hell sapphire,Hell emerald,Hell hematite,Hell amethyst,Hell diamond", ",") {
+		names[count(names)] = gem;
+		seen[gem.to_lower_case()] = true;
+	}
+	foreach i, name in smmDCEventMuseumNames() {
+		string key = name.to_lower_case();
+		if (name == "" || (seen contains key) || smmSpendHeldKeepFrom(name)) continue;
+		item it = smmDCItem(name);
+		if (it != $item[none] && !smmMuseumDisplayable(it)) continue;
+		seen[key] = true;
+		names[count(names)] = name;
+	}
 	return names;
 }
-// The gem a store row is made from ("" for a gem) and how many it takes.
+
+string [string] smmDCCThousandGemRows() {
+	string [string] rows;
+	rows["Grimoire of Greed"] = "Hell diamond";
+	rows["Grimoire of Lust"] = "Hell ruby";
+	rows["Grimoire of Pride"] = "Hell sapphire";
+	rows["Grimoire of Sloth"] = "Hell emerald";
+	rows["Grimoire of Envy"] = "Hell hematite";
+	rows["Grimoire of Gluttony"] = "Hell amethyst";
+	return rows;
+}
+
+string [string] smmDCCTenThousandGemRows() {
+	string [string] rows;
+	rows["Hellish tattoo"] = "Hell diamond";
+	rows["flame-broiled sinner"] = "Hell ruby";
+	rows["flash-frozen sinner"] = "Hell sapphire";
+	rows["bile-drowned sinner"] = "Hell emerald";
+	rows["oblivion-haunted sinner"] = "Hell hematite";
+	rows["lard-bound sinner"] = "Hell amethyst";
+	return rows;
+}
+
+// The gem a Demonic Store row is made from ("" for a gem or non-store item)
+// and how many it takes. Never maps shard of Helletite / ROW1793.
 string smmDCCRowGem(string name) {
 	if (smmDCOneGemRows() contains name) return smmDCOneGemRows()[name];
 	if (smmDCTenGemRows() contains name) return smmDCTenGemRows()[name];
+	if (smmDCHundredGemRows() contains name) return smmDCHundredGemRows()[name];
+	if (smmDCCThousandGemRows() contains name) return smmDCCThousandGemRows()[name];
+	if (smmDCCTenThousandGemRows() contains name) return smmDCCTenThousandGemRows()[name];
 	return "";
 }
 int smmDCCRowGemCount(string name) {
 	if (smmDCOneGemRows() contains name) return 1;
 	if (smmDCTenGemRows() contains name) return 10;
+	if (smmDCHundredGemRows() contains name) return 100;
+	if (smmDCCThousandGemRows() contains name) return 1000;
+	if (smmDCCTenThousandGemRows() contains name) return 10000;
 	return 0;
+}
+
+// Verify exact single-currency Demonic Store recipe before spending or buying gems.
+boolean smmDCCStoreRecipeMatches(coinmaster store, item product, item gem, int gemCount) {
+	if (store == $coinmaster[none] || product == $item[none] || gem == $item[none] || gemCount <= 0) return false;
+	if (!is_accessible(store) || !sells_item(store, product)) return false;
+	return smmDCGluttonyRecipeMatches(sell_cost(store, product), gem, gemCount);
 }
 
 // The strongest other collector from the stored ranking: 0 when nobody
@@ -244,11 +293,11 @@ record SmmDCCTopUpBuyResult {
 	int spent;
 };
 
-// Durable pre-purchase reservation for kSmmDCCSpentKey (#703, E5-B1/E6-B1):
+// Durable pre-purchase reservation for kSmmDCCSpentKey (#703, #824):
 // captures separate baselines (topUpBefore and sharedBefore), writes the
 // conservative upper-bound reservation before buying, and reconciles after
 // return using max(observedMeatLoss, sharedDelta) — never a later mall_price().
-SmmDCCTopUpBuyResult smmDCCTopUpExecuteBuy(item it, int wantBuy, int limitEach) {
+SmmDCCTopUpBuyResult smmDCCTopUpExecuteBuy(item it, int wantBuy, int limitEach, int maxSpend, int reserve) {
 	SmmDCCTopUpBuyResult res;
 	if (wantBuy <= 0 || limitEach <= 0) return res;
 	int topUpBefore = max(0, smmDGet(kSmmDCCSpentKey).to_int());
@@ -260,7 +309,7 @@ SmmDCCTopUpBuyResult smmDCCTopUpExecuteBuy(item it, int wantBuy, int limitEach) 
 		string fn = smmDCCTestTopUpBuy;
 		res.got = call int fn(it, wantBuy, limitEach);
 	} else {
-		res.got = smmSpendGuardedBuy(wantBuy, it, limitEach, "Crimbo close top-up (plan v5 3.6)");
+		res.got = smmSpendClosingBuy(wantBuy, it, limitEach, maxSpend, reserve, "Crimbo close top-up (plan v5 3.6, #824)");
 	}
 	if (smmDTestMode && smmDCCTestInterruptBuy) {
 		res.spent = reserved;
@@ -272,11 +321,31 @@ SmmDCCTopUpBuyResult smmDCCTopUpExecuteBuy(item it, int wantBuy, int limitEach) 
 	smmDSet(kSmmDCCSpentKey, (topUpBefore + res.spent).to_string());
 	return res;
 }
+SmmDCCTopUpBuyResult smmDCCTopUpExecuteBuy(item it, int wantBuy, int limitEach) {
+	int reserve = max(smmDSettingInt("meatReserve"), smmSpendMeatReserve());
+	return smmDCCTopUpExecuteBuy(it, wantBuy, limitEach, wantBuy * limitEach, reserve);
+}
 
-// One item's top-up; returns the Meat it spent. Only `act` changes anything.
-int smmDCCTopUpItem(string task, string name, boolean act, int ceilingLeft) {
+// Eligible inventory copies of `name` that crimbo.close may deposit into DC
+// (respecting operating keep, inventory floors, vapor ruby hold, and unread
+// grimoire copy #1 hold).
+int smmDCCDepositableNow(item it, string name) {
+	if (!smmMuseumDisplayable(it)) return 0;
+	int keep = smmMuseumDepositKeep(it) + (name == "Hell ruby" && smmDCHoldVaporRubies() ? kSmmDCRubiesPerVapor : 0);
+	int avail = max(0, item_amount(it) - keep);
+	string [string] grimoires = smmDCGrimoires();
+	if (grimoires contains name) {
+		skill sk = smmDCSkill(grimoires[name]);
+		avail = min(avail, smmDCGrimoireMaxDeposit(name, sk != $skill[none] && have_skill(sk), item_amount(it)));
+	}
+	return max(0, avail);
+}
+
+// One item's top-up toward an explicit target (goal.tenth in Pass 1 or #1 target
+// in Pass 2); returns the Meat it spent. Only `act` changes anything.
+int smmDCCTopUpItemTarget(string task, string name, int target, string passLabel, boolean act, int ceilingLeft) {
 	item it = smmDCItem(name);
-	if (it == $item[none] || !is_displayable(it)) return 0;
+	if (!smmMuseumDisplayable(it) || target <= 0) return 0;
 	string pending = smmDGet(kSmmPXGemPendingKey);
 	if (smmPXGemPendingBlocksItem(pending, name)) {
 		smmDLog(task, "NOTE", "top-up " + name + ": skipped (quarantined by pending gem-pickaxe craft)");
@@ -287,30 +356,42 @@ int smmDCCTopUpItem(string task, string name, boolean act, int ceilingLeft) {
 		smmDLog(task, "NOTE", "top-up " + name + ": no Museum ranking, so no target");
 		return 0;
 	}
-	int target = smmDCCTopUpTargetFrom(strongest);
+	string pause = smmMuseumPause(it);
+	int displayNow = display_amount(it);
+	if (displayNow >= target) return 0;
+	if (smmMuseumPauseStopsDeposits(pause)) {
+		SmmMuseumGoal goal = smmMuseumGoal(it);
+		int pauseTarget = goal.known ? smmMuseumPauseTarget(it, goal) : displayNow;
+		target = min(target, pauseTarget);
+		if (displayNow >= target) return 0;
+	}
 	item gem = smmDCItem(smmDCCRowGem(name));
 	int gemCount = smmDCCRowGemCount(name);
 	coinmaster store = "A Demonic Store".to_coinmaster();
-	int makeable = 0;
-	boolean makeFirst = false;
-	if (gem != $item[none] && gemCount > 0 && !smmPXGemPendingBlocksItem(pending, gem.name)
-			&& store != $coinmaster[none] && is_accessible(store) && sells_item(store, it)) {
-		makeable = smmDCGemsForMarket(gem) / gemCount;
-		makeFirst = smmDCCraftBeatsMall(gemCount, max(smmDCValue(gem), mall_price(gem).to_float()), mall_price(it));
-	}
-	int limitEach = smmPriceCap(smmSpendAveragePrice(it));
-	// the operating keep (including inventory floors) and tomorrow's vapor rubies (3.5) stay out of the case
-	int depositable = max(0, item_amount(it) - smmMuseumDepositKeep(it) - (name == "Hell ruby" && smmDCHoldVaporRubies() ? kSmmDCRubiesPerVapor : 0));
-	SmmDCCTopUp u = smmDCCTopUpFrom(target, display_amount(it), depositable, makeable, smmDCCBuyableFrom(ceilingLeft, limitEach), makeFirst);
-	string line = smmDCCTopUpLineFrom(name, strongest, u, act);
+	boolean storeCanCraft = gem != $item[none] && gemCount > 0 && !smmPXGemPendingBlocksItem(pending, gem.name)
+		&& smmDCCStoreRecipeMatches(store, it, gem, gemCount);
+	int makeable = storeCanCraft ? (smmDCGemsForMarket(gem) / gemCount) : 0;
+	int itemMall = it.tradeable ? smmDCMallPrice(it) : 0;
+	int limitEach = (it.tradeable && smmSpendBuyBlock(it) == "") ? smmPriceCap(smmSpendAveragePrice(it)) : 0;
+	int gemLimit = (storeCanCraft && smmSpendBuyBlock(gem) == "") ? smmPriceCap(smmSpendAveragePrice(gem)) : 0;
+	float gemOpp = storeCanCraft ? max(smmDCValue(gem), mall_price(gem).to_float()) : 0.0;
+	boolean makeFirst = storeCanCraft && (itemMall <= 0 || smmDCCraftBeatsMall(gemCount, gemOpp, itemMall));
+	int reserve = max(smmDSettingInt("meatReserve"), smmSpendMeatReserve());
+	// Can we buy gems at verified Pricegun cap to craft cheaper than buying the item in the Mall?
+	boolean craftFromBoughtGems = storeCanCraft && gemLimit > 0 && (limitEach <= 0 || smmDCCTopUpCostFrom(gemCount, gemLimit) < (itemMall > 0 ? min(itemMall, limitEach) : limitEach));
+	int effectiveUnitLimit = craftFromBoughtGems ? smmDCCTopUpCostFrom(gemCount, gemLimit) : limitEach;
+	int buyable = smmDCCBuyableFrom(ceilingLeft, effectiveUnitLimit);
+	int depositable = smmDCCDepositableNow(it, name);
+	SmmDCCTopUp u = smmDCCTopUpFrom(target, displayNow, depositable, makeable, buyable, makeFirst || craftFromBoughtGems);
+	string line = smmDCCTopUpLineFrom(name, strongest, u, act) + (passLabel != "" ? " [" + passLabel + "]" : "");
 	if (!act) {
-		smmDLog(task, "NOTE", line + (u.buy > 0 ? " (at up to " + limitEach + " each)" : ""));
+		smmDLog(task, "NOTE", line + (u.buy > 0 ? " (at up to " + effectiveUnitLimit + " each" + (craftFromBoughtGems ? " via " + gemCount + " " + gem.name : "") + ")" : ""));
 		return 0;
 	}
 	int spent = 0;
 	string problem = "";
 	if (!smmDCCDeposit(it, u.deposit)) problem += "; the deposit of " + u.deposit + " was not confirmed";
-	int beforeAcquire = item_amount(it); // every copy made or bought goes in; the keep already held stays
+	int beforeAcquire = item_amount(it);
 	if (u.make > 0) {
 		int before = item_amount(it);
 		if (!buy(store, u.make, it) || item_amount(it) < before + u.make) problem += "; A Demonic Store made " + (item_amount(it) - before) + " of " + u.make;
@@ -318,14 +399,49 @@ int smmDCCTopUpItem(string task, string name, boolean act, int ceilingLeft) {
 	if (u.buy > 0) {
 		if (!smmSpendStarted()) {
 			problem += "; skipped buying " + u.buy + " (the day's spending ledger has not started)";
+		} else if (craftFromBoughtGems) {
+			// Buy gems in bounded copy batches, verify arrival, and craft at A Demonic Store.
+			int copiesLeft = u.buy;
+			int madeFromBought = 0;
+			int batchCopies = gemCount >= 1000 ? 1 : (gemCount >= 100 ? 5 : 25);
+			while (copiesLeft > 0) {
+				int stepCopies = min(copiesLeft, batchCopies);
+				int remCeiling = max(0, ceilingLeft - spent);
+				int cashCap = gemLimit > 0 ? max(0, smmDCCTopUpMeatNow() - reserve) / gemLimit : 0;
+				int budgetGems = gemLimit > 0 ? remCeiling / gemLimit : 0;
+				int spareNow = smmDCGemsForMarket(gem);
+				int needGems = max(0, stepCopies * gemCount - spareNow);
+				if (needGems > min(cashCap, budgetGems)) {
+					stepCopies = (spareNow + min(cashCap, budgetGems)) / gemCount;
+					needGems = max(0, stepCopies * gemCount - spareNow);
+				}
+				if (stepCopies <= 0) break;
+				if (needGems > 0) {
+					SmmDCCTopUpBuyResult gRes = smmDCCTopUpExecuteBuy(gem, needGems, gemLimit, remCeiling, reserve);
+					spent += gRes.spent;
+					if (gRes.got < needGems) {
+						stepCopies = (spareNow + gRes.got) / gemCount;
+					}
+				}
+				if (stepCopies <= 0) break;
+				int beforeItem = item_amount(it);
+				if (!buy(store, stepCopies, it) || item_amount(it) < beforeItem + stepCopies) {
+					int craftedNow = max(0, item_amount(it) - beforeItem);
+					madeFromBought += craftedNow;
+					problem += "; A Demonic Store crafted " + craftedNow + " of " + stepCopies + " from bought " + gem.name;
+					break;
+				}
+				madeFromBought += stepCopies;
+				copiesLeft -= stepCopies;
+			}
+			if (madeFromBought < u.buy && problem == "") problem += "; crafted " + madeFromBought + " of " + u.buy + " via " + gem.name;
 		} else {
-			int reserve = max(smmDSettingInt("meatReserve"), smmSpendMeatReserve());
 			int cashCap = limitEach > 0 ? max(0, smmDCCTopUpMeatNow() - reserve) / limitEach : 0;
 			int wantBuy = min(u.buy, cashCap);
 			if (wantBuy <= 0) {
 				problem += "; skipped buying " + u.buy + " (the Meat above the reserve does not pay one copy at up to " + limitEach + ")";
 			} else {
-				SmmDCCTopUpBuyResult res = smmDCCTopUpExecuteBuy(it, wantBuy, limitEach);
+				SmmDCCTopUpBuyResult res = smmDCCTopUpExecuteBuy(it, wantBuy, limitEach, ceilingLeft, reserve);
 				spent = res.spent;
 				if (res.got < u.buy) problem += "; bought " + res.got + " of " + u.buy;
 			}
@@ -338,14 +454,94 @@ int smmDCCTopUpItem(string task, string name, boolean act, int ceilingLeft) {
 	return spent;
 }
 
+int smmDCCTopUpItem(string task, string name, boolean act, int ceilingLeft) {
+	item it = smmDCItem(name);
+	if (!smmMuseumDisplayable(it)) return 0;
+	int strongest = smmDCCStrongestNow(it);
+	if (strongest < 0) {
+		smmDLog(task, "NOTE", "top-up " + name + ": no Museum ranking, so no target");
+		return 0;
+	}
+	return smmDCCTopUpItemTarget(task, name, smmDCCTopUpTargetFrom(strongest), "#1", act, ceilingLeft);
+}
+
 void smmDCCTopUpAll(string task, boolean act) {
 	int ceiling = max(0, smmDSettingInt("crimboCloseTopUpMeat"));
 	int spent = max(0, smmDGet(kSmmDCCSpentKey).to_int());
+	string pending = smmDGet(kSmmPXGemPendingKey);
+	coinmaster store = "A Demonic Store".to_coinmaster();
+
+	// Step 0: Deposit eligible inventory copies first (gems before store rows).
+	if (act) {
+		foreach i, name in smmDCCTopUpNames() {
+			item it = smmDCItem(name);
+			if (!smmMuseumDisplayable(it) || smmPXGemPendingBlocksItem(pending, name)) continue;
+			SmmMuseumGoal goal = smmMuseumGoal(it);
+			if (!goal.known) continue;
+			int strongest = smmDCCStrongestNow(it);
+			int firstTarget = strongest >= 0 ? smmDCCTopUpTargetFrom(strongest) : goal.first;
+			int pauseTarget = smmMuseumPauseStopsDeposits(smmMuseumPause(it)) ? smmMuseumPauseTarget(it, goal) : firstTarget;
+			int target = min(firstTarget, pauseTarget);
+			int dep = min(smmDCCDepositableNow(it, name), max(0, target - display_amount(it)));
+			if (dep > 0) {
+				if (smmDCCDeposit(it, dep)) smmDLog(task, "NOTE", "top-up deposit " + name + ": deposited " + dep + "; case now " + display_amount(it));
+				else smmDLog(task, "NOTE", "top-up deposit " + name + ": could not confirm deposit of " + dep);
+			}
+		}
+	}
+
+	// Build two-pass cheapest-first plan: Pass 1 = all Top-10 gaps, Pass 2 = #1 gaps.
+	SmmDCCTopUpPlanItem [int] rawPlan;
 	foreach i, name in smmDCCTopUpNames() {
-		int before = act ? max(0, smmDGet(kSmmDCCSpentKey).to_int()) : spent;
-		int delta = smmDCCTopUpItem(task, name, act, max(0, ceiling - before));
+		item it = smmDCItem(name);
+		if (!smmMuseumDisplayable(it) || smmPXGemPendingBlocksItem(pending, name)) continue;
+		int strongest = smmDCCStrongestNow(it);
+		if (strongest < 0) continue;
+		SmmMuseumGoal goal = smmMuseumGoal(it);
+		if (!goal.known) continue;
+		int displayNow = display_amount(it);
+		int invAvail = act ? 0 : smmDCCDepositableNow(it, name);
+		int firstTarget = smmDCCTopUpTargetFrom(strongest);
+		string pause = smmMuseumPause(it);
+		int pauseCap = smmMuseumPauseStopsDeposits(pause) ? smmMuseumPauseTarget(it, goal) : firstTarget;
+
+		item gem = smmDCItem(smmDCCRowGem(name));
+		int gemCount = smmDCCRowGemCount(name);
+		boolean canCraft = gem != $item[none] && gemCount > 0 && !smmPXGemPendingBlocksItem(pending, gem.name)
+			&& smmDCCStoreRecipeMatches(store, it, gem, gemCount);
+		int gemUnitCost = canCraft ? max(smmPriceCap(smmSpendAveragePrice(gem)), mall_price(gem)) : 0;
+		int mallPrice = it.tradeable ? smmDCMallPrice(it) : 0;
+		int mallCap = (it.tradeable && smmSpendBuyBlock(it) == "") ? smmPriceCap(smmSpendAveragePrice(it)) : 0;
+		int unitCost = smmDCCBestUnitCostFrom(mallPrice, mallCap, gemCount, gemUnitCost, canCraft);
+
+		// Pass 1: Top-10 gap
+		int tenTarget = min(goal.tenth, pauseCap);
+		int tenNeed = max(0, tenTarget - displayNow - invAvail);
+		if (tenNeed > 0 && unitCost > 0) {
+			SmmDCCTopUpPlanItem p1;
+			p1.name = name; p1.toTen = true; p1.target = tenTarget; p1.need = tenNeed; p1.unitCost = unitCost;
+			rawPlan[count(rawPlan)] = p1;
+		}
+		// Pass 2: #1 gap (after Top 10)
+		int p2Target = min(firstTarget, pauseCap);
+		int p2Base = max(displayNow + invAvail, tenTarget);
+		int p2Need = max(0, p2Target - p2Base);
+		if (p2Need > 0 && unitCost > 0) {
+			SmmDCCTopUpPlanItem p2;
+			p2.name = name; p2.toTen = false; p2.target = p2Target; p2.need = p2Need; p2.unitCost = unitCost;
+			rawPlan[count(rawPlan)] = p2;
+		}
+	}
+
+	SmmDCCTopUpPlanItem [int] ordered = smmDCCTopUpOrderFrom(rawPlan);
+	int reportSpent = spent;
+	foreach i, step in ordered {
+		int before = act ? max(0, smmDGet(kSmmDCCSpentKey).to_int()) : reportSpent;
+		int rem = max(0, ceiling - before);
+		if (rem <= 0 && !act) break;
+		int delta = smmDCCTopUpItemTarget(task, step.name, step.target, step.toTen ? "top10" : "#1", act, rem);
 		if (act) spent = max(0, smmDGet(kSmmDCCSpentKey).to_int());
-		else spent += delta;
+		else reportSpent += min(rem, step.estCost);
 	}
 }
 
@@ -504,8 +700,44 @@ void smmDCCBuyList(string task, SmmDCCPhase p) {
 		item it = smmDCItem(r.name);
 		float avg = smmSpendAveragePrice(it);
 		boolean started = smmSpendStarted();
-		SmmDCCGuardedBuy plan = smmDCCGuardedBuyPlanFrom(r.buy, r.ceiling, avg, started, smmSpendBudget(),
-			my_meat(), max(smmDSettingInt("meatReserve"), smmSpendMeatReserve()), fenced, dryRun);
+		int reserve = max(smmDSettingInt("meatReserve"), smmSpendMeatReserve());
+		int cashAboveReserve = max(0, my_meat() - reserve);
+		// Check whether crafting at A Demonic Store (using spare gems + verified-cap gem buys) beats the Mall (#824).
+		item rowGem = smmDCItem(smmDCCRowGem(r.name));
+		int rowGemCount = smmDCCRowGemCount(r.name);
+		coinmaster store = "A Demonic Store".to_coinmaster();
+		boolean recipeOk = rowGem != $item[none] && rowGemCount > 0 && r.buy == 1
+			&& !smmPXGemPendingBlocksItem(smmDGet(kSmmPXGemPendingKey), rowGem.name)
+			&& smmDCCStoreRecipeMatches(store, it, rowGem, rowGemCount);
+		int gemBuyLimit = (recipeOk && smmSpendBuyBlock(rowGem) == "") ? smmPriceCap(smmSpendAveragePrice(rowGem)) : 0;
+		int gemOppCost = recipeOk ? max(round(smmDCValue(rowGem)), mall_price(rowGem)) : 0;
+		int itemMallLimit = avg > 0.0 ? smmPriceCap(avg) : 0;
+		SmmDCCCraftChoice craftPlan = smmDCCCraftChoiceFrom(recipeOk, recipeOk, rowGemCount,
+			recipeOk ? smmDCGemsForMarket(rowGem) : 0, gemOppCost, gemBuyLimit, r.price, itemMallLimit, r.ceiling, cashAboveReserve);
+		if (craftPlan.craft && started) {
+			int meatBefore = my_meat();
+			int sharedBefore = smmSpendSpent();
+			boolean gemOk = true;
+			if (craftPlan.gemsToBuy > 0) {
+				int gotGems = smmSpendClosingBuy(craftPlan.gemsToBuy, rowGem, gemBuyLimit, craftPlan.estCashCost, reserve, "D3 close list gem craft (" + r.name + ", #824)");
+				if (gotGems < craftPlan.gemsToBuy) gemOk = false;
+			}
+			int got = 0;
+			if (gemOk && item_amount(rowGem) >= rowGemCount) {
+				int beforeItem = item_amount(it);
+				if (buy(store, 1, it) && item_amount(it) == beforeItem + 1) got = 1;
+			}
+			if (got > 0 && r.name == "Hellish tattoo") smmDSet(kSmmDCCTattooSeenKey, smmDCCTodayNow());
+			if (got > 0 && (smmDCCSinnersFrom() contains r.name)) smmDSet(kSmmDCCSinnerBoughtKey, smmDCCSinnerBoughtAdd(smmDGet(kSmmDCCSinnerBoughtKey), r.name));
+			int rowSpent = max(max(0, meatBefore - my_meat()), max(0, smmSpendSpent() - sharedBefore));
+			total += rowSpent;
+			smmDLog(task, "NOTE", line + ": crafted " + got + " via " + rowGemCount + " " + rowGem.name + " (bought " + craftPlan.gemsToBuy + " gems) for " + rowSpent
+				+ (r.name.contains_text("sinner") && got > 0 ? " (use it by hand to get the familiar)" : ""));
+			if (got < 1) smmDTaskProblem = "D3 close list: crafting " + r.name + " via " + rowGem.name + " did not complete";
+			continue;
+		}
+		SmmDCCGuardedBuy plan = smmDCCGuardedBuyPlanFrom(r.buy, r.ceiling, avg, started, cashAboveReserve,
+			my_meat(), reserve, fenced, dryRun);
 		if (plan.quantity <= 0) {
 			if (!started || avg <= 0.0) fencedAny = true; // temporary block: retry on a later run today
 			smmDLog(task, "NOTE", line + ": not bought (" + plan.block + ")");
@@ -513,7 +745,7 @@ void smmDCCBuyList(string task, SmmDCCPhase p) {
 		}
 		int meat = my_meat();
 		int sharedBefore = smmSpendSpent();
-		int got = smmSpendGuardedBuy(plan.quantity, it, plan.limit, "D3 close list (plan v5 3.6, #527)");
+		int got = smmSpendClosingBuy(plan.quantity, it, plan.limit, plan.quantity * plan.limit, reserve, "D3 close list (plan v5 3.6, #527, #824)");
 		if (got > 0 && r.name == "Hellish tattoo") smmDSet(kSmmDCCTattooSeenKey, smmDCCTodayNow());
 		if (got > 0 && (smmDCCSinnersFrom() contains r.name)) smmDSet(kSmmDCCSinnerBoughtKey, smmDCCSinnerBoughtAdd(smmDGet(kSmmDCCSinnerBoughtKey), r.name));
 		int rowSpent = max(max(0, meat - my_meat()), max(0, smmSpendSpent() - sharedBefore));
@@ -581,15 +813,26 @@ string [int] smmDCCDecisionLines() {
 		+ "; vapor stock " + smmDSettingInt("crimboCloseVaporStock");
 	string report = smmDGet(kSmmDCCReportKey);
 	lines[count(lines)] = "last crimbo.close run today: " + (report == "" ? "none" : report);
-	buffer targets;
+	int atFirst = 0; int inTen = 0; int belowTen = 0; int unranked = 0;
+	buffer tenGaps;
 	foreach i, name in smmDCCTopUpNames() {
 		item it = smmDCItem(name);
-		if (it == $item[none]) continue;
+		if (!smmMuseumDisplayable(it)) continue;
+		SmmMuseumGoal goal = smmMuseumGoal(it);
 		int strongest = smmDCCStrongestNow(it);
-		if (length(targets) > 0) targets.append("; ");
-		targets.append(name + " " + display_amount(it) + (strongest < 0 ? "/no ranking" : "/" + smmDCCTopUpTargetFrom(strongest)));
+		if (!goal.known || strongest < 0) { unranked += 1; continue; }
+		int disp = display_amount(it);
+		int target = smmDCCTopUpTargetFrom(strongest);
+		if (disp >= target) atFirst += 1;
+		else if (disp >= goal.tenth) inTen += 1;
+		else {
+			belowTen += 1;
+			if (length(tenGaps) > 0) tenGaps.append("; ");
+			if (belowTen <= 12) tenGaps.append(name + " " + disp + "/" + goal.tenth);
+		}
 	}
-	lines[count(lines)] = "top-up, case/target from the stored rankings: " + (length(targets) > 0 ? targets.to_string() : "none known");
+	lines[count(lines)] = "top-up, case/target from the stored rankings: " + atFirst + " at #1, " + inTen + " in top 10, " + belowTen + " below top 10, " + unranked + " unranked"
+		+ (belowTen > 0 ? " (top-10 gaps: " + tenGaps.to_string() + (belowTen > 12 ? "; ..." : "") + ")" : "");
 	foreach i, r in smmDCCBuyRowsNow(p, smmDCCBuyMode(), true)
 		if (r.want > 0) lines[count(lines)] = smmDCCBuyLineFrom(r) + " (cached mall price)";
 	return lines;

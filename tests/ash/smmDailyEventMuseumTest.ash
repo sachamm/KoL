@@ -179,33 +179,37 @@ void main() {
 		check(!listContainsName(refreshNames, "tiny plastic seal clubber"), "union excludes older non-Crimbo-2026 tiny plastic");
 		foreach i, nm in smmDCAdventItemNames() {
 			item adv = smmDCItem(nm);
-			if (adv != $item[none] && is_displayable(adv))
-				check(listContainsItem(activeItems, adv), "activeItems includes displayable Advent item: " + nm);
+			if (adv != $item[none] && smmMuseumDisplayable(adv))
+				check(listContainsItem(activeItems, adv), "activeItems includes permanent displayable Advent item: " + nm);
+			if (adv != $item[none] && smmMuseumItemExpiring(adv))
+				check(!listContainsItem(activeItems, adv), "activeItems excludes expiring Advent item: " + nm);
 		}
 		boolean allDisplayable = true;
 		boolean [int] seenIds;
 		boolean dupId = false;
 		foreach i, it in activeItems {
-			if (it == $item[none] || !is_displayable(it)) allDisplayable = false;
+			if (!smmMuseumDisplayable(it)) allDisplayable = false;
 			if (seenIds contains it.to_int()) dupId = true;
 			seenIds[it.to_int()] = true;
 		}
-		check(allDisplayable && !dupId, "every active event Museum item is displayable and unique");
+		check(allDisplayable && !dupId, "every active event Museum item is permanent, displayable, and unique");
 
-		// 4. is_displayable filtering & test seam override
+		// 4. smmMuseumDisplayable filtering (excludes quest/rollover/perishable) & test seam override
 		item [int] rawMix;
 		rawMix[0] = $item[seal tooth];
 		rawMix[1] = $item[none];
 		rawMix[2] = $item[Spooky Temple map]; // quest item: not displayable
 		rawMix[3] = $item[seal tooth];        // duplicate
 		rawMix[4] = $item[hermit permit];
+		item sweater = "eye-crossing Crimbo sweater".to_item();
+		if (sweater != $item[none]) rawMix[5] = sweater; // perishable Crimbo item: excluded (#824)
 		item [int] filtered = smmDEMFilterDisplayable(rawMix);
 		check(count(filtered) == 2 && filtered[0] == $item[seal tooth] && filtered[1] == $item[hermit permit],
-			"smmDEMFilterDisplayable keeps only unique displayable items");
+			"smmDEMFilterDisplayable keeps only unique permanent displayable items");
 		setItems(rawMix);
 		item [int] overridden = smmEventMuseumItems();
 		check(count(overridden) == 2 && overridden[0] == $item[seal tooth] && overridden[1] == $item[hermit permit],
-			"smmEventMuseumItems() filters overridden test items through is_displayable");
+			"smmEventMuseumItems() filters overridden test items through smmMuseumDisplayable");
 
 		// 5. Once-per-epoch idempotency
 		clear(smmDTestProps);

@@ -449,7 +449,7 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
         assert.equal(props['_smm.crimbo.mapRev'], '4');
         assert.equal(props['_smm.crimbo.mapSeq'], '5');
         assert.equal(props['_smm.crimbo.mapLastError'], '');
-        assert.deepEqual(writes, ['smm-crimbo26-map-1234.txt', 'smm-crimbo26-spentshared-1234.txt', 'smm-crimbo26-state-1234.json']);
+        assert.deepEqual(writes, ['smm-crimbo26-map-1234.txt', 'smm-crimbo26-spentshared-1234.txt', 'smm-crimbo26-digs-1234.txt', 'smm-crimbo26-state-1234.json']);
 
         // (b) the full fetch fails for a passing reason: the last good file stays live, nothing is
         // written, and the next call tries the same recovery again
@@ -541,4 +541,55 @@ test('plan v5 1.14 and 2.1 (#471): feed watch on new keys and a missing spent li
     assert.equal(res.fullFetch, false);
     assert.equal(map.formatSpentShared(res.state), '-3,-3\ttrue\n5,-3\ttrue\n');
     assert.ok(map.KNOWN_FEED_KEYS.includes('spentshared'));
+});
+
+test('extractDigSpots and formatDigTsv extract undug frontier spots farthest-first (#824)', () => {
+    const idxCenter = gridIndex(10, 20);
+    const idxEast = gridIndex(11, 20);
+    const idxFar = gridIndex(500, -400);
+    const idxEdge = gridIndex(666, 0);
+    // row[1] = element (low 3 bits) | (exitMask << 3): N=1, E=2, S=4, W=8
+    const state = {
+        rows: {
+            [String(idxCenter)]: [idxCenter, 2 | ((1 | 2) << 3), roomCode(0, 0, 0), 0, '', 0, ''], // N (10,19 undug) & E (11,20 already dug)
+            [String(idxEast)]: [idxEast, 2 | ((1 | 8) << 3), roomCode(0, 0, 0), 0, '', 0, ''],     // N (11,19 undug) & W (10,20 already dug)
+            [String(idxFar)]: [idxFar, 3 | ((2 | 4) << 3), roomCode(0, 0, 0), 0, '', 0, ''],       // E (501,-400) & S (500,-399) undug
+            [String(idxEdge)]: [idxEdge, 1 | ((2 | 8) << 3), roomCode(0, 0, 0), 0, '', 0, '']      // E (667,0 out of bounds!) & W (665,0 undug)
+        }
+    };
+    const openRooms = [
+        { index: idxCenter, x: 10, y: 20, element: 'hot' },
+        { index: idxEast, x: 11, y: 20, element: 'hot' },
+        { index: idxFar, x: 500, y: -400, element: 'cold' },
+        { index: idxEdge, x: 666, y: 0, element: 'physical' }
+    ];
+    const spots = map.extractDigSpots(state, openRooms);
+    const positions = spots.map((s) => s.pos);
+    // Must exclude already-dug (11,20 & 10,20) and out-of-bounds (667,0)
+    assert.ok(!positions.includes('11,20'));
+    assert.ok(!positions.includes('10,20'));
+    assert.ok(!positions.includes('667,0'));
+    assert.deepEqual(positions, ['665,0', '501,-400', '500,-399', '11,19', '10,19']);
+    assert.equal(spots[0].element, 'physical');
+    assert.equal(spots[1].element, 'cold');
+    const tsv = map.formatDigTsv(spots);
+    const lines = tsv.trim().split('\n');
+    assert.equal(lines.length, 5);
+    assert.equal(lines[0], `665,0\t${gridIndex(665, 0)}\t665\t0\t665\tphysical`);
+
+    // Deduplication when two open rooms share an exit into the same undug tile
+    const aIdx = gridIndex(0, 0);
+    const bIdx = gridIndex(2, 0);
+    const dupState = {
+        rows: {
+            [String(aIdx)]: [aIdx, 1 | (2 << 3), roomCode(0, 0, 0), 0, '', 0, ''], // East -> (1,0)
+            [String(bIdx)]: [bIdx, 1 | (8 << 3), roomCode(0, 0, 0), 0, '', 0, '']  // West -> (1,0)
+        }
+    };
+    const dupSpots = map.extractDigSpots(dupState, [
+        { index: aIdx, x: 0, y: 0, element: 'physical' },
+        { index: bIdx, x: 2, y: 0, element: 'physical' }
+    ]);
+    assert.equal(dupSpots.length, 1);
+    assert.equal(dupSpots[0].pos, '1,0');
 });

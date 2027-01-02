@@ -236,6 +236,11 @@ void smmDDecClose() {
 	foreach i, line in smmDCCDecisionLines() smmDDecLine(line);
 }
 
+void smmDDecShards() {
+	smmDDecHead("Helletite shards (crimbo.shards, #824): stored state only");
+	foreach i, line in smmDCSHDecisionLines() smmDDecLine(line);
+}
+
 void smmDDecGarbo() {
 	smmDDecHead("garbo");
 	string args = smmDSetting("garboArgs");
@@ -299,6 +304,7 @@ void smmDDecisionsBody() {
 	smmDDecLabReports();
 	smmDDecTammy();
 	smmDDecFreeCrafts();
+	smmDDecShards();
 	smmDDecClose();
 	smmDDecGarbo();
 	smmDDecSwitches();

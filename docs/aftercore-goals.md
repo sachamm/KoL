@@ -12,7 +12,8 @@ These are the overarching goals that everything in this repository serves. The o
 
 ## What that means for the scripts
 
-- **Ultimate goal:** #1 in the Museum for every Display Case item. **Acceptable result:** anywhere in the top ten, which is what the item's wiki page shows.
+- **Ultimate goal:** #1 in the Museum for every permanent Display Case item. **Acceptable result:** anywhere in the top ten, which is what the item's wiki page shows.
+- **Expiring items excluded (Sacha, 2027-01-02):** Exclude all expiring items — including quest items (`it.quest`), items with `Lasts Until Rollover`, and `perishable` items (such as seasonal items that expire when an event ends) — from Museum / Display Case consideration (`smmMuseumDisplayable` in `scripts/smmMuseumPolicy.ash`).
 - **Resources to spend:** free and cheap ones first, especially daily resources and resources that expire if unused.
 - **What they produce:** items and Meat. Meat matters because it buys collection items from the mall and those go into the Display Case.
 - **Second goal: completionism.** Every IoTM Tquilla owns, other than clan items, is maximally unlocked and prepared, and every skill is learned. See [Completionism](#completionism).

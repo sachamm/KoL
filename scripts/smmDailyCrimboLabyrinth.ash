@@ -4566,6 +4566,8 @@ string smmDCLCombatMaxSpecNow(string elem, boolean forFreeKill, boolean forLocke
 		hasPetasus));
 }
 
+boolean smmDCLForceLocket = false;
+
 boolean smmDCLDress(string mode, string elem) {
 	if (mode == "pile") {
 		// Always renew short/expiring buffs BEFORE the smmDCLOutfitDone cache return.
@@ -4581,11 +4583,11 @@ boolean smmDCLDress(string mode, string elem) {
 	boolean batFlapsReady = available_amount($item[bat wings]) > 0 && can_equip($item[bat wings])
 		&& get_property("_batWingsFreeFights").to_int() < 5;
 	string reflexSrc = smmDCLNeedReflexBag ? "Reflex Hammer" : "";
-	string key = mode + ":" + elem + (mode == "fight" ? (":" + redReady + ":" + smmDCLOverdrunkWineglass + ":" + smmDCLNeedReflexBag + ":" + batFlapsReady) : "");
+	string key = mode + ":" + elem + (mode == "fight" ? (":" + redReady + ":" + smmDCLOverdrunkWineglass + ":" + smmDCLNeedReflexBag + ":" + batFlapsReady + ":" + smmDCLForceLocket) : "");
 	if (smmDCLOutfitDone == key) return true;
 	string spec = mode == "pile"
 		? ("1000 " + elem + " resistance, -tie" + (!smmDSettingBool("crimboFamiliarShackleSafe") && smmDCItem("familiar shackle") != $item[none] ? ", -equip familiar shackle" : ""))
-		: smmDCLCombatMaxSpecNow(elem, false, false, reflexSrc, smmDCLOverdrunkWineglass);
+		: smmDCLCombatMaxSpecNow(elem, false, smmDCLForceLocket, reflexSrc, smmDCLOverdrunkWineglass);
 	if (!maximize(spec, false)) return false; // tried again before the next fight
 	smmDCLOutfitDone = key;
 	return true;

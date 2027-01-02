@@ -15,6 +15,7 @@ string fxRef;        // the "ref" answer
 int fxMaxHp;
 int fxMaxHpAfterPrep; // 0: unchanged by the fight outfit
 boolean fxPrepped;
+boolean fxWantLocket;
 string [string] fxPrepByElem; // per-element prep answer, when set
 int fxAdventures;
 string fxPrep;       // "" = ready
@@ -69,6 +70,7 @@ string fxIo(string op, string arg) {
 		case "ref": return fxRef;
 		case "checkpoint": return "true";
 		case "restore": return "true";
+		case "wantlocket": return fxWantLocket.to_string();
 		case "prep": fxPrepped = true; return (fxPrepByElem contains arg) ? fxPrepByElem[arg] : fxPrep;
 		case "poi": fxInChoice = fxPoiSetsChoice; fxRound = fxPoiSetsRound; return fxPoiPage;
 		case "choice": return fxInChoice.to_string();
@@ -117,7 +119,7 @@ void fxReset() {
 	clear(fxHeld);
 	clear(fxKnown);
 	clear(fxPrepByElem);
-	fxMaxHpAfterPrep = 0; fxPrepped = false;
+	fxMaxHpAfterPrep = 0; fxPrepped = false; fxWantLocket = false;
 	smmDTaskProblem = "";
 	// the 1-Horned Demon and the labyrinth's monsters are all Scale: 0 in r29555: the same numbers
 	fxGuard = smmDGTFormatStats(stats("1-Horned Demon", 900, 800, 800, -10000, 300, "Scale: 0 Init: -10000 P: demon"));
@@ -455,6 +457,26 @@ void main() {
 		fxPrep = "HP 100/12000 is not full";
 		smmDGTFightRun();
 		check(!fxCalled("poi") && fxNoted("not fought: One More Tower at -300,120: HP 100/12000 is not full"), "a character not ready is not fought");
+
+		// #824: combat lover's locket equipping on tower fights, with safe fallback
+		check(smmDGTWantLocketFrom(true, true, true, false) && !smmDGTWantLocketFrom(true, true, true, true)
+			&& !smmDGTWantLocketFrom(false, true, true, false) && !smmDGTWantLocketFrom(true, false, true, false)
+			&& !smmDGTWantLocketFrom(true, true, false, false),
+			"smmDGTWantLocketFrom requires owned, equippable locket and known missing guard");
+		fxReset();
+		smmDTestProps["smm.daily.crimboTowerFight"] = "act";
+		fxWantLocket = true;
+		smmDGTFightRun();
+		check(fxCalled("wantlocket:1-Horned Demon") && fxCalled("prep:physical|locket") && !fxCalled("prep:physical:") && fxCalled("poi:-300,120"),
+			"act with missing locket guard equips combat lover's locket and fights");
+		fxReset();
+		smmDTestProps["smm.daily.crimboTowerFight"] = "act";
+		fxWantLocket = true;
+		fxPrepByElem["physical|locket"] = "could not equip combat lover's locket";
+		fxPrepByElem["physical"] = "";
+		smmDGTFightRun();
+		check(fxCalled("prep:physical|locket") && fxCalled("prep:physical") && fxCalled("poi:-300,120") && fxNoted("retrying without combat lover's locket"),
+			"act falls back without combat lover's locket when locket prep fails, so tower winnability never regresses");
 
 		// no adventure left; no map
 		fxReset();

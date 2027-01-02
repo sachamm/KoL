@@ -40,6 +40,24 @@ int smmMuseumDisplay(item it) { return smmMuseumTestMode ? smmMuseumTestDisplay[
 
 boolean smmMuseumEnabled() { return get_property("smm.IR.museum")!="false"; }
 
+// Expiring items — quest items, rollover-expiring items ("Lasts Until Rollover"),
+// and perishable items ("perishable" attribute) — are excluded from Museum /
+// Display Case consideration (Sacha, 2027-01-02).
+boolean smmMuseumItemExpiringFrom(boolean isQuest, boolean lastsUntilRollover, string [int] attrs) {
+    if (isQuest || lastsUntilRollover) return true;
+    foreach i, attr in attrs if (attr.to_lower_case() == "perishable") return true;
+    return false;
+}
+
+boolean smmMuseumItemExpiring(item it) {
+    if (it == $item[none]) return false;
+    return smmMuseumItemExpiringFrom(it.quest, boolean_modifier(it, "Lasts Until Rollover"), it.attributes);
+}
+
+boolean smmMuseumDisplayable(item it) {
+    return it != $item[none] && is_displayable(it) && !smmMuseumItemExpiring(it);
+}
+
 int [int,string] smmMuseumLookup(item it) { return lookupCollection(it,false); }
 
 
@@ -59,7 +77,7 @@ SmmMuseumGoal smmMuseumBounds(int [int,string] rankings, string player, int buff
 
 SmmMuseumGoal smmMuseumGoal(item it) {
     SmmMuseumGoal goal;
-    if (!smmMuseumEnabled() || it==$item[none] || !is_displayable(it)) return goal;
+    if (!smmMuseumEnabled() || !smmMuseumDisplayable(it)) return goal;
     if (smmMuseumGoals contains it) return smmMuseumGoals[it];
     int [int,string] rankings=smmMuseumCachedCollection(it);
     // The stored ranking is used whatever its age ("dc refresh" renews the oldest).
@@ -100,7 +118,7 @@ string smmMuseumProtectionTierFrom(boolean known, int displayed, int firstMin, i
 string smmMuseumProtectionTier(item it) {
     // Fail closed ("full") when Museum checks are off or the item is not
     // displayable so callers such as the garbo fence never drop non-Museum items.
-    if (!smmMuseumEnabled() || it==$item[none] || !is_displayable(it)) return "full";
+    if (!smmMuseumEnabled() || !smmMuseumDisplayable(it)) return "full";
     boolean prev=smmMuseumSetCacheOnly(true);
     try {
         SmmMuseumGoal goal=smmMuseumGoal(it);
@@ -260,7 +278,7 @@ string [int] kSmmMuseumPauseDefaults = {
     12534: "all", // double-ended trumpet
     12535: "all", // d3-99
     // Dec 23-26 Crimbo items (#703): held in inventory until used/investigated
-    12532: "all", // demon cuticle
+    // (demon cuticle 12532 unpaused #824: Abuela Crimbo is once-ever; deposit into DC)
     12522: "all", // infernal shaker
     12520: "all"  // encoded tattoo
 };
@@ -511,7 +529,7 @@ int smmMuseumMissing(item it, SmmMuseumGoal goal) {
 }
 
 boolean smmMuseumNeedsCopy(item it) {
-    if (!smmMuseumEnabled() || it==$item[none] || !is_displayable(it)) return false;
+    if (!smmMuseumEnabled() || !smmMuseumDisplayable(it)) return false;
     SmmMuseumGoal goal=smmMuseumGoal(it);
     // A paused item needs no copy past what its pause lets the case take (#590).
     string pause=smmMuseumPause(it);
@@ -530,7 +548,7 @@ float smmMuseumMoney(item it, int quantity, float sale, float replacement) {
 }
 
 float smmMuseumInput(item it, int quantity, float sale, float replacement) {
-    if (!smmMuseumEnabled() || !is_displayable(it)) return quantity*sale;
+    if (!smmMuseumEnabled() || !smmMuseumDisplayable(it)) return quantity*sale;
     SmmMuseumGoal goal=smmMuseumGoal(it);
     int wanted=smmMuseumPauseTested(smmMuseumPause(it)) ? smmMuseumPauseTarget(it,goal) : max(goal.first,goal.keep);
     int surplus=goal.known ? max(0,smmMuseumDisplay(it)+smmMuseumStock(it)-wanted) : 0;
@@ -540,7 +558,7 @@ float smmMuseumInput(item it, int quantity, float sale, float replacement) {
 }
 
 float smmMuseumProgress(item it, float quantity) {
-    if (!smmMuseumEnabled() || quantity<=0 || it==$item[none] || !is_displayable(it)) return 0;
+    if (!smmMuseumEnabled() || quantity<=0 || !smmMuseumDisplayable(it)) return 0;
     SmmMuseumGoal goal=smmMuseumGoal(it);
     if (!goal.known) return 0;
     int stock=smmMuseumDisplay(it)+smmMuseumStock(it);
@@ -603,7 +621,7 @@ int smmMuseumDepositAmountFrom(int inventory, int keep, int display, int target)
 }
 
 int smmMuseumDepositAmount(item it) {
-    if (!smmMuseumEnabled() || !have_display() || get_property("smm.IR.museumDeposit")=="false" || smmMuseumGardenSeed(it)) return 0;
+    if (!smmMuseumEnabled() || !have_display() || get_property("smm.IR.museumDeposit")=="false" || !smmMuseumDisplayable(it) || smmMuseumGardenSeed(it)) return 0;
     SmmMuseumGoal goal=smmMuseumGoal(it);
     if (!goal.known) return 0;
     smmMuseumHeld(it);
@@ -750,7 +768,7 @@ void smmMuseumRetainGains(int [item] before) {
     if (!smmMuseumEnabled()) return;
     foreach it, amount in get_inventory() {
         int gained=max(0,amount-before[it]);
-        if (gained<1 || !is_displayable(it)) continue;
+        if (gained<1 || !smmMuseumDisplayable(it)) continue;
         SmmMuseumGoal goal=smmMuseumGoal(it);
         int previous_hold=smmMuseumHeld(it);
         // Copies of a paused item are not held for a deposit that will not come (#590).
@@ -786,7 +804,7 @@ void smmMuseumReport(item it) {
 // ranking snapshot have no spare copies: they stay reserved until one exists.
 int smmMuseumSpareCopies(item it) {
     int owned=smmMuseumOwnedCopies(it);
-    if (!smmMuseumEnabled() || !is_displayable(it)) return owned;
+    if (!smmMuseumEnabled() || !smmMuseumDisplayable(it)) return owned;
     if (!smmMuseumGoal(it).known) return 0; // a lookup fills the shared ranking cache
     return max(0,owned-smmMuseumReservedCopies(it,false)); // same rule as the museumSafe* guards
 }

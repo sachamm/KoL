@@ -194,7 +194,7 @@ DCFirstPlacePlan dcFirstPlacePlan(item it, int highestOther) {
     plan.result = it;
     plan.highestOther = highestOther;
     plan.target = -1;
-    if (highestOther < 0 || !dcReadStock(it).hasDisplay || !is_displayable(it)) return plan;
+    if (highestOther < 0 || !dcReadStock(it).hasDisplay || !smmMuseumDisplayable(it)) return plan;
     plan.target = highestOther + gkDCOvershootAmount;
     plan.displayed = dcReadStock(it).displayed;
     plan.owned = dcLooseOwned(dcReadStock(it));
@@ -208,7 +208,7 @@ DCFirstPlacePlan dcFirstPlacePlan(item it, int highestOther) {
 DCFirstPlacePlan dcFirstPlacePlan(item it) {
  if (dcTransferTestMode) return dcFirstPlacePlan(it,isValidTop10List(dcTestRankings) ? rank1Amount(dcTestRankings) : -1);
     int highestOther = -1;
-    if (have_display() && is_displayable(it)) {
+    if (have_display() && smmMuseumDisplayable(it)) {
         string key = "_smm.DCFirstRivalFor" + to_int(it);
         string cached = get_property(key);
         if (cached.is_integer() && to_int(cached) >= 0)
@@ -385,10 +385,11 @@ boolean [item] dcMuseumRotationItems() {
 	boolean [item] rval;
 	if (have_display())
 		foreach it in get_display()
-			rval[it] = true;
+			if (smmMuseumDisplayable(it))
+				rval[it] = true;
 	smmMuseumStoreLoad();
 	foreach id in smmMuseumStore
-		if (id.to_item() != $item[none])
+		if (smmMuseumDisplayable(id.to_item()))
 			rval[id.to_item()] = true;
 	return rval;
 }
@@ -411,7 +412,7 @@ int [item] dcUnrankedOwned(int [item] inventory, int [item] closet, int [item] s
 	foreach it, n in storage held[it] += n;
 	int [item] unranked;
 	foreach it, n in held
-		if (n > 0 && is_displayable(it) && !(rotation contains it) && !smmMuseumStored(it)) unranked[it] = n;
+		if (n > 0 && smmMuseumDisplayable(it) && !(rotation contains it) && !smmMuseumStored(it)) unranked[it] = n;
 	return unranked;
 }
 

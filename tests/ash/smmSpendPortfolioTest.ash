@@ -287,7 +287,10 @@ void testBuyBlock() {
 		string code = comment >= 0 ? line.substring(0, comment) : line;
 		if (create_matcher("(^|[^A-Za-z_])buy(_using_storage)?\\(", code).find()) buys += 1;
 	}
-	check(buys == 2, "a new native buy() in smmSpend.ash needs the block too, found " + buys);
+	check(buys == 3, "a new native buy() in smmSpend.ash needs the block too, found " + buys);
+	check(file_to_buffer("scripts/smmSpend.ash").to_string().contains_text("int smmSpendClosingBuy(")
+		&& file_to_buffer("scripts/smmSpend.ash").to_string().contains_text("string block = smmSpendBuyBlock(it);"),
+		"smmSpendClosingBuy enforces smmSpendBuyBlock(it)");
 }
 
 boolean depositFixture(string operation, int quantity, item it) {

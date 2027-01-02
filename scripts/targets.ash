@@ -44,7 +44,7 @@ void smmTGUnknown(boolean everything) {
     SmmTGRow [int] rows;
     int total = 0;
     foreach it in $items[] {
-        if (!is_displayable(it) || smmTGKind(it) != "unknown") continue;
+        if (!smmMuseumDisplayable(it) || smmTGKind(it) != "unknown") continue;
         total += 1;
         if (everything || smmTGCase(it) + smmTGHeld(it) > 0) rows[count(rows)] = smmTGRow(it);
     }
@@ -59,7 +59,7 @@ void smmTGSummary() {
     int [string] kinds;
     int displayable;
     foreach it in $items[] {
-        if (!is_displayable(it)) continue;
+        if (!smmMuseumDisplayable(it)) continue;
         displayable += 1;
         how[smmTGAcquire(it)] += 1;
         kinds[smmTGKind(it)] += 1;
@@ -75,6 +75,7 @@ void smmTGItem(string name) {
     if (it == $item[none]) abort("No item matches '" + name + "'.");
     print("[" + it.to_int() + "] " + it, "blue");
     if (!is_displayable(it)) { print("Cannot be put in a Display Case."); return; }
+    if (smmMuseumItemExpiring(it)) { print("Excluded from Museum / Display Case consideration (expiring, quest, or perishable item)."); return; }
     string how = smmTGAcquire(it);
     print("Acquisition: " + how + (smmTGBuyable(it) ? " (obtainable with Meat)" : " (not obtainable with Meat)") + "; register kind: " + smmTGKind(it));
     if (smmTGSeeds contains it) {

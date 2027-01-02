@@ -26,7 +26,7 @@ item [int] smmDEMFilterDisplayable(item [int] raw) {
 	item [int] out;
 	boolean [int] seen;
 	foreach i, it in raw {
-		if (it == $item[none] || !is_displayable(it)) continue;
+		if (!smmMuseumDisplayable(it)) continue;
 		int id = it.to_int();
 		if (seen contains id) continue;
 		seen[id] = true;

@@ -16,7 +16,7 @@ SmmMVQuote smmMVCombine(boolean rankKnown,int rankAge,int maxAge,int missing,flo
 
 SmmMVQuote smmMVQuote(item it,int maxAge) {
  SmmMVQuote unknown; unknown.reason="no fresh cached Museum evidence";
- if (!is_displayable(it) || !smmMuseumStored(it) || smmMuseumAgeDays(it)>maxAge || smmMuseumAgeDays(it)<0) return unknown;
+ if (!smmMuseumDisplayable(it) || !smmMuseumStored(it) || smmMuseumAgeDays(it)>maxAge || smmMuseumAgeDays(it)<0) return unknown;
  SmmMuseumEntry entry=smmMuseumEntry(it);
  if (entry.checked<=0 || entry.checked>smmMuseumNow() || entry.mine!=smmMuseumDisplay(it)) return unknown;
  SmmMuseumGoal goal=smmMuseumGoal(it);
