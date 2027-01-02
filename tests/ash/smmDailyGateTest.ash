@@ -889,6 +889,40 @@ void testAuditTable() {
 		remove smmMuseumTestDisplay[leaf]; remove smmMuseumTestDisplay[drum]; remove smmMuseumTestDisplay[casing];
 		smmMuseumTestMode = prevMus;
 	}
+	// #797: clan stash loan detection, crash-safe returnstash, and loop garbo ascend command
+	{
+		check(!smmDTGarboStashHasLoans("") && !smmDTGarboStashHasLoans("  ")
+			&& !smmDTGarboStashHasLoans("{\"version\":1,\"loans\":[]}")
+			&& !smmDTGarboStashHasLoans("{ \"version\": 1, \"loans\" : [ ] }")
+			&& !smmDTGarboStashHasLoans("{\"loans\":[],\"version\":1}"),
+			"#797 empty or zero-loan garboStashItems reports no loans");
+		check(smmDTGarboStashHasLoans("{\"version\":1,\"loans\":[{\"clanId\":14909,\"itemId\":123,\"quantity\":1}]}")
+			&& smmDTGarboStashHasLoans("{\"version\":1,\"meta\":{\"loans\":[]},\"loans\":[{\"itemId\":1}]}")
+			&& smmDTGarboStashHasLoans("123,456")
+			&& smmDTGarboStashHasLoans("{malformed"),
+			"#797 active JSON, nested-empty-loans JSON, legacy CSV, and malformed garboStashItems fail closed as outstanding loans");
+		check(smmDTGarboCommandForLoop(0, "", true, false) == "garbo nodiet"
+			&& smmDTGarboCommandForLoop(0, "", false, false) == "garbo"
+			&& smmDTGarboCommandForLoop(10, "", true, false) == "garbo -10 nodiet"
+			&& smmDTGarboCommandForLoop(0, "", true, true) == "garbo ascend nodiet"
+			&& smmDTGarboCommandForLoop(0, "", false, true) == "garbo ascend",
+			"#797 loop garbo command spends all turns at leaveTurns=0 and injects ascend only when ascendMode=true");
+		check(smmDTGarboArgsProblem("ascend") != "",
+			"#797 manual ascend in smm.daily.garboArgs remains refused on non-loop days");
+		boolean prevStashTest = smmDTestMode;
+		boolean prevForceDry = smmDForceDry;
+		smmDTestMode = true;
+		smmDTestProps["garboStashItems"] = "{\"version\":1,\"loans\":[]}";
+		check(smmDTGarboReturnStashIfNeeded("test.clean"),
+			"#797 returnstash returns true immediately when no loans are recorded");
+		smmDTestProps["garboStashItems"] = "{\"version\":1,\"loans\":[{\"itemId\":123}]}";
+		smmDForceDry = true;
+		check(smmDTGarboReturnStashIfNeeded("test.dry"),
+			"#797 returnstash returns true without executing command in dry-run mode");
+		smmDForceDry = prevForceDry;
+		remove smmDTestProps["garboStashItems"];
+		smmDTestMode = prevStashTest;
+	}
 	check(smmMuseumRankValue("", "", 4500.0) == 4500.0, "no Museum price yet: a milestone is worth a turn");
 	check(smmMuseumRankValue("", "600000", 4500.0) == 300000.0, "a milestone is half a point at the Museum's Meat price");
 	check(smmMuseumRankValue("12345", "600000", 4500.0) == 12345.0, "an explicit rank value wins");

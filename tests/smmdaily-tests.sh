@@ -621,7 +621,7 @@ VERIFY_ENTRIES=(
 	smmHallo.ash fr.ash gbc.ash smmRecovery.ash smmUnrestricted.ash dc.ash
 	targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash smmLearnSkills.ash
 	measure.ash gardenledger.ash workshed.ash smmAsdon.ash smmPreAdventure.ash
-	smmSweepChoice.ash smmFaxChat.ash
+	smmSweepChoice.ash smmFaxChat.ash smmloop.ash
 )
 for entry in "${VERIFY_ENTRIES[@]}"; do
 	batch_add verify "verify_$entry" "try; verify $entry"
@@ -647,7 +647,7 @@ ASH_TESTS=(
 	smmSausageGrinderTest smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
 	smmDailyCrimboTest smmDailyCrimboActionsTest smmDailyCrimboUpgradeTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyCrimboTailTest smmDailyCrimboWatchTest smmDailyCrimboYieldTest smmDailyOrderTest
 	smmDailyCrimboPickaxeTest smmPickaxeLedgerTest smmDailyCrimboTammyTest smmDailyCrimboTowerTest smmDailySafeFinishTest smmDailyStoreAfterLabTest
-	smmDailyCrimboCloseTest smmDailyEventMuseumTest smmLearnSkillsTest smmDailyEudoraTest smmDailyMuffinTest smmDailyFreeCraftsTest smmOwnershipTest smmGardenPlannerTest smmGardenLedgerTest smmDailyWorkshedTest smmDailyChoirTest smmWorkshedGoodsTest smmAsdonLoadTest
+	smmDailyCrimboCloseTest smmDailyEventMuseumTest smmLearnSkillsTest smmDailyEudoraTest smmDailyMuffinTest smmDailyFreeCraftsTest smmOwnershipTest smmGardenPlannerTest smmGardenLedgerTest smmDailyWorkshedTest smmDailyChoirTest smmWorkshedGoodsTest smmAsdonLoadTest smmLoopTest
 )
 
 TEST_SHARDS="$MAX_JOBS"

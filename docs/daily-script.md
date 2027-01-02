@@ -563,6 +563,7 @@ Run `smmdaily settings` for the full list with current values.
 - `smm.dailyGrind.beerLens = false`.
 - `smm.daily.yachtzee = false` (#177), Sacha's choice of 2026-12-24.
 - `smm.dailyGrind.marketShare = 0.15` (#169) and `smm.daily.fenceItems = inflammable leaf|drum machine|magical sausage casing` (#240), both Sacha's choices of 2026-12-24.
+- `garbo_stashClan = 14909` (#797), Sacha's choice of 2027-01-01: allows garbo to borrow and return clan stash gear (not an `smm.daily.*` setting, so `smmdaily settings` does not list it). `smmDTGarboRunFor` and `smmdaily reset` automatically run `garbo returnstash` if `garboStashItems` retains any loan after a crash. For 1-day looping (`smmloop`), see [looping.md](looping.md).
 
 ## Not built yet
 

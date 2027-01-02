@@ -928,6 +928,59 @@ string smmDTGarboCommand(int leaveTurns, string args) {
 	return smmDTGarboCommand(leaveTurns, args, smmDSettingBool("garboNoDiet"));
 }
 
+// Loop Leg 1 pre-ascension command (#797): injects "ascend" only through this
+// explicit loop caller while smmDTGarboArgsProblem continues refusing manual
+// "ascend" in smm.daily.garboArgs on non-loop days. When ascendMode is false,
+// leaveTurns=0 produces bare "garbo" (plus normalized args) so Leg 1 spends
+// down to 0 adventures rather than triggering maxWastedAdv=0 before Valhalla.
+string smmDTGarboCommandForLoop(int leaveTurns, string args, boolean noDiet, boolean ascendMode) {
+	string normalized = smmDTGarboNormalizeArgs(args, noDiet);
+	if (!ascendMode) {
+		int leave = max(0, leaveTurns);
+		return (leave > 0 ? "garbo -" + leave : "garbo") + (normalized != "" ? " " + normalized : "");
+	}
+	boolean hasAscend = false;
+	foreach i, word in normalized.split_string("\\s+") if (word.to_lower_case() == "ascend") hasAscend = true;
+	string withAscend = hasAscend ? normalized : ("ascend" + (normalized != "" ? " " + normalized : ""));
+	return "garbo" + (withAscend != "" ? " " + withAscend : "");
+}
+
+// #797: detect whether garbo's persistent stash loan ledger (garboStashItems)
+// still holds unreturned clan stash items (handles empty, v1 JSON, and legacy CSV).
+boolean smmDTGarboStashHasLoans(string rawLedger) {
+	string trimmed = replace_all(create_matcher("^\\s+|\\s+$", rawLedger), "");
+	if (trimmed == "") return false;
+	if (trimmed.starts_with("{")) {
+		string compact = replace_all(create_matcher("\\s+", trimmed), "");
+		return !create_matcher("^\\{\"version\":[0-9]+,\"loans\":\\[\\]\\}$|^\\{\"loans\":\\[\\](,\"version\":[0-9]+)?\\}$", compact).find();
+	}
+	foreach i, part in trimmed.split_string(",") {
+		if (replace_all(create_matcher("^\\s+|\\s+$", part), "") != "") return true;
+	}
+	return false;
+}
+
+boolean smmDTGarboReturnStashIfNeeded(string task) {
+	string ledger = smmDGet("garboStashItems");
+	if (!smmDTGarboStashHasLoans(ledger)) return true;
+	if (smmDIsDryRun()) {
+		smmDLog(task, "NOTE", "dry run: garboStashItems has outstanding loans; would run garbo returnstash");
+		return true;
+	}
+	if (!smmDTestMode && (current_round() > 0 || handling_choice())) {
+		print("smmDaily: cannot return clan stash loans during an active encounter; run 'garbo returnstash' once clear.", "red");
+		return false;
+	}
+	print("smmDaily: returning outstanding garbo clan stash loans via 'garbo returnstash'.", "orange");
+	smmDLog(task, "NOTE", "returning outstanding clan stash loans via garbo returnstash");
+	boolean ok = smmDCommand("garbo returnstash");
+	if (!smmDTestMode && (!ok || smmDTGarboStashHasLoans(smmDGet("garboStashItems")))) {
+		print("smmDaily: clan stash loans remain after 'garbo returnstash'; inspect garboStashItems before continuing.", "red");
+		return false;
+	}
+	return ok;
+}
+
 string smmDTGarboReady() {
 	int voa = smmDGet("valueOfAdventure").to_int();
 	if (voa < 3500 || voa > 10000) return "valueOfAdventure is " + voa + ", outside 3,500 to 10,000";
@@ -1267,6 +1320,7 @@ boolean smmDTGarboRunFor(string task, string command, boolean sink, int rollover
    smmAcquisitionBuyAdapter=acquisitionBefore;
    smmAcquisitionCraftAdapter=craftingBefore;
    smmRPCastAdapter=castingBefore;
+   if (!smmDTestMode) smmDTGarboReturnStashIfNeeded(task);
   }
 	}
 	int operatingAfter = smmDBookPurchases(true);
@@ -1299,6 +1353,11 @@ boolean smmDTGarboRunFor(string task, string command, boolean sink, int rollover
 boolean smmDTGarboRunFor(string task, string command, boolean sink) { return smmDTGarboRunFor(task, command, sink, 0); }
 void smmDTGarboRun(string task, string command) {
 	boolean unused = smmDTGarboRunFor(task, command, false);
+}
+
+// Fenced Leg 1 pre-ascension garbo run (#797).
+boolean smmDTGarboRunAscend(string task, string args) {
+	return smmDTGarboRunFor(task, smmDTGarboCommandForLoop(1, args, smmDSettingBool("garboNoDiet"), true), false, 0);
 }
 
 // The overdrunk excess burn (burnOverdrunkExcess, from goodnight.adv.excess and
