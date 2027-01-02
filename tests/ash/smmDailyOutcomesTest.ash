@@ -38,8 +38,86 @@ void manualBooking() {
   smmSpendLogOffset=oldOffset; smmSpendLogPurchases=oldPurchases; smmSpendOperatingVerified=oldVerified;
  }
 }
+string gnOutcomeNewFailure;
+boolean gnOutcomeSawCleared;
+int gnOutcomeCalls;
+void gnOutcomeGoodNightFixture(boolean legacyClose) {
+ gnOutcomeCalls += 1;
+ gnOutcomeSawCleared = forcedNcFailure == "";
+ boolean unused = smmGoodNightRecordDress(true);
+ if (gnOutcomeNewFailure != "") forcedNcFailure = gnOutcomeNewFailure;
+}
+void gnOutcomeBeforeOverdrunkFixture() {
+ gnOutcomeCalls += 1;
+ gnOutcomeSawCleared = forcedNcFailure == "";
+ if (gnOutcomeNewFailure != "") forcedNcFailure = gnOutcomeNewFailure;
+}
+void gnOutcomeForcedNcFixture() {
+ gnOutcomeCalls += 1;
+ gnOutcomeSawCleared = forcedNcFailure == "";
+ if (gnOutcomeNewFailure != "") forcedNcFailure = gnOutcomeNewFailure;
+}
+void gnOutcomeGoodNightTask() { smmDLGoodNight(false); }
+void forcedNcBoundaryTests() {
+ string stale = "spikolodon spikes was not confirmed (counter 4 -> 4, expected +1); inspect any pending force before retrying";
+ try {
+  smmDTestMode = true;
+  clear(smmDTestProps); clear(smmDJournal);
+  smmDJournalLoaded = true; smmDJournalOverride = "smm-test-outcomes-forcednc.txt";
+  smmDSet("smm.daily.active", smmDEpoch()); smmDSet("smm.daily.runner", "true");
+  smmDLTestGoodNightAction = "gnOutcomeGoodNightFixture";
+  smmDLTestBeforeOverdrunkAction = "gnOutcomeBeforeOverdrunkFixture";
+  smmDLTestForcedNcAction = "gnOutcomeForcedNcFixture";
+
+  // Stale forcedNcFailure left by nightcap.before must not leak into goodnight (#818).
+  forcedNcFailure = stale; smmDTaskProblem = ""; gnOutcomeNewFailure = ""; gnOutcomeCalls = 0; gnOutcomeSawCleared = false;
+  SmmDTask gn = smmDNewTask("goodnight", 6, "synthetic goodnight");
+  gn.do_fn = "gnOutcomeGoodNightTask"; gn.mode_plan = "on"; gn.critical = true;
+  smmDRunTask(gn);
+  check(gnOutcomeCalls == 1 && gnOutcomeSawCleared && forcedNcFailure == "", "smmDLGoodNight clears stale forcedNcFailure before running good_night");
+  check(smmDGet(kSmmGoodNightDressedKey) == "true" && smmDGet("_smm.daily.done.goodnight") == smmDEpoch() && smmDGet("_smm.daily.error.goodnight") == "",
+   "goodnight finishes cleanly and records rollover dressup despite earlier stale forcedNcFailure");
+
+  // A new forcedNcFailure set during good_night is still captured as goodnight's problem.
+  clear(smmDTestProps); clear(smmDJournal);
+  smmDSet("smm.daily.active", smmDEpoch()); smmDSet("smm.daily.runner", "true");
+  forcedNcFailure = stale; smmDTaskProblem = ""; gnOutcomeNewFailure = "fresh goodnight forced-NC error"; gnOutcomeCalls = 0; gnOutcomeSawCleared = false;
+  smmDLGoodNight(false);
+  check(gnOutcomeCalls == 1 && gnOutcomeSawCleared && smmDTaskProblem == "fresh goodnight forced-NC error",
+   "smmDLGoodNight still captures a new forcedNcFailure raised inside good_night");
+
+  // smmDLBeforeOverdrunk clears stale forcedNcFailure before invoking beforeOverdrunkGoodNight.
+  forcedNcFailure = stale; smmDTaskProblem = ""; gnOutcomeNewFailure = ""; gnOutcomeCalls = 0; gnOutcomeSawCleared = false;
+  smmDLBeforeOverdrunk();
+  check(gnOutcomeCalls == 1 && gnOutcomeSawCleared && forcedNcFailure == "" && smmDTaskProblem == "",
+   "smmDLBeforeOverdrunk clears stale forcedNcFailure and does not inherit it");
+  forcedNcFailure = stale; smmDTaskProblem = ""; gnOutcomeNewFailure = "fresh nightcap.before failure"; gnOutcomeCalls = 0; gnOutcomeSawCleared = false;
+  smmDLBeforeOverdrunk();
+  check(gnOutcomeCalls == 1 && gnOutcomeSawCleared && smmDTaskProblem == "fresh nightcap.before failure",
+   "smmDLBeforeOverdrunk still captures a new forcedNcFailure");
+
+  // smmDLForcedNoncombats clears stale forcedNcFailure before invoking grindRufusAndTheShadowRiftsForFree.
+  forcedNcFailure = stale; smmDTaskProblem = ""; gnOutcomeNewFailure = ""; gnOutcomeCalls = 0; gnOutcomeSawCleared = false;
+  smmDLForcedNoncombats();
+  check(gnOutcomeCalls == 1 && gnOutcomeSawCleared && forcedNcFailure == "" && smmDTaskProblem == "",
+   "smmDLForcedNoncombats clears stale forcedNcFailure and does not inherit it");
+  forcedNcFailure = stale; smmDTaskProblem = ""; gnOutcomeNewFailure = "fresh forced.nc failure"; gnOutcomeCalls = 0; gnOutcomeSawCleared = false;
+  smmDLForcedNoncombats();
+  check(gnOutcomeCalls == 1 && gnOutcomeSawCleared && smmDTaskProblem == "fresh forced.nc failure",
+   "smmDLForcedNoncombats still captures a new forcedNcFailure");
+ } finally {
+  smmDLTestGoodNightAction = "";
+  smmDLTestBeforeOverdrunkAction = "";
+  smmDLTestForcedNcAction = "";
+  forcedNcFailure = "";
+  smmDTaskProblem = "";
+  smmDTestMode = false;
+  clear(smmDTestProps); clear(smmDJournal);
+ }
+}
 void main() {
  manualBooking();
+ forcedNcBoundaryTests();
  check(smmDailyVerifiedRank(true,100,100,25,25,1)==1,"fresh matching first place");
  check(smmDailyVerifiedRank(true,101,100,25,25,10)==10,"fresh matching top ten");
  check(smmDailyVerifiedRank(false,101,100,25,25,1)==0,"failed refresh cannot use old row");

@@ -850,8 +850,15 @@ void smmDLGingerbread() {
 // spends the rests and Cinch on Projectile Pinatas (2026-11-24: 31 rests and
 // 430 Cinch, no Fiesta Exit).
 
+string smmDLTestForcedNcAction;
 void smmDLForcedNoncombats() {
-	grindRufusAndTheShadowRiftsForFree();
+	forcedNcFailure = "";
+	if (smmDTestMode && smmDLTestForcedNcAction != "") {
+		string act = smmDLTestForcedNcAction;
+		call void act();
+	} else {
+		grindRufusAndTheShadowRiftsForFree();
+	}
 	if (forcedNcFailure != "") smmDTaskProblem = forcedNcFailure;
 }
 
@@ -870,8 +877,15 @@ void smmDLSettleForcedNc(boolean nothingLeft) {
 	smmDCheckpoint("forced.nc", "DONE", "every force was used by a later task", 0, true, false, smmDMuseumTurnsUsed(), "");
 }
 
+string smmDLTestBeforeOverdrunkAction;
 void smmDLBeforeOverdrunk() {
-	beforeOverdrunkGoodNight();
+	forcedNcFailure = "";
+	if (smmDTestMode && smmDLTestBeforeOverdrunkAction != "") {
+		string act = smmDLTestBeforeOverdrunkAction;
+		call void act();
+	} else {
+		beforeOverdrunkGoodNight();
+	}
 	if (forcedNcFailure != "") smmDTaskProblem = forcedNcFailure;
 	smmDLSettleForcedNc(forcedNcNothingLeft());
 }
@@ -1202,9 +1216,17 @@ string smmDLGoodNightDressProblem(string recorded) {
 // rollover check, so check again. Any excess sink that spends a turn or
 // changes gear/familiar (such as garbo or smmHallo) requires re-dressing for
 // rollover afterwards so the rollover outfit is always the last outfit change.
+string smmDLTestGoodNightAction;
 void smmDLGoodNight(boolean legacyClose) {
-	set_property(kSmmGoodNightDressedKey, "");
-	good_night(legacyClose);
+	forcedNcFailure = "";
+	if (smmDTestMode) smmDSet(kSmmGoodNightDressedKey, "");
+	else set_property(kSmmGoodNightDressedKey, "");
+	if (smmDTestMode && smmDLTestGoodNightAction != "") {
+		string act = smmDLTestGoodNightAction;
+		call void act(legacyClose);
+	} else {
+		good_night(legacyClose);
+	}
 	if (forcedNcFailure != "") { smmDTaskProblem = forcedNcFailure; return; }
 	// spending the excess takes turns: not inside the rollover buffer
 	if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) {
@@ -1222,7 +1244,9 @@ void smmDLGoodNight(boolean legacyClose) {
 			} else unused = smmGoodNightDressRollover();
 		}
 	}
-	string dressProblem = smmDLGoodNightDressProblem(get_property(kSmmGoodNightDressedKey));
+	string dressProblem = smmDTestMode
+		? smmDLGoodNightDressProblem(smmDGet(kSmmGoodNightDressedKey))
+		: smmDLGoodNightDressProblem(get_property(kSmmGoodNightDressedKey));
 	if (dressProblem != "" && smmDTaskProblem == "") smmDTaskProblem = dressProblem;
 }
 

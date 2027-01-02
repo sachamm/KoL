@@ -62,6 +62,15 @@ void pendingFixture() {
  smmDSet(fixturePref, smmDGet(fixturePref).to_int() + 1);
  smmDSet("noncombatForcers", "spikolodon|" + smmDGet("noncombatForcers"));
 }
+string missedForcerToken;
+void missedCounterFixture() {
+ launches += 1;
+ sawFlag = smmDGet(fixtureKey) == "true";
+ if (missedForcerToken != "") {
+  string cur = smmDGet("noncombatForcers");
+  smmDSet("noncombatForcers", cur == "" ? missedForcerToken : (missedForcerToken + "|" + cur));
+ }
+}
 boolean fiestaFixture() { launches += 1; smmDSet("_cinchUsed", smmDGet("_cinchUsed").to_int() + delta); return skillOk; }
 void fresh() {
  clear(smmDTestProps); clear(smmDJournal);
@@ -72,7 +81,8 @@ void fresh() {
  forcedNcTestLaunch = "launchFixture"; forcedNcTestFiesta = "fiestaFixture";
  forcedNcFailure = ""; launches = 0; targets = 0; sawFlag = false; delta = 1; skillOk = true;
  clear(forcedNcRejectedFree); clear(forcedNcTestFreeData);
- forcedNcTestRefresh = ""; declineMode = ""; refreshMode = ""; rejectedLaunches = 0;
+ forcedNcTestRefresh = ""; forcedNcTestAnapests = -1; missedForcerToken = "";
+ declineMode = ""; refreshMode = ""; rejectedLaunches = 0;
  smmDTestBeatenUp = 0; smmDTestCureBeatenUpAction = "cureFixture";
  smmDTestHealingState.walrus = true; smmDTestHealingState.walrusCost = 10; smmDTestHealingState.mp = 50;
  cureCasts = 0; cureOk = true; cureClears = true; postLaunchBeatenUp = 0;
@@ -452,6 +462,77 @@ void main() {
  fresh(); forcedNcTestLaunch = "launchFixture"; delta = 1; smmDSet("noncombatForcers", "stench jelly");
  forcedNcTestLaunch = "pendingFixture";
  check(forcedNcTryLaunch(fixtureKey, "fixture spike", fixturePref, "free", bad) && smmDGet(kForcedNcPendingKey) == "spikolodon", "a confirmed spike marks its force pending");
+
+ // --- Reconcile noncombatForcers on KoLmafia counter miss & Anapests guard (#818) ---
+ check(forcedNcExpectedForcer("_spikolodonSpikeUses") == "spikolodon", "spikolodon uses pref maps to spikolodon");
+ check(forcedNcExpectedForcer("_mcHugeLargeAvalancheUses") == "ski avalanche", "avalanche uses pref maps to ski avalanche");
+ check(forcedNcExpectedForcer("_cinchUsed") == "" && forcedNcExpectedForcer("") == "" && forcedNcExpectedForcer("other") == "", "unrelated prefs map to empty expected forcer");
+
+ check(forcedNcReconcileMissedCounter("_spikolodonSpikeUses", 0, 0, "", "spikolodon"), "reconciles 0->0 spikolodon when noncombatForcers newly adds spikolodon");
+ check(forcedNcReconcileMissedCounter("_spikolodonSpikeUses", 0, 0, "stench jelly", "stench jelly|spikolodon"), "reconciles 0->0 spikolodon alongside an existing forcer");
+ check(forcedNcReconcileMissedCounter("_mcHugeLargeAvalancheUses", 1, 1, "", "ski avalanche"), "reconciles 1->1 avalanche when noncombatForcers newly adds ski avalanche");
+ check(!forcedNcReconcileMissedCounter("_spikolodonSpikeUses", 4, 4, "", ""), "genuine 4->4 miss without new forcer does not reconcile");
+ check(!forcedNcReconcileMissedCounter("_spikolodonSpikeUses", 0, 0, "spikolodon", "spikolodon"), "already-present spikolodon forcer does not reconcile");
+ check(!forcedNcReconcileMissedCounter("_spikolodonSpikeUses", 0, 0, "", "ski avalanche"), "wrong newly added forcer does not reconcile spikolodon");
+ check(!forcedNcReconcileMissedCounter("_mcHugeLargeAvalancheUses", 0, 0, "", "spikolodon"), "wrong newly added forcer does not reconcile avalanche");
+ check(!forcedNcReconcileMissedCounter("_spikolodonSpikeUses", 0, 0, "", "stench jelly"), "unrelated forcer does not reconcile spikolodon");
+ check(!forcedNcReconcileMissedCounter("_cinchUsed", 0, 0, "", "cincho exit"), "unknown pref never reconciles");
+ check(!forcedNcReconcileMissedCounter("_spikolodonSpikeUses", 0, 1, "", "spikolodon"), "normal +1 delta does not trigger missed-counter reconciliation");
+ check(!forcedNcReconcileMissedCounter("_spikolodonSpikeUses", 0, 2, "", "spikolodon") && !forcedNcReconcileMissedCounter("_spikolodonSpikeUses", 2, 1, "", "spikolodon"), "unexpected non-zero delta does not reconcile");
+
+ // forcedNcTryLaunch reconciles 0->0 when noncombatForcers adds spikolodon across carriers
+ foreach i, kind in carriers {
+  fresh(); forcedNcTestLaunch = "missedCounterFixture"; missedForcerToken = "spikolodon";
+  smmDSet(fixturePref, "0");
+  AdventureRecord ar;
+  check(forcedNcTryLaunch(fixtureKey, "spikolodon spikes", fixturePref, kind, ar), kind + " spikolodon reconciles 0->0 when noncombatForcers adds spikolodon");
+  check(launches == 1 && sawFlag && smmDGet(fixtureKey) == "false", kind + " reconciled launch owns and clears its consult flag");
+  check(smmDGet(fixturePref) == "1" && smmDGet(kForcedNcPendingKey) == "spikolodon" && forcedNcFailure == "", kind + " reconciliation updates _spikolodonSpikeUses to 1 and marks pending");
+ }
+
+ // forcedNcTryLaunch reconciles 1->1 for McHugeLarge Avalanche when noncombatForcers adds ski avalanche
+ fresh(); fixtureKey = kAvalancheNextCombatKey; fixturePref = "_mcHugeLargeAvalancheUses";
+ forcedNcTestLaunch = "missedCounterFixture"; missedForcerToken = "ski avalanche";
+ smmDSet(fixturePref, "1");
+ AdventureRecord avAr;
+ check(forcedNcTryLaunch(fixtureKey, "McHugeLarge Avalanche", fixturePref, "free", avAr), "avalanche reconciles 1->1 when noncombatForcers adds ski avalanche");
+ check(smmDGet(fixturePref) == "2" && smmDGet(kForcedNcPendingKey) == "ski avalanche" && forcedNcFailure == "", "avalanche reconciliation updates counter to 2 and marks pending");
+
+ // forcedNcTryLaunch still fails closed on genuine 4->4 miss (no new expected forcer)
+ fresh(); forcedNcTestLaunch = "missedCounterFixture"; missedForcerToken = "";
+ smmDSet(fixturePref, "4");
+ AdventureRecord missAr;
+ check(!forcedNcTryLaunch(fixtureKey, "spikolodon spikes", fixturePref, "free", missAr), "genuine 4->4 miss without new forcer fails closed");
+ check(smmDGet(fixturePref) == "4" && smmDGet(kForcedNcPendingKey) == "" && forcedNcFailure.contains_text("counter 4 -> 4"), "4->4 miss leaves counter at 4, leaves pending empty, and records failure");
+
+ // Pre-existing spikolodon in noncombatForcers cannot reconcile a 4->4 miss
+ fresh(); forcedNcTestLaunch = "missedCounterFixture"; missedForcerToken = "";
+ smmDSet(fixturePref, "4"); smmDSet("noncombatForcers", "spikolodon");
+ check(!forcedNcTryLaunch(fixtureKey, "spikolodon spikes", fixturePref, "free", missAr), "unchanged spikolodon in noncombatForcers fails closed on 4->4");
+ check(smmDGet(fixturePref) == "4" && forcedNcFailure != "", "pre-existing forcer does not increment counter");
+
+ // Unrelated newly added forcer cannot reconcile a 4->4 miss
+ fresh(); forcedNcTestLaunch = "missedCounterFixture"; missedForcerToken = "stench jelly";
+ smmDSet(fixturePref, "4");
+ check(!forcedNcTryLaunch(fixtureKey, "spikolodon spikes", fixturePref, "free", missAr), "unrelated newly added forcer fails closed on 4->4");
+ check(smmDGet(fixturePref) == "4" && smmDGet(kForcedNcPendingKey) == "" && forcedNcFailure != "", "unrelated forcer leaves counter and pending untouched");
+
+ // Just the Best Anapests refuses every combat carrier before spending MP or launching
+ foreach i, kind in carriers {
+  foreach source in $strings[spike,avalanche] {
+   fresh();
+   if (source == "avalanche") { fixtureKey = kAvalancheNextCombatKey; fixturePref = "_mcHugeLargeAvalancheUses"; }
+   smmDSet(fixturePref, "1"); smmDSet(fixtureKey, "false");
+   forcedNcTestAnapests = 5;
+   smmDTestBeatenUp = 3; // also verify Anapests refuses before spending Walrus MP
+   AdventureRecord anAr;
+   check(!forcedNcTryLaunch(fixtureKey, source, fixturePref, kind, anAr), kind + " " + source + " refuses when Just the Best Anapests is active");
+   check(launches == 0 && cureCasts == 0 && !forcedNcCarrierUnavailable && smmDGet(fixturePref) == "1" && smmDGet(fixtureKey) == "false", kind + " " + source + " spends nothing under Anapests");
+   check(forcedNcFailure.contains_text("[anapests-refusal]") && forcedNcFailure.contains_text("Just the Best Anapests") && forcedNcFailure.contains_text("nothing was spent"), kind + " " + source + " records structured Anapests refusal");
+  }
+ }
+ fresh(); forcedNcTestAnapests = 0; smmDSet(fixturePref, "1"); AdventureRecord okAnAr;
+ check(forcedNcTryLaunch(fixtureKey, "spikolodon spikes", fixturePref, "free", okAnAr) && launches == 1 && smmDGet(fixturePref) == "2" && forcedNcFailure == "", "0 turns of Anapests allows normal launch");
 
  // --- Beaten Up MP-only cure and pre-carrier refusal guards (#160) ----------
  fresh();
