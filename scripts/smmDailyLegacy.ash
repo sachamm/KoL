@@ -880,26 +880,266 @@ void smmDLBeforeOverdrunk() {
 void smmDLOverdrunkPrep() {
  automate_dressup($location[none], "item", "item", "0.1 mp, -equip \"i voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;");
 }
+
+// Explicit body slots for rollover outfit snapshot/restoration (#793). Never
+// iterate $slots[], which also contains Eternity Codpiece gem slots (#776).
+slot [int] kSmmDLRolloverBodySlots = {
+	0: $slot[hat],
+	1: $slot[weapon],
+	2: $slot[off-hand],
+	3: $slot[back],
+	4: $slot[shirt],
+	5: $slot[pants],
+	6: $slot[acc1],
+	7: $slot[acc2],
+	8: $slot[acc3],
+};
+
+record SmmDLOutfitSnapshot {
+	familiar fam;
+	item [slot] gear;
+};
+
+// Offline test seam for overdrunk rollover-guard and Time-Spinner task tests (#793).
+boolean smmDLOverdrunkTestMode;
+familiar smmDLTestFamiliar = $familiar[none];
+item [slot] smmDLTestEquipped;
+int smmDLTestRound;
+boolean smmDLTestInChoice;
+int smmDLTestAdventures;
+boolean smmDLTestHasSpinner;
+boolean smmDLTestHasLocket;
+int smmDLTestLocketFought;
+boolean smmDLTestHasFax;
+boolean smmDLTestFaxUsed;
+string smmDLTestPrepAction;
+string smmDLTestUseFamiliarAction;
+string smmDLTestEquipAction;
+string smmDLTestFallbackDressAction;
+string smmDLTestFaxAction;
+string smmDLTestLocketAction;
+
+familiar smmDLRolloverFamiliarNow() {
+	return smmDLOverdrunkTestMode ? smmDLTestFamiliar : my_familiar();
+}
+
+item smmDLRolloverEquippedNow(slot s) {
+	if (smmDLOverdrunkTestMode) return (smmDLTestEquipped contains s) ? smmDLTestEquipped[s] : $item[none];
+	return equipped_item(s);
+}
+
+boolean smmDLRolloverUseFamiliar(familiar f) {
+	if (smmDLOverdrunkTestMode) {
+		if (smmDLTestUseFamiliarAction != "") {
+			string act = smmDLTestUseFamiliarAction;
+			return call boolean act(f);
+		}
+		smmDLTestFamiliar = f;
+		return true;
+	}
+	return use_familiar(f);
+}
+
+boolean smmDLRolloverEquip(slot s, item it) {
+	if (smmDLOverdrunkTestMode) {
+		if (smmDLTestEquipAction != "") {
+			string act = smmDLTestEquipAction;
+			return call boolean act(s, it);
+		}
+		smmDLTestEquipped[s] = it;
+		return true;
+	}
+	return equip(s, it);
+}
+
+boolean smmDLRolloverCanRestoreNow() {
+	int round = smmDLOverdrunkTestMode ? smmDLTestRound : current_round();
+	boolean inChoice = smmDLOverdrunkTestMode ? smmDLTestInChoice : handling_choice();
+	return round == 0 && !inChoice && smmDGet(kSmmDFencedKey) == "";
+}
+
+boolean smmDLRolloverFallbackDress() {
+	if (smmDLOverdrunkTestMode && smmDLTestFallbackDressAction != "") {
+		string act = smmDLTestFallbackDressAction;
+		return call boolean act();
+	}
+	return smmGoodNightDressRollover();
+}
+
+SmmDLOutfitSnapshot smmDLSnapshotOutfit() {
+	SmmDLOutfitSnapshot snap;
+	snap.fam = smmDLRolloverFamiliarNow();
+	foreach i, s in kSmmDLRolloverBodySlots
+		snap.gear[s] = smmDLRolloverEquippedNow(s);
+	snap.gear[$slot[familiar]] = smmDLRolloverEquippedNow($slot[familiar]);
+	return snap;
+}
+
+boolean smmDLOutfitMatchesSnapshot(SmmDLOutfitSnapshot snap) {
+	if (smmDLRolloverFamiliarNow() != snap.fam) return false;
+	foreach i, s in kSmmDLRolloverBodySlots
+		if (smmDLRolloverEquippedNow(s) != snap.gear[s]) return false;
+	if (snap.fam != $familiar[none] && smmDLRolloverEquippedNow($slot[familiar]) != snap.gear[$slot[familiar]]) return false;
+	return true;
+}
+
+boolean smmDLSnapshotNeedsItem(SmmDLOutfitSnapshot snap, item it) {
+	if (it == $item[none]) return false;
+	if (snap.gear[$slot[familiar]] == it) return true;
+	foreach i, s in kSmmDLRolloverBodySlots
+		if (snap.gear[s] == it) return true;
+	return false;
+}
+
+// Restores the exact saved familiar and explicit body + familiar slots without
+// touching container slots such as codpiece1..codpiece5 (#776, #793).
+boolean smmDLRestoreOutfitSnapshot(SmmDLOutfitSnapshot snap) {
+	boolean unused;
+	if (smmDLRolloverFamiliarNow() != snap.fam) {
+		item combatFamItem = smmDLRolloverEquippedNow($slot[familiar]);
+		if (smmDLSnapshotNeedsItem(snap, combatFamItem))
+			unused = smmDLRolloverEquip($slot[familiar], $item[none]);
+	}
+	// Unequip only mismatched body slots first so swapped accessories, 2-handed
+	// weapons, or Left-Hand Man off-hands never block re-equipping into target slots.
+	foreach i, s in kSmmDLRolloverBodySlots {
+		item cur = smmDLRolloverEquippedNow(s);
+		if (cur != $item[none] && cur != snap.gear[s])
+			unused = smmDLRolloverEquip(s, $item[none]);
+	}
+	if (smmDLRolloverFamiliarNow() != snap.fam)
+		unused = smmDLRolloverUseFamiliar(snap.fam);
+	if (snap.fam != $familiar[none] && smmDLRolloverFamiliarNow() == snap.fam) {
+		item wantFamItem = snap.gear[$slot[familiar]];
+		if (smmDLRolloverEquippedNow($slot[familiar]) != wantFamItem)
+			unused = smmDLRolloverEquip($slot[familiar], wantFamItem);
+	}
+	foreach i, s in kSmmDLRolloverBodySlots {
+		item want = snap.gear[s];
+		if (want != $item[none] && smmDLRolloverEquippedNow(s) != want)
+			unused = smmDLRolloverEquip(s, want);
+	}
+	return smmDLOutfitMatchesSnapshot(snap);
+}
+
+boolean smmDLOverdrunkHadRolloverFrom(string dressed, string goodnightDone, string epoch) {
+	return dressed == "true" || (epoch != "" && goodnightDone == epoch);
+}
+
+boolean smmDLOverdrunkHadRollover() {
+	return smmDLOverdrunkHadRolloverFrom(smmDGet(kSmmGoodNightDressedKey), smmDGet("_smm.daily.done.goodnight"), smmDEpoch());
+}
+
+void smmDLRunOverdrunkWithRolloverGuard(string actionFn) {
+	boolean hadRollover = smmDLOverdrunkHadRollover();
+	boolean trustSnapshot = hadRollover && smmDGet(kSmmGoodNightDressedKey) != "false";
+	SmmDLOutfitSnapshot savedOutfit;
+	if (hadRollover) {
+		if (trustSnapshot) savedOutfit = smmDLSnapshotOutfit();
+		// Clear the rollover marker before changing gear so any crash or abort
+		// leaves _smm.daily.rolloverDressed == "false", unlocking close.outfit
+		// and emergency rollover dressup (#793).
+		boolean unused = smmGoodNightRecordDress(false);
+	}
+	boolean bodyReturned = false;
+	try {
+		if (smmDLOverdrunkTestMode && smmDLTestPrepAction != "") {
+			string prep = smmDLTestPrepAction;
+			call void prep();
+		} else {
+			smmDLOverdrunkPrep();
+		}
+		call void actionFn();
+		bodyReturned = true;
+	} finally {
+		if (hadRollover) {
+			if (!bodyReturned) {
+				boolean unused = smmGoodNightRecordDress(false);
+			} else if (!smmDLRolloverCanRestoreNow()) {
+				print("smmDaily: cannot safely restore rollover outfit after late overdrunk retry (open encounter/choice or fenced items); leaving marker false", "orange");
+				boolean unused = smmGoodNightRecordDress(false);
+				if (smmDTaskProblem == "") smmDTaskProblem = "could not restore rollover outfit after late overdrunk retry (unsafe state)";
+			} else {
+				boolean restoredOk = false;
+				if (trustSnapshot) restoredOk = smmDLRestoreOutfitSnapshot(savedOutfit);
+				if (!restoredOk) {
+					if (trustSnapshot)
+						print("smmDaily: rollover outfit snapshot did not fully restore; falling back to rollover dressup", "orange");
+					restoredOk = smmDLRolloverFallbackDress();
+				}
+				boolean unused = smmGoodNightRecordDress(restoredOk);
+				if (!restoredOk && smmDTaskProblem == "")
+					smmDTaskProblem = "could not restore rollover outfit after late overdrunk retry";
+			}
+		}
+	}
+}
+
+boolean smmDLSpinnerUnavailable(boolean owned, int minutesUsed) {
+	return smmDailySourceUnavailable(owned, minutesUsed, 10);
+}
+
+string smmDLSpinnerShortfallFrom(string skipReason, int maxMP, int minutesUsed) {
+	if (skipReason == "" || minutesUsed >= 10) return "";
+	string detail = skipReason;
+	if (skipReason == "low_capacity") detail = "low_capacity (max MP " + maxMP + " too low for Way Back fight)";
+	else if (skipReason == "low_mp") detail = "low_mp (owned MP restorers exhausted; max MP " + maxMP + ")";
+	else if (skipReason == "low_mp_after_heal") detail = "low_mp_after_heal (insufficient MP after pre-fight heal; max MP " + maxMP + ")";
+	return "Time-Spinner skipped: " + detail + " (" + minutesUsed + "/10 minutes used)";
+}
+
 void smmDLGoodNightRoute() {
  if (my_adventures() > 0 && smmIREnabled() && !inRonin() && my_path() == $path[none]) smmIRDailyRoute(true, true);
 }
-void smmDLGoodNightFax() {
- if (my_adventures() <= 0 || get_property("_photocopyUsed").to_boolean()) return;
- if (item_amount($item[photocopied monster]) <= 0 && !(get_clan_lounge() contains $item[deluxe fax machine])) return;
- smmDLOverdrunkPrep();
+void smmDLGoodNightFaxAction() {
+ if (smmDLOverdrunkTestMode && smmDLTestFaxAction != "") {
+  string act = smmDLTestFaxAction;
+  call void act();
+  return;
+ }
  burnFax(false);
 }
-void smmDLGoodNightSpinner() {
- if (smmDailySourceUnavailable(available_amount($item[Time-Spinner]) > 0, get_property("_timeSpinnerMinutesUsed").to_int(), 10)) return;
- if (my_adventures() <= 0) return;
- smmDLOverdrunkPrep();
+void smmDLGoodNightFax() {
+ int adv = smmDLOverdrunkTestMode ? smmDLTestAdventures : my_adventures();
+ boolean used = smmDLOverdrunkTestMode ? smmDLTestFaxUsed : get_property("_photocopyUsed").to_boolean();
+ if (adv <= 0 || used) return;
+ boolean hasFax = smmDLOverdrunkTestMode ? smmDLTestHasFax
+  : (item_amount($item[photocopied monster]) > 0 || (get_clan_lounge() contains $item[deluxe fax machine]));
+ if (!hasFax) return;
+ smmDLRunOverdrunkWithRolloverGuard("smmDLGoodNightFaxAction");
+}
+void smmDLGoodNightSpinnerAction() {
  burn_timespinner();
+ boolean owned = smmDLOverdrunkTestMode ? smmDLTestHasSpinner : (available_amount($item[Time-Spinner]) > 0);
+ int used = (smmTimeSpinnerTestMode ? smmDGet("_timeSpinnerMinutesUsed") : get_property("_timeSpinnerMinutesUsed")).to_int();
+ if (smmTimeSpinnerSkipReason != "" && !smmDLSpinnerUnavailable(owned, used)) {
+  string shortfall = smmDLSpinnerShortfallFrom(smmTimeSpinnerSkipReason, smmTimeSpinnerSkipMaxMP, used);
+  if (shortfall != "") smmDTaskShortfall = shortfall;
+ }
+}
+void smmDLGoodNightSpinner() {
+ boolean owned = smmDLOverdrunkTestMode ? smmDLTestHasSpinner : (available_amount($item[Time-Spinner]) > 0);
+ int used = (smmTimeSpinnerTestMode ? smmDGet("_timeSpinnerMinutesUsed") : get_property("_timeSpinnerMinutesUsed")).to_int();
+ if (smmDLSpinnerUnavailable(owned, used)) return;
+ int adv = smmDLOverdrunkTestMode ? smmDLTestAdventures : my_adventures();
+ if (adv <= 0) return;
+ smmDLRunOverdrunkWithRolloverGuard("smmDLGoodNightSpinnerAction");
+}
+void smmDLGoodNightLocketAction() {
+ if (smmDLOverdrunkTestMode && smmDLTestLocketAction != "") {
+  string act = smmDLTestLocketAction;
+  call void act();
+  return;
+ }
+ burnCombatLoversLocket();
 }
 void smmDLGoodNightLocket() {
- if (smmDailySourceUnavailable(available_amount($item[Combat Lover's Locket]) > 0, cllNumMonstersFought(), 3)) return;
- if (my_adventures() <= 0) return;
- smmDLOverdrunkPrep();
- burnCombatLoversLocket();
+ boolean owned = smmDLOverdrunkTestMode ? smmDLTestHasLocket : (available_amount($item[Combat Lover's Locket]) > 0);
+ int fought = smmDLOverdrunkTestMode ? smmDLTestLocketFought : cllNumMonstersFought();
+ if (smmDailySourceUnavailable(owned, fought, 3)) return;
+ int adv = smmDLOverdrunkTestMode ? smmDLTestAdventures : my_adventures();
+ if (adv <= 0) return;
+ smmDLRunOverdrunkWithRolloverGuard("smmDLGoodNightLocketAction");
 }
 void smmDLGoodNightDaycare() { smmDailyBudgetedDaycare(); }
 // The task whose excess burn is running: the garbo sink's journal notes and
