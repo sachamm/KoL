@@ -126,13 +126,25 @@ string smmWorkshedReady() {
     );
 }
 
+// How to leave an open choice after visiting TakerSpace (choice 1537):
+// "choice2" when exit option 2 exists, "walk" to walk away via main.php,
+// or "" to refuse touching an unexpected or non-walk-away choice (#808).
+string smmWorkshedTakerChoiceAction(int choiceId, boolean hasExit2, boolean canWalk) {
+    if (choiceId != 1537) return "";
+    if (hasExit2) return "choice2";
+    if (canWalk) return "walk";
+    return "";
+}
+
 boolean smmWorkshedCollectTakerSpace() {
     if (get_workshed()!=$item[TakerSpace letter of Marque]) return true;
     if (get_property("_takerSpaceSuppliesDelivered").to_boolean()) return true;
     if (my_id()<1 || current_round()>0 || handling_choice()) return false;
     visit_url("campground.php?action=workshed");
     if (handling_choice()) {
-        if (last_choice() == 1537 && (available_choice_options() contains 2)) run_choice(2);
+        string action = smmWorkshedTakerChoiceAction(last_choice(), (available_choice_options() contains 2), can_walk_from_choice());
+        if (action == "choice2") run_choice(2);
+        else if (action == "walk") visit_url("main.php");
         else return false;
     }
     return !handling_choice() && get_property("_takerSpaceSuppliesDelivered").to_boolean();

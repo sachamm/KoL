@@ -29,6 +29,10 @@ boolean fxInstallRefuse;
 boolean fxInstallUnconfirmed; // installs, but reports false
 boolean fxDelivered;
 boolean fxCollectFails;
+int fxCollectChoice;
+boolean fxCollectHasExit2;
+boolean fxCollectDelivered;
+boolean fxCollectStuck;
 boolean fxDrunk;
 string fxOffers;    // the cabinet's offers, item ids; "" when no consult is ready
 string fxTakeFails; // why taking one fails
@@ -84,13 +88,28 @@ string fxIo(string op, string arg) {
 		case "delivered": if (fxHarvestAborts) return (1 / fxWanted).to_string(); return fxDelivered.to_string();
 		case "collect": {
 			if (fxCollectFails) return "false";
-			fxDelivered = true;
-			if (!fxNoDelivery) {
-				string out;
-				foreach i, n in smmTakerNumbers(fxSupplies) out += (i == 0 ? "" : ",") + (n + (i < 4 ? 3 : 1));
-				fxSupplies = out;
+			if (fxCollectDelivered) {
+				fxDelivered = true;
+				if (!fxNoDelivery) {
+					string out;
+					foreach i, n in smmTakerNumbers(fxSupplies) out += (i == 0 ? "" : ",") + (n + (i < 4 ? 3 : 1));
+					fxSupplies = out;
+				}
 			}
-			return "true";
+			if (fxCollectChoice != 0) {
+				fxChoice = fxCollectChoice;
+				string action = smmWorkshedTakerChoiceAction(fxChoice, fxCollectHasExit2, fxCanWalk);
+				if (action == "choice2") {
+					fxCalls[count(fxCalls)] = "takerChoice:2";
+					if (!fxCollectStuck) fxChoice = 0;
+				} else if (action == "walk") {
+					fxCalls[count(fxCalls)] = "takerMain";
+					if (!fxCollectStuck && fxCanWalk) fxChoice = 0;
+				} else {
+					return "false";
+				}
+			}
+			return (fxChoice == 0 && fxDelivered).to_string();
 		}
 		case "drunk": return fxDrunk.to_string();
 		case "worth": return (fxChoice != 0 ? 0 : 1) * to_int(0.9 * ((fxPrice contains arg.to_int()) ? fxPrice[arg.to_int()] : 0)) + "|9";
@@ -124,6 +143,7 @@ void fresh(string today) {
 	fxProps["smm.workshed.target"] = "model train set";
 	fxWorkshed = train.to_int(); fxUsed = false; fxToday = today; fxFight = false; fxChoice = 0; fxCanWalk = true;
 	fxTurns = 1000; fxInstallRefuse = false; fxInstallUnconfirmed = false; fxDelivered = false; fxCollectFails = false;
+	fxCollectChoice = 1537; fxCollectHasExit2 = false; fxCollectDelivered = true; fxCollectStuck = false;
 	fxDrunk = true; fxOffers = ""; fxTakeFails = ""; fxSupplies = "0,0,0,0,0,0"; fxNoDelivery = false; fxCraft = $item[anchor bomb].to_int() + ":1:9000|";
 	fxAsdonDue = "not due"; fxAsdonLoad = ""; fxAsdonResult = "";
 	foreach it in $items[TakerSpace letter of Marque, Asdon Martin keyfob (on ring), cold medicine cabinet, diabolic pizza cube] fxCopies[it.to_int()] = 1;
@@ -427,6 +447,62 @@ void testTaker() {
 	fxCollectFails = true;
 	smmWorkshedVisitInstall(taker, "test");
 	check(!called("craft") && said("not collected"), "without a delivery nothing is crafted");
+
+	// #808: TakerSpace choice 1537 exit decision and collection flow
+	check(smmWorkshedTakerChoiceAction(1537, false, true) == "walk", "#808: choice 1537 without option 2 walks away via main.php");
+	check(smmWorkshedTakerChoiceAction(1537, true, true) == "choice2", "#808: choice 1537 with option 2 uses run_choice(2)");
+	check(smmWorkshedTakerChoiceAction(1537, true, false) == "choice2", "#808: choice 1537 with option 2 uses run_choice(2) even if walk-away is false");
+	check(smmWorkshedTakerChoiceAction(1537, false, false) == "", "#808: choice 1537 without option 2 refuses when walk-away is disallowed");
+	check(smmWorkshedTakerChoiceAction(1455, false, true) == "" && smmWorkshedTakerChoiceAction(1455, true, true) == ""
+		&& smmWorkshedTakerChoiceAction(1324, false, true) == "" && smmWorkshedTakerChoiceAction(1324, true, true) == ""
+		&& smmWorkshedTakerChoiceAction(0, false, true) == "",
+		"#808: unexpected choices are refused");
+
+	// Evening visit + morning return walking away from choice 1537 (no option 2)
+	fresh("20270101");
+	fxCollectChoice = 1537; fxCollectHasExit2 = false; fxCanWalk = true;
+	check(smmWorkshedVisitInstall(taker, "workshed.visit").starts_with("visited"), "#808: evening TakerSpace visit succeeds when walking away from choice 1537");
+	check(called("takerMain") && !called("takerChoice:2") && fxChoice == 0 && fxDelivered && calls("craft") == 1 && lastRow().value == 9000 && !said("not collected"),
+		"#808: evening walk-away clears choice 1537, confirms delivery, and runs crafting");
+	rollover("20270102");
+	fxCollectChoice = 1537; fxCollectHasExit2 = false; fxCanWalk = true;
+	check(smmWorkshedReturn("run start") == "returned", "#808: morning return succeeds when walking away from choice 1537");
+	check(called("takerMain") && !called("takerChoice:2") && fxChoice == 0 && fxDelivered && calls("craft") == 1
+		&& fxWorkshed == train.to_int() && lastRow().status == "returned" && lastRow().value == 18000 && !said("not collected"),
+		"#808: morning walk-away clears choice 1537, runs crafting, and returns keeper");
+
+	// Choice 1537 with option 2 present takes run_choice(2)
+	fresh("20270101");
+	fxCollectChoice = 1537; fxCollectHasExit2 = true; fxCanWalk = true;
+	check(smmWorkshedVisitInstall(taker, "workshed.visit").starts_with("visited"), "#808: evening visit succeeds via option 2 when present");
+	check(called("takerChoice:2") && !called("takerMain") && fxChoice == 0 && fxDelivered && calls("craft") == 1 && lastRow().value == 9000,
+		"#808: option 2 clears choice 1537 without walking away and runs crafting");
+
+	// Choice 1537 without option 2 when walk-away is disallowed refuses
+	fresh("20270101");
+	fxCollectChoice = 1537; fxCollectHasExit2 = false; fxCanWalk = false;
+	smmWorkshedVisitInstall(taker, "workshed.visit");
+	check(!called("takerMain") && !called("takerChoice:2") && !called("craft") && said("not collected") && lastRow().value == 0,
+		"#808: choice 1537 without option 2 and canWalk=false refuses and skips crafting");
+
+	// Unexpected choice opened during TakerSpace collection is refused and untouched
+	fresh("20270101");
+	fxCollectChoice = 1324; fxCollectHasExit2 = true; fxCanWalk = true;
+	smmWorkshedVisitInstall(taker, "workshed.visit");
+	check(!called("takerMain") && !called("takerChoice:2") && !called("craft") && fxChoice == 1324 && said("not collected") && lastRow().value == 0,
+		"#808: unexpected choice on TakerSpace visit is refused without walking away or crafting");
+
+	// Delivery confirmation requires _takerSpaceSuppliesDelivered and !handling_choice()
+	fresh("20270101");
+	fxCollectChoice = 1537; fxCollectHasExit2 = false; fxCanWalk = true; fxCollectDelivered = false;
+	smmWorkshedVisitInstall(taker, "workshed.visit");
+	check(called("takerMain") && fxChoice == 0 && !fxDelivered && !called("craft") && said("not collected") && lastRow().value == 0,
+		"#808: walk-away alone without _takerSpaceSuppliesDelivered fails collection and skips crafting");
+	fresh("20270101");
+	fxCollectChoice = 1537; fxCollectHasExit2 = false; fxCanWalk = true; fxCollectStuck = true;
+	smmWorkshedVisitInstall(taker, "workshed.visit");
+	check(called("takerMain") && !called("craft") && said("not collected") && lastRow().value == 0,
+		"#808: choice still open after walk-away fails collection and skips crafting");
 
 	// a cost noted by hand and missed train fights lower the measured net
 	fresh("20261225");
@@ -814,6 +890,11 @@ void testSources() {
 	string tasks = file_to_buffer("scripts/smmDailyTasks.ash").to_string();
 	check(tasks.contains_text("smmDWVBeforeGarbo(task);"), "garbo is warned about a missing keeper");
 	check(shed.contains_text("if (get_workshed()==$item[Hell's Bell Choir]) return $item[model train set]; // nor does a values file"), "a values file cannot keep the Choir in");
+	check(shed.contains_text("smmWorkshedTakerChoiceAction(last_choice(), (available_choice_options() contains 2), can_walk_from_choice())")
+		&& shed.contains_text("if (action == \"choice2\") run_choice(2);")
+		&& shed.contains_text("else if (action == \"walk\") visit_url(\"main.php\");")
+		&& shed.contains_text("return !handling_choice() && get_property(\"_takerSpaceSuppliesDelivered\").to_boolean();"),
+		"#808: smmWorkshedCollectTakerSpace leaves choice 1537 via option 2 or main.php walk-away and confirms delivery");
 	string pre = file_to_buffer("scripts/smmPreAdventure.ash").to_string();
 	check(pre.index_of("smmChoirAdventureProblem(") > 0 && pre.index_of("smmChoirAdventureProblem(") < pre.index_of("preAdventureChecks()"), "the pre-adventure script checks the Choir first");
 }
