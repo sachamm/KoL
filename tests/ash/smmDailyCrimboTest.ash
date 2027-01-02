@@ -931,6 +931,24 @@ void main() {
 		&& valArgs.contains_text("curve=12000:10,8000:20") && valArgs.contains_text("availturns=100")
 		&& valArgs.contains_text("vaporopp=28743") && valArgs.contains_text("hallowfloor=10000")
 		&& !valArgs.contains_text("sinkvalue=") && !valArgs.contains_text("itemdrop="), "Crimbo valuation args");
+	// #796: split Crimbo/Barf days preserve Meat Drop and size Synthesis: Greed to expected Barf turns
+	check(smmDCDietCurveTotalTurns("12000:10,8000:20.5") == 31 && smmDCDietCurveTotalTurns("") == 0, "#796 sums curve turn widths");
+	check(smmDCDietExpectedBarfTurnsFrom(true, true, 500, 200, 100, 100) == 0
+		&& smmDCDietExpectedBarfTurnsFrom(false, true, 500, 240, 100, 240) == 260
+		&& smmDCDietExpectedBarfTurnsFrom(false, false, 0, 0, 50, 180) == 220
+		&& smmDCDietExpectedBarfTurnsFrom(false, false, 0, 0, 50, 500) == 0,
+		"#796 computes expected Barf turns on split vs pure Crimbo days");
+	check(smmDCDietMeatDropArgFrom(0, 450) == " meatdrop=0"
+		&& smmDCDietMeatDropArgFrom(230, 450) == " synthtarget=230"
+		&& smmDCDietMeatDropArgFrom(600, 450) == " synthtarget=450"
+		&& smmDCDietMeatDropArgFrom(10, 450) == " synthtarget=30",
+		"#796 omits meatdrop=0 and sizes synthtarget on split days");
+	string splitArgs = smmDCDietValuationArgsFrom(true, false, false, 4500, "12000:10,8000:20", "", "", 100, 0.0, 0, -1, 0.0, -1, -1, 0.0, 230);
+	check(splitArgs.contains_text("effectvalue=4500") && !splitArgs.contains_text("meatdrop=0") && splitArgs.contains_text("synthtarget=230"),
+		"#796 split-day valuation args preserve Meat Drop for Barf turns");
+	string splitFinishArgs = smmDCDietValuationArgsFrom(true, true, true, 4500, "12000:10", "", "", 0, 0.0, 0, -1, 0.0, -1, -1, 0.0, 230);
+	check(splitFinishArgs.contains_text("meatdrop=0") && !splitFinishArgs.contains_text("synthtarget="),
+		"#796 finish rollover valuation still emits meatdrop=0");
 	SmmDCLPile [int] cPiles;
 	cPiles[0] = new SmmDCLPile("100,100", "hot", 141.0, false, 12100.0);
 	cPiles[1] = new SmmDCLPile("110,110", "hot", 155.0, false, 11900.0);

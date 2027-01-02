@@ -120,6 +120,23 @@ boolean [item] smmDFenceEffectiveItems(int fiestaExitsLeft) {
 	return items;
 }
 
+// Sacha (2027-01-01): keep Museum-fenced items protected from unguarded garbo
+// while below top 1 ("full") or in the top-1 relaxation band ("relax"); remove
+// from the fence completely once Display Case reaches top 1 + 50% ("remove").
+boolean smmDFenceKeepForMuseumTier(string tier) {
+	return tier != "remove";
+}
+
+boolean [item] smmDFenceFilterByMuseumTiers(boolean [item] items, string [item] tiers) {
+	boolean [item] kept;
+	foreach it, enabled in items {
+		if (!enabled || it == $item[none]) continue;
+		if ((tiers contains it) && !smmDFenceKeepForMuseumTier(tiers[it])) continue;
+		kept[it] = true;
+	}
+	return kept;
+}
+
 boolean [item] smmDFenceItems() {
 	boolean [item] items;
 	foreach i, name in smmDSetting("fenceItems").split_string("\\|") {

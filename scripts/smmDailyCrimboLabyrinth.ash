@@ -3601,13 +3601,43 @@ float smmDCLDeferredVaporValue(SmmDCLPile [int] p, int si, int cr, float sf, flo
 	float [string] es; return smmDCLDeferredVaporValue(p, si, cr, sf, fb, es);
 }
 
+// Sum the turn widths encoded in a "rate:turns,rate:turns" curve string.
+int smmDCDietCurveTotalTurns(string curve) {
+	if (curve == "") return 0;
+	float total = 0.0;
+	foreach idx, seg in split_string(curve, ",") {
+		string [int] kv = split_string(seg, ":");
+		if (count(kv) == 2 && create_matcher("^\\s*\\d+(\\.\\d+)?\\s*$", kv[1]).find()) total += max(0.0, kv[1].to_float());
+	}
+	return ceil(total);
+}
+
+// Expected Barf turns remaining on a split Crimbo/Barf day. Pure Crimbo days
+// (nobarf, or a labyrinth curve that consumes all expected turns) return 0.
+int smmDCDietExpectedBarfTurnsFrom(boolean noBarf, boolean splitSolved, int splitTotalTurns, int splitLabK, int availTurns, int curveTurns) {
+	if (noBarf) return 0;
+	if (splitSolved) return max(0, splitTotalTurns - max(0, splitLabK));
+	if (curveTurns <= 0) return 0;
+	return max(0, max(0, availTurns) + 350 - curveTurns);
+}
+
+// Meat Drop arg for diet.ash on Crimbo days: force meatdrop=0 on pure Crimbo
+// days, but keep smm.MeatDropValue active and size Synthesis: Greed to the
+// expected Barf turns on split Crimbo/Barf days (#796).
+string smmDCDietMeatDropArgFrom(int expectedBarfTurns, int maxSynthTarget) {
+	if (expectedBarfTurns <= 0) return " meatdrop=0";
+	int target = max(30, expectedBarfTurns);
+	if (maxSynthTarget > 0) target = min(target, maxSynthTarget);
+	return " synthtarget=" + target;
+}
+
 // Crimbo-first diet.ash valuation args (Workstreams D.1/D.2).
 string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean continuesTomorrow,
 		int baseTurnValue, string curve, string todayCurve, string gv2Curve, int availTurns, float vaporReadyOpp, int hallowPerAdv,
-		int vaporRubyTurns, float vaporRubyOpp, int vaporRubyCapRem, int vaporMallHeadroom, float vaporMallOpp) {
+		int vaporRubyTurns, float vaporRubyOpp, int vaporRubyCapRem, int vaporMallHeadroom, float vaporMallOpp, int expectedBarfTurns) {
 	if (!activeDay || (isFinish && !continuesTomorrow)) return "";
 	int baseVal = baseTurnValue > 0 ? baseTurnValue : 5000;
-	string out = " effectvalue=" + baseVal + " meatdrop=0";
+	string out = " effectvalue=" + baseVal + smmDCDietMeatDropArgFrom(isFinish ? 0 : expectedBarfTurns, 450);
 	if (curve != "") {
 		out += " curve=" + curve + " availturns=" + availTurns + " basevalue=" + baseVal;
 		if (isFinish && continuesTomorrow) {
@@ -3638,11 +3668,17 @@ string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean c
 	return out;
 }
 
+string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean continuesTomorrow,
+		int baseTurnValue, string curve, string todayCurve, string gv2Curve, int availTurns, float vaporReadyOpp, int hallowPerAdv,
+		int vaporRubyTurns, float vaporRubyOpp, int vaporRubyCapRem, int vaporMallHeadroom, float vaporMallOpp) {
+	return smmDCDietValuationArgsFrom(activeDay, isFinish, continuesTomorrow, baseTurnValue, curve, todayCurve, gv2Curve, availTurns,
+		vaporReadyOpp, hallowPerAdv, vaporRubyTurns, vaporRubyOpp, vaporRubyCapRem, vaporMallHeadroom, vaporMallOpp, 0);
+}
 string smmDCDietValuationArgsFrom(boolean ad, boolean isF, boolean ct, int btv, string c, int av, float vro, int hpa, int vrt, float vrubo, int vrc, int vmh, float vmo) {
-	return smmDCDietValuationArgsFrom(ad, isF, ct, btv, c, "", "", av, vro, hpa, vrt, vrubo, vrc, vmh, vmo);
+	return smmDCDietValuationArgsFrom(ad, isF, ct, btv, c, "", "", av, vro, hpa, vrt, vrubo, vrc, vmh, vmo, 0);
 }
 string smmDCDietValuationArgsFrom(boolean ad, boolean isF, boolean ct, int btv, string c, int av, float vo, int hpa) {
-	return smmDCDietValuationArgsFrom(ad, isF, ct, btv, c, "", "", av, vo > 0.0 ? vo : 0.0, hpa, -1, 0.0, -1, -1, 0.0);
+	return smmDCDietValuationArgsFrom(ad, isF, ct, btv, c, "", "", av, vo > 0.0 ? vo : 0.0, hpa, -1, 0.0, -1, -1, 0.0, 0);
 }
 
 // Can the diet count on a vapor bought with rubies? Rubies still to be mined
@@ -3751,8 +3787,16 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 			}
 		}
 	}
-	return smmDCDietValuationArgsFrom(true, false, cont, smmDCTurnValue(), curve, availTurns,
-		vaporReadyOpp, hallowPerAdv, vaporRubyTurns, vaporRubyOpp, vaporRubyCapRem, vaporMallHeadroom, vaporMallOpp);
+	SmmDCSplitState splitSt = smmDCLSplitStateNow();
+	int expectedBarf = smmDCDietExpectedBarfTurnsFrom(
+		smmDCSHasNoBarfFrom(smmDSetting("garboArgs")),
+		smmDCLSplitOn() && splitSt.ok,
+		splitSt.turns,
+		splitSt.k,
+		availTurns,
+		smmDCDietCurveTotalTurns(curve));
+	return smmDCDietValuationArgsFrom(true, false, cont, smmDCTurnValue(), curve, "", "", availTurns,
+		vaporReadyOpp, hallowPerAdv, vaporRubyTurns, vaporRubyOpp, vaporRubyCapRem, vaporMallHeadroom, vaporMallOpp, expectedBarf);
 }
 
 // ---------------------------------------------------------------------------

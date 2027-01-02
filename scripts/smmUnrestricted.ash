@@ -888,7 +888,8 @@ boolean dailyGrindCollectionNeeded(string name) {
  if (!smmMuseumStored(target)) return false; // readiness never fetches a missing rank
  SmmMuseumGoal goal = smmMuseumGoal(target);
  if (!goal.known) return false;
- return smmDailyCollectionEligible(!target.tradeable, is_displayable(target), goal.known, smmMuseumMissing(target, goal));
+ string tier = smmMuseumProtectionTierFrom(true, smmMuseumDisplay(target), goal.first_minimum, smmMuseumTop1Plus50Target(goal));
+ return smmDailyCollectionEligibleForTier(!target.tradeable, is_displayable(target), goal.known, smmMuseumMissing(target, goal), tier);
 }
 
 boolean dailyGrindCollectionFunded(string name) {

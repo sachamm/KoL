@@ -2788,6 +2788,81 @@ void main() {
 			}
 		}
 	}
+	// #796: Stage 1 diet optimizations (sausage casing top-1 relax, effect turn capping, Tiny Stillsuit distillate)
+	{
+		// Sausage casing tiers: below top 1 stays at spare, top 1 relaxes up to daily cap, top 1 + 50% removes cap.
+		check(smmDietSausageCasingsUsable(200, 0, 23, "full") == 0
+			&& smmDietSausageCasingsUsable(200, 4, 23, "full") == 4
+			&& smmDietSausageCasingsUsable(200, 0, 23, "relax") == 23
+			&& smmDietSausageCasingsUsable(10, 0, 23, "relax") == 10
+			&& smmDietSausageCasingsUsable(200, 0, 23, "remove") == 200,
+			"#796 sausage casing relaxation honors full / relax (daily cap) / remove tiers");
+
+		// Effect turn capping: pure-effect copy cap and stackable amortization prevent unbounded phantom turns.
+		check(smmDietCappedEffectTurns(50, 0, 450) == 50
+			&& smmDietCappedEffectTurns(50, 430, 450) == 20
+			&& smmDietCappedEffectTurns(50, 450, 450) == 0
+			&& smmDietCappedEffectTurns(50, 500, 0) == 50,
+			"#796 single-copy effect turns cap at remaining horizon");
+		check(smmDietPureEffectCopyCap(50, 0, 450) == 9
+			&& smmDietPureEffectCopyCap(50, 410, 450) == 1
+			&& smmDietPureEffectCopyCap(50, 450, 450) == 0
+			&& smmDietPureEffectCopyCap(50, 0, 0) == -1,
+			"#796 pure-effect copy cap bounds copies to remaining effect horizon");
+		near(smmDietAmortizedEffectTurns(50, 0, 450, 19), 450.0 / 19.0, "#796 stackable adventure+effect turns amortize across organ capacity");
+		near(smmDietAmortizedEffectTurns(50, 0, 450, 5), 50.0, "#796 small stacks inside horizon keep full turns");
+		DietItem uncappedWine = smmDietNewItem("Sacramento wine");
+		DietItem cappedWine = smmDietNewItem("Sacramento wine");
+		float [string] testRates = {"Item Drop": 0.5};
+		check(smmDietEffectOf($item[Sacramento wine], testRates, uncappedWine)
+			&& uncappedWine.effectValue == 1250
+			&& smmDietEffectOf($item[Sacramento wine], testRates, cappedWine, 450, 19)
+			&& cappedWine.effectValue < uncappedWine.effectValue
+			&& cappedWine.effectValue * 19 <= 450 * 25 + 20,
+			"#796 smmDietEffectOf caps stackable Sacramento wine effect value to horizon");
+
+		// Tiny Stillsuit distillate: round(sweat^0.4), unboosted 1-drunk booze, 0 cash, skipped by Ode/mime/Yeti/overdrink.
+		check(smmDietStillsuitAdventures(9) == 0
+			&& smmDietStillsuitAdventures(10) == 3
+			&& smmDietStillsuitAdventures(250) == 9
+			&& smmDietStillsuitAdventures(450) == 12
+			&& smmDietStillsuitAdventures(672) == 14,
+			"#796 stillsuit distillate adventure formula matches KoLmafia");
+		check(!smmDietStillsuitAvailable(false, 500, 250, true)
+			&& !smmDietStillsuitAvailable(true, 200, 250, true)
+			&& !smmDietStillsuitAvailable(true, 500, 250, false)
+			&& smmDietStillsuitAvailable(true, 450, 250, true),
+			"#796 stillsuit availability requires ownership, can_drink, and min sweat");
+		clear(dietConsumables);
+		DietItem dist = smmDietNewItem(kSmmDietStillsuitName);
+		check(smmDietStillsuitEntry(dist, true, 450, 250, true) && dist.noBoost && dist.owned && dist.free == 1 && dist.size[1] == 1 && dist.advmax == 12,
+			"#796 stillsuit entry builds 1-drunk unboosted free booze");
+		smmDietAdd(dist);
+		smmDietAdd(toy("perfect dark and stormy", 6, "booze", 0, 1, 0, 3000));
+		DietSettings ss = new DietSettings();
+		ss.advValue = 4500; ss.organs = dtoSize(0, 2, 0); ss.base = dtoSize(0, 2, 0);
+		ss.ode = true; ss.mime = true; ss.overdrinkCandidates = true;
+		DietResult sr = smmDietOptimize(ss);
+		boolean sawDist = false; boolean distUnboosted = false; boolean distOverdrink = false;
+		foreach ri, r in sr.rows if (r.name == kSmmDietStillsuitName) {
+			sawDist = true;
+			distUnboosted = !r.mime && smmDietAbs(r.turns - 12.0) < 0.01;
+		}
+		foreach oi, od in sr.overdrinks if (od.name == kSmmDietStillsuitName) distOverdrink = true;
+		check(sawDist && distUnboosted && !distOverdrink,
+			"#796 optimizer picks stillsuit distillate unboosted (no Ode/mime) and excludes it from overdrinks");
+		DietPlan sp = smmDietLatePlan(sr, ss, false, true, 0.0);
+		check(!(smmDietPlanUnitsForPhase(sp, 2) contains kSmmDietStillsuitName)
+			&& smmDietVerifyOwnedSpares(sp, ss, 2, "spareNone") == ""
+			&& count(smmDietTerminalNeedBuy(sp, 2, "spareNone")) <= 1,
+			"#796 stillsuit distillate requires no mall buy or inventory spare");
+		SmmDietStep [int] yetiSteps;
+		foreach ri, r in sp.rows {
+			SmmDietStep ys = new SmmDietStep(); ys.row = r; ys.stage = 1; ys.order = smmDietOrderOf(r);
+			yetiSteps[count(yetiSteps)] = ys;
+		}
+		check(smmDietBestYetiDrink(yetiSteps) != kSmmDietStillsuitName, "#796 Cooler Yeti ignores unboosted stillsuit distillate");
+	}
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");
 }

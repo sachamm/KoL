@@ -44,6 +44,7 @@ record DietItem {
 	int speakeasy;       // the speakeasy's price, 0 when not a speakeasy drink
 	boolean owned;       // limited to copies already owned
 	boolean eat;         // magical sausage: eaten, though it uses no stomach
+	boolean noBoost;     // smm: unboosted consumable (stillsuit distillate: no Ode/mug/shotglass/mime/overdrink)
 	int free;            // sausages that cost no Meat; -1 when not counted
 	boolean internalLimit;
 	string specialprice;
@@ -350,6 +351,7 @@ float dtoCalculateAdventures(DietItem it, boolean [string] opts, boolean maximum
 	float n = 0.0;
 	float highest = 0.0;
 	if (it.advmax == 0) return 0.0;
+	if (it.noBoost) return maximum ? it.advmax : (it.advmin + it.advmax) / 2.0;
 	for (float base_adv = it.advmin; base_adv <= it.advmax; base_adv += 1) {
 		float adv = base_adv;
 		if (opts["munchies pill"]) adv += dtoCalculateMunchies(adv);
@@ -515,7 +517,7 @@ void dtoCreateSpecAndTest(DietItem it, boolean [string] opts, DietSpecMap list) 
 	// smm: single-drink overdrink candidates, chosen outside the optimizer:
 	// booze needing no stomach or spleen. Kept only if no other is at least as
 	// many adventures for no more cost, so any adventure cap still finds the best.
-	if (dtoOverdrinkList && it.type == "booze" && spec.size[1] > 0 && spec.size[0] <= 0 && spec.size[2] <= 0
+	if (dtoOverdrinkList && it.type == "booze" && !it.noBoost && spec.size[1] > 0 && spec.size[0] <= 0 && spec.size[2] <= 0
 		&& it.speakeasy == 0 && spec.value > kDietEpsilon
 		&& !(spec.opts["mayodiol"] || spec.opts["brie"] || spec.opts["fortune"])) {
 		foreach i, other in dtoOverdrinks
@@ -780,7 +782,7 @@ int dtoBestBooze(int c0, int c1, int c2, int idx, boolean spork, int semirare, i
 			int n1 = c1 - i * sz[1];
 			int n2 = c2 - i * sz[2];
 			int free_drunk_used = 0;
-			if (i > 0 && free_one_drunk > 0 && sz[1] == 1 && spec.item.type == "booze") {
+			if (i > 0 && free_one_drunk > 0 && sz[1] == 1 && spec.item.type == "booze" && !spec.item.noBoost) {
 				free_drunk_used = min(i, free_one_drunk);
 				n1 += free_drunk_used;
 			}
@@ -1128,7 +1130,7 @@ DietResult smmDietOptimize(DietSettings s) {
 					dtoCreateSpecAndTest(it, none);
 					if (it.speakeasy > 0) {
 						if (it.name == "Lucky Lindy") dtoCreateSpecAndTest(it, $strings[fortune]);
-					} else {
+					} else if (!it.noBoost) {
 						if (dtoHas("mug")) dtoCreateSpecAndTest(it, $strings[frosty mug]);
 						if (dtoHas("shotglass")) dtoCreateSpecAndTest(it, $strings[shotglass]);
 						if (dtoHas("beer nuts") && it.itemClass == "beer") {

@@ -69,6 +69,18 @@ void runD1aChecks() {
  d1aCheck((singleZero contains leaf) && !(singleZero contains cincho) && (singlePos contains cincho),
   "single-arg smmDFenceEffectiveItems(int) reads smm.daily.fenceItems");
 
+ // #796: top-1 relax keeps garbo fence; top-1+50% remove drops item from fence
+ {
+  item casing = $item[magical sausage casing];
+  boolean [item] baseFence = {$item[inflammable leaf]: true, $item[drum machine]: true, casing: true, cincho: true};
+  string [item] tiers = {$item[inflammable leaf]: "full", $item[drum machine]: "remove", casing: "relax"};
+  boolean [item] filtered = smmDFenceFilterByMuseumTiers(baseFence, tiers);
+  d1aCheck(smmDFenceKeepForMuseumTier("full") && smmDFenceKeepForMuseumTier("relax") && !smmDFenceKeepForMuseumTier("remove"),
+   "#796 fence tier predicate keeps full/relax and drops remove");
+  d1aCheck((filtered contains leaf) && !(filtered contains drum) && (filtered contains casing) && (filtered contains cincho),
+   "#796 fence filter drops top-1+50% item while keeping full, relax, and unlisted operational gear");
+ }
+
  d1aFresh("d1a-for");
  smmDSet("smm.daily.fenceItems", "inflammable leaf|drum machine|Cincho de Mayo");
  smmDSet("autoSatisfyWithCloset", "false");
