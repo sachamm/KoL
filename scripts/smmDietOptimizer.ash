@@ -91,6 +91,7 @@ record DietSettings {
 	boolean mime;
 	boolean speakeasy;
 	boolean ode;             // smm: Ode to Booze adventures count only with the skill
+	int gluttonyMinSize;     // smm: Gluttony Enthusiast min fullness size (0 = disabled, default 5 when active, #822)
 	int semirares;
 	int luckyWanted;
 	float [string] effectRates;
@@ -702,8 +703,10 @@ int dtoBestSpleen(int capacity) {
 	return best;
 }
 
-int dtoBestFoodIter(int fullness, int spleen, int idx) {
-	string key = fullness + "," + spleen + "," + idx;
+int dtoGluttonyMinSize = 0;
+
+int dtoBestFoodIter(int fullness, int spleen, int idx, int gluttony) {
+	string key = fullness + "," + spleen + "," + idx + "," + gluttony;
 	if (dtoFoodCache contains key) return dtoFoodCache[key];
 	int best;
 	if (idx >= count(dtoFood)) {
@@ -716,20 +719,29 @@ int dtoBestFoodIter(int fullness, int spleen, int idx) {
 		int best_i = -1;
 		int best_rest = -1;
 		float best_value = 0;
+		int remFull = fullness;
+		int remGlut = gluttony;
 		for (int i = 0; i <= lim; i++) {
-			int nf = fullness - i * sz[0];
+			if (i > 0) {
+				if (sz[0] > 0 && remFull < sz[0]) break;
+				remFull -= sz[0];
+				if (remGlut > 0 && dtoGluttonyMinSize > 0 && spec.item.type == "food" && sz[0] >= dtoGluttonyMinSize) {
+					remFull += 1;
+					remGlut -= 1;
+				}
+			}
 			int ns = spleen - i * sz[2];
 			int offset = 1;
 			if (i > 0 && spec.offset != 0) offset = spec.offset;
 			if (i == 0 && spec.skip != 0) offset += spec.skip;
-			int rest = dtoBestFoodIter(nf, ns, idx + offset);
+			int rest = dtoBestFoodIter(remFull, ns, idx + offset, remGlut);
 			float value = dtoValue(rest) + i * spec.value;
 			if (best_i < 0 || value > best_value + kDietEpsilon) {
 				best_i = i;
 				best_rest = rest;
 				best_value = value;
 			}
-			if (nf < sz[0]) break;
+			if (sz[0] > 0 && remFull < sz[0]) break;
 		}
 		best = best_rest;
 		for (int i = 1; i <= best_i; i++) best = dtoNode(sid, best, dtoValue(best) + spec.value);
@@ -739,7 +751,10 @@ int dtoBestFoodIter(int fullness, int spleen, int idx) {
 	return best;
 }
 
-int dtoBestFood(int fullness, int spleen) { return dtoBestFoodIter(fullness, spleen, 0); }
+int dtoBestFoodIter(int fullness, int spleen, int idx) { return dtoBestFoodIter(fullness, spleen, idx, 0); }
+
+int dtoGluttonyAvailable = 0;
+int dtoBestFood(int fullness, int spleen) { return dtoBestFoodIter(fullness, spleen, 0, dtoGluttonyAvailable); }
 
 int dtoBestBooze(int c0, int c1, int c2, int idx, boolean spork, int semirare, int limit_count, int free_one_drunk) {
 	int drunkenness = c1 < 0 ? -1000 : c1;
@@ -1033,6 +1048,8 @@ DietResult smmDietOptimize(DietSettings s) {
 	dtoFortuneValue = dietSemirareValue;
 	dtoAffirmationBonus = s.affirmationBonus;
 	dtoOverdrinkList = s.overdrinkCandidates;
+	dtoGluttonyMinSize = max(0, s.gluttonyMinSize);
+	dtoGluttonyAvailable = dtoGluttonyMinSize > 0 ? 1 : 0;
 	boolean try_field_gar = s.fieldGar;
 	boolean [string] excluded = s.excluded;
 	string chocolate_weapon = dtoChocolateStartingWeapon(s.classid);
@@ -1227,7 +1244,8 @@ DietResult smmDietOptimize(DietSettings s) {
 		boolean has_spork = spec.opts["fudge spork"];
 		string plain = dtoSizeKey(sz);
 		string named = plain + it.name;
-		if (sz[0] >= 0 && sz[1] >= 0 && sz[2] >= 0 && dtoQuickFill(sz[0], sz[1], sz[2], 0) > spec.value) {
+		int effFull = (dtoGluttonyAvailable > 0 && dtoGluttonyMinSize > 0 && it.type == "food" && sz[0] >= dtoGluttonyMinSize) ? sz[0] - 1 : sz[0];
+		if (sz[0] >= 0 && sz[1] >= 0 && sz[2] >= 0 && dtoQuickFill(effFull, sz[1], sz[2], 0) > spec.value) {
 			// useless: the normal consumables do better in the same space
 		} else if ((dtoBest.byKey contains plain) && dtoBest.byKey[plain] != sid && dtoSpecs[dtoBest.byKey[plain]].value > spec.value + kDietEpsilon) {
 			// useless

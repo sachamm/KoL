@@ -267,6 +267,40 @@ void main() {
 		else remove smmDTestProps["smm.daily.dryRun"];
 	}
 
+	// 9. Crimbo-aware Leg 1 optimization (#822)
+	{
+		string [int] pNoGrind = smmLoopLeg1Phases(false);
+		string [int] pWithGrind = smmLoopLeg1Phases(true);
+		lcheck(count(pNoGrind) == 3 && pNoGrind[0] == "preflight" && pNoGrind[1] == "breakfast" && pNoGrind[2] == "free"
+			&& count(pWithGrind) == 5 && pWithGrind[3] == "grinds" && pWithGrind[4] == "completion",
+			"#822 Leg 1 phases skip duplicate Museum grinds by default and include them when requested");
+		string [int] tCrimbo = smmLoopLeg1PreGarboTasks(true, true);
+		string [int] tPlain = smmLoopLeg1PreGarboTasks(false, false);
+		lcheck(count(tCrimbo) == 4 && tCrimbo[0] == "forced.nc" && tCrimbo[1] == "diet.pregarbo"
+			&& tCrimbo[2] == "crimbo.freekills" && tCrimbo[3] == "diet.turngen"
+			&& count(tPlain) == 2 && tPlain[0] == "forced.nc" && tPlain[1] == "diet.pregarbo",
+			"#822 Leg 1 pre-garbo tasks include crimbo.freekills and diet.turngen when enabled");
+		lcheck(smmLoopShouldUseBorrowedTime(true, false, 1, false)
+			&& !smmLoopShouldUseBorrowedTime(false, false, 1, false)
+			&& !smmLoopShouldUseBorrowedTime(true, true, 1, false)
+			&& !smmLoopShouldUseBorrowedTime(true, false, 0, false)
+			&& !smmLoopShouldUseBorrowedTime(true, false, 1, true),
+			"#822 Leg 1 borrowed time requires leg1Ascend, unused, spare copy, and sober");
+		lcheck(smmLoopShouldRunLeg1Overdrunk(true, true, true, true)
+			&& !smmLoopShouldRunLeg1Overdrunk(false, true, true, true)
+			&& !smmLoopShouldRunLeg1Overdrunk(true, false, true, true)
+			&& !smmLoopShouldRunLeg1Overdrunk(true, true, false, true)
+			&& !smmLoopShouldRunLeg1Overdrunk(true, true, true, false),
+			"#822 Leg 1 overdrunk wineglass burn requires leg1Ascend, garboNoDiet, and equippable wineglass");
+		skill [int] defPerms = smmLoopDefaultPermPriority();
+		boolean hasWallop = false; boolean hasGluttony = false;
+		foreach i, sk in defPerms {
+			if (sk == $skill[Furious Wallop]) hasWallop = true;
+			if (sk == to_skill("Gluttony Enthusiast")) hasGluttony = true;
+		}
+		lcheck(hasWallop && hasGluttony, "#822 default perm priority includes Furious Wallop and Gluttony Enthusiast");
+	}
+
 	if (loopFails == 0) print("PASS smmLoopTest: " + loopChecks + " checks");
 	else print("FAILED smmLoopTest: " + loopFails + " of " + loopChecks + " checks", "red");
 }

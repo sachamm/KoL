@@ -98,7 +98,7 @@ int smmYetiReserveNow() {
 }
 
 float smmYetiDefaultDrinkAdv() {
-    return max(0.0,smmYetiSettingFloat("smm.yeti.defaultDrinkAdv",25.0));
+    return max(0.0,smmYetiSettingFloat("smm.yeti.defaultDrinkAdv",40.0));
 }
 
 float smmYetiAdventuresValue(float drinkExtraAdv,float turnValue) {
@@ -388,7 +388,7 @@ SmmYetiState smmYetiLiveState(float drinkExtraAdv) {
     s.activeMode=get_property("coolerYetiMode");
     s.lookingCoolTurns=have_effect($effect[Looking Cool]);
     s.adventuresRemaining=my_adventures();
-    s.turnValue=max(0.0,smmYetiSettingFloat("smm.TurnValue",4500.0));
+    s.turnValue=max(0.0,smmYetiSettingFloat("smm.TurnValue",6000.0));
     s.drinkExtraAdv=drinkExtraAdv;
     s.lookingCoolMeatPerTurn=max(0.0,smmYetiSettingFloat("smm.yeti.lookingCoolMeatPerTurn",250.0));
 

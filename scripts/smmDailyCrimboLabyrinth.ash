@@ -490,7 +490,7 @@ string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, 
 		boolean shackleSafe, boolean hasThumbRing, boolean hasPantsgiving, boolean hasDesignerSweatpants,
 		boolean hasDartHolster, boolean redReady, boolean hasLuckyGoldRing, boolean hasCheengs,
 		boolean hasScreeges, boolean hasBuddyBjorn, boolean hasCrownOfThrones, boolean overdrunkWineglass,
-		boolean lockGnomeKgnee, boolean wantBatWings) {
+		boolean lockGnomeKgnee, boolean wantBatWings, boolean hasPetasus) {
 	buffer spec;
 	spec.append("familiar weight");
 	if (elem != "" && elem.to_lower_case() != "physical")
@@ -510,6 +510,7 @@ string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, 
 	if (!forFreeKill && wantBatWings) spec.append(", 600 bonus bat wings");
 	if (lockGnomeKgnee) spec.append(", 500 bonus gnomish housemaid's kgnee");
 	if (hasThumbRing) spec.append(", 500 bonus mafia thumb ring");
+	if (!forFreeKill && hasPetasus) spec.append(", 480 bonus pegasus petasus");
 	if (hasDartHolster && redReady) spec.append(", 450 bonus Everfull Dart Holster");
 	if (hasLuckyGoldRing) spec.append(", 350 bonus Lucky Gold Ring");
 	if (hasPantsgiving) spec.append(", 300 bonus Pantsgiving");
@@ -520,6 +521,15 @@ string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, 
 	if (hasScreeges) spec.append(", 180 bonus Mr. Screege's spectacles");
 	spec.append(", -tie");
 	return spec.to_string();
+}
+string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, string fkSource,
+		boolean shackleSafe, boolean hasThumbRing, boolean hasPantsgiving, boolean hasDesignerSweatpants,
+		boolean hasDartHolster, boolean redReady, boolean hasLuckyGoldRing, boolean hasCheengs,
+		boolean hasScreeges, boolean hasBuddyBjorn, boolean hasCrownOfThrones, boolean overdrunkWineglass,
+		boolean lockGnomeKgnee, boolean wantBatWings) {
+	return smmDCLCombatMaxSpec(elem, forFreeKill, forLocket, fkSource, shackleSafe, hasThumbRing, hasPantsgiving,
+		hasDesignerSweatpants, hasDartHolster, redReady, hasLuckyGoldRing, hasCheengs, hasScreeges,
+		hasBuddyBjorn, hasCrownOfThrones, overdrunkWineglass, lockGnomeKgnee, wantBatWings, false);
 }
 string smmDCLCombatMaxSpec(string elem, boolean forFreeKill, boolean forLocket, string fkSource,
 		boolean shackleSafe, boolean hasThumbRing, boolean hasPantsgiving, boolean hasDesignerSweatpants,
@@ -4537,6 +4547,8 @@ string smmDCLCombatMaxSpecNow(string elem, boolean forFreeKill, boolean forLocke
 	boolean lockKgnee = my_familiar() == $familiar[Reagnimated Gnome] && available_amount($item[gnomish housemaid's kgnee]) > 0;
 	boolean wantBatWings = !forFreeKill && available_amount($item[bat wings]) > 0
 		&& can_equip($item[bat wings]) && get_property("_batWingsFreeFights").to_int() < 5;
+	item petasus = smmDCItem("pegasus petasus");
+	boolean hasPetasus = !forFreeKill && petasus != $item[none] && available_amount(petasus) > 0 && can_equip(petasus);
 	return smmCodpieceExcludeHeld(smmDCLCombatMaxSpec(elem, forFreeKill, forLocket, fkSource, shackleSafe,
 		available_amount($item[mafia thumb ring]) > 0,
 		available_amount($item[Pantsgiving]) > 0,
@@ -4550,7 +4562,8 @@ string smmDCLCombatMaxSpecNow(string elem, boolean forFreeKill, boolean forLocke
 		available_amount($item[Crown of Thrones]) > 0,
 		overdrunkWineglass,
 		lockKgnee,
-		wantBatWings));
+		wantBatWings,
+		hasPetasus));
 }
 
 boolean smmDCLDress(string mode, string elem) {

@@ -368,6 +368,19 @@ void testPassiveOutfitAndFreeKills() {
 	check(!batFkSpec.contains_text("bat wings"),
 		"free-kill Hell combat never requests bat wings bonus");
 
+	// 5d. Pegasus Petasus (#816 / #822): weighted 480 bonus on paid combats (above Crown of Thrones 250, below elemental res 1000), excluded on free kills
+	string petPaidSpec = smmDCLCombatMaxSpec("hot", false, false, "", true,
+		true, true, true, true, true, true, true, true, true, true, false, true, true, true);
+	check(petPaidSpec.contains_text("480 bonus pegasus petasus")
+		&& petPaidSpec.contains_text("1000 hot resistance 3 max")
+		&& petPaidSpec.contains_text("250 bonus Crown of Thrones")
+		&& !petPaidSpec.contains_text("+equip pegasus petasus"),
+		"#822 paid Hell combat adds 480 bonus pegasus petasus (beating Crown of Thrones 250 while yielding to 1000 elemental resistance)");
+	string petFkSpec = smmDCLCombatMaxSpec("physical", true, true, "Chest X-Ray", false,
+		true, true, false, true, true, true, true, true, true, true, false, false, true, true);
+	check(!petFkSpec.contains_text("pegasus petasus"),
+		"#822 free-kill Hell combat never requests pegasus petasus bonus");
+
 	// 6. Bullseye is excluded from crimbo.freekills (can miss -> stranded combat) and used only in paid combat with fallback macro
 	check(smmDCLNextFreeKill(false, 10000.0, 4592.0) != "Darts: Aim for the Bullseye",
 		"smmDCLNextFreeKill never selects Darts: Aim for the Bullseye");

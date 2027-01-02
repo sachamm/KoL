@@ -23,12 +23,20 @@ string kSmmLoopLeg1Key = "smm.loop.lastLeg1Epoch"; // "<YYYYMMDD>:<ascension>:<p
 skill [int] smmLoopDefaultPermPriority() {
 	skill [int] list;
 	string [int] names = {
+		"Furious Wallop",
+		"Gluttony Enthusiast",
+		"Wrath Enthusiast",
 		"Steely-Eyed Squint",
 		"OVERCLOCK(10)",
 		"SLEEP(5)",
 		"STATS+++",
 		"Pinch Ghost",
 		"Dinsey Operations Expert",
+		"Sloth Enthusiast",
+		"Greed Enthusiast",
+		"Lust Enthusiast",
+		"Envy Enthusiast",
+		"Pride Enthusiast",
 		"Pyromania",
 		"Olfactory Burnout",
 		"Garbage Nova",
@@ -457,6 +465,38 @@ void smmLoopPrintStatus() {
 	}
 }
 
+// Leg 1 phase list (#822): skip paid Museum grinds and completionism on Leg 1
+// by default (smm.loop.leg1Grinds=false) so they run once per day on Leg 2
+// instead of spending 59+ paid turns twice.
+string [int] smmLoopLeg1Phases(boolean runGrinds) {
+	if (runGrinds) return {"preflight", "breakfast", "free", "grinds", "completion"};
+	return {"preflight", "breakfast", "free"};
+}
+
+// Pre-garbo tasks on Leg 1 (#822): include crimbo.freekills when Crimbo is active,
+// and run diet.turngen before the sober Barf burn when garbo runs nodiet so Leg 1
+// captures sausages, chocolates, tofu, Sweat Out Some Booze, and owned cleaners.
+string [int] smmLoopLeg1PreGarboTasks(boolean crimboActive, boolean runTurngen) {
+	string [int] tasks;
+	tasks[count(tasks)] = "forced.nc";
+	tasks[count(tasks)] = "diet.pregarbo";
+	if (crimboActive) tasks[count(tasks)] = "crimbo.freekills";
+	if (runTurngen) tasks[count(tasks)] = "diet.turngen";
+	return tasks;
+}
+
+// True when Leg 1 can safely use borrowed time (+20 free sober turns whose -20
+// rollover penalty is cleared upon ascending) from spare owned stock (#822).
+boolean smmLoopShouldUseBorrowedTime(boolean leg1Ascend, boolean alreadyUsed, int spareCopies, boolean overdrunk) {
+	return leg1Ascend && !alreadyUsed && spareCopies > 0 && !overdrunk;
+}
+
+// True when Leg 1 should run diet.finish + Drunkula's wineglass overdrunk burn
+// right before Valhalla (captures stillsuit + Cooler Yeti nightcap turns, #822).
+boolean smmLoopShouldRunLeg1Overdrunk(boolean leg1Ascend, boolean noDiet, boolean hasWineglass, boolean canEquipWineglass) {
+	return leg1Ascend && noDiet && hasWineglass && canEquipWineglass;
+}
+
 boolean smmLoopRunLeg1(boolean dry) {
 	SmmLoopConfig cfg = smmLoopConfigNow();
 	string stage = smmLoopStageNow();
@@ -464,9 +504,16 @@ boolean smmLoopRunLeg1(boolean dry) {
 		print("smmLoop leg1: skipped (current stage is " + stage + ").", "blue");
 		return stage != "in-run";
 	}
+	boolean runGrinds = smmLoopPropBool("leg1Grinds", false);
+	boolean noDiet = smmDSettingBool("garboNoDiet");
+	boolean crimboActive = smmDCLLocation() != $location[none] && smmDSettingBool("crimboFreeKills");
 	if (dry || smmDIsDryRun() || !cfg.enabled || !smmDSettingBool("runner")) {
-		print("smmLoop leg1 [DRY RUN]: would run pre-ascension dailies (phases 0-4) and fenced '"
-			+ smmDTGarboCommandForLoop(0, smmDSetting("garboArgs"), smmDSettingBool("garboNoDiet"), cfg.leg1AscendGarbo) + "'.", "blue");
+		print("smmLoop leg1 [DRY RUN]: would run pre-ascension dailies (phases "
+			+ (runGrinds ? "0-4" : "0-2") + (crimboActive ? " + crimbo.freekills/labyrinth" : "")
+			+ (noDiet ? " + diet.turngen" : "")
+			+ (cfg.leg1AscendGarbo ? " + borrowed time" : "")
+			+ (cfg.leg1AscendGarbo && noDiet ? " + overdrunk wineglass" : "") + ") and fenced '"
+			+ smmDTGarboCommandForLoop(0, smmDSetting("garboArgs"), noDiet, cfg.leg1AscendGarbo) + "'.", "blue");
 		return true;
 	}
 	string startPreflight = smmDPreflight();
@@ -474,8 +521,8 @@ boolean smmLoopRunLeg1(boolean dry) {
 		print("smmLoop leg1: preflight blocked run (" + startPreflight + ").", "red");
 		return false;
 	}
-	// Run morning breakfast/free/grind phases (skip nightcap/rollover on Leg 1).
-	string [int] leg1Phases = {"preflight", "breakfast", "free", "grinds", "completion"};
+	// Run morning preflight/breakfast/free phases (and optionally grinds/completion).
+	string [int] leg1Phases = smmLoopLeg1Phases(runGrinds);
 	foreach i, ph in leg1Phases {
 		smmLoopRunDailySelector(ph);
 		if (smmDStopRun != "" || smmDGet(kSmmDHaltKindKey) != "") {
@@ -483,8 +530,10 @@ boolean smmLoopRunLeg1(boolean dry) {
 			return false;
 		}
 	}
-	// Run pre-garbo forced.nc and diet.pregarbo in order, then fenced garbo ascend.
-	string [int] preGarboTasks = {"forced.nc", "diet.pregarbo"};
+	// On a Crimbo labyrinth day, run morning garbo nobarf + crimbo.labyrinth before
+	// the Leg 1 Barf spend-down so high-EV Crimbo piles/rooms above VOA are harvested.
+	boolean labDay = smmDCLabyrinthDay();
+	string [int] preGarboTasks = smmLoopLeg1PreGarboTasks(crimboActive, noDiet && !labDay);
 	foreach i, tId in preGarboTasks {
 		smmLoopRunDailySelector(tId);
 		if (smmDStopRun != "" || smmDGet(kSmmDHaltKindKey) != "") {
@@ -502,6 +551,31 @@ boolean smmLoopRunLeg1(boolean dry) {
 		print("smmLoop leg1: garbo not ready (" + garboReady + ").", "red");
 		return false;
 	}
+	if (labDay) {
+		smmLoopRunDailySelector("garbo");
+		if (smmDStopRun != "" || smmDGet(kSmmDHaltKindKey) != "") {
+			print("smmLoop leg1: stopped during garbo (" + (smmDStopRun != "" ? smmDStopRun : smmDGet(kSmmDHaltKindKey)) + ").", "red");
+			return false;
+		}
+		smmLoopRunDailySelector("crimbo.labyrinth");
+		if (smmDStopRun != "" || smmDGet(kSmmDHaltKindKey) != "") {
+			print("smmLoop leg1: stopped during crimbo.labyrinth (" + (smmDStopRun != "" ? smmDStopRun : smmDGet(kSmmDHaltKindKey)) + ").", "red");
+			return false;
+		}
+		if (noDiet) {
+			smmLoopRunDailySelector("diet.turngen");
+			if (smmDStopRun != "" || smmDGet(kSmmDHaltKindKey) != "") {
+				print("smmLoop leg1: stopped during diet.turngen (" + (smmDStopRun != "" ? smmDStopRun : smmDGet(kSmmDHaltKindKey)) + ").", "red");
+				return false;
+			}
+		}
+	}
+	// Use 1 spare borrowed time (+20 free sober turns; ascension erases the -20 rollover penalty).
+	if (smmLoopShouldUseBorrowedTime(cfg.leg1AscendGarbo, get_property("_borrowedTimeUsed").to_boolean(),
+			min(item_amount($item[borrowed time]), smmMuseumSpareCopies($item[borrowed time])), my_inebriety() > inebriety_limit())) {
+		boolean usedBt = use(1, $item[borrowed time]);
+		if (usedBt) print("smmLoop leg1: used 1 borrowed time (+20 sober adventures before ascending).", "blue");
+	}
 	smmDSet(kSmmLoopLeg1Key, smmDEpoch());
 	string prevEpoch = smmDRunEpoch;
 	boolean ok = false;
@@ -510,8 +584,28 @@ boolean smmLoopRunLeg1(boolean dry) {
 		smmDRunEpoch = smmDEpoch();
 		ok = cfg.leg1AscendGarbo
 			? smmDTGarboRunAscend("loop.leg1.garbo", smmDSetting("garboArgs"))
-			: smmDTGarboRunFor("loop.leg1.garbo", smmDTGarboCommandForLoop(0, smmDSetting("garboArgs"), smmDSettingBool("garboNoDiet"), false), false, 0);
+			: smmDTGarboRunFor("loop.leg1.garbo", smmDTGarboCommandForLoop(0, smmDSetting("garboArgs"), noDiet, false), false, 0);
 		stashOk = smmDTGarboReturnStashIfNeeded("loop.leg1.garbo");
+		// When garbo ran nodiet, drink the Leg 1 nightcap (stillsuit + Cooler Yeti
+		// nightcap) and burn all resulting overdrunk turns with Drunkula's wineglass
+		// down to 0 adventures right before Valhalla (#822).
+		if (ok && stashOk && smmLoopShouldRunLeg1Overdrunk(cfg.leg1AscendGarbo, noDiet,
+				available_amount($item[Drunkula's wineglass]) > 0, can_equip($item[Drunkula's wineglass]))) {
+			smmLoopRunDailySelector("diet.finish");
+			if (smmDStopRun != "" || smmDGet(kSmmDHaltKindKey) != "") {
+				print("smmLoop leg1: stopped during diet.finish (" + (smmDStopRun != "" ? smmDStopRun : smmDGet(kSmmDHaltKindKey)) + ").", "red");
+				ok = false;
+			} else if (my_adventures() > 0) {
+				if (my_inebriety() > inebriety_limit()) {
+					ok = smmDTGarboRunAscend("loop.leg1.overdrunk", smmDSetting("garboArgs"));
+					stashOk = smmDTGarboReturnStashIfNeeded("loop.leg1.overdrunk");
+				} else {
+					print("smmLoop leg1: diet.finish left " + my_adventures() + " sober adventure(s) (not overdrunk); spending before ascension.", "orange");
+					ok = smmDTGarboRunAscend("loop.leg1.postfinish", smmDSetting("garboArgs"));
+					stashOk = smmDTGarboReturnStashIfNeeded("loop.leg1.postfinish");
+				}
+			}
+		}
 	} finally {
 		smmDRunEpoch = prevEpoch;
 	}

@@ -175,6 +175,60 @@ void main() {
   smmMuseumTestMode=false;
  }
 
+ // #822: Display Case museum.deposit actions never evict real economic IoTM actions under the 60-action cap.
+ {
+  SmmRPAction [string] acts; SmmIRWork [string] wks; float [string] sc;
+  for i from 1 to 65 {
+   string id = "2026-11.00-display." + i;
+   SmmRPAction a; a.description = "deposit " + i; acts[id] = a;
+   SmmIRWork w; w.kind = "museum.deposit"; wks[id] = w;
+   sc[id] = 1000000.0 + i; // high artificial rank utility
+  }
+  for i from 1 to 5 {
+   string id = "2025-12.econ." + i;
+   SmmRPAction a; a.description = "econ " + i; acts[id] = a;
+   SmmIRWork w; w.kind = "baseball"; wks[id] = w;
+   sc[id] = 500.0 + i; // real economic action with lower raw score than deposit rank utility
+  }
+  boolean didPrune = smmIRPruneActions(acts, wks, sc, 60);
+  boolean allEconKept = true;
+  for i from 1 to 5 if (!(acts contains ("2025-12.econ." + i))) allEconKept = false;
+  check(didPrune && count(acts) == 60 && allEconKept,
+   "#822 smmIRPruneActions keeps all 5 economic IoTM actions and fills remaining 55 slots with top deposits");
+  // When economic actions alone exceed 60, keep top 60 economic actions and drop all deposits
+  SmmRPAction [string] acts2; SmmIRWork [string] wks2; float [string] sc2;
+  for i from 1 to 65 {
+   string id = "2025-12.econ." + i;
+   SmmRPAction a; a.description = "econ " + i; acts2[id] = a;
+   SmmIRWork w; w.kind = "baseball"; wks2[id] = w;
+   sc2[id] = i.to_float();
+  }
+  for i from 1 to 5 {
+   string id = "2026-11.00-display." + i;
+   SmmRPAction a; a.description = "dep " + i; acts2[id] = a;
+   SmmIRWork w; w.kind = "museum.deposit"; wks2[id] = w;
+   sc2[id] = 1000000.0 + i;
+  }
+  boolean didPrune2 = smmIRPruneActions(acts2, wks2, sc2, 60);
+  check(didPrune2 && count(acts2) == 60 && !(acts2 contains "2025-12.econ.1") && !(acts2 contains "2025-12.econ.5")
+   && (acts2 contains "2025-12.econ.6") && (acts2 contains "2025-12.econ.65") && !(acts2 contains "2026-11.00-display.5"),
+   "#822 smmIRPruneActions keeps top 60 economic actions and drops lowest economic + all deposits when econ > 60");
+  // Infeasible economic actions pinned below -1e11 drop BEFORE Display Case deposits
+  SmmRPAction [string] acts3; SmmIRWork [string] wks3; float [string] sc3;
+  for i from 1 to 60 {
+   string id = "2026-11.00-display." + i;
+   SmmRPAction a; a.description = "dep " + i; acts3[id] = a;
+   SmmIRWork w; w.kind = "museum.deposit"; wks3[id] = w;
+   sc3[id] = 1000.0 + i;
+  }
+  SmmRPAction deadA; deadA.description = "over budget"; acts3["2025-12.dead"] = deadA;
+  SmmIRWork deadW; deadW.kind = "farm"; wks3["2025-12.dead"] = deadW;
+  sc3["2025-12.dead"] = -1000000000000.0;
+  boolean didPrune3 = smmIRPruneActions(acts3, wks3, sc3, 60);
+  check(didPrune3 && count(acts3) == 60 && !(acts3 contains "2025-12.dead") && (acts3 contains "2026-11.00-display.1"),
+   "#822 smmIRPruneActions drops infeasible (-1e12) economic actions before Display Case deposits");
+ }
+
  if (failures==0) print("PASS smmIotmRouteGuardsTest: "+checks+" checks");
  else print("FAILED smmIotmRouteGuardsTest: "+failures+" of "+checks);
 }

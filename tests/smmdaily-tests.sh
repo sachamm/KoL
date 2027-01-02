@@ -1329,7 +1329,7 @@ done
 
 prefs="$REPO/data/smm-prefs.txt"
 missing=0
-for line in "smm.TurnValue	4500" "smm.IR.maxPaidTurns	100" "smm.daily.garboNoDiet	true" "smm.dailyGrind.sea	true" "smm.dailyGrind.stopForBounty	false" \
+for line in "smm.TurnValue	6000" "smm.IR.maxPaidTurns	100" "smm.daily.garboNoDiet	true" "smm.dailyGrind.sea	true" "smm.dailyGrind.stopForBounty	false" \
 	"smm.dailyGrind.useBanishers	true" "smm.dailyGrind.highItem	true" "smm.dailyGrind.dolphin	true" "smm.dailyGrind.gingerbreadItems	true" \
 	"smm.dailyGrind.beerLens	false" "libramSkillsSoftcore	none" "smm.dailyGrind.marketShare	0.15" "smm.daily.yachtzee	false" \
 	"smm.daily.fenceItems	inflammable leaf|drum machine|magical sausage casing"; do
