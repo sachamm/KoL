@@ -853,6 +853,42 @@ void testAuditTable() {
 	check(smmDTGarboOverridesJson(garboVals) == "{\"Bowl of Scorpions\": 412}", "garbo's override file holds the valued items only");
 	float [item] noVals;
 	check(smmDTGarboOverridesJson(noVals) == "{}", "an empty list writes an empty object garbo ignores");
+	// #796: explicit item=value (including 0) and bare liquid overrides in smm.daily.garboValueItems
+	{
+		SmmDTGarboOverrideSpec [int] specs = smmDTParseGarboOverrideSpecs("knucklebone=500|LED block|synthetic stuffing=0|bad item=10|Bowl of Scorpions=-5|toast=abc");
+		check(count(specs) == 3 && specs[0].it == $item[knucklebone] && specs[0].hasExplicit && specs[0].explicitValue == 500.0
+			&& specs[1].it == $item[LED block] && !specs[1].hasExplicit
+			&& specs[2].it == $item[synthetic stuffing] && specs[2].hasExplicit && specs[2].explicitValue == 0.0,
+			"#796 parses explicit item=value (including 0) and bare items while skipping invalid entries");
+		float [item] liq = {$item[LED block]: 17.0, $item[iGoogly]: 0.0, $item[toy hoverpad]: 0.0};
+		boolean [item] knownMkt = {$item[iGoogly]: true, $item[toy hoverpad]: false};
+		string built = smmDTBuildGarboOverridesJson("knucklebone=500|LED block|iGoogly|toy hoverpad|synthetic stuffing=0", liq, knownMkt);
+		check(built.contains_text("\"knucklebone\": 500") && built.contains_text("\"LED block\": 17")
+			&& built.contains_text("\"iGoogly\": 0") && built.contains_text("\"synthetic stuffing\": 0")
+			&& !built.contains_text("toy hoverpad"),
+			"#796 builds garbo override JSON with explicit prices, liquid values, known-market zeros, and skips unknown-market zeros");
+	}
+	// #796 P2-1 / P3-7: smmDTApplyFenceMuseumPolicy integration check with Museum goals
+	{
+		boolean prevMus = smmMuseumTestMode;
+		smmMuseumTestMode = true;
+		item leaf = $item[inflammable leaf];
+		item drum = $item[drum machine];
+		item casing = $item[magical sausage casing];
+		item cincho = $item[Cincho de Mayo];
+		SmmMuseumGoal g1; g1.known = true; g1.first = 100; g1.first_minimum = 90; g1.tenth = 50; g1.keep = 135;
+		smmMuseumGoals[leaf] = g1; smmMuseumGoals[drum] = g1; smmMuseumGoals[casing] = g1;
+		smmMuseumTestDisplay[leaf] = 50;   // full (< 90)
+		smmMuseumTestDisplay[casing] = 100; // relax (>= 90, < 135)
+		smmMuseumTestDisplay[drum] = 135;   // remove (>= 135)
+		boolean [item] baseF = {leaf: true, drum: true, casing: true, cincho: true};
+		boolean [item] outF = smmDTApplyFenceMuseumPolicy(baseF);
+		check((outF contains leaf) && (outF contains casing) && !(outF contains drum) && (outF contains cincho),
+			"#796 smmDTApplyFenceMuseumPolicy keeps full/relax/operational items and removes top 1 + 50% item");
+		remove smmMuseumGoals[leaf]; remove smmMuseumGoals[drum]; remove smmMuseumGoals[casing];
+		remove smmMuseumTestDisplay[leaf]; remove smmMuseumTestDisplay[drum]; remove smmMuseumTestDisplay[casing];
+		smmMuseumTestMode = prevMus;
+	}
 	check(smmMuseumRankValue("", "", 4500.0) == 4500.0, "no Museum price yet: a milestone is worth a turn");
 	check(smmMuseumRankValue("", "600000", 4500.0) == 300000.0, "a milestone is half a point at the Museum's Meat price");
 	check(smmMuseumRankValue("12345", "600000", 4500.0) == 12345.0, "an explicit rank value wins");

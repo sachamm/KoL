@@ -741,6 +741,12 @@ boolean smmDLDripRankGapFrom(boolean displayable, boolean cached, boolean goalKn
 	return missing > 0;
 }
 
+boolean smmDLDripRankGapForTier(boolean displayable, boolean cached, boolean goalKnown, int missing, string tier) {
+	if (!smmDLDripRankGapFrom(displayable, cached, goalKnown, missing)) return false;
+	if (cached && goalKnown && tier != "full") return false;
+	return true;
+}
+
 boolean smmDLDripRankGapActive() {
 	boolean [item] candidates;
 	item configured = dailyGrindCollectionTarget("drip");
@@ -757,7 +763,8 @@ boolean smmDLDripRankGapActive() {
 		if (!is_displayable(it)) continue;
 		if (!smmMuseumStored(it)) return true; // no cached standing counts as a gap
 		SmmMuseumGoal goal = smmMuseumGoal(it);
-		if (smmDLDripRankGapFrom(true, true, goal.known, goal.known ? smmMuseumMissing(it, goal) : 0)) return true;
+		string tier = goal.known ? smmMuseumProtectionTierFrom(true, smmMuseumDisplay(it), goal.first_minimum, smmMuseumTop1Plus50Target(goal)) : "full";
+		if (smmDLDripRankGapForTier(true, true, goal.known, goal.known ? smmMuseumMissing(it, goal) : 0, tier)) return true;
 	}
 	return false;
 }

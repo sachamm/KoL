@@ -957,30 +957,107 @@ boolean smmDTGarboRanToday() { return smmDGarboRanToday(); }
 
 // garbo's price overrides: data/garbo_item_values.json, read by garbo as
 // {"item name": Meat}. Only items listed in smm.daily.garboValueItems are
-// written, at their liquid value, so garbo stops valuing a drop it cannot
+// written, either at an explicit "item=value" price (e.g. knucklebone=500 or
+// item=0) or at their liquid value, so garbo stops valuing a drop it cannot
 // sell at its mall price. Empty list: "{}", which garbo ignores.
-string smmDTGarboOverridesJson(float [item] values) {
+record SmmDTGarboOverrideSpec {
+	item it;
+	boolean hasExplicit;
+	float explicitValue;
+};
+
+string smmDTTrim(string s) {
+	matcher m = create_matcher("^\\s*(.*?)\\s*$", s);
+	return m.find() ? m.group(1) : s;
+}
+
+SmmDTGarboOverrideSpec [int] smmDTParseGarboOverrideSpecs(string raw) {
+	SmmDTGarboOverrideSpec [int] specs;
+	foreach i, part in raw.split_string("\\|") {
+		string entry = smmDTTrim(part);
+		if (entry == "") continue;
+		int eq = last_index_of(entry, "=");
+		if (eq > 0) {
+			string itemName = smmDTTrim(entry.substring(0, eq));
+			string valStr = smmDTTrim(entry.substring(eq + 1));
+			item it = itemName.to_item();
+			if (it == $item[none] || !create_matcher("^\\d+(\\.\\d+)?$", valStr).find()) continue;
+			specs[count(specs)] = new SmmDTGarboOverrideSpec(it, true, valStr.to_float());
+		} else {
+			item it = entry.to_item();
+			if (it == $item[none]) continue;
+			specs[count(specs)] = new SmmDTGarboOverrideSpec(it, false, 0.0);
+		}
+	}
+	return specs;
+}
+
+string smmDTGarboOverridesJson(float [item] values, boolean [item] includeZero) {
 	string json = "";
 	foreach it, v in values {
-		if (it == $item[none] || v <= 0) continue;
+		if (it == $item[none]) continue;
+		if (v < 0.0 || (v == 0.0 && !includeZero[it])) continue;
 		json += (json == "" ? "" : ", ") + "\"" + it.to_string().replace_string("\\", "\\\\").to_string().replace_string("\"", "\\\"") + "\": " + round(v);
 	}
 	return "{" + json + "}";
 }
 
-void smmDTGarboOverrides() {
+string smmDTGarboOverridesJson(float [item] values) {
+	boolean [item] noneZero;
+	return smmDTGarboOverridesJson(values, noneZero);
+}
+
+string smmDTBuildGarboOverridesJson(string raw, float [item] liquidValues, boolean [item] knownMarket) {
 	float [item] values;
-	foreach i, name in smmDSetting("garboValueItems").split_string("\\|") {
-		item it = name.to_item();
-		if (it == $item[none]) continue;
-		int surplus = item_amount(it) + closet_amount(it) + storage_amount(it) + shop_amount(it);
-		values[it] = smmLiquidUnitValue(smmSpendAveragePrice(it), smmSpendDailyRate(it), surplus, autosell_price(it));
+	boolean [item] includeZero;
+	foreach idx, spec in smmDTParseGarboOverrideSpecs(raw) {
+		if (spec.hasExplicit) {
+			values[spec.it] = spec.explicitValue;
+			includeZero[spec.it] = true;
+		} else {
+			float v = (liquidValues contains spec.it) ? liquidValues[spec.it] : 0.0;
+			if (v > 0.0 || (knownMarket contains spec.it && knownMarket[spec.it] && v == 0.0)) {
+				values[spec.it] = v;
+				if (v == 0.0) includeZero[spec.it] = true;
+			}
+		}
 	}
-	string json = smmDTGarboOverridesJson(values);
+	return smmDTGarboOverridesJson(values, includeZero);
+}
+
+void smmDTGarboOverrides() {
+	string raw = smmDSetting("garboValueItems");
+	float [item] liquidValues;
+	boolean [item] knownMarket;
+	foreach idx, spec in smmDTParseGarboOverrideSpecs(raw) {
+		if (spec.hasExplicit) continue;
+		int surplus = item_amount(spec.it) + closet_amount(spec.it) + storage_amount(spec.it) + shop_amount(spec.it);
+		float avg = smmSpendAveragePrice(spec.it);
+		liquidValues[spec.it] = smmLiquidUnitValue(avg, smmSpendDailyRate(spec.it), surplus, autosell_price(spec.it));
+		knownMarket[spec.it] = avg > 0.0;
+	}
+	string json = smmDTBuildGarboOverridesJson(raw, liquidValues, knownMarket);
 	buffer out;
 	out.append(json);
 	if (!buffer_to_file(out, "garbo_item_values.json")) print("smmDaily: could not write garbo's price overrides", "orange");
 	else if (json != "{}") print("smmDaily: garbo price overrides " + json, "blue");
+}
+
+// Sacha (2027-01-01, #796): remove Museum-fenced items once Display Case reaches
+// top 1 + 50%. Operational items and unknown/disabled-Museum entries stay fenced.
+boolean [item] smmDTApplyFenceMuseumPolicy(boolean [item] fenceNow) {
+	if (!smmMuseumEnabled()) return fenceNow;
+	string [item] museumTiers;
+	foreach it, enabled in fenceNow {
+		if (!enabled || it == $item[none] || !is_displayable(it)) continue;
+		if (it == $item[Cincho de Mayo] || it == $item[Special Seasoning]
+			|| it == $item[Platinum Yendorian Express Card] || it == $item[Bag o' Tricks]) continue;
+		string tier = smmMuseumProtectionTier(it);
+		museumTiers[it] = tier;
+		if (!smmDFenceKeepForMuseumTier(tier))
+			print("smmDaily: removed " + it + " from garbo fence (Display Case reached top 1 + 50%).", "blue");
+	}
+	return smmDFenceFilterByMuseumTiers(fenceNow, museumTiers);
 }
 
 int smmDTGarboSpendSnapshot() {
@@ -1161,7 +1238,7 @@ boolean smmDTGarboRunFor(string task, string command, boolean sink, int rollover
 			int fiestaLeft = smmDLYachtzeeDeferForcedNc(smmDLYachtzeePlanNow().active, smmDTYachtzeeAccessDone())
 				? 0
 				: smmDTFiestaExitsLeftNow();
-			boolean [item] fenceNow = smmDFenceEffectiveItems(fiestaLeft);
+			boolean [item] fenceNow = smmDTApplyFenceMuseumPolicy(smmDFenceEffectiveItems(fiestaLeft));
 			// #390 2.7 (crimboTurnSplit): PYEC and the Bag o' Tricks wait out the nobarf garbo for garbo.final
 			if (smmDCSNobarfFenceFrom(command, smmDCLSplitOn()))
 				foreach it in $items[Platinum Yendorian Express Card, Bag o' Tricks] if (item_amount(it) > 0) fenceNow[it] = true;

@@ -80,6 +80,37 @@ SmmMuseumGoal smmMuseumGoal(item it) {
     return goal;
 }
 
+// Top 1 + 50% threshold for Museum protection/exemption retirement (Sacha, 2027-01-01).
+int smmMuseumTop1Plus50Target(SmmMuseumGoal goal) {
+    if (!goal.known) return 0;
+    return smmMuseumScarceTarget(goal.first, max(0, goal.first_minimum - 1));
+}
+
+// Threshold tier for Museum protections and paid-grind exemptions (Sacha, 2027-01-01):
+//   "full"   unknown rank or Display Case below top 1 (first_minimum)
+//   "relax"  Display Case at or above top 1, below top 1 + 50%
+//   "remove" Display Case at or above top 1 + 50%
+string smmMuseumProtectionTierFrom(boolean known, int displayed, int firstMin, int top1Plus50) {
+    if (!known || firstMin <= 0) return "full";
+    if (displayed >= max(firstMin, top1Plus50)) return "remove";
+    if (displayed >= firstMin) return "relax";
+    return "full";
+}
+
+string smmMuseumProtectionTier(item it) {
+    // Fail closed ("full") when Museum checks are off or the item is not
+    // displayable so callers such as the garbo fence never drop non-Museum items.
+    if (!smmMuseumEnabled() || it==$item[none] || !is_displayable(it)) return "full";
+    boolean prev=smmMuseumSetCacheOnly(true);
+    try {
+        SmmMuseumGoal goal=smmMuseumGoal(it);
+        if (!goal.known) return "full";
+        return smmMuseumProtectionTierFrom(true, smmMuseumDisplay(it), goal.first_minimum, smmMuseumTop1Plus50Target(goal));
+    } finally {
+        smmMuseumSetCacheOnly(prev);
+    }
+}
+
 // The Museum's Meat price, c* (docs/daily-script-plan.md 4.1): Meat per point
 // of the last Display Case gap the spending step bought, recorded in
 // smm.museum.placePrice. A gap is one milestone (to the top ten, or from there

@@ -445,6 +445,28 @@ void main() {
  if (vapor != $item[none]) check(smmMuseumMinInventoryFloor(vapor) == 0, "chicken vapor has no dynamic inventory floor");
  clear(smmMuseumTestSettings);
 
+ // ---- #796: top-1 relax / top-1+50% remove Museum protection tiers
+ {
+  SmmMuseumGoal sGoal; sGoal.known = true; sGoal.first = 16021; sGoal.first_minimum = 16011; sGoal.tenth = 5000; sGoal.keep = 24017;
+  check(smmMuseumTop1Plus50Target(sGoal) == 24017, "#796 top 1 + 50% target for strongest=16010 is 24017");
+  check(smmMuseumProtectionTierFrom(false, 99999, 16011, 24017) == "full", "#796 unknown rank stays full");
+  check(smmMuseumProtectionTierFrom(true, 16010, 16011, 24017) == "full", "#796 below top 1 stays full");
+  check(smmMuseumProtectionTierFrom(true, 16011, 16011, 24017) == "relax", "#796 at top 1 relaxes");
+  check(smmMuseumProtectionTierFrom(true, 16021, 16011, 24017) == "relax", "#796 between top 1 and top 1 + 50% relaxes");
+  check(smmMuseumProtectionTierFrom(true, 24016, 16011, 24017) == "relax", "#796 one below top 1 + 50% still relaxes");
+  check(smmMuseumProtectionTierFrom(true, 24017, 16011, 24017) == "remove", "#796 at top 1 + 50% removes");
+  item casing = $item[magical sausage casing];
+  smmMuseumGoals[casing] = sGoal;
+  smmMuseumTestDisplay[casing] = 16010;
+  check(smmMuseumProtectionTier(casing) == "full", "#796 live helper below top 1 -> full");
+  smmMuseumTestDisplay[casing] = 16021;
+  check(smmMuseumProtectionTier(casing) == "relax", "#796 live helper at top 1 -> relax");
+  smmMuseumTestDisplay[casing] = 24017;
+  check(smmMuseumProtectionTier(casing) == "remove", "#796 live helper at top 1 + 50% -> remove");
+  check(smmMuseumProtectionTier($item[none]) == "full", "#796 none fails closed to full");
+  remove smmMuseumGoals[casing]; remove smmMuseumTestDisplay[casing];
+ }
+
  smmMuseumTestMode = false;
  clear(smmMuseumTestDisplay); clear(smmMuseumTestHeld); clear(smmMuseumTestPause);
  remove smmMuseumGoals[it]; remove smmMuseumGoals[unranked]; remove smmMuseumKeeps[it];

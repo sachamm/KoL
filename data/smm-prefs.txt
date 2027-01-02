@@ -89,9 +89,14 @@ stationaryButton5	4034
 smm.daily.garboAutoConfirm	true
 smm.daily.garboNoDiet	true
 smm.daily.garboFence	true
-# Sacha's choice, 2026-12-24 (#240): the default fence plus sausage casings, which garbo
-# would otherwise grind. They are untradeable, and the Display Case wants them.
+# Sacha's choice, 2026-12-24 (#240) and 2027-01-01 (#796): the default fence plus sausage
+# casings while below top 1 + 50% (diet.ash relaxes daily grinding at top 1; the fence removes
+# items automatically once Display Case reaches top 1 + 50%).
 smm.daily.fenceItems	inflammable leaf|drum machine|magical sausage casing
+# Garbo price overrides (#796): prevent inflated raw mall asks (knucklebone ~191k, Sword of S
+# Words drops) from displacing Robortender on Barf Mountain. Explicit item=value sets a fixed
+# override; bare items use smmLiquidUnitValue.
+smm.daily.garboValueItems	knucklebone=500|LED block|synthetic stuffing|iGoogly|nanofiber cloth|theoretical string|toy hoverpad
 smm.TurnValue	4500
 smm.IR.maxPaidTurns	100
 # Sacha's choice, 2026-11-28: the day's Dinsey ticket may cost up to 5% over its average sale price.
@@ -100,10 +105,12 @@ smm.IR.maxPaidTurns	100
 smm.daily.accessTolerancePercent	0
 # Sacha's choice, 2026-11-29: the diet may pay up to 1,000,000 Meat a day.
 smm.diet.budget	1000000
-# Resource-efficiency Meat farming settings (#337):
-# Calibrated farming effect rates (Barf + Embezzler + Yachtzee base Meat ~300, Item Drop ~2.0, FamWt ~7.5).
+# Resource-efficiency Meat farming settings (#337, calibrated #796):
+# Barf + Embezzler Meat ~3.0/%, Item Drop ~0.5/% (garbo Barf ~0.47/%), Food/Booze Drop 0 on Barf, FamWt ~7.5.
 smm.MeatDropValue	3.0
-smm.ItemDropValue	2.0
+smm.ItemDropValue	0.5
+smm.FoodDropValue	0
+smm.BoozeDropValue	0
 smm.FamiliarWeightValue	7.5
 # Sweet Synthesis: Greed (+300% Meat Drop, 30 turns/spleen) in diet.ash up to 450 turns.
 smm.diet.synthesisGreed	true

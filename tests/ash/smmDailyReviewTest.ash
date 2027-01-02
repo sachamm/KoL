@@ -163,6 +163,12 @@ void testCollectionBudget() {
  check(!smmDailyCollectionEligible(true, true, true, 0), "closed gap stops the collection exemption");
  check(!smmDailyCollectionEligible(false, true, true, 10), "buyable output does not bypass the profit test");
  check(!smmDailyCollectionEligible(true, false, true, 10), "nondisplayable output cannot fund Museum losses");
+ check(smmDailyCollectionEligibleForTier(true, true, true, 10, "full"), "#796 below top 1 retains paid grind Museum exemption");
+ check(!smmDailyCollectionEligibleForTier(true, true, true, 10, "relax"), "#796 reaching top 1 relaxes paid grind Museum exemption even while buffer gap remains");
+ check(!smmDailyCollectionEligibleForTier(true, true, true, 10, "remove"), "#796 reaching top 1 + 50% removes paid grind Museum exemption");
+ check(smmDLDripRankGapForTier(true, true, true, 5, "full") && !smmDLDripRankGapForTier(true, true, true, 5, "relax")
+  && !smmDLDripRankGapForTier(true, true, true, 5, "remove") && smmDLDripRankGapForTier(true, false, false, 0, "full"),
+  "#796 Drip rank gap stops once Display Case reaches top 1 while cold cache still fails safe");
  check(smmDailyCollectionCanFund(0, 0, 2, 4500, 9000), "two-turn target fits its funded loss");
  check(!smmDailyCollectionCanFund(1, 0, 2, 4500, 9000), "cannot overcommit even one Meat");
  check(smmDailyCollectionCanFund(9000, 9000, 2, 4500, 9000), "resuming a reservation does not charge it twice");

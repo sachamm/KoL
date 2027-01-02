@@ -2788,6 +2788,134 @@ void main() {
 			}
 		}
 	}
+	// #796: Stage 1 diet optimizations (sausage casing top-1 relax, effect turn capping, Tiny Stillsuit distillate)
+	{
+		// Sausage casing tiers: below top 1 stays at spare, top 1 relaxes up to daily cap, top 1 + 50% removes cap.
+		check(smmDietSausageCasingsUsable(200, 0, 23, "full") == 0
+			&& smmDietSausageCasingsUsable(200, 4, 23, "full") == 4
+			&& smmDietSausageCasingsUsable(200, 0, 23, "relax") == 23
+			&& smmDietSausageCasingsUsable(10, 0, 23, "relax") == 10
+			&& smmDietSausageCasingsUsable(200, 0, 23, "remove") == 200,
+			"#796 sausage casing relaxation honors full / relax (daily cap) / remove tiers");
+
+		// Effect turn capping: pure-effect copy cap and stackable amortization prevent unbounded phantom turns.
+		check(smmDietCappedEffectTurns(50, 0, 450) == 50
+			&& smmDietCappedEffectTurns(50, 430, 450) == 20
+			&& smmDietCappedEffectTurns(50, 450, 450) == 0
+			&& smmDietCappedEffectTurns(50, 500, 0) == 50,
+			"#796 single-copy effect turns cap at remaining horizon");
+		check(smmDietPureEffectCopyCap(50, 0, 450) == 9
+			&& smmDietPureEffectCopyCap(50, 410, 450) == 1
+			&& smmDietPureEffectCopyCap(50, 450, 450) == 0
+			&& smmDietPureEffectCopyCap(50, 0, 0) == -1,
+			"#796 pure-effect copy cap bounds copies to remaining effect horizon");
+		near(smmDietAmortizedEffectTurns(50, 0, 450, 19), 450.0 / 19.0, "#796 stackable adventure+effect turns amortize across organ capacity");
+		near(smmDietAmortizedEffectTurns(50, 0, 450, 5), 50.0, "#796 small stacks inside horizon keep full turns");
+		DietItem uncappedWine = smmDietNewItem("Sacramento wine");
+		DietItem cappedWine = smmDietNewItem("Sacramento wine");
+		float [string] testRates = {"Item Drop": 0.5};
+		check(smmDietEffectOf($item[Sacramento wine], testRates, uncappedWine)
+			&& uncappedWine.effectValue == 1250
+			&& smmDietEffectOf($item[Sacramento wine], testRates, cappedWine, 450, 19)
+			&& cappedWine.effectRawTurns == 50
+			&& cappedWine.effectValue < uncappedWine.effectValue
+			&& cappedWine.effectValue * 19 <= 450 * 25 + 20,
+			"#796 smmDietEffectOf caps stackable Sacramento wine effect value to horizon and preserves effectRawTurns");
+		// P2-3: smmDietPlanNonAdvBenefit uses effectRawTurns with cumulative cap (no double-discount on small stacks)
+		{
+			int prevMax = smmDietMaxEffectTurnsNow;
+			int prevMeat = smmDietMeatEffectTurnsNow;
+			int prevOff = smmDietMeatOffsetNow;
+			smmDietMaxEffectTurnsNow = 450; smmDietMeatEffectTurnsNow = 0; smmDietMeatOffsetNow = 0;
+			int wSpec = dtoNewSpec(cappedWine);
+			DietPlan wp2 = new DietPlan(); wp2.rows[0] = toyRow("Sacramento wine"); wp2.rows[0].spec = wSpec; wp2.rows[0].amount = 2; wp2.parts[0, 1] = 2;
+			near(smmDietPlanNonAdvBenefit(wp2, 4, testRates, 0.0, 0.0, 4500.0), 2500.0, "#796 P2-3 2 wines credit full 100 turns without double-discounting");
+			DietPlan wp20 = new DietPlan(); wp20.rows[0] = toyRow("Sacramento wine"); wp20.rows[0].spec = wSpec; wp20.rows[0].amount = 20; wp20.parts[0, 1] = 20;
+			near(smmDietPlanNonAdvBenefit(wp20, 4, testRates, 0.0, 0.0, 4500.0), 11250.0, "#796 P2-3 20 wines still cap cumulatively at 450 turns");
+			// P2-2 + offset timing: split-day Meat Drop horizon & labyrinth offset exclude turns that expire before Barf starts
+			float [string] meatRates = {"Meat Drop": 3.0};
+			DietItem meatFull = smmDietNewItem("meat pie");
+			check(smmDietEffectiveHorizon(450, 30) == 30 && smmDietEffectiveHorizon(450, 0) == 450 && smmDietEffectiveHorizon(0, 30) == 30,
+				"#796 P2-2 smmDietEffectiveHorizon bounds split-day Meat Drop horizon");
+			check(smmDietOffsetWindowTurns(50, 0, 180, 410) == 0
+				&& smmDietOffsetWindowTurns(250, 0, 180, 410) == 70
+				&& smmDietOffsetWindowTurns(420, 0, 180, 410) == 230
+				&& smmDietOffsetWindowTurns(50, 180, 180, 410) == 50,
+				"#796 split-day meatoffset credits only turns surviving past pending labyrinth turns");
+			near(smmDietSynthGreedCastValue(14, 0, 180, 410, 3.0), round(230.0 * 900.0 / 14.0),
+				"#796 Synthesis: Greed per-cast value discounts pending labyrinth turns");
+			near(smmDietSynthGreedCastValue(6, 0, 200, 410, 3.0), 0.0,
+				"#796 Synthesis: Greed casts that expire before Barf starts have 0 value");
+			// Codex P2: capping a Greed pair below meatoffset revalues and drops unprofitable casts
+			{
+				DietItem [int] sc;
+				DietItem sg = smmDietNewItem(kSmmDietSynthGreedName);
+				sg.synthA = "toast"; sg.synthB = "toast"; sg.limit = 6; sg.price = 1000;
+				sg.effectValue = 14786; sg.effectvalue = 14786;
+				sc[0] = sg;
+				check(smmDietSyncSynthOffsetValue(sc, 3.0, 0, 180, 410) && count(sc) == 0,
+					"#796 Codex P2 6 casts with meatoffset=180 expire before Barf and are dropped");
+				sg.limit = 10; sg.price = 1000; sg.effectValue = 14786; sg.effectvalue = 14786;
+				sc[0] = sg;
+				check(smmDietSyncSynthOffsetValue(sc, 3.0, 0, 180, 410) && count(sc) == 1
+					&& sc[0].effectValue == round(120.0 * 900.0 / 10.0),
+					"#796 Codex P2 10 casts with meatoffset=180 revalue to 120 Barf turns / 10 casts");
+			}
+			meatFull.effectName = "Polka of Plenty"; meatFull.effectTurns = 50; meatFull.effectRawTurns = 50;
+			int mSpec = dtoNewSpec(meatFull);
+			DietPlan mp = new DietPlan(); mp.rows[0] = toyRow("meat pie"); mp.rows[0].spec = mSpec; mp.rows[0].amount = 5; mp.parts[0, 1] = 5;
+			smmDietMeatEffectTurnsNow = 30; smmDietMeatOffsetNow = 0;
+			near(smmDietPlanNonAdvBenefit(mp, 4, meatRates, 0.0, 0.0, 4500.0), 30.0 * numeric_modifier($effect[Polka of Plenty], "Meat Drop") * 3.0,
+				"#796 P2-2 split-day Meat Drop benefit caps at 30 Barf turns instead of 250");
+			smmDietMeatEffectTurnsNow = 410; smmDietMeatOffsetNow = 200;
+			near(smmDietPlanNonAdvBenefit(mp, 4, meatRates, 0.0, 0.0, 4500.0), 50.0 * numeric_modifier($effect[Polka of Plenty], "Meat Drop") * 3.0,
+				"#796 split-day Meat Drop benefit with meatoffset=200 credits only the 50 turns past offset (250 - 200)");
+			smmDietMaxEffectTurnsNow = prevMax; smmDietMeatEffectTurnsNow = prevMeat; smmDietMeatOffsetNow = prevOff;
+		}
+
+		// Tiny Stillsuit distillate: round(sweat^0.4), unboosted 1-drunk booze, 0 cash, skipped by Ode/mime/Yeti/overdrink.
+		check(smmDietStillsuitAdventures(9) == 0
+			&& smmDietStillsuitAdventures(10) == 3
+			&& smmDietStillsuitAdventures(250) == 9
+			&& smmDietStillsuitAdventures(450) == 12
+			&& smmDietStillsuitAdventures(672) == 14,
+			"#796 stillsuit distillate adventure formula matches KoLmafia");
+		check(!smmDietStillsuitAvailable(false, 500, 250, true)
+			&& !smmDietStillsuitAvailable(true, 200, 250, true)
+			&& !smmDietStillsuitAvailable(true, 500, 250, false)
+			&& smmDietStillsuitAvailable(true, 450, 250, true),
+			"#796 stillsuit availability requires ownership, can_drink, and min sweat");
+		clear(dietConsumables);
+		DietItem dist = smmDietNewItem(kSmmDietStillsuitName);
+		check(smmDietStillsuitEntry(dist, true, 450, 250, true) && dist.noBoost && dist.owned && dist.free == 1 && dist.size[1] == 1 && dist.advmax == 12,
+			"#796 stillsuit entry builds 1-drunk unboosted free booze");
+		smmDietAdd(dist);
+		smmDietAdd(toy("perfect dark and stormy", 6, "booze", 0, 1, 0, 3000));
+		DietSettings ss = new DietSettings();
+		ss.advValue = 4500; ss.organs = dtoSize(0, 2, 0); ss.base = dtoSize(0, 2, 0);
+		ss.ode = true; ss.mime = true; ss.overdrinkCandidates = true;
+		DietResult sr = smmDietOptimize(ss);
+		boolean sawDist = false; boolean distUnboosted = false; boolean distOverdrink = false;
+		foreach ri, r in sr.rows if (r.name == kSmmDietStillsuitName) {
+			sawDist = true;
+			distUnboosted = !r.mime && smmDietAbs(r.turns - 12.0) < 0.01;
+		}
+		foreach oi, od in sr.overdrinks if (od.name == kSmmDietStillsuitName) distOverdrink = true;
+		check(sawDist && distUnboosted && !distOverdrink,
+			"#796 optimizer picks stillsuit distillate unboosted (no Ode/mime) and excludes it from overdrinks");
+		DietPlan sp = smmDietLatePlan(sr, ss, false, true, 0.0);
+		int [item] needBuyStill = smmDietTerminalNeedBuy(sp, 2, "spareNone");
+		check(!(smmDietPlanUnitsForPhase(sp, 2) contains kSmmDietStillsuitName)
+			&& smmDietVerifyOwnedSpares(sp, ss, 2, "spareNone") == ""
+			&& !(needBuyStill contains $item[none]) && !(needBuyStill contains $item[tiny stillsuit]),
+			"#796 stillsuit distillate requires no mall buy or inventory spare");
+		SmmDietStep [int] yetiSteps;
+		foreach ri, r in sp.rows {
+			SmmDietStep ys = new SmmDietStep(); ys.row = r; ys.stage = 1; ys.order = smmDietOrderOf(r);
+			yetiSteps[count(yetiSteps)] = ys;
+		}
+		check(smmDietBestYetiDrink(yetiSteps) != kSmmDietStillsuitName, "#796 Cooler Yeti ignores unboosted stillsuit distillate");
+	}
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");
 }

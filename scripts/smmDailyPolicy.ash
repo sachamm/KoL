@@ -166,6 +166,10 @@ int smmDailyCcsHpAbortPercent(string ccs, string monsterName, class c) {
 boolean smmDailyCollectionEligible(boolean unbuyable, boolean displayable, boolean known, int missing) {
  return unbuyable && displayable && known && missing > 0;
 }
+// Sacha (2027-01-01): relax/remove automatic Museum loss exemptions once Display Case reaches top 1.
+boolean smmDailyCollectionEligibleForTier(boolean unbuyable, boolean displayable, boolean known, int missing, string tier) {
+ return smmDailyCollectionEligible(unbuyable, displayable, known, missing) && tier == "full";
+}
 boolean smmDailyCollectionCanFund(int committed, int existingReservation, int turns, int turnValue, int budget) {
  return turns > 0 && turnValue > 0 && max(0, committed - max(0, existingReservation)) + turns * turnValue <= max(0, budget);
 }
