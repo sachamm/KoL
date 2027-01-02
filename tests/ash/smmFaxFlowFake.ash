@@ -8,12 +8,13 @@ string approval;
 string cancellation;
 int elapsed;
 boolean listed;
+boolean loseChatDuringPrompt;
 monster wanted = $monster[spooky vampire];
 
 boolean headlessRun;
 boolean faxHeadless() { return headlessRun; }
 monster faxTargetNow(boolean report) { return wanted; }
-monster faxTarget(boolean [monster] missing) { return wanted; }
+monster faxTarget(boolean [monster] missing, string task) { return wanted; }
 boolean [monster] faxLocket() { boolean [monster] have; have[$monster[fluffy bunny]] = true; return have; }
 void faxTower() {}
 void faxNote(string stage, string outcome, int players, boolean me) {}
@@ -24,6 +25,7 @@ boolean faxPresent(boolean [string] players) { return players contains "me"; }
 boolean faxPrompt(string prompt, boolean fallback) {
 	boolean cancel = prompt.starts_with("Cancel the fax switch?");
 	trace += cancel ? " cancel@" + elapsed : " approve";
+	if (cancel && loseChatDuringPrompt) listed = false;
 	string answer = cancel ? cancellation : approval;
 	return answer == "timeout" ? fallback : answer == "yes";
 }

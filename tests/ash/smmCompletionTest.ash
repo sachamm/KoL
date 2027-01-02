@@ -959,7 +959,7 @@ void main() {
 	int [monster] real = smmCHardness(wantFax);
 	check(real[$monster[zombie apathetic lizardman]] == 3 && real[$monster[buzzard]] == 2 && real[$monster[sewer gator]] == 1, "hardness read from KoLmafia's own zone list");
 	boolean [monster] nothingMissing;
-	check(smmCFaxTarget(nothingMissing) == $monster[none], "nothing missing: no fax target");
+	check(smmCFaxTarget(nothingMissing, "ask.fax") == $monster[none], "nothing missing: no fax target");
 
 	// #648 (workshed plan follow-up 10): the Choir demons and the locket's refusal list
 	check(count(kSmmChoirDemons) == 7, "seven Choir demons");

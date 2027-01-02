@@ -2400,13 +2400,20 @@ boolean [string] smmCCrimboMapLetters(SmmCCrimboMapRow [string] rows, string all
 // the daily clan fax on live Crimbo monsters that tomorrow's 0-turn free-kill
 // sweep will collect for free; only disabling the task, a stop/failure, or an
 // unhealthy map re-enables the fax fallback (#370).
-boolean smmCCrimboSweepActive() {
+boolean smmCCrimboSweepEnabled() {
 	if (!(smmDTaskIndex contains "crimbo.freekills")) return false;
 	string fkMode = smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.freekills"]]);
 	if (fkMode != "on" && fkMode != "legacy") return false;
 	if (!smmDSettingBool("crimboFreeKills")) return false;
-	if (smmDGet("_smm.daily.crimboFreeKillsStop") != "" || smmDGet("_smm.daily.failed.crimbo.freekills") == smmDEpoch()) return false;
+	return smmDGet("_smm.daily.crimboFreeKillsStop") == "" && smmDGet("_smm.daily.failed.crimbo.freekills") != smmDEpoch();
+}
+
+boolean smmCCrimboMapCurrent() {
 	return smmDGet("_smm.crimbo.mapEpoch") == smmDEpoch() && smmDGet("_smm.crimbo.mapStatus") == "ok";
+}
+
+boolean smmCCrimboSweepActive() {
+	return smmCCrimboSweepEnabled() && smmCCrimboMapCurrent();
 }
 
 string smmCCrimboAllowedElements() {
@@ -2488,12 +2495,17 @@ boolean [monster] smmCGardenFoesNow() {
 		my_garden_type() == "black_rose" || available_amount($item[black garden rose]) > 0);
 }
 
-monster smmCFaxTarget(boolean [monster] missing) {
+// The labyrinth imports this file. The daily task registry supplies its
+// map loader so both fax entry points can check free kills before asking.
+string smmCFaxMapHook;
+monster smmCFaxTarget(boolean [monster] missing, string task) {
 	// Reach and hardness are judged on the monsters the sweep goes after, so a
 	// monster left alone cannot make a zone look worth the sweep's turn.
 	boolean [monster] skip = smmCLeftAloneNow();
 	boolean [monster] workable = smmCWorkable(missing, skip);
 	foreach foe in smmCGardenFoesNow() skip[foe] = true;
+	if (count(workable) > 0 && smmCFaxMapHook != "" && smmCCrimboSweepEnabled() && !smmCCrimboMapCurrent())
+		call void smmCFaxMapHook(task);
 	monster [int] candidates = smmCFaxCandidates(missing, smmCReachable(workable), smmCHardness(workable), skip);
 	foreach i, foe in candidates
 		if (can_faxbot(foe)) return foe;
@@ -2700,7 +2712,7 @@ monster smmCFaxTargetNow(boolean report) {
 	if (held != $monster[none] && ((missing contains held) || (smmCLeftAloneNow() contains held))) return $monster[none];
 	smmCSeeTower();
 	smmCRaidLook();
-	return smmCFaxTarget(missing);
+	return smmCFaxTarget(missing, "ask.fax");
 }
 
 string smmDAskFaxReady() {
@@ -2713,6 +2725,7 @@ string smmDAskFaxReady() {
 }
 
 void smmDAskFax() {
+	if (smmDGet("chatbotScript") == kSmmCChatHook) smmCChatWatchOff(); // left by a crash
 	// smmDCompletionFaxReady already says not ready when headless; kept here too,
 	// because a headless console prompt ignores the timeout and would hold the run.
 	if (is_headless()) return;
@@ -2793,7 +2806,7 @@ void smmDCompletionFax() {
 		return;
 	}
 	smmCSeeTower();
-	monster target = smmCFaxTarget(missing);
+	monster target = smmCFaxTarget(missing, "completion.fax");
 	if (target == $monster[none]) {
 		print("smmDaily: completion.fax: no faxbot has a missing monster that only the fax can get; the clan fax stays as it is.", "gray");
 		smmDSet(kSmmCFaxKey, "none");

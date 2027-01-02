@@ -2888,6 +2888,12 @@ void smmDTDCVapor() {
 	smmDCVaporWithReserve(smmDTYachtzeeReservedCost());
 }
 
+// A standalone fax can also be the day's first map consumer. Share the
+// pre-garbo retry limit with ask.crimbo, and skip off-season requests.
+void smmDTFaxMap(string task) {
+	if (smmDCLEventDayNow()) smmDCLPreGarboMap(task);
+}
+
 // The run start: the prompt presets, then the safe workshed return before the
 // first task, so any run (also `smmdaily run garbo`) puts the keeper back
 // (workshed plan 4.1, #611). A failed return is a warning, never an abort.
@@ -3034,6 +3040,7 @@ boolean smmDTRegisterAll() {
     smmDHookRunStart = "smmDTRunStart";
 	smmDHookRunEnd = "smmDTRunEnd";
 	smmDHookInterrupted = "smmCOnInterrupted";
+	smmCFaxMapHook = "smmDTFaxMap";
 	smmDHookDeferredAfter = "smmDTDeferredAfter";
 	smmDHookProtectedTurns = "smmDTDeferredProtectedTurns";
 	gOverdrunkSinkRunner = "smmDTOverdrunkSinkRun"; // #416: the excess burn's garbo sink

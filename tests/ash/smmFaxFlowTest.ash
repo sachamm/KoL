@@ -13,6 +13,7 @@ void fresh(string heard, string answer) {
 	trace = "";
 	elapsed = 0;
 	listed = true;
+	loseChatDuringPrompt = false;
 	approval = "yes";
 	replies = heard;
 	cancellation = answer;
@@ -62,6 +63,15 @@ void main() {
 	listed = false;
 	testStart();
 	check(trace == " approve clan" && smmDGet(kSmmCFaxKey) == "held back", "no override after losing chat");
+	fresh("on|echo|hold", "no");
+	loseChatDuringPrompt = true;
+	testStart();
+	check(trace == " approve clan cancel@72" && smmDGet(kSmmCFaxKey) == "held back", "losing chat during the dialog blocks a switch even on No");
+	fresh("on|echo", "");
+	smmCChatWatchOn();
+	approval = "no";
+	testStart();
+	check(smmDGet("chatbotScript") == "prior.ash", "a decline restores a stale chat hook before phase five");
 	if (failures == 0) print("PASS smmFaxFlowTest: " + checks + " checks");
 	else print("FAILED smmFaxFlowTest: " + failures + " of " + checks);
 }
