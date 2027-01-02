@@ -1172,7 +1172,7 @@ boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float 
 	int actualCasts = pair.limit > 0 ? min(casts, pair.limit) : casts;
 	if (smmDietMeatOffsetNow > 0) {
 		effectVal = smmDietSynthGreedCastValue(actualCasts, existingGreed, smmDietMeatOffsetNow, targetTurns, meatRate);
-		if (actualCasts <= 0 || !(effectVal > 0.0) || pair.price >= effectVal) return false;
+		if (actualCasts <= 0 || !(effectVal > 0.0) || max(1.0, pair.priceA + pair.priceB) >= effectVal) return false;
 	}
 	smmDietSynthBaseCasts = casts;
 	e.name = kSmmDietSynthGreedName;
