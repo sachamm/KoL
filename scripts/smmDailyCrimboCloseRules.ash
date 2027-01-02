@@ -290,7 +290,7 @@ SmmDCCCraftChoice smmDCCCraftChoiceFrom(boolean storeOpen, boolean sellsRow, int
 	int cashCost = smmDCCTopUpCostFrom(buyGems, gemBuyLimit);
 	if (totalCost > ceiling) return c;
 	if (cashCost > max(0, cashAboveReserve)) return c;
-	boolean mallViable = mallPrice > 0 && (mallLimit <= 0 || mallPrice <= mallLimit) && mallPrice <= ceiling;
+	boolean mallViable = mallPrice > 0 && mallLimit > 0 && mallPrice <= mallLimit && mallPrice <= ceiling;
 	if (!mallViable || totalCost < mallPrice) {
 		c.craft = true;
 		c.gemsToBuy = buyGems;

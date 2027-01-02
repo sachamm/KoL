@@ -2359,11 +2359,10 @@ so dialogs stay unattended afterward.
 - **Interaction with `crimbo.close`.** `smmDCCRefreshRankings()` remains in
   `scripts/smmDailyCrimboClose.ash` right before close-day top-up purchases.
 
-**`crimbo.shards`** (phase 7, before `crimbo.shop.close`, #824; `smm.daily.crimboShardDig`: `off`, `report` default, or `act`):
-
-- Targets `max(crimboShardTarget, goal.tenth + crimboShardBuffer)` DC copies of `shard of Helletite` (`12463`) via 0-turn crystal wall digs (`smm-crimbo26-digs-<id>.txt` from `smmCrimboMap.js`).
-- Cheapest-first pickaxe waterfall: (0) owned spares above Museum reserve & `pickaxeHeld`; (1) A Demonic Store `ROW1794–1798` (1/day `#750` cap + `gemPickaxePending` quarantine); (2) Uncle P's `ROW1761` (`-5%` pants + `-10%` coupon strictly `< Mall`, not booked into `pickaxeLots`); (3) Mall batches (`crimboShardBatch`, 1-pickaxe probe before first dig) on final day / notice / `crimboShardBuyMall=true`, draining jackpot pickaxes before further buys. Never visits chrysalis or `ROW1793`.
-- Related `#824` changes: `crimbo.tower` equips `combat lover's locket` when missing a guard from `get_locket_monsters()` (falling back if prep/winnability fails); `demon cuticle` (`12532`) is unpaused; expiring items (`it.quest`, `Lasts Until Rollover`, `perishable`) are excluded from Museum consideration.
+**`crimbo.shards`** (phase 7, before `crimbo.shop.close`, #824; `crimboShardDig`: `off`, `report` default, `act`):
+- Targets `max(crimboShardTarget, goal.tenth + crimboShardBuffer)` DC copies of `shard of Helletite` (`12463`) via 0-turn crystal wall digs (`smm-crimbo26-digs-<id>.txt`).
+- Pickaxe waterfall: (0) owned spares above Museum reserve, `pickaxeHeld`, and `pickaxeUnlisted`; (1) A Demonic Store `ROW1794–1798` (1/day `#750` + quarantine); (2) Uncle P `ROW1761` (`< Mall`); (3) Mall batches (1-pickaxe probe first) on final day / notice / `crimboShardBuyMall=true`, draining jackpot pickaxes before further buys. Never visits chrysalis or `ROW1793`.
+- Related `#824`: `crimbo.tower` equips `combat lover's locket` when missing a guard from `get_locket_monsters()` (with fallback); `demon cuticle` (`12532`) unpaused; expiring items (`it.quest`, `Lasts Until Rollover`, `perishable`) excluded from Museum.
 
 **`crimbo.close`** (phase 7, after `crimbo.store`, before `close.store`).
 `smm.daily.crimboClose` is `off`, `report` (the default) or `act`:
@@ -2371,16 +2370,13 @@ so dialogs stay unattended afterward.
 - Before the close, once a day, a preview: each item's target from the stored
   ranking and what the top-up would deposit, make and buy. Nothing is refreshed,
   made, bought, deposited or listed.
-- From the close's first day, once a day (#824): refreshes permanent non-expiring
-  Crimbo 2026 Museum rankings not already checked by `event.museum`, deposits
-  eligible inventory copies (gems first, keeping vapor rubies and unread grimoire
-  copy #1), then runs a two-pass cheapest-first plan within `crimboCloseTopUpMeat`
-  (default 25,000,000/day): Pass 1 closes all Top-10 gaps cheapest-first; Pass 2
-  funds #1 top-ups (`strongest + max(11, 10%)`) cheapest-first. Compares A Demonic
-  Store crafting (1/10/100/1,000/10,000 gems; never `ROW1793`) vs. Mall; buys use
-  `smmSpendClosingBuy` (fence, dryRun, ledger start, buy blocks, Pricegun avg+10%,
-  `meatReserve`, durable reservation, shared booking). `report` logs the same lines
-  with "would"; the once-a-day mark keeps its kind so `act` still runs after `report`.
+- From the close's first day, once a day (#824): refreshes non-expiring Crimbo
+  Museum rankings not checked by `event.museum`, deposits inventory copies (gems
+  first, keeping vapor rubies and unread grimoire copy #1), then runs two-pass
+  cheapest-first top-ups within `crimboCloseTopUpMeat` (25M/day): Pass 1 Top-10
+  gaps, Pass 2 #1 gaps (`strongest + max(11, 10%)`). Compares store craft
+  (1–10k gems; never `ROW1793`) vs. Mall via `smmSpendClosingBuy`. `report` logs
+  "would"; once-a-day mark keeps its kind so `act` runs after `report`.
 - From the close's first day, every run: every other spare Crimbo copy in
   inventory is listed with no daily cap, gems at the ask `crimbo.store` searched
   that run (none when it had none), other items at the store's rolling ask. A

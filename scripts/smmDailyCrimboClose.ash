@@ -724,10 +724,12 @@ void smmDCCBuyList(string task, SmmDCCPhase p) {
 			&& !smmPXGemPendingBlocksItem(smmDGet(kSmmPXGemPendingKey), rowGem.name)
 			&& smmDCCStoreRecipeMatches(store, it, rowGem, rowGemCount);
 		int gemBuyLimit = (recipeOk && smmSpendBuyBlock(rowGem) == "") ? smmPriceCap(smmSpendAveragePrice(rowGem)) : 0;
+		int rowGemMall = recipeOk ? smmDCMallPrice(rowGem) : 0;
+		int availGemLimit = (gemBuyLimit > 0 && (rowGemMall <= 0 || rowGemMall <= gemBuyLimit)) ? gemBuyLimit : 0;
 		int gemOppCost = recipeOk ? max(round(smmDCValue(rowGem)), mall_price(rowGem)) : 0;
 		int itemMallLimit = avg > 0.0 ? smmPriceCap(avg) : 0;
 		SmmDCCCraftChoice craftPlan = smmDCCCraftChoiceFrom(recipeOk, recipeOk, rowGemCount,
-			recipeOk ? smmDCGemsForMarket(rowGem) : 0, gemOppCost, gemBuyLimit, r.price, itemMallLimit, r.ceiling, cashAboveReserve);
+			recipeOk ? smmDCGemsForMarket(rowGem) : 0, gemOppCost, availGemLimit, r.price, itemMallLimit, r.ceiling, cashAboveReserve);
 		if (craftPlan.craft && started && !fenced && !dryRun && r.ceiling > 0) {
 			int meatBefore = my_meat();
 			int sharedBefore = smmSpendSpent();
@@ -834,21 +836,26 @@ string [int] smmDCCDecisionLines() {
 	lines[count(lines)] = "last crimbo.close run today: " + (report == "" ? "none" : report);
 	int atFirst = 0; int inTen = 0; int belowTen = 0; int unranked = 0;
 	buffer tenGaps;
-	foreach i, name in smmDCCTopUpNames() {
-		item it = smmDCItem(name);
-		if (!smmMuseumDisplayable(it)) continue;
-		SmmMuseumGoal goal = smmMuseumGoal(it);
-		int strongest = smmDCCStrongestNow(it);
-		if (!goal.known || strongest < 0) { unranked += 1; continue; }
-		int disp = display_amount(it);
-		int target = smmDCCTopUpTargetFrom(strongest);
-		if (disp >= target) atFirst += 1;
-		else if (disp >= goal.tenth) inTen += 1;
-		else {
-			belowTen += 1;
-			if (length(tenGaps) > 0) tenGaps.append("; ");
-			if (belowTen <= 12) tenGaps.append(name + " " + disp + "/" + goal.tenth);
+	boolean prevCacheOnly = smmMuseumSetCacheOnly(true);
+	try {
+		foreach i, name in smmDCCTopUpNames() {
+			item it = smmDCItem(name);
+			if (!smmMuseumDisplayable(it)) continue;
+			SmmMuseumGoal goal = smmMuseumGoal(it);
+			int strongest = smmDCCStrongestNow(it);
+			if (!goal.known || strongest < 0) { unranked += 1; continue; }
+			int disp = display_amount(it);
+			int target = smmDCCTopUpTargetFrom(strongest);
+			if (disp >= target) atFirst += 1;
+			else if (disp >= goal.tenth) inTen += 1;
+			else {
+				belowTen += 1;
+				if (length(tenGaps) > 0) tenGaps.append("; ");
+				if (belowTen <= 12) tenGaps.append(name + " " + disp + "/" + goal.tenth);
+			}
 		}
+	} finally {
+		smmMuseumSetCacheOnly(prevCacheOnly);
 	}
 	lines[count(lines)] = "top-up, case/target from the stored rankings: " + atFirst + " at #1, " + inTen + " in top 10, " + belowTen + " below top 10, " + unranked + " unranked"
 		+ (belowTen > 0 ? " (top-10 gaps: " + tenGaps.to_string() + (belowTen > 12 ? "; ..." : "") + ")" : "");

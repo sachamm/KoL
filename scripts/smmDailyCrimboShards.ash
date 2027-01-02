@@ -499,7 +499,7 @@ int smmDCSHShardsStillNeeded(int target) {
 }
 
 int smmDCSHOwnedSparesNow() {
-	int ladderHeld = max(0, smmDGet(kSmmPXHeldKey).to_int());
+	int ladderHeld = max(0, smmDGet(kSmmPXHeldKey).to_int()) + max(0, smmDGet(kSmmDCPUnlistedKey).to_int());
 	return smmDCSHOwnedSparePickaxesFrom(smmDCSHIoInt("pickinv"), smmDCSHIoInt("pickspare"), ladderHeld);
 }
 
