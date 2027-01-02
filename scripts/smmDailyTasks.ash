@@ -606,6 +606,12 @@ string smmDTDeedsLeftNow() {
   smmDTDeedLovDone());
 }
 
+string smmDTDeedsReadyFrom(boolean overdrunk) {
+	return overdrunk ? "overdrunk" : "";
+}
+
+string smmDTDeedsReady() { return smmDTDeedsReadyFrom(isOverdrunk()); }
+
 boolean smmDTDeedsDone() { return smmDTDeedsLeftNow() == ""; }
 
 void smmDTDeeds() {
@@ -2966,7 +2972,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(2, "cyber.free", "remaining OVERCLOCK fights in Cyberzone 1, including its free halfway choice", "smmDCyberReady", "smmDCyberDone", "smmDCyber", "", "", "on", "on");
 	smmDTAdd(2, "garden.open", "the garden schedule (garden.md 5.1): held crop, rose census, rock harvest, mushroom visit and spade digs, then tall grass", "", "smmGardenOpenDone", "smmDTGardenOpen", "", "nobuy", "on", "on");
 	smmDTAdd(2, "route", "the IoTM route (legacy: all of it; on: free actions only)", "", "smmDLRouteDone", "smmDLRouteFree", "smmDLRouteAll", "turns on-free", "legacy", "on");
-	smmDTAdd(2, "deeds", "daily deeds that cost no adventures", "", "smmDTDeedsDone", "smmDTDeeds", "smmDLDeeds", "", "legacy", "on");
+	smmDTAdd(2, "deeds", "daily deeds that cost no adventures", "smmDTDeedsReady", "smmDTDeedsDone", "smmDTDeeds", "smmDLDeeds", "", "legacy", "on");
 	smmDTAdd(2, "crimbo.vapor", "one chicken vapor a day (+5 adventures) from a spare copy, 10 spare Hell rubies at A Demonic Store or the mall, when it costs less than 5 effective turns", "smmDCVaporReady", "smmDCVaporDone", "smmDTDCVapor", "", "", "off", "on");
 	smmDTAdd(2, "crimbo.shop.early", "Crimbo 2026: early utility gear from owned spare gems only (familiar shackle once verified safe)", "smmDCShopReady", "smmDCShopEarlyDone", "smmDCShopEarly", "", "nobuy", "off", "on");
 	smmDTAdd(2, "crimbo.tammy", "Crimbo 2026 (plan v5 3.4): visit Tammy on Crimbo Island once a day (free: no turns, no Meat, no fight); never Abuela's chrysalis; a lost shard, a fight or a choice stops later visits", "smmDCTReady", "smmDCTDone", "smmDCTRun", "", "nobuy", "off", "on");

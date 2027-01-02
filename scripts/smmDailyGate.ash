@@ -654,6 +654,145 @@ int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent, int macr
 int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent) { return smmDFightHpTarget(loc, atLeast, macroAbortPercent, -1); }
 int smmDFightHpTarget(location loc, int atLeast) { return smmDFightHpTarget(loc, atLeast, 0, -1); }
 
+// Text-mangling effects (Alters Page Text, e.g. Just the Best Anapests) break
+// KoLmafia's combat regex parsing everywhere. Clear them before combat:
+// shruggable effects come off for free via charsheet; non-shruggable removable
+// ones prefer an owned spare SGEEA and otherwise use smmSpendGuardedBuy (#817).
+boolean smmDTestAnapestsMode; // offline tests only; opt-in with smmDTestMode
+int [effect] smmDTestAnapestsTurns;
+boolean [effect] smmDTestAnapestsShruggable;
+boolean [effect] smmDTestAnapestsHasShruggable;
+boolean smmDTestAnapestsEncounter;
+boolean smmDTestAnapestsDryRun;
+int smmDTestAnapestsInv;
+int smmDTestAnapestsSpare;
+boolean smmDTestAnapestsProtectedCureAll;
+boolean smmDTestAnapestsFenced;
+boolean smmDTestAnapestsCanInteract;
+boolean smmDTestAnapestsBuyFail;
+boolean smmDTestAnapestsUneffectFail;
+int smmDTestAnapestsUneffectCalls;
+int smmDTestAnapestsBuyCalls;
+string smmDLastClearTextManglingReason;
+
+boolean smmDAltersPageText(effect eff) {
+	return eff != $effect[none] && boolean_modifier(eff, "Alters Page Text");
+}
+
+string smmDTextManglingClearAction(int activeTurns, boolean inEncounter, boolean dryRun,
+		boolean removable, boolean shruggable, int invSgeea, int spareSgeea,
+		boolean protectedCureAll, boolean fenced, boolean canInteract) {
+	if (activeTurns <= 0) return "none";
+	if (inEncounter) return "encounter";
+	if (dryRun) return "dry_run";
+	if (!removable || activeTurns >= 2147483647) return "unremovable";
+	if (shruggable) return "shrug";
+	if (protectedCureAll) return "cure_all_protected";
+	if (invSgeea > 0 && spareSgeea > 0) return "owned";
+	if (fenced) return "fenced";
+	if (!canInteract) return "cannot_buy";
+	return "buy";
+}
+
+boolean smmDUneffectFenced(effect eff) {
+	if (smmDTestMode && smmDTestAnapestsMode) {
+		smmDTestAnapestsUneffectCalls += 1;
+		if (smmDTestAnapestsUneffectFail) return false;
+		boolean sh = (smmDTestAnapestsHasShruggable contains eff) ? smmDTestAnapestsShruggable[eff] : is_shruggable(eff);
+		if (!sh) {
+			if (smmDTestAnapestsInv <= 0) return false;
+			smmDTestAnapestsInv -= 1;
+			smmDTestAnapestsSpare = max(0, smmDTestAnapestsSpare - 1);
+		}
+		smmDTestAnapestsTurns[eff] = 0;
+		return true;
+	}
+	string [string] saved;
+	foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|autoSatisfyWithStash|autoSatisfyWithStorage|autoSatisfyWithCloset|autoSatisfyWithShop|buyScript|autoBuyPriceLimit", "\\|")
+		saved[prop] = get_property(prop);
+	try {
+		set_property("autoSatisfyWithMall", "false");
+		set_property("autoSatisfyWithNPCs", "false");
+		set_property("autoSatisfyWithCoinmasters", "false");
+		set_property("autoSatisfyWithStash", "false");
+		set_property("autoSatisfyWithStorage", "false");
+		set_property("autoSatisfyWithCloset", "false");
+		set_property("autoSatisfyWithShop", "false");
+		set_property("buyScript", "");
+		set_property("autoBuyPriceLimit", "-1");
+		return cli_execute("uneffect " + eff);
+	} finally {
+		foreach prop, value in saved set_property(prop, value);
+	}
+}
+
+boolean smmDClearTextManglingEffect(effect eff) {
+	smmDLastClearTextManglingReason = "";
+	if (eff == $effect[none]) return true;
+	boolean test = smmDTestMode && smmDTestAnapestsMode;
+	int activeTurns = test ? (smmDTestAnapestsTurns contains eff ? smmDTestAnapestsTurns[eff] : 0) : have_effect(eff);
+	if (activeTurns <= 0) return true;
+	item sgeea = $item[soft green echo eyedrop antidote];
+	boolean inEncounter = test ? smmDTestAnapestsEncounter : (current_round() > 0 || handling_choice());
+	boolean dryRun = test ? smmDTestAnapestsDryRun : (smmDIsDryRun() || smmSpendDryRun());
+	boolean removable = is_removable(eff);
+	boolean shruggable = (test && (smmDTestAnapestsHasShruggable contains eff)) ? smmDTestAnapestsShruggable[eff] : is_shruggable(eff);
+	int invSgeea = test ? smmDTestAnapestsInv : item_amount(sgeea);
+	int spareSgeea = test ? smmDTestAnapestsSpare : smmMuseumSpareCopies(sgeea);
+	boolean protectedCureAll = test ? smmDTestAnapestsProtectedCureAll : (item_amount($item[ancient cure-all]) > 0 && smmMuseumSpareCopies($item[ancient cure-all]) <= 0);
+	boolean fenced = test ? smmDTestAnapestsFenced : (get_property("smm.daily.buyFence") != "");
+	boolean canInteract = test ? smmDTestAnapestsCanInteract : can_interact();
+	string action = smmDTextManglingClearAction(activeTurns, inEncounter, dryRun, removable, shruggable,
+		invSgeea, spareSgeea, protectedCureAll, fenced, canInteract);
+	string reason = action;
+	if (action == "shrug" || action == "owned") {
+		boolean ok = smmDUneffectFenced(eff);
+		reason = ok ? "" : "uneffect_failed";
+	} else if (action == "buy") {
+		int bought;
+		if (test) {
+			smmDTestAnapestsBuyCalls += 1;
+			if (!smmDTestAnapestsBuyFail) {
+				bought = 1;
+				smmDTestAnapestsInv += 1;
+				smmDTestAnapestsSpare += 1;
+			}
+		} else {
+			bought = smmSpendGuardedBuy(1, sgeea, 0, "clear " + eff);
+		}
+		boolean hasCopy = test ? (bought > 0 && smmDTestAnapestsInv > 0) : (bought > 0 && item_amount(sgeea) > 0);
+		if (hasCopy) {
+			boolean ok = smmDUneffectFenced(eff);
+			reason = ok ? "" : "uneffect_failed";
+		} else {
+			reason = "buy_failed";
+		}
+	}
+	int afterTurns = test ? (smmDTestAnapestsTurns contains eff ? smmDTestAnapestsTurns[eff] : 0) : have_effect(eff);
+	if (afterTurns > 0) {
+		if (reason == "") reason = "still_active";
+		smmDLastClearTextManglingReason = reason;
+		print("smmDaily: " + eff + " is still active (" + reason + "); combat text parsing may fail.", "orange");
+		return false;
+	}
+	return true;
+}
+
+void smmDClearTextMangling() {
+	boolean [effect] targets;
+	if (smmDTestMode && smmDTestAnapestsMode) {
+		foreach eff, turns in smmDTestAnapestsTurns
+			if (turns > 0 && smmDAltersPageText(eff)) targets[eff] = true;
+	} else {
+		if (have_effect($effect[Just the Best Anapests]) > 0) targets[$effect[Just the Best Anapests]] = true;
+		foreach eff, turns in my_effects()
+			if (turns > 0 && smmDAltersPageText(eff)) targets[eff] = true;
+	}
+	foreach eff in targets {
+		boolean unused = smmDClearTextManglingEffect(eff);
+	}
+}
+
 // Only a caller that previously requested debuff removal can acquire a cure.
 // Defer it to entry because curing Beaten Up can itself restore HP.
 boolean smmDCleanupRequested;
@@ -668,6 +807,7 @@ void smmDPrepareDebuffs(location loc) {
 		ensureNotDebuffed();
 	}
 	else if (smmDDeliberateBeatenUp(smmDBeatenUpTurns(), smmDGet("lastEncounter"))) smmDCureBeatenUp();
+	smmDClearTextMangling();
 }
 
 void smmDCombatPrepare(location loc, int atLeast, int macroAbortPercent, int macroAbortCap) {
