@@ -2670,6 +2670,227 @@ void testFitPlanOwnedFallback() {
 	clear(testCustomSpares);
 }
 
+int testGridSeenOffset;
+int testGridSeenSynthOverride;
+int testGridSeenMeatTurns;
+int testGridSeenSynthTarget;
+int testGridRefreshCalls;
+boolean refreshCaptureSplitGlobals(DietPlan plan) {
+	testGridRefreshCalls += 1;
+	testGridSeenOffset = smmDietMeatOffsetNow;
+	testGridSeenSynthOverride = smmDietSynthTargetOverride;
+	testGridSeenMeatTurns = smmDietMeatEffectTurnsNow;
+	testGridSeenSynthTarget = smmDietSynthTargetNow();
+	return false;
+}
+
+void resetStillsuitTestState() {
+	smmDietStillsuitTestInv = 0;
+	smmDietStillsuitTestEq = 0;
+	smmDietStillsuitTestSweat = 300;
+	smmDietStillsuitTestInebriety = 5;
+	smmDietStillsuitTestActiveFam = $familiar[Leprechaun];
+	clear(smmDietStillsuitTestFamEquip);
+	smmDietStillsuitTestUnequipFail = false;
+	smmDietStillsuitTestRestoreFail = false;
+	smmDietStillsuitTestDrinkFail = false;
+	smmDietStillsuitTestUnequipCalls = 0;
+	smmDietStillsuitTestRestoreCalls = 0;
+	smmDietStillsuitTestDrinkCalls = 0;
+}
+
+void testStillsuitAndCrimboB0Isolation() {
+	// #807 P1: stillsuit holder detection, inventory/active-familiar/terrarium handling, and restore in finally
+	item [familiar] emptyFam;
+	item [familiar] activeOnly = {$familiar[Leprechaun]: $item[tiny stillsuit]};
+	item [familiar] terrariumHeld = {$familiar[Grey Goose]: $item[tiny stillsuit], $familiar[Leprechaun]: $item[amulet coin]};
+	check(smmDietStillsuitReadyFrom(1, 0) && smmDietStillsuitReadyFrom(0, 1) && !smmDietStillsuitReadyFrom(0, 0),
+		"#807 stillsuit ready requires inventory or active familiar");
+	check(smmDietStillsuitHolderFrom(1, 0, $familiar[Leprechaun], terrariumHeld) == $familiar[none]
+		&& smmDietStillsuitHolderFrom(0, 1, $familiar[Leprechaun], terrariumHeld) == $familiar[none],
+		"#807 ready stillsuit in inventory or active familiar needs no terrarium unequip");
+	check(smmDietStillsuitHolderFrom(0, 0, $familiar[Leprechaun], terrariumHeld) == $familiar[Grey Goose],
+		"#807 inactive terrarium holder is detected for unequip");
+	check(smmDietStillsuitHolderFrom(0, 0, $familiar[Leprechaun], activeOnly) == $familiar[none]
+		&& smmDietStillsuitHolderFrom(0, 0, $familiar[Leprechaun], emptyFam) == $familiar[none],
+		"#807 active familiar and absent/closet-only stillsuit return no terrarium holder");
+	check(smmDietHaveStillsuitFrom(1, 0, $familiar[Leprechaun], emptyFam)
+		&& smmDietHaveStillsuitFrom(0, 1, $familiar[Leprechaun], emptyFam)
+		&& smmDietHaveStillsuitFrom(0, 0, $familiar[Leprechaun], terrariumHeld)
+		&& !smmDietHaveStillsuitFrom(0, 0, $familiar[Leprechaun], emptyFam),
+		"#807 smmDietHaveStillsuitFrom counts inventory, active familiar, and terrarium familiars only");
+
+	boolean prevStillTest = smmDietStillsuitTestMode;
+	smmDietStillsuitTestMode = true;
+	try {
+		// Case 1: inactive terrarium familiar holds tiny stillsuit -> unequip, drink, restore to original holder
+		resetStillsuitTestState();
+		smmDietStillsuitTestFamEquip[$familiar[Grey Goose]] = $item[tiny stillsuit];
+		smmDietStillsuitTestFamEquip[$familiar[Leprechaun]] = $item[amulet coin];
+		string [int] sLog;
+		string err = smmDietDrinkStillsuitDistillate(sLog);
+		check(err == "" && smmDietStillsuitTestUnequipCalls == 1 && smmDietStillsuitTestDrinkCalls == 1 && smmDietStillsuitTestRestoreCalls == 1
+			&& smmDietStillsuitTestInebriety == 6 && smmDietStillsuitTestSweat == 0
+			&& smmDietStillsuitTestInv == 0 && smmDietStillsuitTestFamEquip[$familiar[Grey Goose]] == $item[tiny stillsuit]
+			&& smmDietStillsuitTestFamEquip[$familiar[Leprechaun]] == $item[amulet coin]
+			&& smmDietStillsuitTestActiveFam == $familiar[Leprechaun] && count(sLog) == 0,
+			"#807 terrarium stillsuit unequips, drinks, and restores without disturbing active familiar: err=" + err);
+
+		// Case 2: already in inventory -> drinks directly without touching familiars
+		resetStillsuitTestState();
+		smmDietStillsuitTestInv = 1;
+		clear(sLog);
+		err = smmDietDrinkStillsuitDistillate(sLog);
+		check(err == "" && smmDietStillsuitTestUnequipCalls == 0 && smmDietStillsuitTestDrinkCalls == 1 && smmDietStillsuitTestRestoreCalls == 0
+			&& smmDietStillsuitTestInebriety == 6 && smmDietStillsuitTestInv == 1,
+			"#807 inventory stillsuit drinks directly without equip calls");
+
+		// Case 3: already equipped on active familiar -> drinks directly without touching familiars
+		resetStillsuitTestState();
+		smmDietStillsuitTestEq = 1;
+		smmDietStillsuitTestFamEquip[$familiar[Leprechaun]] = $item[tiny stillsuit];
+		clear(sLog);
+		err = smmDietDrinkStillsuitDistillate(sLog);
+		check(err == "" && smmDietStillsuitTestUnequipCalls == 0 && smmDietStillsuitTestDrinkCalls == 1 && smmDietStillsuitTestRestoreCalls == 0
+			&& smmDietStillsuitTestInebriety == 6 && smmDietStillsuitTestEq == 1,
+			"#807 active-familiar stillsuit drinks directly without unequip/restore");
+
+		// Case 4: unequip fails -> returns error, never invokes drink or restore
+		resetStillsuitTestState();
+		smmDietStillsuitTestFamEquip[$familiar[Grey Goose]] = $item[tiny stillsuit];
+		smmDietStillsuitTestUnequipFail = true;
+		clear(sLog);
+		err = smmDietDrinkStillsuitDistillate(sLog);
+		check(err == "cannot unequip tiny stillsuit from Grey Goose"
+			&& smmDietStillsuitTestUnequipCalls == 1 && smmDietStillsuitTestDrinkCalls == 0 && smmDietStillsuitTestRestoreCalls == 0
+			&& smmDietStillsuitTestInebriety == 5 && smmDietStillsuitTestFamEquip[$familiar[Grey Goose]] == $item[tiny stillsuit],
+			"#807 failed unequip aborts before drinking and preserves holder: err=" + err);
+
+		// Case 5: drink fails after unequip -> finally STILL restores tiny stillsuit to holder
+		resetStillsuitTestState();
+		smmDietStillsuitTestFamEquip[$familiar[Grey Goose]] = $item[tiny stillsuit];
+		smmDietStillsuitTestDrinkFail = true;
+		clear(sLog);
+		err = smmDietDrinkStillsuitDistillate(sLog);
+		check(err == "stillsuit distillate failed"
+			&& smmDietStillsuitTestUnequipCalls == 1 && smmDietStillsuitTestDrinkCalls == 1 && smmDietStillsuitTestRestoreCalls == 1
+			&& smmDietStillsuitTestInebriety == 5 && smmDietStillsuitTestInv == 0
+			&& smmDietStillsuitTestFamEquip[$familiar[Grey Goose]] == $item[tiny stillsuit],
+			"#807 failed drink still restores tiny stillsuit in finally: err=" + err);
+
+		// Case 6: restore fails after successful drink -> succeeds with warning, keeps stillsuit safely in inventory
+		resetStillsuitTestState();
+		smmDietStillsuitTestFamEquip[$familiar[Grey Goose]] = $item[tiny stillsuit];
+		smmDietStillsuitTestRestoreFail = true;
+		clear(sLog);
+		err = smmDietDrinkStillsuitDistillate(sLog);
+		check(err == "" && smmDietStillsuitTestInebriety == 6 && smmDietStillsuitTestInv == 1
+			&& smmDietStillsuitTestRestoreCalls == 1 && count(sLog) == 1 && contains_text(sLog[0], "could not restore tiny stillsuit"),
+			"#807 failed restore after drink logs warning and leaves stillsuit in inventory");
+
+		// Case 7: low sweat or unavailable stillsuit (e.g. closet/storage only) -> refused before any equip/drink
+		resetStillsuitTestState();
+		smmDietStillsuitTestSweat = 9;
+		smmDietStillsuitTestInv = 1;
+		clear(sLog);
+		check(smmDietDrinkStillsuitDistillate(sLog) == "stillsuit distillate not ready" && smmDietStillsuitTestDrinkCalls == 0,
+			"#807 under 10 drams sweat refuses before drinking");
+		resetStillsuitTestState();
+		clear(sLog);
+		check(!smmDietHaveStillsuit() && smmDietDrinkStillsuitDistillate(sLog) == "stillsuit distillate not ready"
+			&& smmDietStillsuitTestUnequipCalls == 0 && smmDietStillsuitTestDrinkCalls == 0,
+			"#807 absent/unusable stillsuit refuses without equip or drink");
+	} finally {
+		resetStillsuitTestState();
+		smmDietStillsuitTestMode = prevStillTest;
+	}
+
+	// #807 P2: Crimbo diet grid B0 isolates split-day meatoffset / synthtarget / meatEffectTurns
+	// while preserving them for C* candidates and post-grid scoring.
+	{
+		int prevMax = smmDietMaxEffectTurnsNow;
+		int prevSynth = smmDietSynthTargetOverride;
+		int prevMeatTurns = smmDietMeatEffectTurnsNow;
+		int prevMeatOff = smmDietMeatOffsetNow;
+		SmmDietPrice seeded = new SmmDietPrice();
+		seeded.ok = true;
+		seeded.price = 500;
+		item muffin = $item[blueberry muffin];
+		try {
+			smmDietMaxEffectTurnsNow = 450;
+			smmDietSynthTargetOverride = 120;
+			smmDietMeatEffectTurnsNow = 120;
+			smmDietMeatOffsetNow = 200;
+			string [string] splitOpts = {"organs": "1,0,0", "synthtarget": "120", "meatoffset": "200", "meatdrop": "3.0"};
+			string [string] bpSplit = smmDietBasePreviewOpts(splitOpts, 4500.0);
+			check(!(bpSplit contains "synthtarget") && !(bpSplit contains "meatoffset") && !(bpSplit contains "meatdrop"),
+				"#807 smmDietBasePreviewOpts strips split-day synthtarget/meatoffset/meatdrop");
+
+			clear(smmDietPriceCache);
+			smmDietPriceCache[muffin] = seeded;
+			testGridRefreshCalls = 0;
+			testGridSeenOffset = -1; testGridSeenSynthOverride = -1; testGridSeenMeatTurns = -1; testGridSeenSynthTarget = -1;
+			SmmDietGridCandidatePlan b0 = smmDietPlanGridCandidate(0, splitOpts, 4500.0, 4500.0, false, false, false, kSmmDietHuge, "refreshCaptureSplitGlobals", "spareNone");
+			int b0MuffinEff = -1;
+			foreach ci, ce in dietConsumables if (ce.name == muffin.name) b0MuffinEff = ce.effectValue;
+			check(testGridRefreshCalls > 0
+				&& testGridSeenOffset == 0 && testGridSeenSynthOverride == 0 && testGridSeenMeatTurns == 0
+				&& testGridSeenSynthTarget == kSmmDietSynthTargetTurns,
+				"#807 B0 zeroes meatoffset/synthtarget/meatEffectTurns during planning: off=" + testGridSeenOffset + " syn=" + testGridSeenSynthOverride + " mt=" + testGridSeenMeatTurns + " tgt=" + testGridSeenSynthTarget);
+			check(smmDietMeatOffsetNow == 200 && smmDietSynthTargetOverride == 120 && smmDietMeatEffectTurnsNow == 120,
+				"#807 split-day globals restore immediately after B0 planning");
+			// blueberry muffin grants 25t of All Blued Up (+60% Meat Drop plus HP/MP Regen).
+			// Compute the non-Meat baseline value separately so assertions pin exact Meat Drop deltas.
+			DietItem muffinNoMeat = smmDietNewItem(muffin.name);
+			string [string] b0NoMeatOpts = {"value": "4500", "meatdrop": "0"};
+			float [string] b0NoMeatRates = smmDietEffectRates(b0NoMeatOpts, 4500.0);
+			smmDietEffectOf(muffin, b0NoMeatRates, muffinNoMeat, 450, 1, 0, 0);
+			int nonMeatVal = muffinNoMeat.effectValue;
+			check(b0MuffinEff == nonMeatVal + round(25.0 * 60.0 * 4.5),
+				"#807 B0 values blueberry muffin Meat Drop at full 25 Barf turns (unpenalized by meatoffset=200): got " + b0MuffinEff + " want " + (nonMeatVal + round(25.0 * 60.0 * 4.5)));
+
+			clear(smmDietPriceCache);
+			smmDietPriceCache[muffin] = seeded;
+			testGridRefreshCalls = 0;
+			testGridSeenOffset = -1; testGridSeenSynthOverride = -1; testGridSeenMeatTurns = -1; testGridSeenSynthTarget = -1;
+			SmmDietGridCandidatePlan c1 = smmDietPlanGridCandidate(1, splitOpts, 6000.0, 4500.0, false, false, false, kSmmDietHuge, "refreshCaptureSplitGlobals", "spareNone");
+			int c1MuffinEff = -1;
+			foreach ci, ce in dietConsumables if (ce.name == muffin.name) c1MuffinEff = ce.effectValue;
+			check(testGridRefreshCalls > 0
+				&& testGridSeenOffset == 200 && testGridSeenSynthOverride == 120 && testGridSeenMeatTurns == 120
+				&& testGridSeenSynthTarget == 120,
+				"#807 C* candidate keeps split-day meatoffset/synthtarget/meatEffectTurns intact");
+			check(c1MuffinEff == nonMeatVal,
+				"#807 C* candidate zeroes blueberry muffin Meat Drop when 25 turns expire inside meatoffset=200: got " + c1MuffinEff + " want " + nonMeatVal);
+
+			// Also verify meatEffectTurns cap isolation when meatoffset == 0 and synthtarget == 10.
+			smmDietSynthTargetOverride = 10;
+			smmDietMeatEffectTurnsNow = 10;
+			smmDietMeatOffsetNow = 0;
+			string [string] capOpts = {"organs": "1,0,0", "synthtarget": "10", "meatoffset": "0"};
+			clear(smmDietPriceCache);
+			smmDietPriceCache[muffin] = seeded;
+			SmmDietGridCandidatePlan b0Cap = smmDietPlanGridCandidate(0, capOpts, 4500.0, 4500.0, false, false, false, kSmmDietHuge, "", "spareNone");
+			int b0CapEff = -1;
+			foreach ci, ce in dietConsumables if (ce.name == muffin.name) b0CapEff = ce.effectValue;
+			clear(smmDietPriceCache);
+			smmDietPriceCache[muffin] = seeded;
+			SmmDietGridCandidatePlan c1Cap = smmDietPlanGridCandidate(1, capOpts, 6000.0, 4500.0, false, false, false, kSmmDietHuge, "", "spareNone");
+			int c1CapEff = -1;
+			foreach ci, ce in dietConsumables if (ce.name == muffin.name) c1CapEff = ce.effectValue;
+			check(b0CapEff == nonMeatVal + round(25.0 * 60.0 * 4.5) && c1CapEff == nonMeatVal + round(10.0 * 60.0 * 4.5)
+				&& smmDietSynthTargetOverride == 10 && smmDietMeatEffectTurnsNow == 10 && smmDietMeatOffsetNow == 0,
+				"#807 B0 ignores split-day meatEffectTurns=10 cap while C* enforces it and globals stay restored: b0=" + b0CapEff + " c1=" + c1CapEff);
+		} finally {
+			clear(smmDietPriceCache);
+			smmDietMaxEffectTurnsNow = prevMax;
+			smmDietSynthTargetOverride = prevSynth;
+			smmDietMeatEffectTurnsNow = prevMeatTurns;
+			smmDietMeatOffsetNow = prevMeatOff;
+		}
+	}
+}
+
 void main() {
  check(smmYetiAffordable(800,400,"adventures") && !smmYetiAffordable(799,400,"adventures"),"Yeti retains the full twenty-pound base XP reserve");
  check(smmYetiAffordable(625,400,"effect") && !smmYetiAffordable(700,500,"effect"),"larger explicit Yeti XP reserves constrain each menu action");
@@ -2916,6 +3137,7 @@ void main() {
 		}
 		check(smmDietBestYetiDrink(yetiSteps) != kSmmDietStillsuitName, "#796 Cooler Yeti ignores unboosted stillsuit distillate");
 	}
+	testStillsuitAndCrimboB0Isolation();
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");
 }
