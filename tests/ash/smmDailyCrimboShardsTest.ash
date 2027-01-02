@@ -394,6 +394,34 @@ void main() {
 		foreach i, c in fxCalls if (c.starts_with("buymallpickaxe:")) mallBuys += 1;
 		check(mallBuys == 1, "only 1 small Mall batch bought before jackpot closed the whole 50-shard gap: " + mallBuys);
 
+		// 3b. Act mode on final day where every frontier spot is already dug: stops after at most 1 Mall batch (never drains budget!)
+		fxReset();
+		smmDTestEpoch = "20270103:231:1";
+		smmDTestProps["smm.daily.crimboShardDig"] = "act";
+		smmDTestProps["smm.daily.crimboShardBuffer"] = "0";
+		smmDTestProps["smm.daily.crimboShardBatch"] = "5";
+		fxShardDisp = 100; fxShardTenth = 150;
+		fxStoreOpen = false;
+		fxUnclePRung = 10;
+		for i from 0 to 29 fxAlreadyDugPos[(500 + i) + ",0"] = true;
+		smmDCSHRun();
+		mallBuys = 0;
+		foreach i, c in fxCalls if (c.starts_with("buymallpickaxe:")) mallBuys += 1;
+		check(mallBuys == 1 && fxDigCallNum == 0 && fxNoted("Tier 3 dig stopped:"),
+			"when all frontier spots are already dug, Tier 3 stops after 1 batch without draining budget: mallBuys=" + mallBuys);
+
+		// 3c. When Tier 0 owned spare exhausts all spots, Tiers 1-3 buy nothing
+		fxReset();
+		smmDTestEpoch = "20270103:231:1";
+		smmDTestProps["smm.daily.crimboShardDig"] = "act";
+		smmDTestProps["smm.daily.crimboShardBuffer"] = "0";
+		fxShardDisp = 100; fxShardTenth = 150;
+		fxPickInv = 1; fxPickSpare = 1;
+		for i from 0 to 29 fxAlreadyDugPos[(500 + i) + ",0"] = true;
+		smmDCSHRun();
+		check(!fxCalled("craftgemrow") && !fxCalled("unclepbuy") && !fxCalled("buymallpickaxe"),
+			"when Tier 0 hits digBlocked, Tiers 1-3 make zero purchases");
+
 		// 4. Pending quarantine blocks shard digging
 		fxReset();
 		smmDTestEpoch = "20270102:231:1";

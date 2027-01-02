@@ -765,13 +765,17 @@ int smmSpendClosingBuy(int quantity, item it, int requested, int maxSpend, int r
  }
  int beforeMeat = my_meat();
  int beforeItem = item_amount(it);
+ string savedCoin = get_property("autoSatisfyWithCoinmasters");
  string markerId = "c" + now_to_int();
- logprint("smmDaily spend BEGIN " + markerId);
  int bought = 0;
  try {
+  // Never let a Mall closing purchase silently spend coinmaster gems.
+  set_property("autoSatisfyWithCoinmasters", "false");
+  logprint("smmDaily spend BEGIN " + markerId);
   bought = buy(allowed, it, limit);
  } finally {
   logprint("smmDaily spend END " + markerId);
+  set_property("autoSatisfyWithCoinmasters", savedCoin);
  }
  int observed = max(0, beforeMeat - my_meat());
  int logged = 0;
