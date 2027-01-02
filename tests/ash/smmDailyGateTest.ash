@@ -867,6 +867,11 @@ void testAuditTable() {
 			&& built.contains_text("\"iGoogly\": 0") && built.contains_text("\"synthetic stuffing\": 0")
 			&& !built.contains_text("toy hoverpad"),
 			"#796 builds garbo override JSON with explicit prices, liquid values, known-market zeros, and skips unknown-market zeros");
+		// #822: bare items with unknown Pricegun average (0) fall back to autosell instead of omitting override
+		check(smmDTGarboBareLiquidValue(0.0, 0.0, 50, 17) == 17.0
+			&& smmDTGarboBareLiquidValue(0.0, 0.0, 0, 0) == 0.0
+			&& smmDTGarboBareLiquidValue(1000.0, 15.0, 2700, 5) == 900.0,
+			"#822 smmDTGarboBareLiquidValue falls back to autosell when Pricegun avg is 0 and keeps liquid value when quoted");
 	}
 	// #796 P2-1 / P3-7: smmDTApplyFenceMuseumPolicy integration check with Museum goals
 	{

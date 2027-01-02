@@ -175,6 +175,28 @@ void main() {
   smmMuseumTestMode=false;
  }
 
+ // #822: Display Case museum.deposit actions never evict real economic IoTM actions under the 60-action cap.
+ {
+  SmmRPAction [string] acts; SmmIRWork [string] wks; float [string] sc;
+  for i from 1 to 65 {
+   string id = "2026-11.00-display." + i;
+   SmmRPAction a; a.description = "deposit " + i; acts[id] = a;
+   SmmIRWork w; w.kind = "museum.deposit"; wks[id] = w;
+   sc[id] = 1000000.0 + i; // high artificial rank utility
+  }
+  for i from 1 to 5 {
+   string id = "2025-12.econ." + i;
+   SmmRPAction a; a.description = "econ " + i; acts[id] = a;
+   SmmIRWork w; w.kind = "baseball"; wks[id] = w;
+   sc[id] = 500.0 + i; // real economic action with lower raw score than deposit rank utility
+  }
+  boolean didPrune = smmIRPruneActions(acts, wks, sc, 60);
+  boolean allEconKept = true;
+  for i from 1 to 5 if (!(acts contains ("2025-12.econ." + i))) allEconKept = false;
+  check(didPrune && count(acts) == 60 && allEconKept,
+   "#822 smmIRPruneActions keeps all 5 economic IoTM actions and fills remaining 55 slots with top deposits");
+ }
+
  if (failures==0) print("PASS smmIotmRouteGuardsTest: "+checks+" checks");
  else print("FAILED smmIotmRouteGuardsTest: "+failures+" of "+checks);
 }

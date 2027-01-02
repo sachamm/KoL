@@ -3361,6 +3361,64 @@ void main() {
 	}
 	testStillsuitAndCrimboB0Isolation();
 	testAnapestsAndTextMangling();
+	// #822: temporary X tattoos guard, Gluttony Enthusiast (+1 fullness on size-5+ food),
+	// Cooler Yeti nightcap deferral/doubling, and cuppa Voraci tea in D8 stock.
+	{
+		check(!smmDietXTattooEligible(0, 0, true, 14) && !smmDietXTattooEligible(1, 0, false, 0)
+			&& !smmDietXTattooEligible(0, 10, false, 0) && smmDietXTattooEligible(0, 0, false, 0)
+			&& smmDietXTattooEligible(0, 0, true, 0),
+			"#822 temporary X tattoos is only eligible on sober non-drinking days without Straight-Edgy");
+		check(smmDietD8Copies($item[cuppa Voraci tea], 1) == 1 && smmDietD8Copies($item[cuppa Voraci tea], 3) == 1,
+			"#822 cuppa Voraci tea is included in D8 stock (1 owned copy usable)");
+		check(smmDietGluttonyAvailableFrom(true, "", "20270102:231:1")
+			&& !smmDietGluttonyAvailableFrom(true, "20270102:231:1", "20270102:231:1")
+			&& !smmDietGluttonyAvailableFrom(false, "", "20270102:231:1"),
+			"#822 Gluttony Enthusiast availability respects skill ownership and epoch key");
+		// Gluttony Enthusiast DP: 15-fullness stomach fits 1 size-5 food (recovering 1 fullness) + 11 size-1 foods = 16 gross fullness
+		clear(dietConsumables);
+		smmDietAdd(toy("water log", 32.5, "food", 5, 0, 0, 35000));
+		smmDietAdd(toy("jumping horseradish", 5.5, "food", 1, 0, 0, 700));
+		DietSettings gs = new DietSettings();
+		gs.advValue = 6000; gs.organs = dtoSize(15, 0, 0); gs.base = dtoSize(15, 0, 0); gs.gluttony = true;
+		DietResult gr = smmDietOptimize(gs);
+		int waterLogs = 0; int horseradishes = 0;
+		foreach ri, r in gr.rows {
+			if (r.name == "water log") waterLogs += r.amount;
+			if (r.name == "jumping horseradish") horseradishes += r.amount;
+		}
+		check(waterLogs >= 1 && waterLogs * 5 + horseradishes == 16,
+			"#822 Gluttony Enthusiast packs 16 gross fullness into 15-capacity stomach (got " + waterLogs + "x5 + " + horseradishes + "x1)");
+		int [int, int] gParts = smmDietSplitPhases(gr.rows, gs);
+		int p1Full = 0;
+		foreach ri, r in gr.rows p1Full += gParts[ri, 1] * smmDietUnitSize(r)[0];
+		check(p1Full == 16, "#822 smmDietSplitPhases keeps all 16 Gluttony-refunded gross fullness in phase 1 (got " + p1Full + ")");
+		// Cannot eat a size-5 food into 4 remaining fullness even with Gluttony available
+		gs.organs = dtoSize(4, 0, 0); gs.base = dtoSize(4, 0, 0);
+		DietResult gr4 = smmDietOptimize(gs);
+		int wl4 = 0;
+		foreach ri, r in gr4.rows if (r.name == "water log") wl4 += r.amount;
+		check(wl4 == 0, "#822 Gluttony Enthusiast never schedules a size-5 food into 4 remaining fullness");
+		// Cooler Yeti nightcap deferral & selection
+		check(smmDietShouldDeferYetiToNightcap(false, 8.0, 40.0)
+			&& !smmDietShouldDeferYetiToNightcap(true, 8.0, 40.0)
+			&& !smmDietShouldDeferYetiToNightcap(false, 40.0, 20.0),
+			"#822 Cooler Yeti defers to nightcap on early pass when nightcap base adv exceeds early drink");
+		clear(dietConsumables);
+		smmDietAdd(toy("Sacramento wine", 8, "booze", 0, 1, 0, 700));
+		smmDietAdd(toy("emergency margarita", 40, "booze", 0, 10, 0, 85000));
+		DietSettings ys = new DietSettings();
+		ys.advValue = 6000; ys.organs = dtoSize(0, 1, 0); ys.base = dtoSize(0, 1, 0);
+		ys.ode = true; ys.overdrinkCandidates = true;
+		DietResult yr = smmDietOptimize(ys);
+		DietPlan yp = smmDietLatePlan(yr, ys, true, true, 0.0);
+		SmmDietStep [int] ySteps;
+		foreach ri, r in yp.rows {
+			SmmDietStep st = new SmmDietStep(); st.row = r; st.stage = r.isNightcap ? 4 : 1; st.order = smmDietOrderOf(r);
+			ySteps[count(ySteps)] = st;
+		}
+		check(smmDietBestYetiDrink(ySteps, true) == "emergency margarita" && smmDietAbs(smmDietBestYetiDrinkAdv(ySteps, true) - 40.0) < 0.01,
+			"#822 Cooler Yeti selects nightcap emergency margarita (+40 base adv) on finish");
+	}
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");
 }

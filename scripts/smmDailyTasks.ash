@@ -1090,6 +1090,14 @@ string smmDTBuildGarboOverridesJson(string raw, float [item] liquidValues, boole
 	return smmDTGarboOverridesJson(values, includeZero);
 }
 
+// Bare garboValueItems liquid value (#822): when Pricegun has no verified average
+// (avg <= 0), fall back to guaranteed autosell_price instead of returning 0 and
+// silently omitting the override (which let inflated raw mall asks hijack Barf).
+float smmDTGarboBareLiquidValue(float avg, float dailyRate, int surplus, int autosell) {
+	if (avg > 0.0) return smmLiquidUnitValue(avg, dailyRate, surplus, autosell);
+	return max(0.0, autosell.to_float());
+}
+
 void smmDTGarboOverrides() {
 	string raw = smmDSetting("garboValueItems");
 	float [item] liquidValues;
@@ -1098,8 +1106,9 @@ void smmDTGarboOverrides() {
 		if (spec.hasExplicit) continue;
 		int surplus = item_amount(spec.it) + closet_amount(spec.it) + storage_amount(spec.it) + shop_amount(spec.it);
 		float avg = smmSpendAveragePrice(spec.it);
-		liquidValues[spec.it] = smmLiquidUnitValue(avg, smmSpendDailyRate(spec.it), surplus, autosell_price(spec.it));
-		knownMarket[spec.it] = avg > 0.0;
+		int auto = autosell_price(spec.it);
+		liquidValues[spec.it] = smmDTGarboBareLiquidValue(avg, smmSpendDailyRate(spec.it), surplus, auto);
+		knownMarket[spec.it] = avg > 0.0 || auto > 0;
 	}
 	string json = smmDTBuildGarboOverridesJson(raw, liquidValues, knownMarket);
 	buffer out;
