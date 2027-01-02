@@ -677,14 +677,14 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 
 ## Tests
 
-`tests/smmdaily-tests.sh` runs a logged-out KoLmafia r29564 in `tests/.runtime` (downloaded on first use and checked against the SHA-256 in `.github/workflows/ci.yml`; it needs Java 25). Nothing logs in. Where python3 does not run, the `crimbo26_extract.py` check is skipped with a message; CI runs it. It checks that:
+`tests/smmdaily-tests.sh` runs a logged-out KoLmafia r29587 in `tests/.runtime` (downloaded on first use and checked against the SHA-256 in `.github/workflows/ci.yml`; it needs Java 25). Nothing logs in. Where python3 does not run, the `crimbo26_extract.py` check is skipped with a message; CI runs it. It checks that:
 
 - `smmdaily.ash` and everything it imports compiles;
 - the engine behaves: modes and profiles, run once and resume, not-ready and failed tasks, halt, dry runs, the turn limits, the journal round trip, a lost journal and an interrupted task (`tests/ash/smmDailyCoreTest.ash`);
 - the arithmetic is right: the Fiesta Exits the Cinch and free rests pay for, the grind loot valued at its sale price, the last garbo run's command, the allowance, the session-log parser, operating spend, overpayment, the fence record, garbo's arguments, the audit table and the task list (`tests/ash/smmDailyGateTest.ash`);
 - `smmdaily plan` prints the whole day logged out;
 - the new files never call `user_confirm`;
-- every function a task names exists, and every KoLmafia preference the new files read exists in r29564;
+- every function a task names exists, and every KoLmafia preference the new files read exists in r29587;
 - the Day 0 settings are in `data/smm-prefs.txt` and `smm.daily.runner` is not.
 - `diet.ash` compiles, plans a day logged out, keeps its price rule, budget and adventure bounds (`tests/ash/smmDietTest.ash`), and has the same default budget as `smmDailyGate.ash`.
 - the completionism phase picks its targets, zones and turn budget correctly, reads a monster's middle letter, takes only letters that continue a locked Heartstone word, corrects the spelled record and KoLmafia's unlock settings from a trimmed skill page (#649), orders the Leprecondo pieces, leaves the excluded Choir demons and the locket's refusals alone and reads its refusal list (#648), and writes the skills report's lines, also for an account with nothing missing (`tests/ash/smmCompletionTest.ash`);

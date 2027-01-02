@@ -56,7 +56,7 @@ it does not certify all repository content for redistribution.
 
 ## KoLmafia recipe data
 
-[KoLmafia r29564](https://github.com/kolmafia/kolmafia/tree/4647b358) supplies
+[KoLmafia r29587](https://github.com/kolmafia/kolmafia/tree/f3e322b7) supplies
 the item and concoction records transformed by `tools/generate-craft-data.cjs`
 into `data/smmFreeCraftingMethods.txt`, `data/smmCraftYields.txt`,
 `data/smmCraftRecipes.txt` and `data/smmCraftZero.txt`. Retain the [BSD 3-Clause notice](LICENSES/BSD-3-Clause-KoLmafia.txt)
