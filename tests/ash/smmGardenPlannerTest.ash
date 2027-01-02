@@ -846,6 +846,30 @@ void passPhotoTests() {
 }
 
 void chestTests() {
+    // #794: point 7 awards one more crown even if both cached checks lag.
+    fresh();
+    int [item] before; int [item] after;
+    item crown=$item[black thorn crown];
+    before[crown]=2; after[crown]=3;
+    item got=smmGardenChestReward(before,after);
+    setp(smmGardenChestKey(7),"pending");
+    check(got==crown && smmGardenChestReceipt(7,got,false,1,1),"a crown confirms the opening with stale point and key state");
+    check(!smmGardenChestReceipt(7,got,true,1,0) && prop("smm.IR.gardenChests")=="20270110:black thorn crown","a late refresh cannot duplicate the receipt");
+    after[$item[pressed black garden rose]]=1;
+    check(smmGardenChestReward(before,after)==$item[none],"conflicting awards are ambiguous");
+    after[crown]=2;
+    check(smmGardenChestReward(before,after)==$item[pressed black garden rose],"a pressed rose is also a chest reward");
+    setp(smmGardenChestKey(8),"pending");
+    check(!smmGardenChestReceipt(8,smmGardenChestReward(before,before),true,2,1)
+        && prop("smm.IR.gardenChests")=="20270110:black thorn crown","a key loss and done flag alone never invent contents");
+    fresh(); maze("chest"); setp("smm.IR.gardenRosePasses","2"); smmGardenFakeKey=true;
+    smmGardenFakePointFails[0]=true;
+    smmGardenWorkMaze(); smmGardenWorkMaze();
+    check(did()=="maze chest 0" && prop("smm.IR.gardenChests")=="" && smmGardenChestTried(0),"a refused opening stays blocked on re-entry without a receipt");
+    fresh(); maze("chest"); setp("smm.IR.gardenRosePasses","2"); smmGardenFakeKey=true;
+    smmGardenFakePointFails[0]=true; smmGardenFakeChest="black thorn crown";
+    smmGardenWorkMaze(); smmGardenWorkMaze();
+    check(did()=="maze chest 0" && prop("smm.IR.gardenChests")=="20270110:black thorn crown","a stale maze cannot resubmit a rewarded chest");
     // A chest: only with the Black Thorn work funded and a key that may be spent.
     fresh(); everything(); planted("rock",1); visited(); setp("_blackRoseGardenToday","true"); maze("monster,chest"); smmGardenTestMaze[1].reachable=false; smmGardenFakeBehind[1]=0; smmGardenFakeKey=true;
     smmGardenOpen();

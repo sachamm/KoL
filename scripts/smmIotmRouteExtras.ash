@@ -1,4 +1,5 @@
 import <smmIotmRouteCore.ash>
+import <smmGardenReceipts.ash>
 
 // Included after the core records/valuation helpers, before route generation.
 // No stand-alone entry point: every candidate uses the daily route's solver.
@@ -159,7 +160,7 @@ void smmIRGenerateMoreGarden() {
         work.parameters="rgpoi="+point.id+"&rgx="+point.x+"&rgy="+point.y+"&rgf=0";
         string id="2026-10.extra."+point.id;
         if (point.kind=="chest") {
-            if (!smmIRMayConsume($item[black thorn key],1)) continue;
+            if (smmGardenChestTried(point.id) || !smmIRMayConsume($item[black thorn key],1)) continue;
             int missing=smmIRMissingThorns();
             float premium=smmIRThornChestValue(missing,smmIRSetting("thornOutfitValue",0),smmIRThornProgress());
             if (premium<=0) continue;
@@ -329,6 +330,14 @@ boolean smmIRGardenEnter(SmmIRWork work) {
     if (!handling_choice() || last_choice()!=1637 || !(points contains work.option) || points[work.option].done || !points[work.option].reachable) {
         smmIRLeaveChoice(1637,2); return false;
     }
+    if (work.counter=="chest") {
+        SmmIRGardenPoint p=points[work.option];
+        if (p.kind!="chest" || work.parameters!="rgpoi="+p.id+"&rgx="+p.x+"&rgy="+p.y+"&rgf=0"
+            || smmGardenChestTried(p.id) || !smmIRMayConsume($item[black thorn key],1)) {
+            smmIRLeaveChoice(1637,2); return false;
+        }
+        smmGardenSet(smmGardenChestKey(p.id),"pending");
+    }
     run_choice(1,work.parameters); return true;
 }
 
@@ -412,10 +421,19 @@ boolean smmIRExtraDispatch(SmmIRWork work) {
     }
     if (work.kind=="extra.garden") {
         if (work.counter=="chest") {
-            if (!smmIRMayConsume($item[black thorn key],1)) return false;
+            // Mafia may still count a previous chest's key. Verify stock and
+            // reserves anew before every opening, even on a later route pass.
+            if (smmGardenChestTried(work.option) || !cli_execute("refresh inventory")
+                || !smmIRMayConsume($item[black thorn key],1)) return false;
             int keys=item_amount($item[black thorn key]);
+            int [item] before=smmGardenChestCounts();
             if (!smmIRGardenEnter(work)) return false;
-            return smmIRGardenRefresh(work.option) && item_amount($item[black thorn key])<keys;
+            item got=smmGardenChestReward(before,smmGardenChestCounts());
+            boolean done=smmIRGardenRefresh(work.option);
+            int left=item_amount($item[black thorn key]);
+            boolean received=smmGardenChestReceipt(work.option,got,done,keys,left);
+            if (left>=keys && !handling_choice() && current_round()==0) cli_execute("refresh inventory");
+            return received;
         }
         boolean lucky=work.counter=="fountain.lucky";
         if (!lucky && have_effect(work.counter=="fountain.hp" ? $effect[Black Rosacea] : $effect[Black Rose Guardin'])>0) return false;
