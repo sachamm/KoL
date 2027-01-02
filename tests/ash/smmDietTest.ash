@@ -2938,6 +2938,11 @@ void testAnapestsAndTextMangling() {
 	// KoLmafia confirms Just the Best Anapests is shruggable for free while Yes, Can Haz requires SGEEA
 	check(is_shruggable($effect[Just the Best Anapests]) && !is_shruggable($effect[Yes, Can Haz]),
 		"#817 Just the Best Anapests is free to shrug; Yes, Can Haz is non-shruggable");
+	check(smmDietUneffectCommand($effect[Just the Best Anapests]) == "uneffect [" + to_int($effect[Just the Best Anapests]) + "]"
+		&& smmDietUneffectCommand($effect[Yes, Can Haz]) == "uneffect [" + to_int($effect[Yes, Can Haz]) + "]"
+		&& !contains_text(smmDietUneffectCommand($effect[Yes, Can Haz]), ",")
+		&& smmDietUneffectCommand($effect[none]) == "",
+		"#817 diet uneffect command uses unambiguous [effectId] (comma-safe for Yes, Can Haz)");
 	check(smmDietTextManglingRemovalCostFrom(true, true, true, 1200) == 0
 		&& smmDietTextManglingRemovalCostFrom(true, false, true, 1200) == 1200
 		&& smmDietTextManglingRemovalCostFrom(true, false, true, 0) == kSmmDietAnapestsFallbackCost

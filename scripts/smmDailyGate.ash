@@ -694,7 +694,13 @@ string smmDTextManglingClearAction(int activeTurns, boolean inEncounter, boolean
 	return "buy";
 }
 
+string smmDUneffectCommand(effect eff) {
+	return eff == $effect[none] ? "" : "uneffect [" + to_int(eff) + "]";
+}
+
 boolean smmDUneffectFenced(effect eff) {
+	string cmd = smmDUneffectCommand(eff);
+	if (cmd == "") return false;
 	if (smmDTestMode && smmDTestAnapestsMode) {
 		smmDTestAnapestsUneffectCalls += 1;
 		if (smmDTestAnapestsUneffectFail) return false;
@@ -720,7 +726,7 @@ boolean smmDUneffectFenced(effect eff) {
 		set_property("autoSatisfyWithShop", "false");
 		set_property("buyScript", "");
 		set_property("autoBuyPriceLimit", "-1");
-		return cli_execute("uneffect " + eff);
+		return cli_execute(cmd);
 	} finally {
 		foreach prop, value in saved set_property(prop, value);
 	}

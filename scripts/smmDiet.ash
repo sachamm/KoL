@@ -4539,7 +4539,13 @@ string smmDietAnapestsClearAction(int activeTurns, boolean inEncounter, boolean 
 	return "buy";
 }
 
+string smmDietUneffectCommand(effect eff) {
+	return eff == $effect[none] ? "" : "uneffect [" + to_int(eff) + "]";
+}
+
 boolean smmDietUneffectFenced(effect eff) {
+	string cmd = smmDietUneffectCommand(eff);
+	if (cmd == "") return false;
 	if (smmDietAnapestsTestMode) {
 		smmDietAnapestsTestUneffectCalls += 1;
 		if (smmDietAnapestsTestUneffectFail) return false;
@@ -4566,7 +4572,7 @@ boolean smmDietUneffectFenced(effect eff) {
 		set_property("autoSatisfyWithShop", "false");
 		set_property("buyScript", "");
 		set_property("autoBuyPriceLimit", "-1");
-		return cli_execute("uneffect " + eff);
+		return cli_execute(cmd);
 	} finally {
 		foreach prop, value in saved set_property(prop, value);
 	}
@@ -4599,8 +4605,9 @@ string smmDietClearTextManglingEffect(effect eff) {
 		boolean ok = smmDietUneffectFenced(eff);
 		reason = ok ? "" : "uneffect_failed";
 	} else if (action == "owned") {
+		int invBefore = smmDietAnapestsTestMode ? smmDietAnapestsTestInv : item_amount(sgeea);
 		boolean ok = smmDietUneffectFenced(eff);
-		if (ok && !smmDietAnapestsTestMode && have_effect(eff) <= 0) smmDietConsumeSpareSnapshot(sgeea, 1);
+		if (!smmDietAnapestsTestMode) smmDietConsumeSpareSnapshot(sgeea, max(0, invBefore - item_amount(sgeea)));
 		reason = ok ? "" : "uneffect_failed";
 	} else if (action == "retrieve") {
 		boolean retrieved;
@@ -4614,8 +4621,9 @@ string smmDietClearTextManglingEffect(effect eff) {
 			retrieved = smmDietOwnedRetrieve(1 + smmDietReservedCopies(sgeea), sgeea) && item_amount(sgeea) > 0;
 		}
 		if (retrieved) {
+			int invBefore = smmDietAnapestsTestMode ? smmDietAnapestsTestInv : item_amount(sgeea);
 			boolean ok = smmDietUneffectFenced(eff);
-			if (ok && !smmDietAnapestsTestMode && have_effect(eff) <= 0) smmDietConsumeSpareSnapshot(sgeea, 1);
+			if (!smmDietAnapestsTestMode) smmDietConsumeSpareSnapshot(sgeea, max(0, invBefore - item_amount(sgeea)));
 			reason = ok ? "" : "uneffect_failed";
 		} else {
 			reason = "retrieve_failed";
@@ -4650,8 +4658,9 @@ string smmDietClearTextManglingEffect(effect eff) {
 			gotCopy = bought > 0 && gained > 0 && item_amount(sgeea) > 0;
 		}
 		if (gotCopy) {
+			int invBefore = smmDietAnapestsTestMode ? smmDietAnapestsTestInv : item_amount(sgeea);
 			boolean ok = smmDietUneffectFenced(eff);
-			if (ok && !smmDietAnapestsTestMode && have_effect(eff) <= 0) smmDietConsumeSpareSnapshot(sgeea, 1);
+			if (!smmDietAnapestsTestMode) smmDietConsumeSpareSnapshot(sgeea, max(0, invBefore - item_amount(sgeea)));
 			reason = ok ? "" : "uneffect_failed";
 		} else {
 			reason = "buy_failed";

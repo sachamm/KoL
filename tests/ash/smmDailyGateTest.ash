@@ -1172,6 +1172,9 @@ void testTextManglingCombatPrep() {
 		&& !smmDAltersPageText($effect[Polka of Plenty])
 		&& !smmDAltersPageText($effect[none]),
 		"#817 smmDAltersPageText identifies text-mangling effects");
+	same(smmDUneffectCommand($effect[Just the Best Anapests]), "uneffect [" + to_int($effect[Just the Best Anapests]) + "]", "#817 gate uneffect uses exact effect ID for Just the Best Anapests");
+	same(smmDUneffectCommand($effect[Yes, Can Haz]), "uneffect [" + to_int($effect[Yes, Can Haz]) + "]", "#817 gate uneffect uses exact effect ID for comma-named Yes, Can Haz");
+	same(smmDUneffectCommand($effect[none]), "", "#817 gate uneffect returns empty for none");
 	same(smmDTextManglingClearAction(0, false, false, true, true, 0, 0, false, false, true), "none", "#817 inactive effect needs no action");
 	same(smmDTextManglingClearAction(50, true, false, true, true, 1, 1, false, false, true), "encounter", "#817 active encounter blocks uneffect");
 	same(smmDTextManglingClearAction(50, false, true, true, true, 1, 1, false, false, true), "dry_run", "#817 dry run blocks uneffect");
