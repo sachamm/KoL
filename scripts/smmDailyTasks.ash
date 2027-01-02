@@ -1392,16 +1392,19 @@ string smmDTGarboFinalCommand(int stopAt, string args) {
 // otherwise "garbo -<stop point>"; then the ticket guard. false: garbo not called.
 // smmDTFinishCutByLastCall: last call cut this call's count short of the stop point.
 boolean smmDTFinishCutByLastCall;
+boolean smmDTFinishNoTime;
 boolean smmDTFinishGarboRunAt(string task, int adventures, int stopAt, string args, boolean splitPriced) {
 	int over = max(0, adventures - max(0, stopAt));
 	int turns = over;
 	smmDTFinishCutByLastCall = false;
+	smmDTFinishNoTime = false;
 	string command;
 	int rolloverMin = 0;
 	if (smmDLastCallOn()) {
 		turns = smmDTLastCallTurnsFrom(adventures, stopAt, smmDSecondsToCutoff());
 		smmDTFinishCutByLastCall = turns < over;
 		if (turns < 1) {
+			smmDTFinishNoTime = true;
 			smmDLog(task, "NOTE", "last call (plan v5 1.12 a): " + smmDSecondsToCutoff() + " seconds to the cutoff leave no garbo turn before it; garbo is not called");
 			return false;
 		}
@@ -1580,10 +1583,14 @@ boolean smmDTOverdrunk() {
 string smmDTGarboShortfallPrefix() {
 	return "postcondition remains false: garbo completed " + smmDEpoch() + " above stop ";
 }
-boolean smmDTSpendDownClean() {
-	return smmDTaskProblem == "" && smmDStopRun == "" && !smmDTOverdrunk()
+string smmDTGarboCutoffPrefix() {
+	return "postcondition remains false: garbo completed limited count " + smmDEpoch() + " above stop ";
+}
+boolean smmDTFinishClear() {
+	return smmDTaskProblem == "" && smmDStopRun == ""
 		&& !smmDInEncounter() && !smmDCapacityLocked() && smmDGet(kSmmDFencedKey) == "" && smmDFenceInspect().ok;
 }
+boolean smmDTSpendDownClean() { return !smmDTOverdrunk() && smmDTFinishClear(); }
 void smmDTGarboFinal() {
 	smmDSet(kSmmDTGarboFinalFailedKey, ""); // (c): set again only if this attempt's garbo fails
 	int stopAt = smmDTStopPoint(smmDGet("_smm.diet.stopAt"));
@@ -1615,15 +1622,15 @@ void smmDTGarboFinal() {
 		}
 	}
 	boolean finished = smmDTFinishGarboRun("garbo.final", garboStop, smmDSetting("garboArgs"), priced);
-	if (finished && !smmDTFinishCutByLastCall && smmDTGarboDone() && smmDTAdventuresNow() > stopAt && smmDTSpendDownClean())
-		smmDTaskShortfall = smmDTGarboShortfallPrefix() + stopAt;
+	if (finished && smmDTGarboDone() && smmDTAdventuresNow() > stopAt && smmDTSpendDownClean())
+		smmDTaskShortfall = (smmDTFinishCutByLastCall ? smmDTGarboCutoffPrefix() : smmDTGarboShortfallPrefix()) + stopAt;
 }
 
 // Called only on a successful spend-down, before diet resumes and can drink.
 // DONE leaves diet.finish's BEGIN open for interruption recovery.
 void smmDTReconcileGarboFinal(int stopAt) {
 	string error = smmDGet("_smm.daily.error.garbo.final");
-	string prefix = smmDTGarboShortfallPrefix();
+	string prefix = error.starts_with(smmDTGarboCutoffPrefix()) ? smmDTGarboCutoffPrefix() : smmDTGarboShortfallPrefix();
 	if (!error.starts_with(prefix) || smmDTGarboFinalFailedToday() || smmDGet("_smm.daily.done.garbo.final") != "") return;
 	string original = error.substring(prefix.length());
 	if (!original.is_integer() || !smmDTGarboFinalCompletion(smmDTAdventuresNow(), min(stopAt, original.to_int()),
@@ -1631,6 +1638,18 @@ void smmDTReconcileGarboFinal(int stopAt) {
 	smmDCheckpoint("garbo.final", "DONE", "diet.finish spent down sober to " + smmDTAdventuresNow()
 		+ " adventures (original stop " + original + ", finish stop " + stopAt + ")",
 		smmDGet("_smm.daily.tries.garbo.final").to_int(), true, false, smmDMuseumTurnsUsed(), "");
+}
+
+// #795: capture the sober remainder before the last-call command. Only its
+// matching successful nightcap may commit this outcome, never a later resume.
+string smmDTLastCallRemainder(int stopAt) {
+	string error = smmDGet("_smm.daily.error.garbo.final");
+	string prefix = smmDTGarboCutoffPrefix();
+	if (!error.starts_with(prefix) || !smmDTGarboDone() || !smmDTSpendDownClean()) return "";
+	string original = error.substring(prefix.length());
+	if (!original.is_integer() || smmDTAdventuresNow() <= stopAt) return "";
+	return "diet.finish accepted last call with " + smmDTAdventuresNow() + " adventures held (original stop "
+		+ original + ", finish stop " + stopAt + ")";
 }
 
 string smmDTParseFinishStatus(string raw, string expectedToken) {
@@ -1699,6 +1718,7 @@ void smmDTDietFinish() {
 	// once the Crimbo grid has found nothing, later passes plan with the single value
 	boolean plain = false;
 	boolean lastCall = false;  // plan 2.7: asked once more after last call
+	string remainder = "";
 	while (true) {
 		string tok = smmDEpoch() + "|" + now_to_int() + "|" + spendDowns;
 		smmDSet("_smm.diet.finishToken", tok);
@@ -1721,6 +1741,11 @@ void smmDTDietFinish() {
 		if (status == "ok") {
 			if (smmDTOverdrunk()) {
 				smmPricegunMarkFinishTerminal();
+				if (lastCall && remainder != "" && smmDTFinishClear() && !smmDTGarboFinalFailedToday()
+						&& smmDGet("_smm.daily.done.garbo.final") == "" && smmDJournalOpenTask() == "diet.finish"
+						&& smmDGet("_smm.daily.error.garbo.final").starts_with(smmDTGarboCutoffPrefix()))
+					smmDCheckpoint("garbo.final", "DONE", remainder, smmDGet("_smm.daily.tries.garbo.final").to_int(),
+						true, false, smmDMuseumTurnsUsed(), "");
 				return;
 			}
 			smmDTaskProblem = "diet.finish reported ok without overdrinking";
@@ -1750,6 +1775,7 @@ void smmDTDietFinish() {
 		}
 		// the engine's turn gate, which garbo.final passed and this task does not go through
 		if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) {
+			if (smmDLastCallOn()) remainder = smmDTLastCallRemainder(stopAt);
 			if (smmDTLastCallInstead("finish wants garbo down to " + stopAt + ", but rollover is too close with " + smmDTAdventuresNow() + " adventures held")) { lastCall = true; continue; }
 			return;
 		}
@@ -1811,6 +1837,7 @@ void smmDTDietFinish() {
 		// decides. A full count that left turns over (adventures gained) spends down again.
 		if ((!finGarboRan || smmDTFinishCutByLastCall) && smmDTAdventuresNow() > stopAt) {
 			if (smmDTFinishShortfallEnds(smmDTAdventuresNow() - stopAt)) return;
+			if (smmDTFinishCutByLastCall && (finGarboRan || smmDTFinishNoTime)) remainder = smmDTLastCallRemainder(stopAt);
 			lastCall = true;
 			continue;
 		}

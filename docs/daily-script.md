@@ -2625,6 +2625,14 @@ This adds no turns or calls. A skip, interrupted worker, rollover stop,
 or nightcap alone cannot supply that evidence. A restart replays DONE and
 still recovers an interrupted `diet.finish` separately.
 
+**When last call limits both passes (#795).** If the final worker completed
+its time-limited count cleanly and the finish also runs out of time, the
+finish records how many adventures it held sober and both stop points.
+Only a confirmed last-call nightcap writes DONE with that remainder.
+This records a deliberate cutoff without claiming those turns were spent.
+A failed worker, an interrupted nightcap or a disabled last call leaves
+the shortfall open. Resuming the close replays the decision without farming.
+
 **(c) After last call or a failed `garbo.final`.** `diet.finish` drinks the
 nightcap at or under the stop point, or through the last-call finish
 (`crimboLastCallNightcap`), which since #542 always drinks it. Turns
