@@ -3336,29 +3336,95 @@ int timeSpinnerFightMPGoal(int sauceCost, int healMP, int maxMP) {
 	return goal < kTimeSpinnerMinCasts * sauceCost ? -1 : goal;
 }
 
+// Minimum max MP needed for a Way Back in Time fight (15 Saucestorms + heal).
+int timeSpinnerWayBackMinMaxMP(int sauceCost, int healMP) {
+	return kTimeSpinnerMinCasts * max(1, sauceCost) + max(0, healMP);
+}
+
+// Bounded low-stat maximizer string for Krakrox (#793): prefers flat +MP over
+// +mys and caps MP score at minMaxMP so Krakrox's stats stay minimal while
+// never failing maximize() if the target is genuinely unreachable.
+string timeSpinnerWayBackMaxString(int minMaxMP, int mpWeight) {
+	return "-mys, -mus, -mox, -ml, " + max(1, mpWeight) + " mp, " + max(1, minMaxMP) + " max, -equip wristwatch of the white knight";
+}
+
+string timeSpinnerWayBackMaxString(int minMaxMP) {
+	return timeSpinnerWayBackMaxString(minMaxMP, 5);
+}
+
+string smmTimeSpinnerSkipReason;
+int smmTimeSpinnerSkipMaxMP;
+
+// Offline test seam for Time-Spinner Way Back in Time (#793).
+boolean smmTimeSpinnerTestMode;
+int smmTimeSpinnerTestMaxMP;
+int smmTimeSpinnerTestMP;
+int smmTimeSpinnerTestHP;
+int smmTimeSpinnerTestMaxHP;
+int smmTimeSpinnerTestSauceCost;
+int smmTimeSpinnerTestHealMP;
+boolean smmTimeSpinnerTestHasCocoon;
+string smmTimeSpinnerTestDressAction;
+string smmTimeSpinnerTestOwnedMPAction;
+string smmTimeSpinnerTestPrepareAction;
+string smmTimeSpinnerTestFightAction;
+
 int timeSpinnerHealMP() {
+	if (smmTimeSpinnerTestMode) return smmTimeSpinnerTestHasCocoon ? smmTimeSpinnerTestHealMP : 0;
 	return have_skill($skill[Cannelloni Cocoon]) ? mp_cost($skill[Cannelloni Cocoon]) : 0;
 }
 
 boolean timeSpinnerFightReady(monster foe) {
-	int healMP = (smmDailyMonsterScales(foe) || my_hp() <= kSmmDailyCcsHpAbortCap + 50) && my_hp() < my_maxhp() ? timeSpinnerHealMP() : 0;
-	int goal = timeSpinnerFightMPGoal(mp_cost($skill[Saucestorm]), healMP, my_maxmp());
+	smmTimeSpinnerSkipReason = "";
+	smmTimeSpinnerSkipMaxMP = 0;
+	int curHP = smmTimeSpinnerTestMode ? smmTimeSpinnerTestHP : my_hp();
+	int maxHP = smmTimeSpinnerTestMode ? smmTimeSpinnerTestMaxHP : my_maxhp();
+	int maxMP = smmTimeSpinnerTestMode ? smmTimeSpinnerTestMaxMP : my_maxmp();
+	int sauceCost = smmTimeSpinnerTestMode ? smmTimeSpinnerTestSauceCost : mp_cost($skill[Saucestorm]);
+	int healMP = (smmDailyMonsterScales(foe) || curHP <= kSmmDailyCcsHpAbortCap + 50) && curHP < maxHP ? timeSpinnerHealMP() : 0;
+	int goal = timeSpinnerFightMPGoal(sauceCost, healMP, maxMP);
 	if (goal < 0) {
-		print("Time-Spinner: this outfit holds only " + my_maxmp() + " MP, too little for a fight; skipping the fights left", "orange");
+		smmTimeSpinnerSkipReason = "low_capacity";
+		smmTimeSpinnerSkipMaxMP = maxMP;
+		print("Time-Spinner: this outfit holds only " + maxMP + " MP, too little for a fight; skipping the fights left", "orange");
 		return false;
 	}
 	// smmDOwnedMP (smmDailyGate.ash) never aborts: on a shortfall it prints
 	// "owned MP restorers reached N of M MP" and returns, so the skips below run.
 	// The 2026-12-16 stops came from the assert this replaced.
-	smmDOwnedMP(goal + healMP);
-	if (my_mp() < goal) {
-		print("Time-Spinner: owned MP restorers reached " + my_mp() + " of " + goal + " MP; skipping the fights left", "orange");
+	if (smmTimeSpinnerTestMode && smmTimeSpinnerTestOwnedMPAction != "") {
+		string act = smmTimeSpinnerTestOwnedMPAction;
+		call void act(goal + healMP);
+	} else {
+		smmDOwnedMP(goal + healMP);
+	}
+	int curMP = smmTimeSpinnerTestMode ? smmTimeSpinnerTestMP : my_mp();
+	if (curMP < goal) {
+		smmTimeSpinnerSkipReason = "low_mp";
+		smmTimeSpinnerSkipMaxMP = maxMP;
+		print("Time-Spinner: owned MP restorers reached " + curMP + " of " + goal + " MP; skipping the fights left", "orange");
 		return false;
 	}
-	smmDPrepareMonster(foe);
-	if (my_mp() < goal) smmDOwnedMP(goal);
-	if (my_mp() < goal) {
-		print("Time-Spinner: " + my_mp() + " MP after healing, " + goal + " needed; skipping the fights left", "orange");
+	if (smmTimeSpinnerTestMode && smmTimeSpinnerTestPrepareAction != "") {
+		string act = smmTimeSpinnerTestPrepareAction;
+		call void act(foe);
+	} else {
+		smmDPrepareMonster(foe);
+	}
+	curMP = smmTimeSpinnerTestMode ? smmTimeSpinnerTestMP : my_mp();
+	if (curMP < goal) {
+		if (smmTimeSpinnerTestMode && smmTimeSpinnerTestOwnedMPAction != "") {
+			string act = smmTimeSpinnerTestOwnedMPAction;
+			call void act(goal);
+		} else {
+			smmDOwnedMP(goal);
+		}
+		curMP = smmTimeSpinnerTestMode ? smmTimeSpinnerTestMP : my_mp();
+	}
+	if (curMP < goal) {
+		smmTimeSpinnerSkipReason = "low_mp_after_heal";
+		smmTimeSpinnerSkipMaxMP = maxMP;
+		print("Time-Spinner: " + curMP + " MP after healing, " + goal + " needed; skipping the fights left", "orange");
 		return false;
 	}
 	return true;
@@ -3366,31 +3432,61 @@ boolean timeSpinnerFightReady(monster foe) {
 
 void burnTimeSpinnerWayBackInTime() {
 	print("burn_timespinner_fights", "green");
-	setDefaultMood();
+	smmTimeSpinnerSkipReason = "";
+	smmTimeSpinnerSkipMaxMP = 0;
+	if (!smmTimeSpinnerTestMode) setDefaultMood();
 
-	if (to_int(get_property("_timeSpinnerMinutesUsed")) >= 10) return;
+	int usedNow = (smmTimeSpinnerTestMode ? smmDGet("_timeSpinnerMinutesUsed") : get_property("_timeSpinnerMinutesUsed")).to_int();
+	if (usedNow >= 10) return;
 
 	// lower stats for Krakrox!!
-	cli_execute("mcd 0");
-	cli_execute("uneffect ode");
-	buffIfNeededWithUneffect($skill[Jackasses' Symphony of Destruction], 11);
+	if (!smmTimeSpinnerTestMode) {
+		cli_execute("mcd 0");
+		cli_execute("uneffect ode");
+		buffIfNeededWithUneffect($skill[Jackasses' Symphony of Destruction], 11);
+	}
+	int sauceCost = max(6, smmTimeSpinnerTestMode ? smmTimeSpinnerTestSauceCost : mp_cost($skill[Saucestorm]));
+	int healMP = max(timeSpinnerHealMP(), (smmTimeSpinnerTestMode ? smmTimeSpinnerTestHasCocoon : have_skill($skill[Cannelloni Cocoon])) ? 20 : 0);
 	// Spend MP above the fight's need now: the low-stat outfit's small max MP
-	// would throw the rest away. (The outfit keeps mp at 0.1: a bigger weight
-	// would outweigh -mys and raise Krakrox's stats.)
+	// would throw the rest away.
 	// Base costs: -MP cost gear worn now may come off in the fight outfit.
-	burnMP(-(kTimeSpinnerFightCasts * max(6, mp_cost($skill[Saucestorm])) + max(timeSpinnerHealMP(), have_skill($skill[Cannelloni Cocoon]) ? 20 : 0)));
+	if (!smmTimeSpinnerTestMode) burnMP(-(kTimeSpinnerFightCasts * sauceCost + healMP));
 
-	clearAutomateDressup();
-	dressup($location[none], "0.1 hp", "default", "-mys, -mus, -mox, -ml, 0.1 mp, -equip wristwatch of the white knight");
+	int minNeed = timeSpinnerWayBackMinMaxMP(sauceCost, healMP);
+	if (!smmTimeSpinnerTestMode) clearAutomateDressup();
+	string baseMax = timeSpinnerWayBackMaxString(minNeed);
+	if (smmTimeSpinnerTestMode && smmTimeSpinnerTestDressAction != "") {
+		string act = smmTimeSpinnerTestDressAction;
+		call void act(baseMax);
+	} else {
+		dressup($location[none], "0.1 hp", "default", baseMax);
+	}
+	int maxMP = smmTimeSpinnerTestMode ? smmTimeSpinnerTestMaxMP : my_maxmp();
+	if (maxMP < minNeed) {
+		print("Time-Spinner: low-stat outfit reached only " + maxMP + " of " + minNeed + " max MP; escalating MP weight", "orange");
+		string escalatedMax = timeSpinnerWayBackMaxString(minNeed, 15);
+		if (smmTimeSpinnerTestMode && smmTimeSpinnerTestDressAction != "") {
+			string act = smmTimeSpinnerTestDressAction;
+			call void act(escalatedMax);
+		} else {
+			dressup($location[none], "0.1 hp", "default", escalatedMax);
+		}
+	}
 
-	int fights = timeSpinnerWayBackFightsLeft(to_int(get_property("_timeSpinnerMinutesUsed")));
+	int fights = timeSpinnerWayBackFightsLeft(usedNow);
 	for i from 1 to fights {
-			if (timeSpinnerWayBackFightsLeft(to_int(get_property("_timeSpinnerMinutesUsed"))) <= 0) break;
+			int used = (smmTimeSpinnerTestMode ? smmDGet("_timeSpinnerMinutesUsed") : get_property("_timeSpinnerMinutesUsed")).to_int();
+			if (timeSpinnerWayBackFightsLeft(used) <= 0) break;
 			if (!smmGateMay("time.minutes", 1, "a Way Back in Time fight")) break; // 1 minute; a recent-fight replay is the one that costs 3
-			smmDRequestDebuffCleanup();
+			if (!smmTimeSpinnerTestMode) smmDRequestDebuffCleanup();
 			if (!timeSpinnerFightReady($monster[Krakrox the Barbarian])) break;
-			visit_url("/inv_use.php?which=3&pwd&whichitem=9104&ajax=1", true, false);
-			run_choice(3);
+			if (smmTimeSpinnerTestMode && smmTimeSpinnerTestFightAction != "") {
+				string act = smmTimeSpinnerTestFightAction;
+				call void act();
+			} else {
+				visit_url("/inv_use.php?which=3&pwd&whichitem=9104&ajax=1", true, false);
+				run_choice(3);
+			}
 		}
 }
 
@@ -3495,8 +3591,11 @@ void burnTimeSpinnerRecentFights() {
 
 
 void burn_timespinner() {
-	if (to_int(get_property("_timeSpinnerMinutesUsed")) >= 10) return;
-	burnTimeSpinnerRecentFights();
+	smmTimeSpinnerSkipReason = "";
+	smmTimeSpinnerSkipMaxMP = 0;
+	int used = (smmTimeSpinnerTestMode ? smmDGet("_timeSpinnerMinutesUsed") : get_property("_timeSpinnerMinutesUsed")).to_int();
+	if (used >= 10) return;
+	if (!smmTimeSpinnerTestMode) burnTimeSpinnerRecentFights();
 	burnTimeSpinnerWayBackInTime();
 }
 
@@ -9263,7 +9362,8 @@ boolean smmGoodNightShouldDressRollover(int round, boolean inChoice) {
 // Every rollover dress-up records its result here, so smmdaily's goodnight task can tell whether
 // the last one of the night succeeded (#417).
 boolean smmGoodNightRecordDress(boolean dressed) {
-	set_property(kSmmGoodNightDressedKey, dressed.to_string());
+	if (smmDTestMode) smmDSet(kSmmGoodNightDressedKey, dressed.to_string());
+	else set_property(kSmmGoodNightDressedKey, dressed.to_string());
 	return dressed;
 }
 
