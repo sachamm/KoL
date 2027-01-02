@@ -29,7 +29,7 @@ An item can be had for Meat when it is tradeable, sold by an NPC store, or made 
 
 Shops and recipes come from the conversion graph in `smmValue.ash`, the same model the other scripts price items with. It reads Mafia's own coinmaster, shop-row, recipe and NPC-store data, so the answer does not depend on which recipes the current character can make.
 
-The register lists an unbuyable item when a source is known, or when you already hold a copy.
+The register lists a permanent (non-expiring) displayable unbuyable item when a source is known, or when you already hold a copy. All expiring items — quest items, `Lasts Until Rollover` items, and `perishable` items — are excluded from Museum / Display Case consideration (Sacha, 2027-01-02; `smmMuseumDisplayable`).
 
 | Acquisition | Meaning |
 |---|---|

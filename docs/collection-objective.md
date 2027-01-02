@@ -1,6 +1,8 @@
 # Standing automation objective: Museum collections
 
-The primary objective is **rank #1 for every displayable item in the Museum**, with **top ten accepted as an intermediate result**. Rankings measure copies actually in the Display Case. Inventory, closet, storage, shop listings, learned familiars, tattoos and buffs do not themselves improve that rank.
+The primary objective is **rank #1 for every permanent displayable item in the Museum**, with **top ten accepted as an intermediate result**. Rankings measure copies actually in the Display Case. Inventory, closet, storage, shop listings, learned familiars, tattoos and buffs do not themselves improve that rank.
+
+**Expiring items excluded (Sacha, 2027-01-02):** All expiring items — including quest items (`it.quest`), rollover-expiring items (`Lasts Until Rollover`), and `perishable` items (`"perishable"` attribute) — are excluded from Museum / Display Case consideration across `smmMuseumPolicy.ash`, `smmSpend.ash`, `smmTargets.ash`, `dc.ash`, `event.museum`, and Crimbo close automation (`smmMuseumDisplayable`).
 
 Meat is purchasing power for this objective. An action can be productive by generating cash to buy missing collection items, acquiring missing copies directly, or providing an earning improvement whose future collection return covers its opportunity cost. Maximum daily Meat and exhausting daily charges are not independent win conditions.
 

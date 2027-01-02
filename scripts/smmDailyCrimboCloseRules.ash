@@ -199,6 +199,107 @@ string smmDCCTopUpLineFrom(string name, int strongest, SmmDCCTopUp u, boolean ac
 		+ (u.shortBy > 0 ? "; short " + u.shortBy : "");
 }
 
+// Two-pass cheapest-first closing planner (#824): every non-expiring Crimbo
+// 2026 Top-10 gap is funded cheapest-first (Pass 1) before any #1 top-up
+// (Pass 2, also cheapest-first).
+record SmmDCCTopUpPlanItem {
+	string name;
+	boolean toTen; // true = Pass 1 (Top-10 gap); false = Pass 2 (#1 gap)
+	int target;
+	int need;
+	int unitCost;
+	int estCost;
+};
+
+int smmDCCTopUpCostFrom(int need, int unitCost) {
+	int n = max(0, need);
+	int c = max(0, unitCost);
+	if (n == 0 || c == 0) return 0;
+	if (n > 2000000000 / c) return 2000000000;
+	return n * c;
+}
+
+int smmDCCBestUnitCostFrom(int mallPrice, int mallCap, int gemCount, int gemUnitCost, boolean canCraft) {
+	int mallUnit = 0;
+	if (mallPrice > 0) {
+		if (mallCap <= 0 || mallPrice <= mallCap) mallUnit = mallPrice;
+	} else if (mallCap > 0) {
+		mallUnit = mallCap;
+	}
+	int craftUnit = (canCraft && gemCount > 0 && gemUnitCost > 0) ? smmDCCTopUpCostFrom(gemCount, gemUnitCost) : 0;
+	if (craftUnit > 0 && mallCap > 0 && craftUnit >= mallCap && mallUnit == 0) craftUnit = 0;
+	if (craftUnit > 0 && mallUnit > 0) return min(craftUnit, mallUnit);
+	return craftUnit > 0 ? craftUnit : mallUnit;
+}
+
+boolean smmDCCCraftFromBoughtGemsFrom(boolean storeCanCraft, int gemCount, int gemLimit, int itemMall, int limitEach) {
+	if (!storeCanCraft || gemCount <= 0 || gemLimit <= 0) return false;
+	int craftCost = smmDCCTopUpCostFrom(gemCount, gemLimit);
+	if (craftCost <= 0) return false;
+	if (limitEach <= 0) return true;
+	boolean mallBuyable = itemMall > 0 && itemMall <= limitEach;
+	return craftCost < (mallBuyable ? itemMall : limitEach);
+}
+
+SmmDCCTopUpPlanItem [int] smmDCCTopUpOrderFrom(SmmDCCTopUpPlanItem [int] items) {
+	SmmDCCTopUpPlanItem [int] ten;
+	SmmDCCTopUpPlanItem [int] first;
+	foreach i, raw in items {
+		if (raw.need <= 0 || raw.unitCost <= 0) continue;
+		SmmDCCTopUpPlanItem copy;
+		copy.name = raw.name;
+		copy.toTen = raw.toTen;
+		copy.target = raw.target;
+		copy.need = raw.need;
+		copy.unitCost = raw.unitCost;
+		copy.estCost = smmDCCTopUpCostFrom(raw.need, raw.unitCost);
+		if (copy.toTen) ten[count(ten)] = copy;
+		else first[count(first)] = copy;
+	}
+	sort ten by value.name.to_lower_case();
+	sort ten by value.estCost;
+	sort first by value.name.to_lower_case();
+	sort first by value.estCost;
+	SmmDCCTopUpPlanItem [int] ordered;
+	foreach i, row in ten ordered[count(ordered)] = row;
+	foreach i, row in first ordered[count(ordered)] = row;
+	return ordered;
+}
+
+// Pure craft-vs-mall comparison for A Demonic Store rows (including D3 10,000-gem
+// sinners & Hellish tattoo, 1,000-gem grimoires, and 1/10/100-gem store rows).
+record SmmDCCCraftChoice {
+	boolean craft;
+	int gemsToBuy;
+	int estTotalCost;
+	int estCashCost;
+};
+
+SmmDCCCraftChoice smmDCCCraftChoiceFrom(boolean storeOpen, boolean sellsRow, int gemCount, int spareGems,
+		int gemOppCost, int gemBuyLimit, int mallPrice, int mallLimit, int ceiling, int cashAboveReserve) {
+	SmmDCCCraftChoice c;
+	// Ceiling <= 0 means "never buy/craft" (D3 default 0 rule).
+	if (!storeOpen || !sellsRow || gemCount <= 0 || ceiling <= 0) return c;
+	int useSpare = min(gemCount, max(0, spareGems));
+	int buyGems = gemCount - useSpare;
+	if (buyGems > 0 && gemBuyLimit <= 0) return c;
+	int unitGemVal = max(max(0, gemOppCost), max(0, gemBuyLimit));
+	if (unitGemVal <= 0) return c;
+	int totalCost = smmDCCTopUpCostFrom(useSpare, max(1, gemOppCost > 0 ? gemOppCost : gemBuyLimit))
+		+ smmDCCTopUpCostFrom(buyGems, gemBuyLimit);
+	int cashCost = smmDCCTopUpCostFrom(buyGems, gemBuyLimit);
+	if (totalCost > ceiling) return c;
+	if (cashCost > max(0, cashAboveReserve)) return c;
+	boolean mallViable = mallPrice > 0 && mallLimit > 0 && mallPrice <= mallLimit && mallPrice <= ceiling;
+	if (!mallViable || totalCost < mallPrice) {
+		c.craft = true;
+		c.gemsToBuy = buyGems;
+		c.estTotalCost = totalCost;
+		c.estCashCost = cashCost;
+	}
+	return c;
+}
+
 // ---------------------------------------------------------------------------
 // "Nothing unconverted after Jan 3"
 

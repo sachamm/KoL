@@ -399,8 +399,8 @@ void main() {
 		foreach i, nm in split_string("double-ended trumpet,d3-99,gift-wrapping scissors,demon cuticle,infernal shaker,encoded tattoo,Hellish tattoo,flame-broiled sinner,sizzling soul shackles", ",") {
 			check(smmSpendCrimboSellBlockedFrom(nm), nm + " is blocked from portfolio selling");
 		}
-		check(smmSpendHeldKeepFrom("demon cuticle") && smmSpendHeldKeepFrom("infernal shaker") && smmSpendHeldKeepFrom("d3-99"),
-			"demon cuticle, infernal shaker, and d3-99 are held-keep");
+		check(!smmSpendHeldKeepFrom("demon cuticle") && smmSpendHeldKeepFrom("infernal shaker") && smmSpendHeldKeepFrom("d3-99"),
+			"infernal shaker and d3-99 remain held-keep while demon cuticle (#824) is unblocked for DC deposit");
 		foreach i, nm in split_string("gift-wrapping scissors,encoded tattoo,Hellish tattoo,lard-bound sinner,greasy soul shackles", ",") {
 			check(handSold contains nm, nm + " is in smmDCHandSold()");
 			item catIt = smmDCItem(nm);
@@ -564,6 +564,64 @@ void main() {
 				"prior-epoch eventMuseumChecked is ignored after rollover: got " + fxRefreshCalls);
 		}
 		smmDCCTestRefreshFetch = "";
+
+		// --- #824: two-pass cheapest-first planner, raised budget, all 5 store tiers, D3 craft vs mall ---
+		check(smmDSettings["crimboCloseTopUpMeat"].fallback == "25000000", "crimboCloseTopUpMeat default raised to 25,000,000");
+		check(smmSpendClosingBuyQtyFrom(10, 500000, 3000000, 120000000, 100000000) == 6, "closing buy caps at maxSpend / limit");
+		check(smmSpendClosingBuyQtyFrom(10, 500000, 50000000, 101200000, 100000000) == 2, "closing buy respects liquid Meat above reserve");
+		check(smmSpendClosingBuyQtyFrom(10, 500000, 400000, 200000000, 100000000) == 0, "closing buy returns 0 when maxSpend < limit");
+		check(smmDCCRowGem("torment jacks") == "Hell diamond" && smmDCCRowGemCount("torment jacks") == 1, "1-gem row mapped");
+		check(smmDCCRowGem("chicken vapor") == "Hell ruby" && smmDCCRowGemCount("chicken vapor") == 10, "10-gem row mapped");
+		check(smmDCCRowGem("familiar shackle") == "Hell diamond" && smmDCCRowGemCount("familiar shackle") == 100, "100-gem row mapped");
+		check(smmDCCRowGem("Grimoire of Sloth") == "Hell emerald" && smmDCCRowGemCount("Grimoire of Sloth") == 1000, "1,000-gem row mapped");
+		check(smmDCCRowGem("Hellish tattoo") == "Hell diamond" && smmDCCRowGemCount("Hellish tattoo") == 10000, "10,000-gem tattoo mapped");
+		check(smmDCCRowGem("lard-bound sinner") == "Hell amethyst" && smmDCCRowGemCount("lard-bound sinner") == 10000, "10,000-gem sinner mapped");
+		check(smmDCCRowGem("shard of Helletite") == "" && smmDCCRowGemCount("shard of Helletite") == 0, "shard of Helletite / ROW1793 is never mapped as a store row");
+		check(smmDCCTopUpCostFrom(100000, 50000) == 2000000000, "top-up cost clamps safely without 32-bit overflow");
+		check(smmDCCBestUnitCostFrom(1500000, 1600000, 100, 210, true) == 21000, "best unit cost prefers cheaper 100-gem craft over Mall");
+		check(smmDCCBestUnitCostFrom(1000, 1200, 10, 500, true) == 1000, "best unit cost prefers cheaper Mall over 10-gem craft");
+		check(smmDCCBestUnitCostFrom(2000000, 1500000, 0, 0, false) == 0, "best unit cost treats over-cap Mall price as not buyable (0)");
+		check(!smmDCCCraftFromBoughtGemsFrom(true, 10000, 500, 1200000, 1000000), "over-cap Mall listing does not allow crafting from gems above item cap (5M vs 1M)");
+		check(smmDCCCraftFromBoughtGemsFrom(true, 1000, 500, 1200000, 1000000), "over-cap Mall listing allows crafting from gems below item cap (500k vs 1M)");
+		check(smmDCCCraftFromBoughtGemsFrom(true, 1000, 500, 900000, 1000000), "in-cap Mall listing prefers cheaper gem craft (500k vs 900k)");
+		check(!smmDCCCraftFromBoughtGemsFrom(true, 1000, 950, 900000, 1000000), "in-cap Mall listing skips costlier gem craft (950k vs 900k)");
+		check(closeSrc.contains_text("min(max(0, item_amount(it) - beforeAcquire), smmDCCDepositableNow(it, name))"),
+			"post-acquisition deposit reapplies smmDCCDepositableNow so unread grimoire copy #1 is preserved");
+		check(closeSrc.contains_text("boolean canCraftCheck = mode == \"act\" && p.finalOn && r.want > 0 && r.ceiling > 0")
+			&& closeSrc.contains_text("smmDCCCraftFromBoughtGemsFrom(storeCanCraft")
+			&& closeSrc.contains_text("boolean prevCacheOnly = smmMuseumSetCacheOnly(true);"),
+			"D3 crafting runs before r.buy<=0, top-up caps gem crafting, and smmDCCDecisionLines stays cache-only");
+
+		SmmDCCTopUpPlanItem [int] rawItems;
+		rawItems[0] = new SmmDCCTopUpPlanItem("Hell ruby", false, 90000, 50000, 500, 0);
+		rawItems[1] = new SmmDCCTopUpPlanItem("snow devil", true, 5, 4, 21000, 0);
+		rawItems[2] = new SmmDCCTopUpPlanItem("torment jacks", true, 100, 10, 200, 0);
+		rawItems[3] = new SmmDCCTopUpPlanItem("charred marionette", true, 5, 2, 1000, 0);
+		rawItems[4] = new SmmDCCTopUpPlanItem("deviled ham", false, 50, 5, 5000, 0);
+		SmmDCCTopUpPlanItem [int] ordItems = smmDCCTopUpOrderFrom(rawItems);
+		check(count(ordItems) == 5 && ordItems[0].name == "charred marionette" && ordItems[1].name == "torment jacks"
+			&& ordItems[2].name == "snow devil" && ordItems[3].name == "deviled ham" && ordItems[4].name == "Hell ruby",
+			"two-pass planner orders ALL Top-10 gaps cheapest-first (deterministic alphabetical tie-break) before ALL #1 gaps cheapest-first");
+
+		SmmDCCCraftChoice cc = smmDCCCraftChoiceFrom(true, true, 10000, 2000, 200, 220, 5000000, 5500000, 6000000, 10000000);
+		check(cc.craft && cc.gemsToBuy == 8000 && cc.estTotalCost == 2160000 && cc.estCashCost == 1760000,
+			"D3 craft choice picks 10,000-gem craft (2.16M) over 5M Mall price");
+		SmmDCCCraftChoice ccMall = smmDCCCraftChoiceFrom(true, true, 10000, 0, 600, 660, 5000000, 5500000, 6000000, 10000000);
+		check(!ccMall.craft, "D3 craft choice declines when 10,000-gem craft (6.6M) exceeds 5M Mall price");
+		SmmDCCCraftChoice ccNoCap = smmDCCCraftChoiceFrom(true, true, 10000, 0, 200, 0, 5000000, 5500000, 6000000, 10000000);
+		check(!ccNoCap.craft, "D3 craft choice fails closed when gem buy cap is missing");
+		SmmDCCCraftChoice ccZeroCeil = smmDCCCraftChoiceFrom(true, true, 10000, 10000, 200, 220, 5000000, 5500000, 0, 10000000);
+		check(!ccZeroCeil.craft, "D3 craft choice refuses ceiling == 0 even with 10,000 spare gems");
+
+		boolean sawShackle = false; boolean sawSweater = false; boolean sawTowerCap = false; boolean sawCuticle = false;
+		foreach i, nm in smmDCCTopUpNames() {
+			if (nm == "familiar shackle") sawShackle = true;
+			if (nm == "eye-crossing Crimbo sweater") sawSweater = true;
+			if (nm == "demonhorn cap") sawTowerCap = true;
+			if (nm == "demon cuticle") sawCuticle = true;
+		}
+		check(sawShackle && sawCuticle && !sawSweater && !sawTowerCap,
+			"smmDCCTopUpNames includes permanent Crimbo items (familiar shackle, demon cuticle) and excludes perishable sweater and held-keep tower cap");
 	} finally {
 		smmDCCTestLoggedIn = -1;
 		smmDCCTestStoreKnown = -1;

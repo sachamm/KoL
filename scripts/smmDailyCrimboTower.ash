@@ -304,6 +304,12 @@ boolean smmDGTBoughtFrom(string kept, string name) {
 	return false;
 }
 
+// Whether a guard tower fight should equip combat lover's locket (#824):
+// owned, equippable, known guard monster, and not yet in the locket.
+boolean smmDGTWantLocketFrom(boolean haveLocket, boolean canEquipLocket, boolean guardKnown, boolean inLocket) {
+	return haveLocket && canEquipLocket && guardKnown && !inLocket;
+}
+
 // ---------------------------------------------------------------------------
 // Everything that touches the game, in one place. Tests name a stand-in in
 // smmDGTTestIo (string op, string arg -> string); a live run never uses it.
@@ -356,6 +362,7 @@ string smmDGTPrep(string elem) {
 	string rested = get_property("timesRested");
 	smmDCLOutfitDone = "";
 	if (!smmDCLDress(elem)) return "the outfit for a " + elem + " room could not be put on";
+	if (smmDCLForceLocket && !have_equipped($item[combat lover's locket])) return "could not equip combat lover's locket";
 	if (!smmSpendMood()) return "the mood used a free rest";
 	int mpWanted = smmDCLMpWanted();
 	int target = smmDCLStartHpTarget(elem, my_maxhp(), smmDSettingInt("crimboHotMaxHp"), smmDSettingInt("crimboHotStartHp"), smmDSettingInt("crimboHpFloor"), true);
@@ -398,7 +405,20 @@ string smmDGTIo(string op, string arg) {
 			boolean outfitOk = outfit("checkpoint");
 			return (smmDCLRestoreFamiliar(smmDGTPrevFam, smmDGTPrevFamEq) && outfitOk).to_string();
 		}
-		case "prep": return smmDGTPrep(arg);
+		case "wantlocket": {
+			item locket = $item[combat lover's locket];
+			monster m = smmDGTMonster(arg);
+			boolean inLocket = m != $monster[none] && (get_locket_monsters() contains m);
+			return smmDGTWantLocketFrom(available_amount(locket) > 0, can_equip(locket), m != $monster[none], inLocket).to_string();
+		}
+		case "prep": {
+			if (arg.ends_with("|locket")) {
+				smmDCLForceLocket = true;
+				try { return smmDGTPrep(arg.substring(0, length(arg) - 7)); }
+				finally { smmDCLForceLocket = false; }
+			}
+			return smmDGTPrep(arg);
+		}
 		case "poi": {
 			string page = visit_url("crimbo26.php?action=poi&pos=" + arg, false);
 			smmDGTKeepPage(arg, "poi", page);
@@ -551,8 +571,22 @@ string smmDGTResolveFight(string pos) {
 string smmDGTFightOne(string task, SmmDGTTower t) {
 	string where = t.title + " at " + t.pos;
 	smmDSet(kSmmDGTTriedKey, smmDGTListAdd(smmDGet(kSmmDGTTriedKey), t.pos)); // never twice a day, whatever happens next
-	string why = smmDGTIo("prep", t.element);
-	if (why == "") why = smmDGTVerdict(t, smmDGTIo("maxhp").to_int(), true); // the whole rule, in the fight outfit: max HP and expected damage move with gear
+	string merged = smmDGTMergeMonstersFrom(kSmmDGTDefaultMonsters, smmDSetting("crimboTowerMonsters"));
+	string guardName = smmDGTGuardNameFrom(merged, t.title);
+	boolean wantLocket = guardName != "" && smmDGTIo("wantlocket", guardName) == "true";
+	string why = "";
+	if (wantLocket) {
+		why = smmDGTIo("prep", t.element + "|locket");
+		if (why == "") why = smmDGTVerdict(t, smmDGTIo("maxhp").to_int(), true);
+		if (why != "") {
+			smmDGTNote(task, "guard tower " + where + ": locket outfit did not pass (" + why + "); retrying without combat lover's locket");
+			why = smmDGTIo("prep", t.element);
+			if (why == "") why = smmDGTVerdict(t, smmDGTIo("maxhp").to_int(), true);
+		}
+	} else {
+		why = smmDGTIo("prep", t.element);
+		if (why == "") why = smmDGTVerdict(t, smmDGTIo("maxhp").to_int(), true); // the whole rule, in the fight outfit: max HP and expected damage move with gear
+	}
 	if (why != "") {
 		smmDGTAlert(task, "guard tower standing, not fought: " + where + ": " + why);
 		return "notready";

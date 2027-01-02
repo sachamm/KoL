@@ -10,6 +10,7 @@ import <smmUtils.ash>
 import <smmValue.ash>
 import <smmIotmItems.ash>
 import <smmTargetProgress.ash>
+import <smmMuseumPolicy.ash>
 
 record SmmTGDrop {
     monster mon;
@@ -320,7 +321,7 @@ SmmTGRank smmTGRank(item it) {
 // An item we would list: displayable, not obtainable with Meat, not ignored,
 // and either we know a source or we already hold a copy.
 boolean smmTGIsTarget(item it) {
-    if (it == $item[none] || !is_displayable(it)) return false;
+    if (!smmMuseumDisplayable(it)) return false;
     string kind = smmTGKind(it);
     if (kind == "buyable" || kind == "ignore") return false;
     if (kind == "unknown") return smmTGCase(it) + smmTGHeld(it) > 0;
@@ -430,7 +431,7 @@ string smmTGAllMeasured(item it) {
 void smmTGDayOpen(string epoch) {
     if (get_property(kSmmTGDayEpochKey) == epoch) return;
     SmmTGDay [item] day;
-    foreach it in $items[] if (is_displayable(it) && smmTGKind(it) == "repeatable") day[it].opening = smmTGCase(it) + smmTGHeld(it);
+    foreach it in $items[] if (smmMuseumDisplayable(it) && smmTGKind(it) == "repeatable") day[it].opening = smmTGCase(it) + smmTGHeld(it);
     if (!map_to_file(day, smmTGDayFile())) { print("targets: could not save the opening register counts; today's all-source rate is not logged", "orange"); return; }
     set_property(kSmmTGDayEpochKey, epoch);
     set_property("_smm.target.dayCounted", "false");

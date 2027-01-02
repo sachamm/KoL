@@ -1011,7 +1011,6 @@ int [string] smmDCPGemMuseumNeededNow() {
 	}
 	foreach name, gemName in smmDCHundredGemRows() {
 		if (!(spareLeft contains gemName)) continue;
-		if (name == "familiar shackle" && !smmDSettingBool("crimboFamiliarShackleSafe")) continue;
 		if (smmPXGemPendingBlocksItem(pending, name) || smmPXGemPendingBlocksItem(pending, gemName)) continue;
 		item it = smmDCItem(name);
 		item gem = smmDCItem(gemName);
@@ -1154,7 +1153,6 @@ SmmPXCompeteRow [int] smmDCPGemCompeteRowsNow(boolean reportOnly) {
 		out[count(out)] = row;
 	}
 	foreach name, gemName in smmDCHundredGemRows() {
-		if (name == "familiar shackle" && !smmDSettingBool("crimboFamiliarShackleSafe")) continue;
 		if (smmPXGemPendingBlocksItem(pending, name) || smmPXGemPendingBlocksItem(pending, gemName)) continue;
 		item it = smmDCItem(name);
 		item gem = smmDCItem(gemName);

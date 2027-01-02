@@ -660,7 +660,7 @@ ASH_TESTS=(
 	smmSausageGrinderTest smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
 	smmDailyCrimboTest smmDailyCrimboActionsTest smmDailyCrimboUpgradeTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyCrimboTailTest smmDailyCrimboWatchTest smmDailyCrimboYieldTest smmDailyOrderTest
 	smmDailyCrimboPickaxeTest smmPickaxeLedgerTest smmDailyCrimboTammyTest smmDailyCrimboTowerTest smmDailySafeFinishTest smmDailyStoreAfterLabTest
-	smmDailyCrimboCloseTest smmDailyEventMuseumTest smmLearnSkillsTest smmDailyEudoraTest smmDailyMuffinTest smmDailyFreeCraftsTest smmOwnershipTest smmGardenPlannerTest smmGardenLedgerTest smmDailyWorkshedTest smmDailyChoirTest smmWorkshedGoodsTest smmAsdonLoadTest smmLoopTest smmTimeSpinnerTest
+	smmDailyCrimboCloseTest smmDailyCrimboShardsTest smmDailyEventMuseumTest smmLearnSkillsTest smmDailyEudoraTest smmDailyMuffinTest smmDailyFreeCraftsTest smmOwnershipTest smmGardenPlannerTest smmGardenLedgerTest smmDailyWorkshedTest smmDailyChoirTest smmWorkshedGoodsTest smmAsdonLoadTest smmLoopTest smmTimeSpinnerTest
 )
 
 TEST_SHARDS="$MAX_JOBS"
@@ -1205,7 +1205,7 @@ else echo "skip: no node here, so tools/crimbo-replay.cjs was not tested (CI run
 # --- 4. no prompts in the new code -------------------------------------------
 
 NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmCraftLedger.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyEudora.ash $REPO/scripts/smmDailyMuffin.ash $REPO/scripts/smmDailyFreeCrafts.ash $REPO/scripts/smmCraftRecipes.ash $REPO/scripts/smmDailyWorkshed.ash $REPO/scripts/smmChoir.ash $REPO/scripts/smmDailyChoir.ash $REPO/scripts/smmChoirDrops.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyCrimboPiles.ash $REPO/scripts/smmDailyCrimboPickaxe.ash $REPO/scripts/smmDailyCrimboTammy.ash $REPO/scripts/smmDailyCrimboTower.ash $REPO/scripts/smmPickaxeLedger.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmSweepZones.ash $REPO/scripts/smmSweepChoice.ash $REPO/scripts/smmFaxWatch.ash $REPO/scripts/smmFaxChat.ash $REPO/scripts/smmHeartstone.ash $REPO/scripts/smmDailyCrimboClose.ash $REPO/scripts/smmDailyCrimboCloseRules.ash $REPO/scripts/smmDailyEventMuseum.ash"
-NEW="$NEW $REPO/scripts/smmDailyCrimboActions.ash"
+NEW="$NEW $REPO/scripts/smmDailyCrimboActions.ash $REPO/scripts/smmDailyCrimboShards.ash"
 # Timed fax questions use the same headless-safe helper as other dialogs.
 if grep -n "user_confirm\|user_prompt\|user_notify" $NEW; then fail "the engine must never prompt directly"
 else pass "no direct prompts in the smmDaily files"; fi

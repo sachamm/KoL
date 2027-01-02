@@ -172,8 +172,9 @@ void testWorkshedDefaults() {
  int garden = listedDefaults("all", "9187:cashew|10490:mushroom slab");
  // #515, #705: guard tower drops are held for inventory, not cased.
  int tower = listedDefaults("all", "12529:demonhorn cap|12534:double-ended trumpet|12535:d3-99");
- // #703: Dec 23-26 Crimbo items paused in full (12532 is untradeable, 12522 may be absent from r29564).
- string [int] dec23Names = { 12532: "demon cuticle", 12522: "infernal shaker", 12520: "encoded tattoo" };
+ // #703 / #824: Dec 23-26 Crimbo items paused in full (12532 demon cuticle unpaused #824 so it deposits into DC).
+ check(smmMuseumPauseDefault(12532) == "", "demon cuticle (12532) is unpaused by default (#824)");
+ string [int] dec23Names = { 12522: "infernal shaker", 12520: "encoded tattoo" };
  int dec23 = 0;
  foreach id, wantName in dec23Names {
   check(smmMuseumPauseDefault(id) == "all", "item " + id + " (" + wantName + ") defaults to pause all");
@@ -188,6 +189,23 @@ void testWorkshedDefaults() {
   dec23 += 1;
  }
  check(count(kSmmMuseumPauseDefaults) == buy + sell + top + rose + garden + tower + dec23 + 1, "nothing but the lists and the Apron meal kit is paused by default, got " + count(kSmmMuseumPauseDefaults));
+ // #824: expiring items (quest, Lasts Until Rollover, perishable) are excluded from Museum consideration.
+ string [int] noAttrs;
+ string [int] perishableAttrs = { 0: "perishable" };
+ check(smmMuseumItemExpiringFrom(true, false, noAttrs), "quest flag marks item expiring");
+ check(smmMuseumItemExpiringFrom(false, true, noAttrs), "Lasts Until Rollover marks item expiring");
+ check(smmMuseumItemExpiringFrom(false, false, perishableAttrs), "perishable attribute marks item expiring");
+ check(!smmMuseumItemExpiringFrom(false, false, noAttrs), "ordinary permanent item is not expiring");
+ check(smmMuseumDisplayable($item[seal tooth]), "seal tooth is permanent and displayable");
+ check(!smmMuseumDisplayable($item[none]), "$item[none] is not displayable");
+ item rolloverExpiring = "burning paper hat".to_item();
+ if (rolloverExpiring != $item[none]) check(smmMuseumItemExpiring(rolloverExpiring) && !smmMuseumDisplayable(rolloverExpiring), "Lasts Until Rollover item excluded from Museum: " + rolloverExpiring);
+ item perishableCrimbo = to_item(12465);
+ if (perishableCrimbo != $item[none]) check(smmMuseumItemExpiring(perishableCrimbo) && !smmMuseumDisplayable(perishableCrimbo), "perishable Crimbo item 12465 excluded from Museum: " + perishableCrimbo);
+ item sweater = "eye-crossing Crimbo sweater".to_item();
+ if (sweater != $item[none]) check(smmMuseumItemExpiring(sweater) && !smmMuseumDisplayable(sweater), "perishable eye-crossing Crimbo sweater excluded from Museum");
+ item cuticle = to_item(12532);
+ if (cuticle != $item[none]) check(!smmMuseumItemExpiring(cuticle) && smmMuseumDisplayable(cuticle), "demon cuticle (12532) is permanent and Museum-displayable");
  check(smmMuseumPauseDefault(kSmmMuseumApronKit) == "buy", "the Apron meal kit keeps its own default");
  // What section 6.2 leaves to the spending step.
  foreach it in $items[Breathitin, groggles, tankard of spiced Goldschlepper, star pop, vinyl ore, chili powder cutlass, frozen tofu pop, anti-creep cream,

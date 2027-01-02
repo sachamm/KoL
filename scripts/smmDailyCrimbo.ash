@@ -347,8 +347,8 @@ int smmDCAdditionalRubiesNeededFrom(int invAmount, int signedMuseumSpare, int ge
 int smmDCAdditionalRubiesNeededNow(item ruby) {
 	if (ruby == $item[none]) return kSmmDCRubiesPerVapor;
 	if (smmPXGemPendingBlocksItem(smmDGet(kSmmPXGemPendingKey), "Hell ruby")) return 1000000;
-	if (smmMuseumEnabled() && is_displayable(ruby) && !smmMuseumGoal(ruby).known) return 1000000;
-	int signedMuseumSpare = smmMuseumEnabled() && is_displayable(ruby)
+	if (smmMuseumEnabled() && smmMuseumDisplayable(ruby) && !smmMuseumGoal(ruby).known) return 1000000;
+	int signedMuseumSpare = smmMuseumEnabled() && smmMuseumDisplayable(ruby)
 		? (smmMuseumOwnedCopies(ruby) - smmMuseumReservedCopies(ruby, false))
 		: smmMuseumOwnedCopies(ruby);
 	return smmDCAdditionalRubiesNeededFrom(item_amount(ruby), signedMuseumSpare, smmDCGemReserve());
@@ -1075,18 +1075,18 @@ item [int] smmDCEventMuseumItems() {
 	boolean [int] seen;
 	foreach i, name in smmDCItemNames() {
 		item it = smmDCItem(name);
-		if (it == $item[none] || !is_displayable(it) || (seen contains it.to_int())) continue;
+		if (!smmMuseumDisplayable(it) || (seen contains it.to_int())) continue;
 		seen[it.to_int()] = true;
 		out[count(out)] = it;
 	}
 	foreach i, name in smmDCAdventItemNames() {
 		item it = smmDCItem(name);
-		if (it == $item[none] || !is_displayable(it) || (seen contains it.to_int())) continue;
+		if (!smmMuseumDisplayable(it) || (seen contains it.to_int())) continue;
 		seen[it.to_int()] = true;
 		out[count(out)] = it;
 	}
 	foreach it in $items[] {
-		if (!smmSpendCrimboTinyPlasticFrom(it.name, it.to_int()) || !is_displayable(it)) continue;
+		if (!smmSpendCrimboTinyPlasticFrom(it.name, it.to_int()) || !smmMuseumDisplayable(it)) continue;
 		if (seen contains it.to_int()) continue;
 		seen[it.to_int()] = true;
 		out[count(out)] = it;
@@ -1213,7 +1213,7 @@ int smmDCCap(item it, boolean storeMade) {
 // Copies the Museum still needs held (case plus inventory short of the
 // target); 3 copies for an item with no ranking snapshot yet.
 int smmDCMuseumGap(item it) {
-	if (!smmMuseumEnabled() || !is_displayable(it)) return 0;
+	if (!smmMuseumEnabled() || !smmMuseumDisplayable(it)) return 0;
 	SmmMuseumGoal goal = smmMuseumGoal(it);
 	int target = goal.known ? goal.first : 3;
 	if (goal.known) return smmMuseumMissing(it, goal); // counts closet and storage copies too
@@ -1237,7 +1237,7 @@ int smmDCMakeWant(item it, string madeKey, int gemCount) {
 	// under crimboArbitrage the share is capped at 3.3's daily volume / 4 (fixed with the day's target)
 	int base = smmDCSArbitrageSalesFrom(smmDCCap(it, true), smmDCMarket(it).weekDailyVolume.to_int(), gemCount, smmDCArbitrageOn());
 	// with no Museum ranking yet nothing is spare to list, so make only the Museum's copies
-	boolean canList = !smmMuseumEnabled() || !is_displayable(it) || smmMuseumGoal(it).known;
+	boolean canList = !smmMuseumEnabled() || !smmMuseumDisplayable(it) || smmMuseumGoal(it).known;
 	int sales = canList ? max(0, base - waiting) : 0;
 	if (smmDGet(targetKey) == "") {
 		smmDSet(salesKey, sales.to_string());
@@ -1262,7 +1262,7 @@ int smmDCMakeWantPreview(item it, string madeKey, int gemCount) {
 	int madeSales = min(madeToday, max(0, smmDGet(madeSalesKey).to_int()));
 	int waiting = shop_amount(it) + max(0, min(item_amount(it), smmMuseumSpareCopies(it)));
 	int base = smmDCSArbitrageSalesFrom(smmDCCap(it, true), smmDCMarket(it).weekDailyVolume.to_int(), gemCount, smmDCArbitrageOn());
-	boolean canList = !smmMuseumEnabled() || !is_displayable(it) || smmMuseumGoal(it).known;
+	boolean canList = !smmMuseumEnabled() || !smmMuseumDisplayable(it) || smmMuseumGoal(it).known;
 	int sales = canList ? max(0, base - waiting) : 0;
 	int target = smmDGet(targetKey) != "" ? smmDGet(targetKey).to_int() : (max(0, smmDCMuseumGap(it)) + sales + madeToday);
 	int savedSales = smmDGet(targetKey) != "" ? max(0, smmDGet(salesKey).to_int()) : sales;
@@ -1394,7 +1394,7 @@ boolean smmDCSpareGem(item gem, float worth, string why, boolean mallGems) {
 	}
 	if (!mallGems || !smmSpendStarted()) return false;
 	// a bought gem must come out spare, not fill the Museum's reserve
-	if (smmMuseumEnabled() && is_displayable(gem)
+	if (smmMuseumEnabled() && smmMuseumDisplayable(gem)
 			&& (!smmMuseumGoal(gem).known || smmMuseumOwnedCopies(gem) + 1 <= smmMuseumReservedCopies(gem, false)))
 		return false;
 	float average = smmSpendAveragePrice(gem);
@@ -1478,10 +1478,10 @@ void smmDCShopRows(string task, boolean mallGems, string onlyGem) {
 	}
 	// Day 3 100-gem offhands: Museum gap first (argmin craft vs mall), then at
 	// most 1 unsold arbitrage copy (shop + spare inventory) using owned spare
-	// gems only with 15% live-quoted margin.
+	// gems only with 15% live-quoted margin. familiar shackle is safe to craft
+	// for Display Case/resale without equipping (#824).
 	foreach name, gemName in smmDCHundredGemRows() {
 		if (onlyGem != "" && gemName != onlyGem) continue;
-		if (name == "familiar shackle" && !smmDSettingBool("crimboFamiliarShackleSafe")) continue;
 		item it = smmDCItem(name);
 		item gem = smmDCItem(gemName);
 		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
@@ -1567,7 +1567,6 @@ void smmDCShopMuseumRows(string task, boolean mallGems) {
 		if (made > 0) smmDLog(task, "NOTE", "made " + made + " " + name + " from 10 " + gemName);
 	}
 	foreach name, gemName in smmDCHundredGemRows() {
-		if (name == "familiar shackle" && !smmDSettingBool("crimboFamiliarShackleSafe")) continue;
 		item it = smmDCItem(name);
 		item gem = smmDCItem(gemName);
 		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
@@ -1641,7 +1640,7 @@ void smmDCShopResaleRows(string task, int [string] rowCopies) {
 	}
 	foreach name, gemName in smmDCHundredGemRows() {
 		int cap = rowCopies contains name ? max(0, rowCopies[name]) : 0;
-		if (cap <= 0 || (name == "familiar shackle" && !smmDSettingBool("crimboFamiliarShackleSafe"))) continue;
+		if (cap <= 0) continue;
 		item it = smmDCItem(name);
 		item gem = smmDCItem(gemName);
 		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;

@@ -715,6 +715,82 @@ int smmSpendGuardedBuy(int quantity, item it, int requested, string reason) {
  return buy(quantity, it, limit);
 }
 
+// Pure sizing for closing-phase guarded buys (#824): capped by requested
+// quantity, the caller's dedicated closing budget (maxSpend), and liquid Meat
+// above reserve.
+int smmSpendClosingBuyQtyFrom(int quantity, int limit, int maxSpend, int meat, int reserve) {
+ if (quantity < 1 || limit < 1 || maxSpend < limit) return 0;
+ int cashRoom = max(0, meat - max(0, reserve));
+ int allowedMeat = min(maxSpend, cashRoom);
+ return min(quantity, allowedMeat / limit);
+}
+
+// Guarded direct buy for time-limited event closing phases (crimbo.close top-up,
+// D3 close list, crimbo.shards). Enforces the no-buy fence, dryRun, verified
+// daily ledger start, Museum pause / buy blocks, verified Pricegun average+10%
+// price cap, liquid Meat reserve, and the caller's dedicated closing budget,
+// while booking actual spent Meat into shared spending tracking without being
+// choked by a single day's ordinary half-net allowance (#824).
+int smmSpendClosingBuy(int quantity, item it, int requested, int maxSpend, int reserve, string reason) {
+ smmSpendLastBuyEstimated = false;
+ if ((!smmSpendTestMode && my_id().to_int() < 1) || quantity < 1 || it == $item[none] || current_round() > 0 || handling_choice()) return 0;
+ if (get_property("smm.daily.buyFence") != "") {
+  print("Spending: no-buy fence active; refused " + it + " (" + reason + ")", "orange");
+  return 0;
+ }
+ string block = smmSpendBuyBlock(it);
+ if (block != "") {
+  print("Spending: " + it + " is not bought: " + block + " (" + reason + ")", "orange");
+  return 0;
+ }
+ if (!smmSpendStarted()) {
+  print("Spending: daily ledger not started; refused " + it + " (" + reason + ")", "orange");
+  return 0;
+ }
+ float average = smmSpendAveragePrice(it);
+ int limit = smmDailyPurchaseLimit(requested > 0 ? requested : smmPriceCap(average), average);
+ if (limit < 1) {
+  print("Spending: no verified price cap for " + it + " (" + reason + "); refused", "orange");
+  return 0;
+ }
+ int allowed = smmSpendClosingBuyQtyFrom(quantity, limit, maxSpend, my_meat(), reserve);
+ if (allowed < 1) return 0;
+ if (smmSpendDryRun()) {
+  print("Spending (dry run): would buy " + allowed + " " + it + " at up to " + limit + " each (" + reason + ")", "blue");
+  return 0;
+ }
+ if (smmSpendTestMode) {
+  smmSpendTestDirectBuyCalls += 1;
+  return allowed;
+ }
+ int beforeMeat = my_meat();
+ int beforeItem = item_amount(it);
+ string savedCoin = get_property("autoSatisfyWithCoinmasters");
+ string markerId = "c" + now_to_int();
+ int bought = 0;
+ try {
+  // Never let a Mall closing purchase silently spend coinmaster gems.
+  set_property("autoSatisfyWithCoinmasters", "false");
+  logprint("smmDaily spend BEGIN " + markerId);
+  bought = buy(allowed, it, limit);
+ } finally {
+  logprint("smmDaily spend END " + markerId);
+  set_property("autoSatisfyWithCoinmasters", savedCoin);
+ }
+ int observed = max(0, beforeMeat - my_meat());
+ int logged = 0;
+ if (bought > 0 && observed < bought * limit) {
+  string [int] logs = session_logs(1);
+  if (count(logs) > 0) logged = smmSpendBuyLoggedBetween(logs[0], markerId, it);
+ }
+ SmmSpendBuyCharge charge = smmSpendBuyChargeFrom(bought, limit, observed, logged);
+ smmSpendLastBuyEstimated = charge.estimated;
+ smmSpendBookShared(charge.charged, charge.logAdjustmentDelta);
+ print("Spending: bought " + bought + " " + it + " for " + charge.charged + " Meat"
+  + (charge.estimated ? " (upper bound)" : "") + " (" + reason + ")", "blue");
+ return max(0, item_amount(it) - beforeItem);
+}
+
 // A recovery list (hpAutoRecoveryItems, mpAutoRecoveryItems: ";"-separated)
 // without its rest entries (campground, Chateau, ...): free rests are saved
 // for Cincho de Mayo, never spent on HP or MP.
@@ -1858,7 +1934,7 @@ string [int] smmSpendCrimboItemNames() {
 boolean smmSpendHeldKeepFrom(string itemName) {
 	string n = itemName.to_lower_case();
 	return n == "demonhorn cap" || n == "double-ended trumpet" || n == "d3-99"
-		|| n == "demon cuticle" || n == "infernal shaker";
+		|| n == "infernal shaker";
 }
 
 boolean [string] smmSpendCrimboManagedCache;
@@ -2031,7 +2107,7 @@ void smmSpendPortfolio() {
  SmmSpendGap [int] gaps; SmmSpendGap [int] surpluses;
  smmSpendSalesRead=false; // read the store log afresh, once, if a sell step asks
  foreach it in $items[] {
-  if (!it.tradeable || !is_displayable(it) || !smmMuseumStored(it)) continue;
+  if (!it.tradeable || !smmMuseumDisplayable(it) || !smmMuseumStored(it)) continue;
   if (!smmSpendRankDue(misses[it.to_int()],today,retryDays)) continue;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (!goal.known) continue;
