@@ -828,6 +828,66 @@ boolean spendHook(string command) {
 	return true;
 }
 
+string cutoffCase;
+boolean cutoffHook(string command) {
+	check(!smmDTTestOverdrunk, "no command after drinking");
+	if (command.starts_with("garbo ")) {
+		hookRuns += 1;
+		same(command, hookRuns == 1 ? "garbo 184 nodiet" : "garbo 88 nodiet", "only turns before cutoff");
+		smmDTTestAdventures = hookRuns == 1 ? 158 : 73;
+		smmDSet("_garboCompleted", "yes");
+		return cutoffCase != "worker failure" || hookRuns != 1;
+	}
+	boolean drink = command.contains_text(" lastcall");
+	check(smmDGet("_smm.daily.done.garbo.final") == "", "no early correction before confirmed nightcap");
+	if (drink && cutoffCase == "interrupted") { smmDStopRun = "interrupted"; return true; }
+	smmDTTestOverdrunk = drink;
+	smmDSet("_smm.diet.finishStatus", smmDGet("_smm.diet.finishToken") + (drink ? "|ok" : "|need_spend_down"));
+	if (drink) smmDTTestAdventures = 100;
+	if (drink && cutoffCase == "stale") smmDSet("_smm.diet.finishStatus", "old|ok");
+	if (drink && cutoffCase == "encounter") smmDTestInEncounter = true;
+	return true;
+}
+
+void testCutoff() {
+	foreach scenario in $strings[success, disabled, worker failure, interrupted, no time, stale, encounter] {
+		runnerFixture();
+		cutoffCase = scenario;
+		smmDTTestOverdrunk = false;
+		smmDTTestSpendDownEligible = "false";
+		smmDTestCommandHook = "cutoffHook";
+		smmDMarkLabyrinthDay();
+		smmDSet("_stenchAirportToday", "true");
+		smmDSet("smm.daily.crimboTurnSplit", "false");
+		smmDSet("smm.daily.crimboLastCallNightcap", (scenario != "disabled").to_string());
+		smmDSet("valueOfAdventure", "5000");
+		smmDSet("_smm.diet.stopAt", "0");
+		smmDTestSecondsToRollover = 3395;
+		smmDTTestAdventures = 336;
+		smmDRunTask(smmDTasks[smmDTaskIndex["garbo.final"]]);
+		check(smmDCompletionProblem().contains_text("garbo.final"), scenario + ": still pending at 158");
+		smmDJournalLoaded = false;
+		smmDRecoverState();
+		smmDTestSecondsToRollover = scenario == "no time" ? 1600 : 2510;
+		smmDRunTask(smmDTasks[smmDTaskIndex["diet.finish"]]);
+		smmDTestInEncounter = false;
+		if (scenario == "success" || scenario == "no time") {
+			int calls = scenario == "success" ? 2 : 1;
+			check(hookRuns == calls && smmDTTestOverdrunk && smmDCompletionProblem() == "", scenario + ": confirmed nightcap");
+			check(journalCount("garbo.final", "DONE", "accepted last call with " + (calls == 2 ? 73 : 158) + " adventures held") == 1, "reports sober remainder");
+			smmDTTestAdventures = 56;
+			smmDSet("_smm.daily.done.garbo.final", "");
+			smmDJournalLoaded = false;
+			smmDRecoverState();
+			smmDRunTask(smmDTasks[smmDTaskIndex["garbo.final"]]);
+			check(hookRuns == calls && smmDCompletionProblem() == "" && smmDJournalOpenTask() == "", "close resumes without spending");
+		} else {
+			check(smmDCompletionProblem().contains_text("garbo.final") && journalCount("garbo.final", "DONE", "") == 0,
+				scenario + ": no last-call correction");
+		}
+	}
+}
+
 void testFinalSpendDown() {
 	runnerFixture();
 	clear(smmDTasks);
@@ -900,6 +960,7 @@ void testFinalSpendDown() {
 	check(smmDGet("_smm.daily.tries.garbo.final") == "1" && smmDMuseumTurnsUsed() == 7, "attempt and Museum counters survive");
 	smmDCloseInterrupted();
 	check(smmDCompletionProblem().contains_text("diet.finish") && smmDGet(error) == "", "interruption charged only to finish");
+	testCutoff();
 	smmDTTestAdventures = -1;
 	smmDTTestSpendDownEligible = "";
 }
