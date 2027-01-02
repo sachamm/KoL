@@ -1142,8 +1142,106 @@ void testDeedsLeft() {
 	check(smmDTDeedsLeft(true, true, true, true) == "", "all four deeds done: nothing left");
 	check(smmDTDeedsLeft(true, false, false, true) == "space jellyfish, li'l pirate costume", "unfinished deeds are named in order");
 	check(smmDTDeedsLeft(false, true, true, false) == "the garden's familiar item, the LOV Tunnel", "garden and tunnel named");
+	same(smmDTDeedsReadyFrom(true), "overdrunk", "#817 deeds skips cleanly when overdrunk");
+	same(smmDTDeedsReadyFrom(false), "", "#817 deeds is ready when sober");
 	SmmDTask deeds = smmDTasks[smmDTaskIndex["deeds"]];
-	check(deeds.do_fn == "smmDTDeeds" && deeds.done_fn == "smmDTDeedsDone" && deeds.mode_plan == "on" && deeds.mode_legacy == "legacy", "deeds: new code in the plan profile, done from the game state");
+	check(deeds.ready_fn == "smmDTDeedsReady" && deeds.do_fn == "smmDTDeeds" && deeds.done_fn == "smmDTDeedsDone" && deeds.mode_plan == "on" && deeds.mode_legacy == "legacy", "deeds: new code in the plan profile, overdrunk ready guard, done from the game state");
+}
+
+void resetGateAnapestsTestState() {
+	clear(smmDTestAnapestsTurns);
+	clear(smmDTestAnapestsShruggable);
+	clear(smmDTestAnapestsHasShruggable);
+	smmDTestAnapestsEncounter = false;
+	smmDTestAnapestsDryRun = false;
+	smmDTestAnapestsInv = 0;
+	smmDTestAnapestsSpare = 0;
+	smmDTestAnapestsProtectedCureAll = false;
+	smmDTestAnapestsFenced = false;
+	smmDTestAnapestsCanInteract = true;
+	smmDTestAnapestsBuyFail = false;
+	smmDTestAnapestsUneffectFail = false;
+	smmDTestAnapestsUneffectCalls = 0;
+	smmDTestAnapestsBuyCalls = 0;
+	smmDLastClearTextManglingReason = "";
+}
+
+void testTextManglingCombatPrep() {
+	check(smmDAltersPageText($effect[Just the Best Anapests])
+		&& smmDAltersPageText($effect[Yes, Can Haz])
+		&& !smmDAltersPageText($effect[Polka of Plenty])
+		&& !smmDAltersPageText($effect[none]),
+		"#817 smmDAltersPageText identifies text-mangling effects");
+	same(smmDUneffectCommand($effect[Just the Best Anapests]), "uneffect [" + to_int($effect[Just the Best Anapests]) + "]", "#817 gate uneffect uses exact effect ID for Just the Best Anapests");
+	same(smmDUneffectCommand($effect[Yes, Can Haz]), "uneffect [" + to_int($effect[Yes, Can Haz]) + "]", "#817 gate uneffect uses exact effect ID for comma-named Yes, Can Haz");
+	same(smmDUneffectCommand($effect[none]), "", "#817 gate uneffect returns empty for none");
+	same(smmDTextManglingClearAction(0, false, false, true, true, 0, 0, false, false, true), "none", "#817 inactive effect needs no action");
+	same(smmDTextManglingClearAction(50, true, false, true, true, 1, 1, false, false, true), "encounter", "#817 active encounter blocks uneffect");
+	same(smmDTextManglingClearAction(50, false, true, true, true, 1, 1, false, false, true), "dry_run", "#817 dry run blocks uneffect");
+	same(smmDTextManglingClearAction(2147483647, false, false, true, false, 1, 1, false, false, true), "unremovable", "#817 intrinsic effect is not removable");
+	same(smmDTextManglingClearAction(50, false, false, true, true, 0, 0, true, true, false), "shrug", "#817 shruggable effect clears for free even when fenced with 0 SGEEAs");
+	same(smmDTextManglingClearAction(50, false, false, true, false, 1, 1, true, false, true), "cure_all_protected", "#817 Museum-protected ancient cure-all blocks non-shruggable uneffect");
+	same(smmDTextManglingClearAction(50, false, false, true, false, 1, 1, false, true, false), "owned", "#817 non-shruggable prefers owned spare SGEEA even when fenced");
+	same(smmDTextManglingClearAction(50, false, false, true, false, 1, 0, false, true, true), "fenced", "#817 buy fence blocks purchase when inventory copy is Museum-reserved");
+	same(smmDTextManglingClearAction(50, false, false, true, false, 0, 0, false, false, false), "cannot_buy", "#817 cannot buy SGEEA when unable to interact");
+	same(smmDTextManglingClearAction(50, false, false, true, false, 0, 0, false, false, true), "buy", "#817 non-shruggable unowned unfenced chooses guarded buy");
+
+	boolean prevTest = smmDTestMode;
+	boolean prevAnapests = smmDTestAnapestsMode;
+	smmDTestMode = true;
+	smmDTestAnapestsMode = true;
+	try {
+		// smmDPrepareDebuffs clears Just the Best Anapests even in PirateRealm and when buy-fenced with 0 SGEEAs
+		resetGateAnapestsTestState();
+		smmDTestAnapestsTurns[$effect[Just the Best Anapests]] = 50;
+		smmDTestAnapestsFenced = true;
+		smmDPrepareDebuffs($location[PirateRealm Island]);
+		check(smmDTestAnapestsTurns[$effect[Just the Best Anapests]] == 0
+			&& smmDTestAnapestsUneffectCalls == 1 && smmDTestAnapestsBuyCalls == 0,
+			"#817 smmDPrepareDebuffs shrugs Just the Best Anapests for free even in PirateRealm when buy-fenced");
+
+		// Non-shruggable Yes, Can Haz uses owned spare SGEEA with zero buys
+		resetGateAnapestsTestState();
+		smmDTestAnapestsTurns[$effect[Yes, Can Haz]] = 30;
+		smmDTestAnapestsInv = 1; smmDTestAnapestsSpare = 1;
+		smmDTestAnapestsFenced = true;
+		smmDPrepareDebuffs($location[Lair of the Ninja Snowmen]);
+		check(smmDTestAnapestsTurns[$effect[Yes, Can Haz]] == 0
+			&& smmDTestAnapestsInv == 0 && smmDTestAnapestsUneffectCalls == 1 && smmDTestAnapestsBuyCalls == 0,
+			"#817 smmDPrepareDebuffs uses owned spare SGEEA for non-shruggable text-mangling");
+
+		// Non-shruggable Yes, Can Haz refuses when fenced with 0 spare SGEEAs and records reason
+		resetGateAnapestsTestState();
+		smmDTestAnapestsTurns[$effect[Yes, Can Haz]] = 30;
+		smmDTestAnapestsInv = 1; smmDTestAnapestsSpare = 0;
+		smmDTestAnapestsFenced = true;
+		smmDPrepareDebuffs($location[Lair of the Ninja Snowmen]);
+		check(smmDTestAnapestsTurns[$effect[Yes, Can Haz]] == 30
+			&& smmDTestAnapestsBuyCalls == 0 && smmDTestAnapestsUneffectCalls == 0
+			&& smmDLastClearTextManglingReason == "fenced",
+			"#817 smmDPrepareDebuffs respects buy fence and warns when text-mangling stays active");
+
+		// Non-shruggable Yes, Can Haz buys via guarded buy when unfenced and clears
+		resetGateAnapestsTestState();
+		smmDTestAnapestsTurns[$effect[Yes, Can Haz]] = 30;
+		smmDPrepareDebuffs($location[Lair of the Ninja Snowmen]);
+		check(smmDTestAnapestsTurns[$effect[Yes, Can Haz]] == 0
+			&& smmDTestAnapestsBuyCalls == 1 && smmDTestAnapestsUneffectCalls == 1,
+			"#817 smmDPrepareDebuffs buys 1 SGEEA through guarded buy and clears non-shruggable text-mangling");
+
+		// Encounter guard prevents action during combat/choice
+		resetGateAnapestsTestState();
+		smmDTestAnapestsTurns[$effect[Just the Best Anapests]] = 50;
+		smmDTestAnapestsEncounter = true;
+		smmDPrepareDebuffs($location[Lair of the Ninja Snowmen]);
+		check(smmDTestAnapestsTurns[$effect[Just the Best Anapests]] == 50
+			&& smmDTestAnapestsUneffectCalls == 0 && smmDLastClearTextManglingReason == "encounter",
+			"#817 smmDPrepareDebuffs skips cleanup during active combat or choice");
+	} finally {
+		resetGateAnapestsTestState();
+		smmDTestAnapestsMode = prevAnapests;
+		smmDTestMode = prevTest;
+	}
 }
 
 void testSeedPreviewDiagnostics() {
@@ -1225,6 +1323,7 @@ void main() {
 	testSeedSelection();
 	testSeedPreviewDiagnostics();
 	testDeedsLeft();
+	testTextManglingCombatPrep();
 	testNewImplementations();
 	testWorkshed();
 	int [item] guzzlrOwned;

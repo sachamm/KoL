@@ -1458,6 +1458,46 @@ boolean smmDietEffectOf(item it, float [string] rates, DietItem e) {
 	return smmDietEffectOf(it, rates, e, 0, 1, 0, 0);
 }
 
+// Text-mangling effects (Alters Page Text, e.g. Just the Best Anapests from
+// groose grease / green eggnog / green hamhock, or Yes, Can Haz from
+// cheezburger) break KoLmafia's combat regex parsing until removed (#817).
+// Shruggable effects (Just the Best Anapests) come off for free via charsheet;
+// non-shruggable removable ones require a soft green echo eyedrop antidote.
+int kSmmDietAnapestsFallbackCost = 1500;
+
+boolean smmDietAltersPageText(effect eff) {
+	return eff != $effect[none] && boolean_modifier(eff, "Alters Page Text");
+}
+
+boolean smmDietGrantsAnapests(item it) {
+	return it != $item[none] && effect_modifier(it, "Effect") == $effect[Just the Best Anapests];
+}
+
+boolean smmDietGrantsTextMangling(item it) {
+	if (it == $item[none]) return false;
+	return smmDietAltersPageText(effect_modifier(it, "Effect"));
+}
+
+int smmDietTextManglingRemovalCostFrom(boolean altersText, boolean shruggable, boolean removable, int sgeeaPrice) {
+	if (!altersText || shruggable || !removable) return 0;
+	return sgeeaPrice > 0 ? sgeeaPrice : kSmmDietAnapestsFallbackCost;
+}
+
+int smmDietTextManglingRemovalCost(item it, int sgeeaPrice) {
+	if (it == $item[none]) return 0;
+	effect eff = effect_modifier(it, "Effect");
+	return smmDietTextManglingRemovalCostFrom(smmDietAltersPageText(eff), is_shruggable(eff), is_removable(eff), sgeeaPrice);
+}
+
+int smmDietAnapestsRemovalCost(item it, int sgeeaPrice) {
+	return smmDietTextManglingRemovalCost(it, sgeeaPrice);
+}
+
+int smmDietAnapestsSgeeaPrice() {
+	SmmDietPrice pr = smmDietPriceOf($item[soft green echo eyedrop antidote]);
+	return (pr.ok && pr.price > 0.0) ? ceil(pr.price) : 0;
+}
+
 void smmDietParseAdventures(string s, DietItem e) {
 	matcher m = create_matcher("^\\s*(-?\\d+(?:\\.\\d+)?)(?:\\s*-\\s*(-?\\d+(?:\\.\\d+)?))?\\s*$", s);
 	if (!m.find()) return;
@@ -1474,6 +1514,7 @@ boolean [item] smmDietCandidates() {
 	foreach i, x in smmDietSimple() list[to_item(x.name)] = true;
 	list[$item[magical sausage]] = true;
 	list[$item[magical sausage casing]] = true;  // ground into sausages: only spare ones (#437)
+	list[$item[soft green echo eyedrop antidote]] = true;  // non-shruggable text-mangling removal (#817)
 	remove list[$item[none]];
 	return list;
 }
@@ -1518,6 +1559,7 @@ void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string
 	smmDietSynthDrunkRoom = drunkRoom;
 	smmDietSynthSpleenRoom = spleenRoom;
 	smmDietSynthVerifiedPair = "";
+	int textMangleSgeeaPrice = smmDietAnapestsSgeeaPrice();
 	int myLevel = my_level();
 	foreach it in $items[] {
 		int f = it.fullness;
@@ -1610,6 +1652,8 @@ void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string
 				smmDietEffectOf(it, rates, e, smmDietMaxEffectTurnsNow, maxCopies, smmDietMeatEffectTurnsNow, smmDietMeatOffsetNow);
 			}
 		}
+		int textMangleCost = smmDietTextManglingRemovalCost(it, textMangleSgeeaPrice);
+		if (textMangleCost > 0) e.bonusvalue -= to_float(textMangleCost);
 		smmDietAdd(e);
 	}
 
@@ -2092,7 +2136,7 @@ int [int, int] smmDietSplitPhases(DietRow [int] rows, DietSettings settings) {
 		// Lucky! (fortune drinks, clovermint) is only worth something while
 		// you can still adventure, cleaners belong to phase 1, and Synthesis:
 		// Greed prefers phase 1 (only overflowing casts that require phase-3 gear move).
-		boolean canMove = smmDietAnyPositive(s) && !smmDietAnyNegative(s) && !spec.opts["fortune"] && spec.item.bonusvalue == 0;
+		boolean canMove = smmDietAnyPositive(s) && !smmDietAnyNegative(s) && !spec.opts["fortune"] && spec.item.bonusvalue <= 0;
 		if (canMove) for (int k = 0; k < r.amount; k++) {
 			SmmDietUnit u = new SmmDietUnit();
 			u.row = i;
@@ -3974,6 +4018,11 @@ void smmDietPrintPlan(DietPlan plan, DietSettings settings, boolean finish) {
 				notes += (notes == "" ? "" : "; ") + smmDietFmt(it.effectTurns * n) + " adv of " + it.effectName + " worth " + smmDietFmt(it.effectValue * n) + " meat";
 				effects += it.effectValue * n;
 			}
+			item rowIt = to_item(r.name);
+			if (smmDietGrantsTextMangling(rowIt)) {
+				effect mEff = effect_modifier(rowIt, "Effect");
+				notes += (notes == "" ? "" : "; ") + (is_shruggable(mEff) ? "shrugs " : "clears ") + mEff;
+			}
 			float turns = r.turns * n / r.amount;
 			lines[count(lines)] = n + "x " + r.name + " -- " + smmDietFmt(turns) + " adv, " + smmDietFmt(r.price * n / r.amount) + " meat" + (notes != "" ? " (" + notes + ")" : "");
 			phaseTurns[ph] += turns;
@@ -4434,6 +4483,211 @@ void smmDietRestoreSeasoning() {
 	int n = min(smmDietSeasoningFenced, smmDietSeasoningCloset());
 	smmDietSeasoningFenced = 0;
 	if (n > 0) { boolean back = smmDietSeasoningMove(n, false); }
+}
+
+// #817: remove active text-mangling effects (such as Just the Best Anapests)
+// after diet consumption so combat regex parsing never breaks in later tasks.
+boolean smmDietAnapestsTestMode;
+int [effect] smmDietAnapestsTestTurns;
+boolean [effect] smmDietAnapestsTestShruggable;
+boolean [effect] smmDietAnapestsTestHasShruggable;
+boolean smmDietAnapestsTestEncounter;
+boolean smmDietAnapestsTestDryRun;
+int smmDietAnapestsTestInv;
+int smmDietAnapestsTestAvail;
+int smmDietAnapestsTestSpare;
+boolean smmDietAnapestsTestProtectedCureAll;
+boolean smmDietAnapestsTestFenced;
+boolean smmDietAnapestsTestCanInteract;
+float smmDietAnapestsTestAvg;
+int smmDietAnapestsTestMall;
+float smmDietAnapestsTestBudgetLeft;
+int smmDietAnapestsTestMeat;
+boolean smmDietAnapestsTestBuyFail;
+boolean smmDietAnapestsTestUneffectFail;
+int smmDietAnapestsTestUneffectCalls;
+int smmDietAnapestsTestRetrieveCalls;
+int smmDietAnapestsTestBuyCalls;
+int smmDietAnapestsTestLastBuyCap;
+int smmDietAnapestsTestBoughtSpend;
+
+int smmDietAnapestsBuyCap(float average, float budgetLeft) {
+	if (average <= 0.0) return 0;
+	int cap = smmPriceCap(average);
+	if (budgetLeft < kSmmDietHuge) cap = min(cap, floor(budgetLeft));
+	return max(0, cap);
+}
+
+string smmDietAnapestsClearAction(int activeTurns, boolean inEncounter, boolean dryRun, boolean removable, boolean shruggable,
+		int invSgeea, int availSgeea, int spareSgeea, boolean protectedCureAll, boolean fenced, boolean canInteract,
+		float avgSgeea, int mallSgeea, float budgetLeft, int meatNow) {
+	if (activeTurns <= 0) return "none";
+	if (inEncounter) return "encounter";
+	if (dryRun) return "dry_run";
+	if (!removable || activeTurns >= 2147483647) return "unremovable";
+	if (shruggable) return "shrug";
+	if (protectedCureAll) return "cure_all_protected";
+	if (invSgeea > 0 && spareSgeea > 0) return "owned";
+	if (availSgeea > 0 && spareSgeea > 0) return "retrieve";
+	if (fenced) return "fenced";
+	if (!canInteract) return "cannot_buy";
+	if (avgSgeea <= 0.0) return "unverified";
+	int priceCap = smmPriceCap(avgSgeea);
+	if (mallSgeea <= 0 || mallSgeea > priceCap) return "over_cap";
+	int buyCap = smmDietAnapestsBuyCap(avgSgeea, budgetLeft);
+	if (buyCap < mallSgeea || meatNow < mallSgeea) return "over_budget";
+	return "buy";
+}
+
+string smmDietUneffectCommand(effect eff) {
+	return eff == $effect[none] ? "" : "uneffect [" + to_int(eff) + "]";
+}
+
+boolean smmDietUneffectFenced(effect eff) {
+	string cmd = smmDietUneffectCommand(eff);
+	if (cmd == "") return false;
+	if (smmDietAnapestsTestMode) {
+		smmDietAnapestsTestUneffectCalls += 1;
+		if (smmDietAnapestsTestUneffectFail) return false;
+		boolean sh = (smmDietAnapestsTestHasShruggable contains eff) ? smmDietAnapestsTestShruggable[eff] : is_shruggable(eff);
+		if (!sh) {
+			if (smmDietAnapestsTestInv <= 0) return false;
+			smmDietAnapestsTestInv -= 1;
+			smmDietAnapestsTestAvail = max(0, smmDietAnapestsTestAvail - 1);
+			smmDietAnapestsTestSpare = max(0, smmDietAnapestsTestSpare - 1);
+		}
+		smmDietAnapestsTestTurns[eff] = 0;
+		return true;
+	}
+	string [string] saved;
+	foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|autoSatisfyWithStash|autoSatisfyWithStorage|autoSatisfyWithCloset|autoSatisfyWithShop|buyScript|autoBuyPriceLimit", "\\|")
+		saved[prop] = get_property(prop);
+	try {
+		set_property("autoSatisfyWithMall", "false");
+		set_property("autoSatisfyWithNPCs", "false");
+		set_property("autoSatisfyWithCoinmasters", "false");
+		set_property("autoSatisfyWithStash", "false");
+		set_property("autoSatisfyWithStorage", "false");
+		set_property("autoSatisfyWithCloset", "false");
+		set_property("autoSatisfyWithShop", "false");
+		set_property("buyScript", "");
+		set_property("autoBuyPriceLimit", "-1");
+		return cli_execute(cmd);
+	} finally {
+		foreach prop, value in saved set_property(prop, value);
+	}
+}
+
+string smmDietClearTextManglingEffect(effect eff) {
+	if (eff == $effect[none]) return "";
+	item sgeea = $item[soft green echo eyedrop antidote];
+	int activeTurns = smmDietAnapestsTestMode ? (smmDietAnapestsTestTurns contains eff ? smmDietAnapestsTestTurns[eff] : 0) : have_effect(eff);
+	if (activeTurns <= 0) return "";
+	boolean inEncounter = smmDietAnapestsTestMode ? smmDietAnapestsTestEncounter : (current_round() > 0 || handling_choice());
+	boolean dryRun = smmDietAnapestsTestMode ? smmDietAnapestsTestDryRun : (smmDietPrefBool("smm.daily.dryRun") || smmDietPrefBool("smm.spend.dryRun"));
+	boolean removable = is_removable(eff);
+	boolean shruggable = (smmDietAnapestsTestMode && (smmDietAnapestsTestHasShruggable contains eff)) ? smmDietAnapestsTestShruggable[eff] : is_shruggable(eff);
+	int invSgeea = smmDietAnapestsTestMode ? smmDietAnapestsTestInv : item_amount(sgeea);
+	int availSgeea = smmDietAnapestsTestMode ? smmDietAnapestsTestAvail : available_amount(sgeea);
+	int spareSgeea = smmDietAnapestsTestMode ? smmDietAnapestsTestSpare : smmDietSpareCopies(sgeea);
+	boolean protectedCureAll = smmDietAnapestsTestMode ? smmDietAnapestsTestProtectedCureAll : (item_amount($item[ancient cure-all]) > 0 && smmMuseumSpareCopies($item[ancient cure-all]) <= 0);
+	boolean fenced = smmDietAnapestsTestMode ? smmDietAnapestsTestFenced : (smmDietPref("smm.daily.buyFence") != "");
+	boolean canInteract = smmDietAnapestsTestMode ? smmDietAnapestsTestCanInteract : can_interact();
+	boolean needQuote = !inEncounter && !dryRun && removable && activeTurns < 2147483647 && !shruggable && !protectedCureAll && !(availSgeea > 0 && spareSgeea > 0) && !fenced && canInteract;
+	float avgSgeea = needQuote ? (smmDietAnapestsTestMode ? smmDietAnapestsTestAvg : smmDietAverageFor(sgeea)) : 0.0;
+	int mallSgeea = needQuote ? (smmDietAnapestsTestMode ? smmDietAnapestsTestMall : mall_price(sgeea)) : 0;
+	float budgetLeft = smmDietAnapestsTestMode ? smmDietAnapestsTestBudgetLeft : smmDietBudgetLeftNow();
+	int meatNow = smmDietAnapestsTestMode ? smmDietAnapestsTestMeat : my_meat();
+	string action = smmDietAnapestsClearAction(activeTurns, inEncounter, dryRun, removable, shruggable,
+		invSgeea, availSgeea, spareSgeea, protectedCureAll, fenced, canInteract, avgSgeea, mallSgeea, budgetLeft, meatNow);
+	string reason = action;
+	if (action == "shrug") {
+		boolean ok = smmDietUneffectFenced(eff);
+		reason = ok ? "" : "uneffect_failed";
+	} else if (action == "owned") {
+		int invBefore = smmDietAnapestsTestMode ? smmDietAnapestsTestInv : item_amount(sgeea);
+		boolean ok = smmDietUneffectFenced(eff);
+		if (!smmDietAnapestsTestMode) smmDietConsumeSpareSnapshot(sgeea, max(0, invBefore - item_amount(sgeea)));
+		reason = ok ? "" : "uneffect_failed";
+	} else if (action == "retrieve") {
+		boolean retrieved;
+		if (smmDietAnapestsTestMode) {
+			smmDietAnapestsTestRetrieveCalls += 1;
+			if (smmDietAnapestsTestAvail > 0 && smmDietAnapestsTestSpare > 0) {
+				smmDietAnapestsTestInv += 1;
+				retrieved = true;
+			}
+		} else {
+			retrieved = smmDietOwnedRetrieve(1 + smmDietReservedCopies(sgeea), sgeea) && item_amount(sgeea) > 0;
+		}
+		if (retrieved) {
+			int invBefore = smmDietAnapestsTestMode ? smmDietAnapestsTestInv : item_amount(sgeea);
+			boolean ok = smmDietUneffectFenced(eff);
+			if (!smmDietAnapestsTestMode) smmDietConsumeSpareSnapshot(sgeea, max(0, invBefore - item_amount(sgeea)));
+			reason = ok ? "" : "uneffect_failed";
+		} else {
+			reason = "retrieve_failed";
+		}
+	} else if (action == "buy") {
+		int cap = min(smmDietAnapestsBuyCap(avgSgeea, budgetLeft), meatNow);
+		boolean gotCopy = false;
+		if (smmDietAnapestsTestMode) {
+			smmDietAnapestsTestBuyCalls += 1;
+			smmDietAnapestsTestLastBuyCap = cap;
+			if (!smmDietAnapestsTestBuyFail && cap >= mallSgeea && mallSgeea > 0 && smmDietAnapestsTestMeat >= mallSgeea) {
+				smmDietAnapestsTestMeat -= mallSgeea;
+				smmDietAnapestsTestBoughtSpend += mallSgeea;
+				smmDietAnapestsTestInv += 1;
+				smmDietAnapestsTestAvail += 1;
+				smmDietAnapestsTestSpare += 1;
+				gotCopy = true;
+			}
+		} else {
+			int preRes = smmDietReservedCopies(sgeea);
+			int totalBefore = smmDietTotalOwnedCopies(sgeea);
+			int meatBefore = my_meat();
+			int bought = buy(1, sgeea, cap);
+			int paid = max(0, meatBefore - my_meat());
+			smmDietNoteSpend("_smm.diet.bought", paid);
+			int gained = smmDietNewlyAcquiredCopies(totalBefore, smmDietTotalOwnedCopies(sgeea));
+			if (gained > 0) {
+				smmDietRecordMuseumPreReserve(sgeea, preRes);
+				smmDietCreditSpareSnapshot(sgeea, gained);
+				smmDietAdjustPersistedFreshCredit(sgeea, gained);
+			}
+			gotCopy = bought > 0 && gained > 0 && item_amount(sgeea) > 0;
+		}
+		if (gotCopy) {
+			int invBefore = smmDietAnapestsTestMode ? smmDietAnapestsTestInv : item_amount(sgeea);
+			boolean ok = smmDietUneffectFenced(eff);
+			if (!smmDietAnapestsTestMode) smmDietConsumeSpareSnapshot(sgeea, max(0, invBefore - item_amount(sgeea)));
+			reason = ok ? "" : "uneffect_failed";
+		} else {
+			reason = "buy_failed";
+		}
+	}
+	int afterTurns = smmDietAnapestsTestMode ? (smmDietAnapestsTestTurns contains eff ? smmDietAnapestsTestTurns[eff] : 0) : have_effect(eff);
+	if (afterTurns > 0) {
+		if (reason == "") reason = "still_active";
+		print("Diet warning: " + eff + " is still active (" + reason + "); combat text parsing may fail.", "orange");
+		return reason;
+	}
+	return "";
+}
+
+void smmDietClearTextMangling() {
+	boolean [effect] targets;
+	if (smmDietAnapestsTestMode) {
+		foreach eff, turns in smmDietAnapestsTestTurns
+			if (turns > 0 && smmDietAltersPageText(eff)) targets[eff] = true;
+	} else {
+		if (have_effect($effect[Just the Best Anapests]) > 0) targets[$effect[Just the Best Anapests]] = true;
+		foreach eff, turns in my_effects()
+			if (turns > 0 && smmDietAltersPageText(eff)) targets[eff] = true;
+	}
+	foreach eff in targets {
+		string unused = smmDietClearTextManglingEffect(eff);
+	}
 }
 
 int smmDietSynthUnreserved(int availableNow, int origReserved) { return max(0, availableNow - max(0, origReserved)); }
@@ -5080,6 +5334,7 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 	boolean wore = false;
 	boolean lateDone = false;
 	boolean actuallyOverdrunk = false;
+	boolean didConsume = false;
 	familiar fam = my_familiar();
 	boolean checkpoint = cli_execute("checkpoint");
 	smmDietSkipped = 0;
@@ -5094,6 +5349,7 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 			}
 		}
 		if (error == "") {
+			didConsume = true;
 			if (sweatCasts > 0) smmDietCastSweatOutBooze(sweatCasts, log);
 			SmmDietRun run = smmDietRunSteps(early, extenders, log, false);
 			error = run.error;
@@ -5119,6 +5375,7 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 		}
 	} finally {
 		smmDietRestoreSeasoning();  // #436: copies closeted while food without seasoning was eaten
+		if (didConsume) smmDietClearTextMangling();  // #817: clear Just the Best Anapests / text-mangling effects
 		smmDietNoteSpend("_smm.diet.spent", max(0, (startMeat - my_meat()) - stage2.recordedSpent));  // against the day's diet budget
 		actuallyOverdrunk = my_inebriety() > inebriety_limit();
 		boolean lockActive = get_property(kSmmDietCapacityLockKey) == smmDietEpochNow();

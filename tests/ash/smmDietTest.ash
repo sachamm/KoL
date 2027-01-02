@@ -2891,6 +2891,228 @@ void testStillsuitAndCrimboB0Isolation() {
 	}
 }
 
+void resetAnapestsTestState() {
+	clear(smmDietAnapestsTestTurns);
+	clear(smmDietAnapestsTestShruggable);
+	clear(smmDietAnapestsTestHasShruggable);
+	smmDietAnapestsTestEncounter = false;
+	smmDietAnapestsTestDryRun = false;
+	smmDietAnapestsTestInv = 0;
+	smmDietAnapestsTestAvail = 0;
+	smmDietAnapestsTestSpare = 0;
+	smmDietAnapestsTestProtectedCureAll = false;
+	smmDietAnapestsTestFenced = false;
+	smmDietAnapestsTestCanInteract = true;
+	smmDietAnapestsTestAvg = 0.0;
+	smmDietAnapestsTestMall = 0;
+	smmDietAnapestsTestBudgetLeft = kSmmDietHuge;
+	smmDietAnapestsTestMeat = 50000;
+	smmDietAnapestsTestBuyFail = false;
+	smmDietAnapestsTestUneffectFail = false;
+	smmDietAnapestsTestUneffectCalls = 0;
+	smmDietAnapestsTestRetrieveCalls = 0;
+	smmDietAnapestsTestBuyCalls = 0;
+	smmDietAnapestsTestLastBuyCap = 0;
+	smmDietAnapestsTestBoughtSpend = 0;
+}
+
+void testAnapestsAndTextMangling() {
+	// Identification of Just the Best Anapests and broader Alters Page Text consumables (#817)
+	check(smmDietGrantsAnapests($item[groose grease])
+		&& smmDietGrantsAnapests($item[green eggnog])
+		&& smmDietGrantsAnapests($item[green hamhock]),
+		"#817 smmDietGrantsAnapests detects groose grease, green eggnog, and green hamhock");
+	check(!smmDietGrantsAnapests($item[toast])
+		&& !smmDietGrantsAnapests($item[Sacramento wine])
+		&& !smmDietGrantsAnapests($item[cheezburger])
+		&& !smmDietGrantsAnapests($item[none]),
+		"#817 smmDietGrantsAnapests rejects non-Anapests items");
+	check(smmDietGrantsTextMangling($item[groose grease])
+		&& smmDietGrantsTextMangling($item[green eggnog])
+		&& smmDietGrantsTextMangling($item[green hamhock])
+		&& smmDietGrantsTextMangling($item[cheezburger])
+		&& !smmDietGrantsTextMangling($item[toast])
+		&& !smmDietGrantsTextMangling($item[Sacramento wine]),
+		"#817 smmDietGrantsTextMangling covers all Alters Page Text consumables");
+
+	// KoLmafia confirms Just the Best Anapests is shruggable for free while Yes, Can Haz requires SGEEA
+	check(is_shruggable($effect[Just the Best Anapests]) && !is_shruggable($effect[Yes, Can Haz]),
+		"#817 Just the Best Anapests is free to shrug; Yes, Can Haz is non-shruggable");
+	check(smmDietUneffectCommand($effect[Just the Best Anapests]) == "uneffect [" + to_int($effect[Just the Best Anapests]) + "]"
+		&& smmDietUneffectCommand($effect[Yes, Can Haz]) == "uneffect [" + to_int($effect[Yes, Can Haz]) + "]"
+		&& !contains_text(smmDietUneffectCommand($effect[Yes, Can Haz]), ",")
+		&& smmDietUneffectCommand($effect[none]) == "",
+		"#817 diet uneffect command uses unambiguous [effectId] (comma-safe for Yes, Can Haz)");
+	check(smmDietTextManglingRemovalCostFrom(true, true, true, 1200) == 0
+		&& smmDietTextManglingRemovalCostFrom(true, false, true, 1200) == 1200
+		&& smmDietTextManglingRemovalCostFrom(true, false, true, 0) == kSmmDietAnapestsFallbackCost
+		&& smmDietTextManglingRemovalCostFrom(true, false, false, 1200) == 0
+		&& smmDietTextManglingRemovalCostFrom(false, false, true, 1200) == 0,
+		"#817 pure removal cost helper charges SGEEA only for non-shruggable removable text-mangling effects");
+	check(smmDietAnapestsRemovalCost($item[groose grease], 1200) == 0
+		&& smmDietAnapestsRemovalCost($item[cheezburger], 1200) == 1200
+		&& smmDietAnapestsRemovalCost($item[cheezburger], 0) == kSmmDietAnapestsFallbackCost
+		&& smmDietAnapestsRemovalCost($item[toast], 1200) == 0,
+		"#817 item removal cost is 0 for shruggable Anapests and SGEEA price (or fallback) for non-shruggable cheezburger");
+
+	// Planning / valuation: non-shruggable text-mangling removal cost reduces net value so diet
+	// picks it only when it still beats alternatives after paying for SGEEA, and negative bonusvalue
+	// still allows phase-3 movement in smmDietSplitPhases.
+	{
+		clear(dietConsumables);
+		DietItem burger = toy("cheezburger", 5, "food", 1, 0, 0, 5000);
+		burger.bonusvalue = -to_float(smmDietTextManglingRemovalCost($item[cheezburger], 1200));
+		DietItem alt = toy("plain 1-full", 5, "food", 1, 0, 0, 5500);
+		smmDietAdd(burger);
+		smmDietAdd(alt);
+		DietSettings ps = toySettings(5000);
+		ps.organs = dtoSize(1, 0, 0);
+		ps.base = dtoSize(1, 0, 0);
+		ps.overdrinkCandidates = false;
+		DietResult r1 = smmDietOptimize(ps);
+		check(count(r1.rows) == 1 && r1.rows[0].name == "plain 1-full",
+			"#817 non-shruggable text-mangling item loses when itemPrice + SGEEA > alternative");
+
+		// Lower cheezburger price to 4,000 (4,000 + 1,200 = 5,200 < 5,500): now it wins
+		dietConsumables[0].price = 4000;
+		DietResult r2 = smmDietOptimize(ps);
+		check(count(r2.rows) == 1 && r2.rows[0].name == "cheezburger",
+			"#817 non-shruggable text-mangling item wins when itemPrice + SGEEA < alternative");
+
+		// Negative bonusvalue must still move to phase 3 when base stomach is smaller than geared stomach
+		DietSettings psMove = toySettings(5000);
+		psMove.organs = dtoSize(2, 0, 0);
+		psMove.base = dtoSize(1, 0, 0);
+		psMove.overdrinkCandidates = false;
+		DietResult r3 = smmDietOptimize(psMove);
+		int [int, int] parts = smmDietSplitPhases(r3.rows, psMove);
+		check(count(r3.rows) == 1 && parts[0, 1] == 1 && parts[0, 3] == 1,
+			"#817 negative bonusvalue removal penalty does not pin consumable to phase 1");
+	}
+
+	// Execution cleanup helper tests (shruggable, owned, retrieve, fenced, dry-run, over-cap, over-budget, affordable buy)
+	boolean prevMode = smmDietAnapestsTestMode;
+	smmDietAnapestsTestMode = true;
+	try {
+		// 1. Free shrug of Just the Best Anapests: succeeds even when buy-fenced with 0 SGEEAs and 0 budget
+		resetAnapestsTestState();
+		smmDietAnapestsTestTurns[$effect[Just the Best Anapests]] = 50;
+		smmDietAnapestsTestFenced = true;
+		smmDietAnapestsTestBudgetLeft = 0.0;
+		smmDietAnapestsTestMeat = 0;
+		check(smmDietClearTextManglingEffect($effect[Just the Best Anapests]) == ""
+			&& smmDietAnapestsTestTurns[$effect[Just the Best Anapests]] == 0
+			&& smmDietAnapestsTestUneffectCalls == 1 && smmDietAnapestsTestBuyCalls == 0,
+			"#817 shruggable Just the Best Anapests clears for free even when fenced and with 0 SGEEAs");
+
+		// 2. Non-shruggable with owned spare SGEEA in inventory: uses owned, 0 buys
+		resetAnapestsTestState();
+		smmDietAnapestsTestTurns[$effect[Yes, Can Haz]] = 50;
+		smmDietAnapestsTestInv = 1; smmDietAnapestsTestAvail = 1; smmDietAnapestsTestSpare = 1;
+		smmDietAnapestsTestFenced = true;
+		check(smmDietClearTextManglingEffect($effect[Yes, Can Haz]) == ""
+			&& smmDietAnapestsTestTurns[$effect[Yes, Can Haz]] == 0
+			&& smmDietAnapestsTestInv == 0 && smmDietAnapestsTestUneffectCalls == 1 && smmDietAnapestsTestBuyCalls == 0,
+			"#817 non-shruggable text-mangling uses owned spare SGEEA with zero buys");
+
+		// 3. Non-shruggable with owned spare SGEEA in closet/storage: owned-only retrieve + uneffect, 0 buys
+		resetAnapestsTestState();
+		smmDietAnapestsTestTurns[$effect[Yes, Can Haz]] = 50;
+		smmDietAnapestsTestInv = 0; smmDietAnapestsTestAvail = 2; smmDietAnapestsTestSpare = 1;
+		smmDietAnapestsTestFenced = true;
+		check(smmDietClearTextManglingEffect($effect[Yes, Can Haz]) == ""
+			&& smmDietAnapestsTestTurns[$effect[Yes, Can Haz]] == 0
+			&& smmDietAnapestsTestRetrieveCalls == 1 && smmDietAnapestsTestUneffectCalls == 1 && smmDietAnapestsTestBuyCalls == 0,
+			"#817 non-shruggable text-mangling retrieves spare SGEEA without buying");
+
+		// 4. Museum-protected inventory SGEEA (inv=1, spare=0) + buy-fenced: refuses cleanly
+		resetAnapestsTestState();
+		smmDietAnapestsTestTurns[$effect[Yes, Can Haz]] = 50;
+		smmDietAnapestsTestInv = 1; smmDietAnapestsTestAvail = 1; smmDietAnapestsTestSpare = 0;
+		smmDietAnapestsTestFenced = true;
+		check(smmDietClearTextManglingEffect($effect[Yes, Can Haz]) == "fenced"
+			&& smmDietAnapestsTestTurns[$effect[Yes, Can Haz]] == 50
+			&& smmDietAnapestsTestBuyCalls == 0 && smmDietAnapestsTestUneffectCalls == 0,
+			"#817 buy fence refuses SGEEA purchase and preserves Museum-reserved copy");
+
+		// 5. Dry run refuses even shrugging and buying
+		resetAnapestsTestState();
+		smmDietAnapestsTestTurns[$effect[Just the Best Anapests]] = 50;
+		smmDietAnapestsTestDryRun = true;
+		check(smmDietClearTextManglingEffect($effect[Just the Best Anapests]) == "dry_run"
+			&& smmDietAnapestsTestUneffectCalls == 0 && smmDietAnapestsTestBuyCalls == 0,
+			"#817 dry run never shrugs or buys");
+
+		// 6. Active combat/choice refuses without acting
+		resetAnapestsTestState();
+		smmDietAnapestsTestTurns[$effect[Just the Best Anapests]] = 50;
+		smmDietAnapestsTestEncounter = true;
+		check(smmDietClearTextManglingEffect($effect[Just the Best Anapests]) == "encounter"
+			&& smmDietAnapestsTestUneffectCalls == 0 && smmDietAnapestsTestBuyCalls == 0,
+			"#817 active encounter refuses without shrugging or buying");
+
+		// 7. Intrinsic Alters Page Text (e.g. O Hai! at Integer.MAX_VALUE) refuses without buying
+		resetAnapestsTestState();
+		smmDietAnapestsTestTurns[$effect[O Hai!]] = 2147483647;
+		smmDietAnapestsTestAvg = 1000.0; smmDietAnapestsTestMall = 1000;
+		check(smmDietClearTextManglingEffect($effect[O Hai!]) == "unremovable"
+			&& smmDietAnapestsTestBuyCalls == 0 && smmDietAnapestsTestUneffectCalls == 0,
+			"#817 intrinsic Alters Page Text effect refuses without buying SGEEA");
+
+		// 8. Non-shruggable unowned: unknown average, over price cap, over budget all refuse
+		resetAnapestsTestState();
+		smmDietAnapestsTestTurns[$effect[Yes, Can Haz]] = 50;
+		smmDietAnapestsTestAvg = 0.0; smmDietAnapestsTestMall = 1000;
+		check(smmDietClearTextManglingEffect($effect[Yes, Can Haz]) == "unverified" && smmDietAnapestsTestBuyCalls == 0,
+			"#817 unverified SGEEA average refuses buy");
+
+		resetAnapestsTestState();
+		smmDietAnapestsTestTurns[$effect[Yes, Can Haz]] = 50;
+		smmDietAnapestsTestAvg = 1000.0; smmDietAnapestsTestMall = 1101;
+		check(smmDietClearTextManglingEffect($effect[Yes, Can Haz]) == "over_cap" && smmDietAnapestsTestBuyCalls == 0,
+			"#817 SGEEA above smmPriceCap refuses buy");
+
+		resetAnapestsTestState();
+		smmDietAnapestsTestTurns[$effect[Yes, Can Haz]] = 50;
+		smmDietAnapestsTestAvg = 1000.0; smmDietAnapestsTestMall = 1000; smmDietAnapestsTestBudgetLeft = 999.0;
+		check(smmDietClearTextManglingEffect($effect[Yes, Can Haz]) == "over_budget" && smmDietAnapestsTestBuyCalls == 0,
+			"#817 SGEEA above remaining diet budget refuses buy");
+
+		// 9. Non-shruggable unowned + affordable within price cap & budget: buys 1 at capped price, records spend, clears
+		resetAnapestsTestState();
+		smmDietAnapestsTestTurns[$effect[Yes, Can Haz]] = 50;
+		smmDietAnapestsTestAvg = 1000.0; smmDietAnapestsTestMall = 1050; smmDietAnapestsTestBudgetLeft = 1080.0; smmDietAnapestsTestMeat = 5000;
+		check(smmDietClearTextManglingEffect($effect[Yes, Can Haz]) == ""
+			&& smmDietAnapestsTestTurns[$effect[Yes, Can Haz]] == 0
+			&& smmDietAnapestsTestBuyCalls == 1 && smmDietAnapestsTestLastBuyCap == 1080
+			&& smmDietAnapestsTestBoughtSpend == 1050 && smmDietAnapestsTestUneffectCalls == 1,
+			"#817 affordable non-shruggable text-mangling buys 1 SGEEA within cap/budget, records spend, and clears");
+
+		// 10. Museum-protected ancient cure-all blocks non-shruggable uneffect so it cannot be consumed
+		resetAnapestsTestState();
+		smmDietAnapestsTestTurns[$effect[Yes, Can Haz]] = 50;
+		smmDietAnapestsTestInv = 1; smmDietAnapestsTestAvail = 1; smmDietAnapestsTestSpare = 1;
+		smmDietAnapestsTestProtectedCureAll = true;
+		check(smmDietClearTextManglingEffect($effect[Yes, Can Haz]) == "cure_all_protected"
+			&& smmDietAnapestsTestUneffectCalls == 0 && smmDietAnapestsTestBuyCalls == 0,
+			"#817 Museum-protected ancient cure-all blocks non-shruggable uneffect");
+
+		// 11. smmDietClearTextMangling clears both shruggable and non-shruggable active text-mangling effects
+		resetAnapestsTestState();
+		smmDietAnapestsTestTurns[$effect[Just the Best Anapests]] = 50;
+		smmDietAnapestsTestTurns[$effect[Yes, Can Haz]] = 20;
+		smmDietAnapestsTestInv = 1; smmDietAnapestsTestAvail = 1; smmDietAnapestsTestSpare = 1;
+		smmDietClearTextMangling();
+		check(smmDietAnapestsTestTurns[$effect[Just the Best Anapests]] == 0
+			&& smmDietAnapestsTestTurns[$effect[Yes, Can Haz]] == 0
+			&& smmDietAnapestsTestUneffectCalls == 2 && smmDietAnapestsTestBuyCalls == 0,
+			"#817 smmDietClearTextMangling clears all active text-mangling effects");
+	} finally {
+		resetAnapestsTestState();
+		smmDietAnapestsTestMode = prevMode;
+	}
+}
+
 void main() {
  check(smmYetiAffordable(800,400,"adventures") && !smmYetiAffordable(799,400,"adventures"),"Yeti retains the full twenty-pound base XP reserve");
  check(smmYetiAffordable(625,400,"effect") && !smmYetiAffordable(700,500,"effect"),"larger explicit Yeti XP reserves constrain each menu action");
@@ -3138,6 +3360,7 @@ void main() {
 		check(smmDietBestYetiDrink(yetiSteps) != kSmmDietStillsuitName, "#796 Cooler Yeti ignores unboosted stillsuit distillate");
 	}
 	testStillsuitAndCrimboB0Isolation();
+	testAnapestsAndTextMangling();
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");
 }
