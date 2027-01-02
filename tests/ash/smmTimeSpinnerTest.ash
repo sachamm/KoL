@@ -434,6 +434,28 @@ void testRolloverGuard() {
 		&& smmDGet(kSmmGoodNightDressedKey) == "true",
 		"second retry with rolloverDressed=false does not snapshot combat gear as rollover; uses fallback dressup");
 
+	// K2. Empty rollover marker with done.goodnight=epoch must NOT trust/promote arbitrary gear to true; calls fallback directly.
+	resetFixture();
+	smmDSet(kSmmGoodNightDressedKey, "");
+	smmDSet("_smm.daily.done.goodnight", smmDEpoch());
+	smmDLTestFamiliar = $familiar[Jill-of-All-Trades];
+	fallbackDressResult = false;
+	smmDLGoodNightSpinner();
+	check(fallbackDressCalls == 1 && smmDGet(kSmmGoodNightDressedKey) == "false" && smmDTaskProblem != "",
+		"empty rollover marker with done.goodnight=epoch never promotes unknown gear to true; failed fallback leaves marker false");
+	same(smmDTRolloverOutfitReadyFrom(true, false, smmDGet(kSmmGoodNightDressedKey)), "",
+		"empty-marker failed fallback keeps close.outfit unlocked");
+
+	resetFixture();
+	smmDSet(kSmmGoodNightDressedKey, "");
+	smmDSet("_smm.daily.done.goodnight", smmDEpoch());
+	smmDLTestFamiliar = $familiar[Jill-of-All-Trades];
+	fallbackDressResult = true;
+	smmDLGoodNightSpinner();
+	check(fallbackDressCalls == 1 && smmDLTestFamiliar == $familiar[Trick-or-Treating Tot]
+		&& smmDGet(kSmmGoodNightDressedKey) == "true" && smmDTaskProblem == "",
+		"empty rollover marker with done.goodnight=epoch dresses via fallback rollover dressup");
+
 	// L1. Unsafe exit: open combat round -> no gear change, marker stays false, problem recorded.
 	resetFixture();
 	smmDSet(kSmmGoodNightDressedKey, "true");

@@ -991,8 +991,9 @@ boolean smmDLSnapshotNeedsItem(SmmDLOutfitSnapshot snap, item it) {
 	return false;
 }
 
-// Restores the exact saved familiar and explicit body + familiar slots without
-// touching container slots such as codpiece1..codpiece5 (#776, #793).
+// Restores the exact saved familiar and explicit body + familiar slots (matching
+// smmDailyOutfitKey()) without touching container slots such as codpiece1..5,
+// stickers, folders, card sleeve, or enthroned/bjorned slots (#776, #793).
 boolean smmDLRestoreOutfitSnapshot(SmmDLOutfitSnapshot snap) {
 	boolean unused;
 	if (smmDLRolloverFamiliarNow() != snap.fam) {
@@ -1032,7 +1033,11 @@ boolean smmDLOverdrunkHadRollover() {
 
 void smmDLRunOverdrunkWithRolloverGuard(string actionFn) {
 	boolean hadRollover = smmDLOverdrunkHadRollover();
-	boolean trustSnapshot = hadRollover && smmDGet(kSmmGoodNightDressedKey) != "false";
+	// Only trust the currently worn outfit as a rollover snapshot when the
+	// rollover marker explicitly confirms it is dressed ("true"). An empty or
+	// "false" marker with done.goodnight == epoch must fall back to
+	// smmGoodNightDressRollover() rather than promoting unknown gear to "true".
+	boolean trustSnapshot = smmDGet(kSmmGoodNightDressedKey) == "true";
 	SmmDLOutfitSnapshot savedOutfit;
 	if (hadRollover) {
 		if (trustSnapshot) savedOutfit = smmDLSnapshotOutfit();
@@ -1108,22 +1113,26 @@ void smmDLGoodNightFax() {
  if (!hasFax) return;
  smmDLRunOverdrunkWithRolloverGuard("smmDLGoodNightFaxAction");
 }
+int smmDLSpinnerMinutesUsedNow() {
+	return (smmDLOverdrunkTestMode || smmTimeSpinnerTestMode ? smmDGet("_timeSpinnerMinutesUsed") : get_property("_timeSpinnerMinutesUsed")).to_int();
+}
+
 void smmDLGoodNightSpinnerAction() {
- burn_timespinner();
- boolean owned = smmDLOverdrunkTestMode ? smmDLTestHasSpinner : (available_amount($item[Time-Spinner]) > 0);
- int used = (smmTimeSpinnerTestMode ? smmDGet("_timeSpinnerMinutesUsed") : get_property("_timeSpinnerMinutesUsed")).to_int();
- if (smmTimeSpinnerSkipReason != "" && !smmDLSpinnerUnavailable(owned, used)) {
-  string shortfall = smmDLSpinnerShortfallFrom(smmTimeSpinnerSkipReason, smmTimeSpinnerSkipMaxMP, used);
-  if (shortfall != "") smmDTaskShortfall = shortfall;
- }
+	burn_timespinner();
+	boolean owned = smmDLOverdrunkTestMode ? smmDLTestHasSpinner : (available_amount($item[Time-Spinner]) > 0);
+	int used = smmDLSpinnerMinutesUsedNow();
+	if (smmTimeSpinnerSkipReason != "" && !smmDLSpinnerUnavailable(owned, used)) {
+		string shortfall = smmDLSpinnerShortfallFrom(smmTimeSpinnerSkipReason, smmTimeSpinnerSkipMaxMP, used);
+		if (shortfall != "") smmDTaskShortfall = shortfall;
+	}
 }
 void smmDLGoodNightSpinner() {
- boolean owned = smmDLOverdrunkTestMode ? smmDLTestHasSpinner : (available_amount($item[Time-Spinner]) > 0);
- int used = (smmTimeSpinnerTestMode ? smmDGet("_timeSpinnerMinutesUsed") : get_property("_timeSpinnerMinutesUsed")).to_int();
- if (smmDLSpinnerUnavailable(owned, used)) return;
- int adv = smmDLOverdrunkTestMode ? smmDLTestAdventures : my_adventures();
- if (adv <= 0) return;
- smmDLRunOverdrunkWithRolloverGuard("smmDLGoodNightSpinnerAction");
+	boolean owned = smmDLOverdrunkTestMode ? smmDLTestHasSpinner : (available_amount($item[Time-Spinner]) > 0);
+	int used = smmDLSpinnerMinutesUsedNow();
+	if (smmDLSpinnerUnavailable(owned, used)) return;
+	int adv = smmDLOverdrunkTestMode ? smmDLTestAdventures : my_adventures();
+	if (adv <= 0) return;
+	smmDLRunOverdrunkWithRolloverGuard("smmDLGoodNightSpinnerAction");
 }
 void smmDLGoodNightLocketAction() {
  if (smmDLOverdrunkTestMode && smmDLTestLocketAction != "") {
