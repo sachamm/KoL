@@ -10,7 +10,8 @@ int elapsed;
 boolean listed;
 monster wanted = $monster[spooky vampire];
 
-boolean faxHeadless() { return false; }
+boolean headlessRun;
+boolean faxHeadless() { return headlessRun; }
 monster faxTargetNow(boolean report) { return wanted; }
 monster faxTarget(boolean [monster] missing) { return wanted; }
 boolean [monster] faxLocket() { boolean [monster] have; have[$monster[fluffy bunny]] = true; return have; }

@@ -19,6 +19,12 @@ void fresh(string heard, string answer) {
 }
 void main() {
 	smmDTestMode = true;
+	fresh("on|echo", "");
+	headlessRun = true;
+	testStart();
+	testFinish();
+	check(trace == "" && smmDGet(kSmmCFaxAllowedKey) == "", "headless runs never ask or consume the decision");
+	headlessRun = false;
 	foreach answer in $strings[no, timeout] {
 		fresh("on|echo", "");
 		approval = answer;

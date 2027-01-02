@@ -450,7 +450,6 @@ void main() {
 	smmDSet("smm.daily.completionTurns", "0");
 	check(smmDAskFaxReady().contains_text("completionTurns"), "zero completion turns blocks the switch before asking");
 	smmDSet("smm.daily.completionTurns", "");
-	check(!smmCFaxAsk($monster[spooky vampire]) && smmDGet(kSmmCFaxAllowedKey) == "", "a headless run cannot ask or use the day's decision");
 
 	check(smmCChatKind("TQuilla", "Hi all, may I change it?", "/clan", "Tquilla") == "echo" && smmCChatKind("Lord_Kobel", "x", "/clan", "lord kobel") == "echo", "our own clan line is the echo, whatever the case or underscores");
 	check(smmCChatKind("Pal", "sure", "/clan", "Tquilla") == "ok" && smmCChatKind("Pal", "<span style='color:red'>go ahead!</span>", "/clan", "Tquilla") == "ok", "a clear yes, chat effects and all");
