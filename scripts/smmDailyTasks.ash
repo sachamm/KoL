@@ -34,6 +34,9 @@ boolean smmDTPricegunSettings =
 // ---------------------------------------------------------------------------
 // Phase 0: open the day
 
+// Forward declaration so Phase 0 setting warnings can inspect garbo's stash loan ledger (#806).
+boolean smmDTGarboStashHasLoans(string rawLedger);
+
 // Problems with the settings the day depends on, one per entry.
 string [int] smmDTSettingWarnings() {
 	string [int] warnings;
@@ -48,6 +51,8 @@ string [int] smmDTSettingWarnings() {
 		warnings[count(warnings)] = "libramSkillsSoftcore is not none, so breakfast spends the day's first MP on libram summons";
 	if (get_property(kSmmDFencedKey) != "")
 		warnings[count(warnings)] = "items are still closeted from an earlier garbo run (smmdaily unfence)";
+	if (smmDTGarboStashHasLoans(smmDGet("garboStashItems")))
+		warnings[count(warnings)] = "clan stash items are still borrowed from an earlier garbo run (smmdaily reset or garbo returnstash)";
 	return warnings;
 }
 
@@ -967,18 +972,19 @@ boolean smmDTGarboReturnStashIfNeeded(string task) {
 		smmDLog(task, "NOTE", "dry run: garboStashItems has outstanding loans; would run garbo returnstash");
 		return true;
 	}
-	if (!smmDTestMode && (current_round() > 0 || handling_choice())) {
+	if (smmDInEncounter()) {
 		print("smmDaily: cannot return clan stash loans during an active encounter; run 'garbo returnstash' once clear.", "red");
 		return false;
 	}
+	if (!smmDTestMode && my_id().to_int() <= 0) return false;
 	print("smmDaily: returning outstanding garbo clan stash loans via 'garbo returnstash'.", "orange");
 	smmDLog(task, "NOTE", "returning outstanding clan stash loans via garbo returnstash");
 	boolean ok = smmDCommand("garbo returnstash");
-	if (!smmDTestMode && (!ok || smmDTGarboStashHasLoans(smmDGet("garboStashItems")))) {
+	if (!ok || smmDTGarboStashHasLoans(smmDGet("garboStashItems"))) {
 		print("smmDaily: clan stash loans remain after 'garbo returnstash'; inspect garboStashItems before continuing.", "red");
 		return false;
 	}
-	return ok;
+	return true;
 }
 
 string smmDTGarboReady() {
@@ -2894,9 +2900,26 @@ void smmDTFaxMap(string task) {
 	if (smmDCLEventDayNow()) smmDCLPreGarboMap(task);
 }
 
-// The run start: the prompt presets, then the safe workshed return before the
-// first task, so any run (also `smmdaily run garbo`) puts the keeper back
-// (workshed plan 4.1, #611). A failed return is a warning, never an abort.
+// #806: return any orphaned clan stash items left by a force-killed garbo session
+// before tasks start. Never runs in dry-run, logged-out, or active-encounter states,
+// and never aborts run startup or leaks smmDTaskProblem into the first task.
+void smmDTStartupStashRecovery() {
+	if (smmDIsDryRun() || smmDInEncounter()) return;
+	if (smmDTestMode ? smmDTestCommandHook == "" : my_id().to_int() <= 0) return;
+	string problemBefore = smmDTaskProblem;
+	string failed = catch { smmDTGarboReturnStashIfNeeded("run.start"); };
+	if (failed != "") {
+		print("smmDaily: startup clan stash recovery failed: " + failed, "orange");
+		smmDLog("run.start", "NOTE", "startup clan stash recovery failed: " + failed);
+	}
+	smmDTaskProblem = problemBefore;
+}
+
+// The run start: the prompt presets, then the safe workshed return and any
+// orphaned clan stash return before the first task, so any run (also
+// `smmdaily run garbo`) puts the keeper back (workshed plan 4.1, #611) and
+// clears borrowed stash items left by a force-killed session (#806). A failed
+// return is a warning, never an abort.
 void smmDTRunStart() {
 	if (!smmDIsDryRun() && smmDTaskIndex contains "free.crafts") {
 		string mode = smmDConfiguredMode(smmDTasks[smmDTaskIndex["free.crafts"]]);
@@ -2905,6 +2928,7 @@ void smmDTRunStart() {
 	}
 	smmDLRunStart();
 	smmDWVRunStart();
+	smmDTStartupStashRecovery();
 }
 
 // The legacy clean-up must run even when the correspondent's counts cannot be saved.
