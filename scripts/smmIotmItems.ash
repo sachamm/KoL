@@ -1015,6 +1015,9 @@ item [item, int] iotmItems() {
 				$item[Hellish chaps], $item[Hellish face-knife], $item[Hellish pocketwatch], $item[Hellish poppet],
 				$item[Hellish swizzle stick], $item[Hellish bib], $item[Hellish belt], $item[Hellish lip coil], $item[black sunglasses case]},
 
+			// 2027
+			$item[packaged pegasus petasus] : {$item[pegasus petasus]},
+
 		};
 	return gkIotMItems;
 }

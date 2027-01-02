@@ -82,6 +82,12 @@ useful collection output or realizable proceeds
 
 Counts are nominal limits or historical observations, not a promise that all are owned and unused today. The original ledger marked acorndion, Maiden, Baseball Diamond, Spade and several older sources as script-only. Later logs establish more ownership, including the Sword and rose, but current availability must still be read. For implemented workers and remaining gaps, use [IoTM executor coverage](iotm-route.md#current-executor-coverage-newest-first).
 
+### 2027
+
+| Resource        | Recommended allocation and tradeoff |
+| --------------- | ----------------------------------- |
+| Pegasus petasus | **Confirmed primary data (KoLmafia `r29587`, items `12530` `packaged pegasus petasus` -> `12531` `pegasus petasus`, skill `7607` `Petasus Dash`):** hat, power `100`, no stat requirement; parsed modifiers `Moxie: +15`, `Moxie Experience: +4`, `Never Fumble`, `Hot Damage: +1`, `Avoid Attack: 1`, `Conditional Skill (Equipped): "Petasus Dash"`; unparsed enchantments `Win initiative (almost) all the time` and `Occasionally get +1 Adventure after combat`. **Valuation tradeoffs:** weigh expected `+1 Adventure after combat` (at `4,500` Meat VOA), near-guaranteed initiative, `Never Fumble`, and `Avoid Attack: 1` against the displaced hat slot (`Daylight Shavings Helmet`, `prismatic beret`, `Crown of Thrones`, `+Meat`/`+item` hats) and check interaction/stacking with `mafia thumb ring` and free fights; compare `Petasus Dash` monster replacement alongside `Macrometeorite`, `Powerful Glove`, and `Exercise Liquidity`, charging MP cost, hat displacement, and replacement distribution rather than treating replacement as a free fight. **Provisional community spading (not yet confirmed in KoLmafia):** early reports describe `Petasus Dash` as an `11/day` monster replacer costing `~15%` max MP, and `+1 Adventure after combat` firing on non-free combats at an unconfirmed proc schedule/cap. Daily-use tracking and combat/gear automation wait on upstream `kolmafia/kolmafia#4112` ([#816](https://github.com/sachamm/KoL/issues/816)). |
+
 ### 2025–2026
 
 | Resource                               | Recommended allocation and tradeoff                                                                                                                                                                                                                                                                |

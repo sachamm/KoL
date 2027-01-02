@@ -4,11 +4,14 @@
 // correspondent list on the game's Options page. It opens, uses, buys and moves
 // nothing.
 //
-// The covered items are the ones Sacha's statement of 2026-12-24 names
+// The covered items start from Sacha's statement of 2026-12-24
 // (docs/iotm-completion-audit.md, "Ownership", #626): every Item of the Month
-// from the Time-Spinner on except the three clan furnishings, and every Item of
-// the Year from Retrospecs on, The Eternity Codpiece included. That makes 122
-// Items of the Month and 7 Items of the Year. The Horsery contract and the
+// from the Time-Spinner through December 2026 except the three clan
+// furnishings, and every Item of the Year from Retrospecs on, The Eternity
+// Codpiece included. #816 extends the IoTM list to January 2027 (packaged
+// pegasus petasus; reported under ownership.unconfirmed until acquired/opened),
+// making 123 Items of the Month and 7 Items of the Year (130 total). The
+// Horsery contract and the
 // Portable Laughing Stock are exceptions; the wiki does not list either as an
 // Item of the Month. The list is written out instead of derived from item
 // numbers or dates so that the exceptions stay out. Change it together with
@@ -27,7 +30,7 @@ import <smmDailyEudora.ash> // smmDEOptionsFrom and smmDEName: the correspondent
 // The package itself is looked for too. Keyed by item, so a map runs in item
 // number order. The hints follow av-snapshot's Mr. Store list
 // (github.com/m-e-meyer/av-snapshot, RELEASE/data/av-snapshot-mritems.txt, read
-// 2026-12-24), checked against KoLmafia r29555's data.
+// 2026-12-24), checked against KoLmafia r29587's data (plus January 2027, #816).
 string [item] kSmmOwnIotm = {
 	$item[Dear Past Self Package]: "Time-Spinner",
 	$item[li'l orphan tot]: "fam:Trick-or-Treating Tot",
@@ -150,7 +153,8 @@ string [item] kSmmOwnIotm = {
 	$item[meat shield toddler]: "fam:Meat Shield Maiden",
 	$item[black rosebud]: "black garden rose|garden:black_rose",
 	$item[unopened legendary acorndion]: "legendary acorndion",
-	$item[boxed Hell's Bell Choir]: "Hell's Bell Choir"
+	$item[boxed Hell's Bell Choir]: "Hell's Bell Choir",
+	$item[packaged pegasus petasus]: "pegasus petasus"
 };
 
 string [item] kSmmOwnIoty = {

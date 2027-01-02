@@ -83,8 +83,8 @@ jobs:
       - name: Install checksum-verified KoLmafia fixture
         run: |
           mkdir -p "$SMM_TEST_RUNTIME"
-          curl --fail --location --retry 3 --output "$SMM_TEST_RUNTIME/KoLmafia-29564.jar" 'https://github.com/kolmafia/kolmafia/releases/download/r29564/KoLmafia-29564.jar'
-          echo "43b421d9a3da295d0e347afb3a79fc874d022c34753d9753cb364d6109a8a53f  $SMM_TEST_RUNTIME/KoLmafia-29564.jar" | sha256sum --check
+          curl --fail --location --retry 3 --output "$SMM_TEST_RUNTIME/KoLmafia-29587.jar" 'https://github.com/kolmafia/kolmafia/releases/download/r29587/KoLmafia-29587.jar'
+          echo "01b3f1916b5ca3cb0a5d1de46f86b5bd7fe15c73ce932e711b2c974e36b93705  $SMM_TEST_RUNTIME/KoLmafia-29587.jar" | sha256sum --check
       - name: Check out pinned script dependencies
         run: |-
           git clone --quiet --no-checkout https://github.com/sachamm/KoLUtils.git "$RUNNER_TEMP/kol-offline/ext/KoLUtils"

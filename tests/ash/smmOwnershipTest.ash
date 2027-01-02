@@ -17,7 +17,7 @@ boolean has(string text, string part) { return contains_text(text, part); }
 
 void main() {
 	// The list is the statement's (docs/iotm-completion-audit.md, Ownership).
-	check(count(kSmmOwnIotm) == 122, "122 Items of the Month are covered, not " + count(kSmmOwnIotm));
+	check(count(kSmmOwnIotm) == 123, "123 Items of the Month are covered, not " + count(kSmmOwnIotm));
 	check(count(kSmmOwnIoty) == 7, "7 Items of the Year are covered, not " + count(kSmmOwnIoty));
 	check(count(kSmmOwnNot) == 7, "7 items are listed as not owned, not " + count(kSmmOwnNot));
 
@@ -47,18 +47,19 @@ void main() {
 		check(!(kSmmOwnIotm contains it) && !(kSmmOwnIoty contains it), it + " is not covered");
 	check(kSmmOwnNot contains $item[Horsery contract] && kSmmOwnNot contains $item[packaged Portable Laughing Stock], "the two exceptions are looked for as not owned");
 	check(kSmmOwnIotm contains $item[Dear Past Self Package] && kSmmOwnIotm contains $item[boxed Hell's Bell Choir]
+		&& kSmmOwnIotm contains $item[packaged pegasus petasus]
 		&& kSmmOwnIoty contains $item[Retrospecs try-at-home kit] && kSmmOwnIoty contains $item[discreetly-wrapped Eternity Codpiece],
 		"the first and last items of both ranges are covered");
 
 	// Against smmIotmItems.ash: every package there from the Dear Past Self
 	// Package on is covered, apart from the six the statement leaves out, and
-	// every covered package is there apart from the Hell's Bell Choir.
+	// every covered package is in smmIotmItems.ash.
 	boolean [item] leftOut = $items[Clan Carnival Game, clan underground fireworks shop, photo booth sized crate,
 		hopeful candle, kerosene-soaked skip, elf sleeper agent];
 	int first = $item[Dear Past Self Package].to_int();
 	foreach box in iotmItems() if (box.to_int() >= first)
 		check((kSmmOwnIotm contains box) || (kSmmOwnIoty contains box) || (leftOut contains box), box + " from smmIotmItems.ash is covered or left out on purpose");
-	foreach box in kSmmOwnIotm check((iotmItems() contains box) || box == $item[boxed Hell's Bell Choir], box + " is an Item of the Month smmIotmItems.ash knows");
+	foreach box in kSmmOwnIotm check(iotmItems() contains box, box + " is an Item of the Month smmIotmItems.ash knows");
 	foreach box in kSmmOwnIoty check(iotmItems() contains box, box + " is an Item of the Year smmIotmItems.ash knows");
 
 	// Where each kind of evidence is found.
@@ -66,6 +67,7 @@ void main() {
 	h.read = true;
 	h.mailRead = true;
 	h.places[$item[boxed Hell's Bell Choir]] = "inventory 1";
+	h.places[$item[pegasus petasus]] = "worn 1";
 	h.places[$item[Time-Spinner]] = "storage 1, display 1";
 	h.places[$item[A Guide to Burning Leaves]] = "installed";
 	h.places[$item[miniature crystal ball]] = "on Hobo in Sheep's Clothing";
@@ -78,6 +80,8 @@ void main() {
 	h.mail[4] = true;
 	check(smmOwnWhere($item[boxed Hell's Bell Choir], kSmmOwnIotm[$item[boxed Hell's Bell Choir]], h) == "package: boxed Hell's Bell Choir (inventory 1)",
 		"a package still held is marked as one: " + smmOwnWhere($item[boxed Hell's Bell Choir], kSmmOwnIotm[$item[boxed Hell's Bell Choir]], h));
+	check(smmOwnWhere($item[packaged pegasus petasus], kSmmOwnIotm[$item[packaged pegasus petasus]], h) == "pegasus petasus (worn 1)",
+		"pegasus petasus resolves from its opened hat: " + smmOwnWhere($item[packaged pegasus petasus], kSmmOwnIotm[$item[packaged pegasus petasus]], h));
 	check(smmOwnWhere($item[Dear Past Self Package], kSmmOwnIotm[$item[Dear Past Self Package]], h) == "Time-Spinner (storage 1, display 1)",
 		"an opened item shows every place it is in");
 	check(smmOwnWhere($item[A Guide to Burning Leaves], kSmmOwnIotm[$item[A Guide to Burning Leaves]], h) == "A Guide to Burning Leaves (installed)",
@@ -95,14 +99,15 @@ void main() {
 		"a correspondent on the Options page counts");
 	check(smmOwnWhere($item[discreetly-wrapped Eternity Codpiece], kSmmOwnIoty[$item[discreetly-wrapped Eternity Codpiece]], h) == "", "nothing found is empty");
 
-	// The report: 9 found (Hell's Bell Choir, Time-Spinner, Burning Leaves, crystal
-	// ball, Grey Goose, Hobo in Sheep's Clothing, autumn-aton, book of facts,
-	// mushroom garden) and the New-You Club makes 10.
+	// The report: 10 found (Hell's Bell Choir, pegasus petasus, Time-Spinner,
+	// Burning Leaves, crystal ball, Grey Goose, Hobo in Sheep's Clothing,
+	// autumn-aton, book of facts, mushroom garden) and the New-You Club makes 11.
 	SmmOwnReport r = smmOwnReportFrom(h);
-	check(r.covered == 129 && r.found == 10 && r.unconfirmed == 119 && r.unread == 0,
+	check(r.covered == 130 && r.found == 11 && r.unconfirmed == 119 && r.unread == 0,
 		"counts: covered " + r.covered + ", found " + r.found + ", unconfirmed " + r.unconfirmed + ", unread " + r.unread);
-	check(r.lines.starts_with("ownership\tfound 10\tunconfirmed 119\tunread 0\tcovered 129\n"), "the count line comes first");
+	check(r.lines.starts_with("ownership\tfound 11\tunconfirmed 119\tunread 0\tcovered 130\n"), "the count line comes first");
 	check(has(r.lines, "\nowned\tiotm\t12396\tboxed Hell's Bell Choir\tpackage: boxed Hell's Bell Choir (inventory 1)\n"), "an owned line carries kind, id, name and place");
+	check(has(r.lines, "\nowned\tiotm\t12530\tpackaged pegasus petasus\tpegasus petasus (worn 1)\n"), "pegasus petasus is reported as owned with package id 12530");
 	check(has(r.lines, "\nowned\tioty\t" + $item[unoccupied sheep suit].to_int() + "\tunoccupied sheep suit\tterrarium: Hobo in Sheep's Clothing\n"), "an Item of the Year is marked ioty");
 	check(has(r.lines, "\nownership.unconfirmed\tioty\t12066\tdiscreetly-wrapped Eternity Codpiece\tlooked for: discreetly-wrapped Eternity Codpiece|The Eternity Codpiece\n"),
 		"an item found nowhere is flagged by name with what was looked for");
@@ -115,17 +120,17 @@ void main() {
 	// An Options page that was not read leaves the correspondents unread, not unconfirmed.
 	h.mailRead = false;
 	r = smmOwnReportFrom(h);
-	check(r.found == 9 && r.unread == 3 && r.unconfirmed == 117, "unread correspondents: found " + r.found + ", unread " + r.unread + ", unconfirmed " + r.unconfirmed);
+	check(r.found == 10 && r.unread == 3 && r.unconfirmed == 117, "unread correspondents: found " + r.found + ", unread " + r.unread + ", unconfirmed " + r.unconfirmed);
 	check(has(r.lines, "\nownership.unread\tiotm\t" + $item[New-You Club Membership Form].to_int() + "\tNew-You Club Membership Form\tthe Options page was not read\n"),
 		"an unread correspondent says why");
 	h.places[$item[Black and White Apron Enrollment Form]] = "inventory 1";
 	r = smmOwnReportFrom(h);
-	check(r.found == 10 && r.unread == 2, "a held form is found even without the Options page");
+	check(r.found == 11 && r.unread == 2, "a held form is found even without the Options page");
 
 	// KoLmafia holding nothing for the character flags nothing.
 	SmmOwnHoldings empty;
 	r = smmOwnReportFrom(empty);
-	check(r.found == 0 && r.unconfirmed == 0 && r.unread == 129 && count(r.unconfirmedNames) == 0, "nothing read, nothing flagged");
+	check(r.found == 0 && r.unconfirmed == 0 && r.unread == 130 && count(r.unconfirmedNames) == 0, "nothing read, nothing flagged");
 	check(r.lines == "ownership.unread\tKoLmafia lists no inventory or campground for this character\n", "nothing read says so in one line");
 
 	// A not-owned item found anywhere is reported; it never counts as covered.
@@ -137,7 +142,7 @@ void main() {
 	odd.prefs["horseryAvailable"] = true;
 	odd.places[$item[Portable Laughing Stock]] = "closet 1";
 	r = smmOwnReportFrom(odd);
-	check(r.found == 0 && r.unconfirmed == 129, "not-owned items never count as covered ones");
+	check(r.found == 0 && r.unconfirmed == 130, "not-owned items never count as covered ones");
 	check(count(r.notOwnedFound) == 4 && has(r.lines, "\nnotowned.found\t4\tof 7\n"), "four not-owned items found: " + count(r.notOwnedFound));
 	check(has(r.lines, "\nnotowned\t7730\tXi Receiver Unit\tOptions page: Xi Receiver Unit\n"), "the Xi on the Options page is reported");
 	check(has(r.lines, "\nnotowned\t6750\tGordon Beer's Beer Garden Catalog\tinstalled: beer garden\n"), "a planted beer garden is reported");
@@ -149,7 +154,9 @@ void main() {
 
 	// The items the live read looks for: every package and every item it opens into.
 	boolean [item] wanted = smmOwnItems();
-	check((wanted contains $item[boxed Hell's Bell Choir]) && (wanted contains $item[Hell's Bell Choir]) && (wanted contains $item[The Eternity Codpiece])
+	check((wanted contains $item[boxed Hell's Bell Choir]) && (wanted contains $item[Hell's Bell Choir])
+		&& (wanted contains $item[packaged pegasus petasus]) && (wanted contains $item[pegasus petasus])
+		&& (wanted contains $item[The Eternity Codpiece])
 		&& (wanted contains $item[Asdon Martin keyfob (on ring)]) && (wanted contains $item[Portable Laughing Stock]) && !(wanted contains $item[none]),
 		"the live read looks for packages and what they open into");
 
