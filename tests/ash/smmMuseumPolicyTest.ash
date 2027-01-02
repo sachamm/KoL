@@ -463,6 +463,7 @@ void main() {
   check(smmMuseumProtectionTier(casing) == "relax", "#796 live helper at top 1 -> relax");
   smmMuseumTestDisplay[casing] = 24017;
   check(smmMuseumProtectionTier(casing) == "remove", "#796 live helper at top 1 + 50% -> remove");
+  check(smmMuseumProtectionTier($item[none]) == "full", "#796 none fails closed to full");
   remove smmMuseumGoals[casing]; remove smmMuseumTestDisplay[casing];
  }
 

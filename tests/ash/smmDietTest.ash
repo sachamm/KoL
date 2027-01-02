@@ -2817,9 +2817,34 @@ void main() {
 		check(smmDietEffectOf($item[Sacramento wine], testRates, uncappedWine)
 			&& uncappedWine.effectValue == 1250
 			&& smmDietEffectOf($item[Sacramento wine], testRates, cappedWine, 450, 19)
+			&& cappedWine.effectRawTurns == 50
 			&& cappedWine.effectValue < uncappedWine.effectValue
 			&& cappedWine.effectValue * 19 <= 450 * 25 + 20,
-			"#796 smmDietEffectOf caps stackable Sacramento wine effect value to horizon");
+			"#796 smmDietEffectOf caps stackable Sacramento wine effect value to horizon and preserves effectRawTurns");
+		// P2-3: smmDietPlanNonAdvBenefit uses effectRawTurns with cumulative cap (no double-discount on small stacks)
+		{
+			int prevMax = smmDietMaxEffectTurnsNow;
+			int prevMeat = smmDietMeatEffectTurnsNow;
+			smmDietMaxEffectTurnsNow = 450; smmDietMeatEffectTurnsNow = 0;
+			int wSpec = dtoNewSpec(cappedWine);
+			DietPlan wp2 = new DietPlan(); wp2.rows[0] = toyRow("Sacramento wine"); wp2.rows[0].spec = wSpec; wp2.rows[0].amount = 2; wp2.parts[0, 1] = 2;
+			near(smmDietPlanNonAdvBenefit(wp2, 4, testRates, 0.0, 0.0, 4500.0), 2500.0, "#796 P2-3 2 wines credit full 100 turns without double-discounting");
+			DietPlan wp20 = new DietPlan(); wp20.rows[0] = toyRow("Sacramento wine"); wp20.rows[0].spec = wSpec; wp20.rows[0].amount = 20; wp20.parts[0, 1] = 20;
+			near(smmDietPlanNonAdvBenefit(wp20, 4, testRates, 0.0, 0.0, 4500.0), 11250.0, "#796 P2-3 20 wines still cap cumulatively at 450 turns");
+			// P2-2: split-day Meat Drop horizon caps Meat-drop consumables to expected Barf turns (e.g. 30), not 450
+			float [string] meatRates = {"Meat Drop": 3.0};
+			DietItem meatFull = smmDietNewItem("meat pie");
+			DietItem meatSplit = smmDietNewItem("meat pie");
+			check(smmDietEffectiveHorizon(450, 30) == 30 && smmDietEffectiveHorizon(450, 0) == 450 && smmDietEffectiveHorizon(0, 30) == 30,
+				"#796 P2-2 smmDietEffectiveHorizon bounds split-day Meat Drop horizon");
+			meatFull.effectName = "Polka of Plenty"; meatFull.effectTurns = 50; meatFull.effectRawTurns = 50;
+			int mSpec = dtoNewSpec(meatFull);
+			DietPlan mp = new DietPlan(); mp.rows[0] = toyRow("meat pie"); mp.rows[0].spec = mSpec; mp.rows[0].amount = 5; mp.parts[0, 1] = 5;
+			smmDietMeatEffectTurnsNow = 30;
+			near(smmDietPlanNonAdvBenefit(mp, 4, meatRates, 0.0, 0.0, 4500.0), 30.0 * numeric_modifier($effect[Polka of Plenty], "Meat Drop") * 3.0,
+				"#796 P2-2 split-day Meat Drop benefit caps at 30 Barf turns instead of 250");
+			smmDietMaxEffectTurnsNow = prevMax; smmDietMeatEffectTurnsNow = prevMeat;
+		}
 
 		// Tiny Stillsuit distillate: round(sweat^0.4), unboosted 1-drunk booze, 0 cash, skipped by Ode/mime/Yeti/overdrink.
 		check(smmDietStillsuitAdventures(9) == 0

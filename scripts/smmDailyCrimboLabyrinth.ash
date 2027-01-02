@@ -3612,13 +3612,18 @@ int smmDCDietCurveTotalTurns(string curve) {
 	return ceil(total);
 }
 
+// Expected sober turns added by the day's diet before the turn split is solved
+// (conservative pre-solve baseline so morning diet does not over-credit Barf turns).
+int kSmmDCDietDefaultDayTurns = 350;
+
 // Expected Barf turns remaining on a split Crimbo/Barf day. Pure Crimbo days
-// (nobarf, or a labyrinth curve that consumes all expected turns) return 0.
+// (nobarf, an empty curve with no split state, or a curve covering the whole day)
+// fail conservative and return 0 (meatdrop=0).
 int smmDCDietExpectedBarfTurnsFrom(boolean noBarf, boolean splitSolved, int splitTotalTurns, int splitLabK, int availTurns, int curveTurns) {
 	if (noBarf) return 0;
 	if (splitSolved) return max(0, splitTotalTurns - max(0, splitLabK));
 	if (curveTurns <= 0) return 0;
-	return max(0, max(0, availTurns) + 350 - curveTurns);
+	return max(0, max(0, availTurns) + kSmmDCDietDefaultDayTurns - curveTurns);
 }
 
 // Meat Drop arg for diet.ash on Crimbo days: force meatdrop=0 on pure Crimbo

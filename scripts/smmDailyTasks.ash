@@ -1026,27 +1026,38 @@ string smmDTBuildGarboOverridesJson(string raw, float [item] liquidValues, boole
 }
 
 void smmDTGarboOverrides() {
-	float [item] values;
-	boolean [item] includeZero;
-	foreach idx, spec in smmDTParseGarboOverrideSpecs(smmDSetting("garboValueItems")) {
-		if (spec.hasExplicit) {
-			values[spec.it] = spec.explicitValue;
-			includeZero[spec.it] = true;
-			continue;
-		}
+	string raw = smmDSetting("garboValueItems");
+	float [item] liquidValues;
+	boolean [item] knownMarket;
+	foreach idx, spec in smmDTParseGarboOverrideSpecs(raw) {
+		if (spec.hasExplicit) continue;
 		int surplus = item_amount(spec.it) + closet_amount(spec.it) + storage_amount(spec.it) + shop_amount(spec.it);
 		float avg = smmSpendAveragePrice(spec.it);
-		float v = smmLiquidUnitValue(avg, smmSpendDailyRate(spec.it), surplus, autosell_price(spec.it));
-		if (v > 0.0 || (avg > 0.0 && v == 0.0)) {
-			values[spec.it] = v;
-			if (v == 0.0) includeZero[spec.it] = true;
-		}
+		liquidValues[spec.it] = smmLiquidUnitValue(avg, smmSpendDailyRate(spec.it), surplus, autosell_price(spec.it));
+		knownMarket[spec.it] = avg > 0.0;
 	}
-	string json = smmDTGarboOverridesJson(values, includeZero);
+	string json = smmDTBuildGarboOverridesJson(raw, liquidValues, knownMarket);
 	buffer out;
 	out.append(json);
 	if (!buffer_to_file(out, "garbo_item_values.json")) print("smmDaily: could not write garbo's price overrides", "orange");
 	else if (json != "{}") print("smmDaily: garbo price overrides " + json, "blue");
+}
+
+// Sacha (2027-01-01, #796): remove Museum-fenced items once Display Case reaches
+// top 1 + 50%. Operational items and unknown/disabled-Museum entries stay fenced.
+boolean [item] smmDTApplyFenceMuseumPolicy(boolean [item] fenceNow) {
+	if (!smmMuseumEnabled()) return fenceNow;
+	string [item] museumTiers;
+	foreach it, enabled in fenceNow {
+		if (!enabled || it == $item[none] || !is_displayable(it)) continue;
+		if (it == $item[Cincho de Mayo] || it == $item[Special Seasoning]
+			|| it == $item[Platinum Yendorian Express Card] || it == $item[Bag o' Tricks]) continue;
+		string tier = smmMuseumProtectionTier(it);
+		museumTiers[it] = tier;
+		if (!smmDFenceKeepForMuseumTier(tier))
+			print("smmDaily: removed " + it + " from garbo fence (Display Case reached top 1 + 50%).", "blue");
+	}
+	return smmDFenceFilterByMuseumTiers(fenceNow, museumTiers);
 }
 
 int smmDTGarboSpendSnapshot() {
@@ -1227,19 +1238,7 @@ boolean smmDTGarboRunFor(string task, string command, boolean sink, int rollover
 			int fiestaLeft = smmDLYachtzeeDeferForcedNc(smmDLYachtzeePlanNow().active, smmDTYachtzeeAccessDone())
 				? 0
 				: smmDTFiestaExitsLeftNow();
-			boolean [item] fenceNow = smmDFenceEffectiveItems(fiestaLeft);
-			// Sacha (2027-01-01): remove Museum-fenced items once Display Case reaches top 1 + 50%.
-			if (!smmDTestMode) {
-				string [item] museumTiers;
-				foreach it, enabled in fenceNow {
-					if (!enabled || it == $item[none] || it == $item[Cincho de Mayo] || it == $item[Special Seasoning]) continue;
-					string tier = smmMuseumProtectionTier(it);
-					museumTiers[it] = tier;
-					if (!smmDFenceKeepForMuseumTier(tier))
-						print("smmDaily: removed " + it + " from garbo fence (Display Case reached top 1 + 50%).", "blue");
-				}
-				fenceNow = smmDFenceFilterByMuseumTiers(fenceNow, museumTiers);
-			}
+			boolean [item] fenceNow = smmDTApplyFenceMuseumPolicy(smmDFenceEffectiveItems(fiestaLeft));
 			// #390 2.7 (crimboTurnSplit): PYEC and the Bag o' Tricks wait out the nobarf garbo for garbo.final
 			if (smmDCSNobarfFenceFrom(command, smmDCLSplitOn()))
 				foreach it in $items[Platinum Yendorian Express Card, Bag o' Tricks] if (item_amount(it) > 0) fenceNow[it] = true;

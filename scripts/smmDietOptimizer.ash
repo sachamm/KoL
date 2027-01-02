@@ -40,6 +40,7 @@ record DietItem {
 	float effectvalue;
 	string effectName;
 	int effectTurns;
+	int effectRawTurns;  // smm: unamortized single-copy effect duration for post-plan scoring (#796)
 	int effectValue;
 	int speakeasy;       // the speakeasy's price, 0 when not a speakeasy drink
 	boolean owned;       // limited to copies already owned

@@ -98,7 +98,9 @@ string smmMuseumProtectionTierFrom(boolean known, int displayed, int firstMin, i
 }
 
 string smmMuseumProtectionTier(item it) {
-    if (!smmMuseumEnabled() || it==$item[none] || !is_displayable(it)) return "remove";
+    // Fail closed ("full") when Museum checks are off or the item is not
+    // displayable so callers such as the garbo fence never drop non-Museum items.
+    if (!smmMuseumEnabled() || it==$item[none] || !is_displayable(it)) return "full";
     boolean prev=smmMuseumSetCacheOnly(true);
     try {
         SmmMuseumGoal goal=smmMuseumGoal(it);
