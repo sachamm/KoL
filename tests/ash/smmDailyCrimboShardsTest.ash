@@ -42,6 +42,8 @@ string fxChoiceId;
 string fxChoiceOpts;
 int fxDigCallNum;
 int fxJackpotOnDig; // 0 = none; >0 = award +66 shards on that dig number
+int fxPickJackpotOnDig; // 0 = none; >0 = award +11 pickaxes (0 shards) on that dig number
+boolean fxLeaveFails;
 boolean [string] fxAlreadyDugPos;
 
 boolean fxCalled(string prefix) {
@@ -142,6 +144,7 @@ string fxIo(string op, string arg) {
 				fxGemInv[g] -= 1000;
 				fxGemSpare[g] = max(0, fxGemSpare[g] - 1000);
 				fxPickInv += 1;
+				fxPickSpare += 1;
 				return "You acquire an item: <b>Crimbonium pickaxe</b>";
 			}
 			return "Not enough gems.";
@@ -152,6 +155,7 @@ string fxIo(string op, string arg) {
 			int price = smmDCPPriceAt(full, fxUnclePVilla);
 			fxMeat -= price;
 			fxPickInv += 1;
+			fxPickSpare += 1;
 			fxUnclePRung += 1;
 			if (fxBlackDay) {
 				fxBlackDay = false;
@@ -198,6 +202,7 @@ string fxIo(string op, string arg) {
 			int price = min(lim, fxPickMall);
 			fxMeat -= qty * price;
 			fxPickInv += qty;
+			fxPickSpare += qty;
 			return qty.to_string();
 		}
 		case "refreshmap": return "true";
@@ -220,6 +225,12 @@ string fxIo(string op, string arg) {
 			if (fxPickInv > 0) {
 				fxDigCallNum += 1;
 				fxPickInv -= 1;
+				fxPickSpare = max(0, fxPickSpare - 1);
+				if (fxPickJackpotOnDig > 0 && fxDigCallNum == fxPickJackpotOnDig) {
+					fxPickInv += 11;
+					fxPickSpare += 11;
+					return "You acquire <b>11 Crimbonium pickaxes</b>";
+				}
 				int gain = (fxJackpotOnDig > 0 && fxDigCallNum == fxJackpotOnDig) ? 66 : 1;
 				fxShardInv += gain;
 				return gain > 1 ? ("You acquire <b>" + gain + " shards of Helletite</b>") : "You acquire an item: <b>shard of Helletite</b>";
@@ -227,6 +238,7 @@ string fxIo(string op, string arg) {
 			return "No pickaxe.";
 		}
 		case "leave": {
+			if (fxLeaveFails) return "false";
 			fxChoiceOpen = false;
 			return "true";
 		}
@@ -258,7 +270,7 @@ void fxReset() {
 	fxDiscountPants = "designer sweatpants"; fxWornPants = "pants";
 	fxSessionLog = "";
 	fxChoiceOpen = false; fxChoiceId = ""; fxChoiceOpts = "";
-	fxDigCallNum = 0; fxJackpotOnDig = 0;
+	fxDigCallNum = 0; fxJackpotOnDig = 0; fxPickJackpotOnDig = 0; fxLeaveFails = false;
 	for i from 0 to 29 {
 		int x = 500 + i;
 		smmDCSHTestSpots[i] = new SmmDCSHDigSpot(x + ",0", 10000 + i, x, 0, x.to_float(), "hot");
@@ -378,7 +390,7 @@ void main() {
 		check(fxCalled("craftgemrow:1795") && !fxCalled("craftgemrow:1794") && smmDGet(kSmmPXGemPendingKey) == "" && smmDGet(kSmmPXGemStopKey) != "",
 			"Tier 1 confirmed no-op stops Tier 1 cleanly, clears pending quarantine, and sets stop key");
 
-		// 3. Act mode on final day: Tier 3 Mall batch halts immediately after 66-shard jackpot!
+		// 3. Act mode on final day: Tier 3 probes with 1 pickaxe first, then buys batch and halts immediately after 66-shard jackpot!
 		fxReset();
 		smmDTestEpoch = "20270103:231:1"; // final day
 		smmDTestProps["smm.daily.crimboShardDig"] = "act";
@@ -389,12 +401,12 @@ void main() {
 		fxUnclePRung = 10; // Uncle P > Mall, so skips Tier 2
 		fxJackpotOnDig = 2; // dig #2 hits +66 shards!
 		smmDCSHRun();
-		check(fxShardDisp >= 150 && fxDigCallNum == 2, "66-shard jackpot on dig #2 of batch halted further Mall buying immediately: disp=" + fxShardDisp + " digs=" + fxDigCallNum);
+		check(fxShardDisp >= 150 && fxDigCallNum == 2, "66-shard jackpot on dig #2 halted further Mall buying immediately: disp=" + fxShardDisp + " digs=" + fxDigCallNum);
 		int mallBuys = 0;
 		foreach i, c in fxCalls if (c.starts_with("buymallpickaxe:")) mallBuys += 1;
-		check(mallBuys == 1, "only 1 small Mall batch bought before jackpot closed the whole 50-shard gap: " + mallBuys);
+		check(mallBuys == 2 && fxCalled("buymallpickaxe:1|"), "probed with 1 pickaxe before buying full batch and halted on jackpot: mallBuys=" + mallBuys);
 
-		// 3b. Act mode on final day where every frontier spot is already dug: stops after at most 1 Mall batch (never drains budget!)
+		// 3b. Act mode on final day where every frontier spot is already dug: stops after 1-pickaxe probe (never drains budget!)
 		fxReset();
 		smmDTestEpoch = "20270103:231:1";
 		smmDTestProps["smm.daily.crimboShardDig"] = "act";
@@ -407,8 +419,8 @@ void main() {
 		smmDCSHRun();
 		mallBuys = 0;
 		foreach i, c in fxCalls if (c.starts_with("buymallpickaxe:")) mallBuys += 1;
-		check(mallBuys == 1 && fxDigCallNum == 0 && fxNoted("Tier 3 dig stopped:"),
-			"when all frontier spots are already dug, Tier 3 stops after 1 batch without draining budget: mallBuys=" + mallBuys);
+		check(mallBuys == 1 && fxCalled("buymallpickaxe:1|") && fxDigCallNum == 0 && fxNoted("Tier 3 dig stopped:"),
+			"when all frontier spots are already dug, Tier 3 stops after a single 1-pickaxe probe: mallBuys=" + mallBuys);
 
 		// 3c. When Tier 0 owned spare exhausts all spots, Tiers 1-3 buy nothing
 		fxReset();
@@ -421,6 +433,49 @@ void main() {
 		smmDCSHRun();
 		check(!fxCalled("craftgemrow") && !fxCalled("unclepbuy") && !fxCalled("buymallpickaxe"),
 			"when Tier 0 hits digBlocked, Tiers 1-3 make zero purchases");
+
+		// 3d. Tier 2 +11 pickaxe jackpot (0 shards): consumes all 11 jackpot pickaxes before buying any more Uncle P rungs!
+		fxReset();
+		smmDTestEpoch = "20270102:231:1";
+		smmDTestProps["smm.daily.crimboShardDig"] = "act";
+		smmDTestProps["smm.daily.crimboShardBuffer"] = "0";
+		fxShardDisp = 100; fxShardTenth = 110; // need 10 shards
+		fxStoreOpen = false;
+		fxPickJackpotOnDig = 1; // dig #1 gives +11 pickaxes, 0 shards
+		smmDCSHRun();
+		int unclePBuys = 0;
+		foreach i, c in fxCalls if (c.starts_with("unclepbuy:")) unclePBuys += 1;
+		check(unclePBuys == 1 && fxShardDisp == 110 && fxDigCallNum == 11 && fxPickInv == 1,
+			"Tier 2 +11 pickaxe jackpot exhausts jackpot pickaxes with zero extra Uncle P buys: buys=" + unclePBuys + " disp=" + fxShardDisp + " digs=" + fxDigCallNum);
+
+		// 3e. Tier 3 +11 pickaxe jackpot (0 shards): consumes all jackpot pickaxes before buying any more Mall batches!
+		fxReset();
+		smmDTestEpoch = "20270103:231:1";
+		smmDTestProps["smm.daily.crimboShardDig"] = "act";
+		smmDTestProps["smm.daily.crimboShardBuffer"] = "0";
+		smmDTestProps["smm.daily.crimboShardBatch"] = "5";
+		fxShardDisp = 100; fxShardTenth = 110; // need 10 shards
+		fxStoreOpen = false;
+		fxUnclePRung = 10;
+		fxPickJackpotOnDig = 1; // probe dig #1 gives +11 pickaxes, 0 shards
+		smmDCSHRun();
+		mallBuys = 0;
+		foreach i, c in fxCalls if (c.starts_with("buymallpickaxe:")) mallBuys += 1;
+		check(mallBuys == 1 && fxShardDisp == 110 && fxDigCallNum == 11 && fxPickInv == 1,
+			"Tier 3 +11 pickaxe jackpot exhausts jackpot pickaxes with zero extra Mall buys: mallBuys=" + mallBuys + " disp=" + fxShardDisp + " digs=" + fxDigCallNum);
+
+		// 3f. Open combat on non-1650 dig visit halts immediately via leave==false
+		fxReset();
+		smmDTestEpoch = "20270102:231:1";
+		smmDTestProps["smm.daily.crimboShardDig"] = "act";
+		smmDTestProps["smm.daily.crimboShardBuffer"] = "0";
+		fxShardDisp = 100; fxShardTenth = 105;
+		fxPickInv = 2; fxPickSpare = 2;
+		fxAlreadyDugPos["500,0"] = true;
+		fxLeaveFails = true;
+		smmDCSHRun();
+		check(fxNoted("ALERT: unexpected open choice or combat at dig spot 500,0") && !fxCalled("digvisit:501,0"),
+			"open combat on non-1650 dig visit halts immediately without continuing to next spot");
 
 		// 4. Pending quarantine blocks shard digging
 		fxReset();

@@ -221,8 +221,11 @@ int smmDCCTopUpCostFrom(int need, int unitCost) {
 
 int smmDCCBestUnitCostFrom(int mallPrice, int mallCap, int gemCount, int gemUnitCost, boolean canCraft) {
 	int mallUnit = 0;
-	if (mallPrice > 0 && (mallCap <= 0 || mallPrice <= mallCap)) mallUnit = mallPrice;
-	else if (mallCap > 0) mallUnit = mallCap;
+	if (mallPrice > 0) {
+		if (mallCap <= 0 || mallPrice <= mallCap) mallUnit = mallPrice;
+	} else if (mallCap > 0) {
+		mallUnit = mallCap;
+	}
 	int craftUnit = (canCraft && gemCount > 0 && gemUnitCost > 0) ? smmDCCTopUpCostFrom(gemCount, gemUnitCost) : 0;
 	if (craftUnit > 0 && mallUnit > 0) return min(craftUnit, mallUnit);
 	return craftUnit > 0 ? craftUnit : mallUnit;

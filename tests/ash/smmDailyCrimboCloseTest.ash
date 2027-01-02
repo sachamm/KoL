@@ -580,6 +580,9 @@ void main() {
 		check(smmDCCTopUpCostFrom(100000, 50000) == 2000000000, "top-up cost clamps safely without 32-bit overflow");
 		check(smmDCCBestUnitCostFrom(1500000, 1600000, 100, 210, true) == 21000, "best unit cost prefers cheaper 100-gem craft over Mall");
 		check(smmDCCBestUnitCostFrom(1000, 1200, 10, 500, true) == 1000, "best unit cost prefers cheaper Mall over 10-gem craft");
+		check(smmDCCBestUnitCostFrom(2000000, 1500000, 0, 0, false) == 0, "best unit cost treats over-cap Mall price as not buyable (0)");
+		check(closeSrc.contains_text("min(max(0, item_amount(it) - beforeAcquire), smmDCCDepositableNow(it, name))"),
+			"post-acquisition deposit reapplies smmDCCDepositableNow so unread grimoire copy #1 is preserved");
 
 		SmmDCCTopUpPlanItem [int] rawItems;
 		rawItems[0] = new SmmDCCTopUpPlanItem("Hell ruby", false, 90000, 50000, 500, 0);

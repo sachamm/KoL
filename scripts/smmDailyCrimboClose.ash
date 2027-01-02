@@ -449,7 +449,7 @@ int smmDCCTopUpItemTarget(string task, string name, int target, string passLabel
 			}
 		}
 	}
-	int more = min(max(0, item_amount(it) - beforeAcquire), max(0, target - display_amount(it)));
+	int more = min(min(max(0, item_amount(it) - beforeAcquire), smmDCCDepositableNow(it, name)), max(0, target - display_amount(it)));
 	if (more > 0 && !smmDCCDeposit(it, more)) problem += "; the deposit of " + more + " made or bought was not confirmed";
 	smmDLog(task, "NOTE", line + ", spent " + spent + "; case now " + display_amount(it) + problem);
 	if (problem != "") smmDTaskProblem = "Crimbo close top-up of " + name + problem;

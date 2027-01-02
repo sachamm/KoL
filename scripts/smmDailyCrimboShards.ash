@@ -439,10 +439,10 @@ SmmDCSHDigOutcome smmDCSHDigOne(SmmDCSHDigSpot [int] spots) {
 		}
 		string page = smmDCSHIo("digvisit", spot.pos);
 		if (smmDCSHIo("choice") != "true" || smmDCSHIo("choiceid") != "1650") {
-			smmDCSHIo("leave");
-			if (smmDCSHIo("choice") == "true") {
+			boolean leftOk = smmDCSHIo("leave") == "true";
+			if (!leftOk || smmDCSHIo("choice") == "true") {
 				out.halted = true;
-				out.reason = "unexpected open choice at dig spot " + spot.pos;
+				out.reason = "unexpected open choice or combat at dig spot " + spot.pos;
 				return out;
 			}
 			smmDSet(kSmmDCSHTriedSpotsKey, smmDCSHSpotTriedAdd(smmDGet(kSmmDCSHTriedSpotsKey), spot.pos));
@@ -501,6 +501,11 @@ int smmDCSHShardsStillNeeded(int target) {
 	int disp = smmDCSHIoInt("sharddisplay");
 	int inv = max(0, smmDCSHIoInt("shardinv") - smmDCSHIoInt("shardkeep"));
 	return smmDCSHShardsNeededFrom(target, disp, inv);
+}
+
+int smmDCSHOwnedSparesNow() {
+	int ladderHeld = max(0, smmDGet(kSmmPXHeldKey).to_int());
+	return smmDCSHOwnedSparePickaxesFrom(smmDCSHIoInt("pickinv"), smmDCSHIoInt("pickspare"), ladderHeld);
 }
 
 // ---------------------------------------------------------------------------
@@ -574,8 +579,7 @@ void smmDCSHRun() {
 		return;
 	}
 
-	int ladderHeld = max(0, smmDGet(kSmmPXHeldKey).to_int());
-	int ownedSpares = smmDCSHOwnedSparePickaxesFrom(smmDCSHIoInt("pickinv"), smmDCSHIoInt("pickspare"), ladderHeld);
+	int ownedSpares = smmDCSHOwnedSparesNow();
 	int mallPrice = smmDCSHIoInt("pickmall");
 	int mallCap = smmDCSHIoInt("pickcap");
 	int digCountRun = 0;
@@ -593,12 +597,11 @@ void smmDCSHRun() {
 			needed = max(0, needed - tier0Use);
 			digsLeft = max(0, digsLeft - tier0Use);
 		} else {
-			int d = 0;
-			while (d < tier0Use && needed > 0 && digsLeft > 0) {
+			while (!halted && !digBlocked && needed > 0 && digsLeft > 0 && smmDCSHOwnedSparesNow() > 0) {
 				SmmDCSHDigOutcome res = smmDCSHDigOne(spots);
 				if (res.halted) { halted = true; digBlocked = true; haltWhy = res.reason; break; }
 				if (!res.ok) { digBlocked = true; smmDCSHNote("Tier 0 dig stopped: " + res.reason); break; }
-				digCountRun += 1; digsLeft -= 1; gainedRun += res.shardsGained; d += 1;
+				digCountRun += 1; digsLeft -= 1; gainedRun += res.shardsGained;
 				smmDCSHDepositHeldShards();
 				needed = smmDCSHShardsStillNeeded(target);
 			}
@@ -700,6 +703,14 @@ void smmDCSHRun() {
 					digCountRun += 1; digsLeft -= 1; gainedRun += res.shardsGained;
 					smmDCSHDepositHeldShards();
 					needed = smmDCSHShardsStillNeeded(target);
+					while (!halted && !digBlocked && needed > 0 && digsLeft > 0 && smmDCSHOwnedSparesNow() > 0) {
+						SmmDCSHDigOutcome jRes = smmDCSHDigOne(spots);
+						if (jRes.halted) { halted = true; digBlocked = true; haltWhy = jRes.reason; break; }
+						if (!jRes.ok) { digBlocked = true; smmDCSHNote("Tier 1 jackpot dig stopped: " + jRes.reason); break; }
+						digCountRun += 1; digsLeft -= 1; gainedRun += jRes.shardsGained;
+						smmDCSHDepositHeldShards();
+						needed = smmDCSHShardsStillNeeded(target);
+					}
 					break; // unconditional 1/day ceiling (#750)
 				} else if (pickAfter == pickBefore && gemAfter == gemBefore && meatTxAfter == meatTxBefore
 						&& !create_matcher("(?i)You acquire", resp).find()) {
@@ -746,6 +757,17 @@ void smmDCSHRun() {
 				int tries = 0;
 				while (!halted && !digBlocked && needed > 0 && digsLeft > 0 && tries < kSmmDCPMaxRungs
 						&& smmDCSHNextSpotFrom(spots, smmDGet(kSmmDCSHTriedSpotsKey)).pos != "") {
+					if (act && smmDCSHOwnedSparesNow() > 0) {
+						while (!halted && !digBlocked && needed > 0 && digsLeft > 0 && smmDCSHOwnedSparesNow() > 0) {
+							SmmDCSHDigOutcome jRes = smmDCSHDigOne(spots);
+							if (jRes.halted) { halted = true; digBlocked = true; haltWhy = jRes.reason; break; }
+							if (!jRes.ok) { digBlocked = true; smmDCSHNote("Tier 2 spare/jackpot dig stopped: " + jRes.reason); break; }
+							digCountRun += 1; digsLeft -= 1; gainedRun += jRes.shardsGained;
+							smmDCSHDepositHeldShards();
+							needed = smmDCSHShardsStillNeeded(target);
+						}
+						continue;
+					}
 					tries += 1;
 					if (!smmDCSHUnclePRungWorthFrom(page.price, page.full, page.villa, blackDay, couponsOff, couponPrice, mallPrice)) break;
 					boolean wantCoupon = smmDCSHUseCouponForRungFrom(blackDay, couponsOff, couponPrice, page.full, page.villa);
@@ -831,9 +853,23 @@ void smmDCSHRun() {
 	// --- Tier 3: Mall pickaxes in small batches (ONLY on final day / notice / explicit opt-in) ---
 	if (!halted && !digBlocked && needed > 0 && digsLeft > 0 && budgetLeft > 0 && mallAllowed && mallCap > 0 && (canSpend || !act)) {
 		int reportMeat = smmDCSHIoInt("meat");
-		while (!halted && !digBlocked && needed > 0 && digsLeft > 0 && budgetLeft >= mallCap
+		while (!halted && !digBlocked && needed > 0 && digsLeft > 0
 				&& smmDCSHNextSpotFrom(spots, smmDGet(kSmmDCSHTriedSpotsKey)).pos != "") {
-			int wantBatch = min(batchSize, min(needed, digsLeft));
+			if (act && smmDCSHOwnedSparesNow() > 0) {
+				while (!halted && !digBlocked && needed > 0 && digsLeft > 0 && smmDCSHOwnedSparesNow() > 0) {
+					SmmDCSHDigOutcome jRes = smmDCSHDigOne(spots);
+					if (jRes.halted) { halted = true; digBlocked = true; haltWhy = jRes.reason; break; }
+					if (!jRes.ok) { digBlocked = true; smmDCSHNote("Tier 3 spare/jackpot dig stopped: " + jRes.reason); break; }
+					digCountRun += 1; digsLeft -= 1; gainedRun += jRes.shardsGained;
+					smmDCSHDepositHeldShards();
+					needed = smmDCSHShardsStillNeeded(target);
+				}
+				continue;
+			}
+			if (budgetLeft < mallCap) break;
+			// Before any dig has succeeded today, probe with 1 pickaxe so stale frontier spots never waste a full batch.
+			int effectiveBatch = (act && digsDone + digCountRun == 0) ? 1 : batchSize;
+			int wantBatch = min(effectiveBatch, min(needed, digsLeft));
 			int cashBatch = max(0, (act ? smmDCSHIoInt("meat") : reportMeat) - reserve) / mallCap;
 			int budBatch = budgetLeft / mallCap;
 			int buyNow = min(wantBatch, min(cashBatch, budBatch));
@@ -859,7 +895,7 @@ void smmDCSHRun() {
 			}
 			smmDCSHNote("Tier 3: bought " + got + " Mall pickaxe(s) for " + paid + "; digging immediately");
 			int d = 0;
-			while (d < got && needed > 0 && digsLeft > 0) {
+			while ((d < got || smmDCSHOwnedSparesNow() > 0) && needed > 0 && digsLeft > 0) {
 				SmmDCSHDigOutcome res = smmDCSHDigOne(spots);
 				if (res.halted) { halted = true; digBlocked = true; haltWhy = res.reason; break; }
 				if (!res.ok) { digBlocked = true; smmDCSHNote("Tier 3 dig stopped: " + res.reason); break; }
