@@ -44,7 +44,7 @@ void main() {
 		&& smmLoopValidAstralPet($item[none]) && !smmLoopValidAstralPet($item[seal tooth]),
 		"astral pet validation");
 
-	// 3. Stage detection across leg1 -> in-run -> leg2
+	// 3. Stage detection across leg1 -> in-run -> leg2 (including real smmDEpoch/smmGameDate parity & mid-path rollover)
 	lcheck(smmLoopStageFrom(true, $path[none], 231, "", "20270102", "2771003") == "leg1-aftercore",
 		"fresh day in aftercore starts at leg1-aftercore");
 	lcheck(smmLoopStageFrom(true, $path[none], 231, "20270102:231:2771003", "20270102", "2771003") == "leg1-aftercore",
@@ -54,7 +54,14 @@ void main() {
 	lcheck(smmLoopStageFrom(true, $path[none], 232, "20270102:231:2771003", "20270102", "2771003") == "leg2-aftercore",
 		"liberated higher ascension on same day reports leg2-aftercore");
 	lcheck(smmLoopStageFrom(true, $path[none], 232, "20270101:231:2771003", "20270102", "2771003") == "leg1-aftercore",
-		"next calendar day resets to leg1-aftercore");
+		"next calendar day (or rollover mid-path) resets to leg1-aftercore");
+	lcheck(smmLoopStageFrom(true, $path[none], my_ascensions() + 1, smmDEpoch(), smmGameDate(), my_id()) == "leg2-aftercore",
+		"stage detection agrees with real smmDEpoch() and smmGameDate() format");
+
+	// 3b. Exact skill-name parsing in smm.loop.permSkills (rejects fuzzy typos)
+	skill [int] exactPerms = smmLoopParsePermPriority("Steely-Eyed Squint|Clobb|Sing");
+	lcheck(count(exactPerms) == 2 && exactPerms[0] == $skill[Steely-Eyed Squint] && exactPerms[1] == $skill[Sing],
+		"smmLoopParsePermPriority accepts exact skill names and rejects fuzzy partial typos");
 
 	// 4. Script install detection and required prep stock
 	string [int] gits = {"Kasekopf-loopsmol-release", "loathers-garbage-collector-release"};
@@ -95,18 +102,24 @@ void main() {
 
 	// 6. Pre-ascension safety blockers
 	string [int] noMiss;
-	lcheck(count(smmLoopAscendBlockers(smol, true, true, $path[none], true, false, false, 0, true, noMiss, 0)) == 0,
+	lcheck(count(smmLoopAscendBlockers(smol, true, true, $path[none], "leg1-aftercore", false, true, false, false, 0, true, noMiss, 0)) == 0,
 		"fully ready config has zero ascension blockers");
 	SmmLoopConfig disabled = smmLoopResolveConfig("smol", "", "", "", "", "", "", "", 0, 0, false, false, true);
-	string [int] bAll = smmLoopAscendBlockers(disabled, false, false, to_path("Community Service"), false, true, true, 12, false, smolReq, 2);
-	lcheck(count(bAll) >= 10,
+	string [int] bAll = smmLoopAscendBlockers(disabled, false, false, to_path("Community Service"), "leg2-aftercore", true, false, true, true, 12, false, smolReq, 2);
+	lcheck(count(bAll) >= 12,
 		"all safety/auth failures surface concrete blockers (got " + count(bAll) + ")");
-	string [int] bStash = smmLoopAscendBlockers(smol, true, true, $path[none], true, true, false, 0, true, noMiss, 0);
+	string [int] bStash = smmLoopAscendBlockers(smol, true, true, $path[none], "leg1-aftercore", false, true, true, false, 0, true, noMiss, 0);
 	lcheck(count(bStash) == 1 && contains_text(bStash[0], "clan stash"),
 		"outstanding clan stash loan blocks ascension");
-	string [int] bAdv = smmLoopAscendBlockers(smol, true, true, $path[none], true, false, false, 5, true, noMiss, 0);
+	string [int] bAdv = smmLoopAscendBlockers(smol, true, true, $path[none], "leg1-aftercore", false, true, false, false, 5, true, noMiss, 0);
 	lcheck(count(bAdv) == 1 && contains_text(bAdv[0], "5 adventures"),
 		"remaining adventures above maxWastedAdv block ascension");
+	string [int] bActive = smmLoopAscendBlockers(smol, true, true, $path[none], "leg1-aftercore", true, true, false, false, 0, true, noMiss, 0);
+	lcheck(count(bActive) == 1 && contains_text(bActive[0], "smm.daily.active"),
+		"active smmdaily run lock blocks ascension");
+	string [int] bLeg2 = smmLoopAscendBlockers(smol, true, true, $path[none], "leg2-aftercore", false, true, false, false, 0, true, noMiss, 0);
+	lcheck(count(bLeg2) == 1 && contains_text(bLeg2[0], "leg2-aftercore"),
+		"already-ascended leg2-aftercore stage blocks accidental second ascension");
 
 	// 7. Valhalla URL sequence
 	string [int] urls = smmLoopValhallaUrls(smol, picked, 2);

@@ -86,4 +86,4 @@ Run these in KoLmafia's gCLI when ready to begin looping:
 | `smm.loop.permSkills` | *(checklist)* | `\|`-separated perm priority override (defaults to `docs/ascension-checklist.md`). |
 | `smm.loop.maxWastedAdv` | `0` | Refuses ascension if more than this many adventures remain. |
 | `smm.loop.minKarmaReserve` | `0` | Banked karma kept unspent after perming. |
-| `smm.loop.leg1AscendGarbo` | `true` | Run fenced `garbo ascend` on Leg 1 (`false` runs ordinary `garbo -1`). |
+| `smm.loop.leg1AscendGarbo` | `true` | Run fenced `garbo ascend` on Leg 1 (`false` runs ordinary `garbo` down to 0 adventures without `ascend`'s ember/coin burn or overdrink). |

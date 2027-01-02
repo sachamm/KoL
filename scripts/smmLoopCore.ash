@@ -193,15 +193,18 @@ SmmLoopConfig smmLoopConfigNow() {
 	);
 }
 
-// Parse explicit smm.loop.permSkills ("Skill A|Skill B") or fall back to the
-// docs/ascension-checklist.md priority list.
+// Parse explicit smm.loop.permSkills ("Skill A|Skill B") using exact
+// case-insensitive skill name matching so typos never fuzzy-match another skill,
+// or fall back to the docs/ascension-checklist.md priority list.
 skill [int] smmLoopParsePermPriority(string explicit) {
 	string trimmed = smmLoopTrim(explicit);
 	if (trimmed == "") return smmLoopDefaultPermPriority();
 	skill [int] list;
 	foreach i, part in split_string(trimmed, "\\|") {
-		skill sk = to_skill(smmLoopTrim(part));
-		if (sk != $skill[none]) list[count(list)] = sk;
+		string clean = smmLoopTrim(part);
+		if (clean == "") continue;
+		skill sk = to_skill(clean);
+		if (sk != $skill[none] && to_lower_case(sk.to_string()) == to_lower_case(clean)) list[count(list)] = sk;
 	}
 	return list;
 }
@@ -342,13 +345,15 @@ boolean smmLoopScriptInstalledNow(string scriptCmd) {
 // Comprehensive pre-ascension blocker check (pure & unit-testable).
 // Empty list means every safety and authorization gate passes.
 string [int] smmLoopAscendBlockers(SmmLoopConfig cfg, boolean runnerOn, boolean kingLiberated, path currentPath,
-		boolean fenceOk, boolean stashLoans, boolean inEncounter, int adventuresLeft,
-		boolean scriptInstalled, string [int] missingStock, int unaffordablePerms) {
+		string stage, boolean dailyActive, boolean fenceOk, boolean stashLoans, boolean inEncounter,
+		int adventuresLeft, boolean scriptInstalled, string [int] missingStock, int unaffordablePerms) {
 	string [int] blockers;
 	if (!cfg.enabled) blockers[count(blockers)] = "smm.loop.enabled is false";
 	if (!cfg.autoAscend) blockers[count(blockers)] = "smm.loop.autoAscend is false (manual confirmation/opt-in required)";
 	if (!runnerOn) blockers[count(blockers)] = "smm.daily.runner is false on this machine";
 	if (!kingLiberated || currentPath != $path[none]) blockers[count(blockers)] = "character is not in unrestricted aftercore";
+	if (stage == "leg2-aftercore") blockers[count(blockers)] = "already ascended today (current stage is leg2-aftercore)";
+	if (dailyActive) blockers[count(blockers)] = "smm.daily.active lock is set (finish or run smmdaily reset first)";
 	if (!fenceOk) blockers[count(blockers)] = "garbo fence has unreconciled items (run smmdaily unfence)";
 	if (stashLoans) blockers[count(blockers)] = "outstanding clan stash loans remain (run garbo returnstash)";
 	if (inEncounter) blockers[count(blockers)] = "active fight or choice encounter is open";
@@ -443,8 +448,8 @@ void smmLoopPrintStatus() {
 		+ (shortPerms > 0 ? " (" + shortPerms + " unaffordable!)" : ""), shortPerms > 0 ? "red" : "blue");
 	foreach i, sk in toPerm print("    perm: " + sk, "gray");
 	string [int] blockers = smmLoopAscendBlockers(cfg, smmDSettingBool("runner"), get_property("kingLiberated").to_boolean(),
-		my_path(), fence.ok, stashLoans, current_round() > 0 || handling_choice(), my_adventures(),
-		installed, missingStock, shortPerms);
+		my_path(), stage, smmDGet("smm.daily.active") != "", fence.ok, stashLoans,
+		current_round() > 0 || handling_choice(), my_adventures(), installed, missingStock, shortPerms);
 	if (count(blockers) == 0) print("  Ascension readiness: READY", "green");
 	else {
 		print("  Ascension blockers (" + count(blockers) + "):", "orange");
@@ -461,7 +466,7 @@ boolean smmLoopRunLeg1(boolean dry) {
 	}
 	if (dry || smmDIsDryRun() || !cfg.enabled || !smmDSettingBool("runner")) {
 		print("smmLoop leg1 [DRY RUN]: would run pre-ascension dailies (phases 0-4) and fenced '"
-			+ smmDTGarboCommandForLoop(1, smmDSetting("garboArgs"), smmDSettingBool("garboNoDiet"), cfg.leg1AscendGarbo) + "'.", "blue");
+			+ smmDTGarboCommandForLoop(0, smmDSetting("garboArgs"), smmDSettingBool("garboNoDiet"), cfg.leg1AscendGarbo) + "'.", "blue");
 		return true;
 	}
 	string startPreflight = smmDPreflight();
@@ -505,7 +510,7 @@ boolean smmLoopRunLeg1(boolean dry) {
 		smmDRunEpoch = smmDEpoch();
 		ok = cfg.leg1AscendGarbo
 			? smmDTGarboRunAscend("loop.leg1.garbo", smmDSetting("garboArgs"))
-			: smmDTGarboRunFor("loop.leg1.garbo", smmDTGarboCommand(1, smmDSetting("garboArgs")), false, 0);
+			: smmDTGarboRunFor("loop.leg1.garbo", smmDTGarboCommandForLoop(0, smmDSetting("garboArgs"), smmDSettingBool("garboNoDiet"), false), false, 0);
 		stashOk = smmDTGarboReturnStashIfNeeded("loop.leg1.garbo");
 	} finally {
 		smmDRunEpoch = prevEpoch;
@@ -533,8 +538,8 @@ boolean smmLoopRunAscend(boolean dry) {
 	skill [int] toPerm = smmLoopSelectPermsFrom(priority, known, permed, karma, cfg.minKarmaReserve, permCost);
 	int shortPerms = smmLoopUnaffordablePermCount(priority, known, permed, karma, cfg.minKarmaReserve, permCost);
 	string [int] blockers = smmLoopAscendBlockers(cfg, runnerOn, get_property("kingLiberated").to_boolean(),
-		my_path(), fence.ok, stashLoans, current_round() > 0 || handling_choice(), my_adventures(),
-		installed, missingStock, shortPerms);
+		my_path(), smmLoopStageNow(), smmDGet("smm.daily.active") != "", fence.ok, stashLoans,
+		current_round() > 0 || handling_choice(), my_adventures(), installed, missingStock, shortPerms);
 	int genderId = smmLoopGenderId(smmLoopProp("gender", "female"));
 	string [int] urls = smmLoopValhallaUrls(cfg, toPerm, genderId);
 	if (effectiveDry) {

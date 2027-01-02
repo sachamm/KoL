@@ -930,10 +930,15 @@ string smmDTGarboCommand(int leaveTurns, string args) {
 
 // Loop Leg 1 pre-ascension command (#797): injects "ascend" only through this
 // explicit loop caller while smmDTGarboArgsProblem continues refusing manual
-// "ascend" in smm.daily.garboArgs on non-loop days.
+// "ascend" in smm.daily.garboArgs on non-loop days. When ascendMode is false,
+// leaveTurns=0 produces bare "garbo" (plus normalized args) so Leg 1 spends
+// down to 0 adventures rather than triggering maxWastedAdv=0 before Valhalla.
 string smmDTGarboCommandForLoop(int leaveTurns, string args, boolean noDiet, boolean ascendMode) {
-	if (!ascendMode) return smmDTGarboCommand(leaveTurns, args, noDiet);
 	string normalized = smmDTGarboNormalizeArgs(args, noDiet);
+	if (!ascendMode) {
+		int leave = max(0, leaveTurns);
+		return (leave > 0 ? "garbo -" + leave : "garbo") + (normalized != "" ? " " + normalized : "");
+	}
 	boolean hasAscend = false;
 	foreach i, word in normalized.split_string("\\s+") if (word.to_lower_case() == "ascend") hasAscend = true;
 	string withAscend = hasAscend ? normalized : ("ascend" + (normalized != "" ? " " + normalized : ""));
@@ -947,7 +952,7 @@ boolean smmDTGarboStashHasLoans(string rawLedger) {
 	if (trimmed == "") return false;
 	if (trimmed.starts_with("{")) {
 		string compact = replace_all(create_matcher("\\s+", trimmed), "");
-		return !contains_text(compact, "\"loans\":[]");
+		return !create_matcher("^\\{\"version\":[0-9]+,\"loans\":\\[\\]\\}$|^\\{\"loans\":\\[\\](,\"version\":[0-9]+)?\\}$", compact).find();
 	}
 	foreach i, part in trimmed.split_string(",") {
 		if (replace_all(create_matcher("^\\s+|\\s+$", part), "") != "") return true;

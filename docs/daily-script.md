@@ -460,7 +460,6 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.meatReserve` | 0 | Meat left on hand by `crimbo.vapor`'s mall buy cap, the labyrinth's vapor mall headroom, the Crimbo-day diet budget cap and the pickaxe ladder (`crimbo.pickaxe`, which keeps the larger of this and `smm.spend.meatReserve`). Not the same as `smm.spend.meatReserve` ([daily-spending.md](daily-spending.md)). |
 | `smm.daily.garboAutoConfirm` | true | Sacha approved garbo's documented defaults for unattended runs on 2026-12-03. The wrapper sets `garbo_autoUserConfirm` for garbo and restores its previous value afterwards. `false` retains interactive prompts. |
 | `smm.daily.garboValueItems` | | Items, separated by `\|`, written to garbo's price overrides (`data/garbo_item_values.json`) before each garbo run. Bare item names use their liquid value (0.9 x the average sale price, cut in proportion once held copies exceed 180 days of market volume, down to autosell/0 when the market is known). Explicit `item=value` entries (including `0`, e.g. `knucklebone=500`, #796) write that fixed override directly so untradeable or illiquid drops do not distort garbo's familiar choice. Empty writes `{}`, so garbo uses its own prices; garbo warns that overrides can change its diet and adventuring, so the code default starts empty while `data/smm-prefs.txt` enables Sacha's calibrated Barf list (2027-01-01, #796). |
-| `garbo_stashClan` | *(prefs: `14909`)* | Clan ID garbo borrows stash gear from and returns automatically (`stash.returnAll()`). `data/smm-prefs.txt` sets `14909` (Sacha, 2027-01-01, #797). `smmDTGarboRunFor` and `smmdaily reset` also run `garbo returnstash` automatically if `garboStashItems` retains any loan after a crash. For 1-day looping (`smmloop`), see [looping.md](looping.md). |
 | `smm.daily.mpFloor` | 2000 | MP restored to after breakfast. |
 | `smm.daily.mpLow` | 400 | No task starts under this while a free restore is left. |
 | `smm.daily.healRounds` | 5 | Rounds of the worst expected hit of a zone's monsters to heal for before a fight, on top of the combat script's HP abort line. |
@@ -564,6 +563,7 @@ Run `smmdaily settings` for the full list with current values.
 - `smm.dailyGrind.beerLens = false`.
 - `smm.daily.yachtzee = false` (#177), Sacha's choice of 2026-12-24.
 - `smm.dailyGrind.marketShare = 0.15` (#169) and `smm.daily.fenceItems = inflammable leaf|drum machine|magical sausage casing` (#240), both Sacha's choices of 2026-12-24.
+- `garbo_stashClan = 14909` (#797), Sacha's choice of 2027-01-01: allows garbo to borrow and return clan stash gear (not an `smm.daily.*` setting, so `smmdaily settings` does not list it). `smmDTGarboRunFor` and `smmdaily reset` automatically run `garbo returnstash` if `garboStashItems` retains any loan after a crash. For 1-day looping (`smmloop`), see [looping.md](looping.md).
 
 ## Not built yet
 
