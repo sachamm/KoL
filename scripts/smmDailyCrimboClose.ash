@@ -27,6 +27,7 @@
 // never buys). It goes on after the event, while a row is still wanted.
 
 import <smmDailyCrimbo.ash>
+import <smmDailyEventMuseum.ash>
 
 boolean smmDCCSettings =
 	smmDDeclare("crimboCloseTopUpMeat", "10000000", "plan v5 3.6: the most Meat crimbo.close spends a game day buying top-up copies (each copy also within the shared price cap and allowance)")
@@ -47,8 +48,12 @@ string smmDCCBuyMode() { return smmDCCModeFrom(smmDSetting("crimboCloseBuy")); }
 // ---------------------------------------------------------------------------
 // crimbo.notice
 
-// Tests only: page text per URL in place of visit_url.
+// Tests only: page text per URL in place of visit_url, plus logged-in and
+// store accessibility overrides for island-removal detection (#809).
 string [string] smmDCCTestPages;
+int smmDCCTestLoggedIn = -1;        // -1 = live my_id() > 0; 0 = false; 1 = true
+int smmDCCTestStoreKnown = -1;      // -1 = live to_coinmaster(); 0 = false; 1 = true
+int smmDCCTestStoreAccessible = -1; // -1 = live is_accessible(); 0 = false; 1 = true
 string smmDCCPage(string url) {
 	if (smmDTestMode) return smmDCCTestPages[url];
 	if (my_id().to_int() < 1) return "";
@@ -82,13 +87,16 @@ string smmDCCPhaseLineNow() {
 void smmDCCNotice() {
 	string task = "crimbo.notice";
 	string today = smmDCCTodayNow();
+	string mainUrl = "main.php";
 	string islandUrl = "place.php?whichplace=crimbo26";
+	string mainPage = "";
 	string islandPage = "";
 	if (smmDGet(kSmmDCCNoticeKey) == "" && !smmDCSValidDateFrom(smmDSetting("crimboClosingNotice"))) {
 		string found = "";
 		if (smmDSettingBool("crimboPickaxeClosingNotice")) found = "smm.daily.crimboPickaxeClosingNotice is true";
 		else foreach i, url in smmDCCNoticeUrls() {
 			string page = smmDCCPage(url);
+			if (url == mainUrl) mainPage = page;
 			if (url == islandUrl) islandPage = page;
 			found = smmDCCNoticeFrom(page, !url.contains_text("crimbo26")); // main.php's sentence must name Crimbo or the island
 			if (found != "") break;
@@ -124,9 +132,28 @@ void smmDCCNotice() {
 			print(alert, "red");
 		}
 	}
+	// Detect Crimbo Island / A Demonic Store removal during the closing phase (#809).
+	SmmDCCPhase phase = smmDCCPhaseNow();
+	boolean loggedIn = (smmDTestMode && smmDCCTestLoggedIn >= 0) ? (smmDCCTestLoggedIn > 0) : (my_id().to_int() > 0);
+	coinmaster store = "A Demonic Store".to_coinmaster();
+	boolean storeKnown = (smmDTestMode && smmDCCTestStoreKnown >= 0) ? (smmDCCTestStoreKnown > 0) : (store != $coinmaster[none]);
+	boolean storeAccessible = (smmDTestMode && smmDCCTestStoreAccessible >= 0) ? (smmDCCTestStoreAccessible > 0) : (storeKnown && is_accessible(store));
+	if (loggedIn && phase.closeOn && smmDGet(kSmmDCStoreClosedKey) == "" && storeKnown && !storeAccessible && count(foundActions) == 0) {
+		if (mainPage == "") mainPage = smmDCCPage(mainUrl);
+		if (smmDCIslandRemovedFrom(loggedIn, phase.closeOn, smmDGet(kSmmDCStoreClosedKey), storeKnown, storeAccessible, mainPage, count(foundActions))) {
+			smmDSet(kSmmDCStoreClosedKey, today);
+			string closedMsg = "island/store removed: A Demonic Store is not accessible and main.php has no Crimbo Island link; recorded " + kSmmDCStoreClosedKey + "=" + today;
+			string eventEnd = smmDSetting("crimboEventEnd");
+			if (smmDCSValidDateFrom(eventEnd) && smmDCSDayNumberFrom(today) < smmDCSDayNumberFrom(eventEnd)) {
+				closedMsg += " (warning: smm.daily.crimboEventEnd is still in the future: " + eventEnd + "; update it to " + today + " if Crimbo 2026 has ended)";
+			}
+			smmDLog(task, "NOTE", closedMsg);
+			print("smmDaily " + task + ": " + closedMsg, "orange");
+		}
+	}
 	string line = smmDCCPhaseLineNow();
 	smmDLog(task, "NOTE", line);
-	print("smmDaily Crimbo close: " + line, smmDCCPhaseNow().closeOn ? "orange" : "blue");
+	print("smmDaily Crimbo close: " + line, phase.closeOn ? "orange" : "blue");
 	smmDSet(kSmmDCCNoticeDoneKey, smmDEpoch());
 }
 
@@ -162,18 +189,39 @@ int smmDCCStrongestNow(item it) {
 	return smmMuseumNobodyHas(it) ? 0 : -1;
 }
 
-// 0.5 where code can: one new Museum request an item.
+// Tests only: stand-in for smmMuseumFetch in smmDCCRefreshRankings (#809).
+string smmDCCTestRefreshFetch; // boolean fn(item it)
+
+boolean smmDCCRefreshFetchOne(item it) {
+	if (smmDTestMode && smmDCCTestRefreshFetch != "") {
+		string fn = smmDCCTestRefreshFetch;
+		return call boolean fn(it);
+	}
+	return my_id().to_int() > 0 && smmMuseumFetch(it);
+}
+
+// 0.5 where code can: one new Museum request an item, skipping items already
+// verified refreshed today by event.museum for the current epoch (#809).
 void smmDCCRefreshRankings(string task) {
+	boolean [int] checked = smmDEMCheckedSetFrom(smmDGet(kSmmDEMCheckedKey), smmDEpoch());
 	int ok = 0;
+	int skipped = 0;
 	string failed = "";
 	foreach i, name in smmDCCTopUpNames() {
 		item it = smmDCItem(name);
 		if (it == $item[none]) continue;
-		if (my_id().to_int() > 0 && smmMuseumFetch(it)) ok += 1;
+		if (checked contains it.to_int()) {
+			skipped += 1;
+			remove smmMuseumGoals[it];
+			continue;
+		}
+		if (smmDCCRefreshFetchOne(it)) ok += 1;
 		else failed += (failed == "" ? "" : ", ") + name;
 		remove smmMuseumGoals[it];
 	}
-	smmDLog(task, "NOTE", "rankings refreshed for " + ok + " items" + (failed != "" ? "; not refreshed (the stored ranking is used): " + failed : ""));
+	smmDLog(task, "NOTE", "rankings refreshed for " + ok + " items"
+		+ (skipped > 0 ? " (" + skipped + " already refreshed today by event.museum)" : "")
+		+ (failed != "" ? "; not refreshed (the stored ranking is used): " + failed : ""));
 }
 
 boolean smmDCCDeposit(item it, int n) {

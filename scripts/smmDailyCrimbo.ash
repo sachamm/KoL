@@ -284,7 +284,7 @@ int smmDCSpareGemsAboveReserve(item gem) {
 boolean smmDCEventEndWarned;
 boolean smmDCEventEnded() {
 	string end = smmDSetting("crimboEventEnd");
-	if (end != "" && !smmDCSValidDateFrom(end) && !smmDCEventEndWarned) {
+	if (end != "" && !smmDCSValidDateFrom(end) && !smmDCEventEndWarned && !smmDReadOnly) {
 		smmDCEventEndWarned = true;
 		smmDLog("crimbo.store", "NOTE", "smm.daily.crimboEventEnd is not a yyyyMMdd date (" + end + "); the reserves stay held until it is fixed or the store closes");
 	}
@@ -1711,12 +1711,51 @@ void smmDCSetManagedShop(item it, boolean managed) {
 	smmDSet("smm.daily.crimboManagedShop", out.to_string());
 }
 
-// #390 3.5: the first day A Demonic Store is open but sells none of the
-// Crimbo items, the event is over (smm.crimbo.storeClosed). Bookkeeping.
+// Positive evidence from main.php that the Kingdom map rendered (not empty,
+// truncated, logged-out, error, combat or choice HTML) with no crimbo26 link.
+boolean smmDCMainPageNoCrimboFrom(string mainPage) {
+	if (mainPage == "") return false;
+	string low = mainPage.to_lower_case();
+	if (!low.contains_text("</html>")) return false;
+	if (!low.contains_text("whichplace=town") || !low.contains_text("whichplace=mountains")) return false;
+	return !low.contains_text("crimbo26");
+}
+
+// Pure decision for detecting Crimbo Island / A Demonic Store removal (#809):
+// requires logged-in state, active closing phase (phase.closeOn), storeClosed
+// not yet recorded, known coinmaster currently inaccessible (!storeAccessible),
+// verified main.php map with no crimbo26 link, and no crimbo26_* island actions.
+boolean smmDCIslandRemovedFrom(boolean loggedIn, boolean closeOn, string storeClosed, boolean storeKnown, boolean storeAccessible, string mainPage, int islandActionCount) {
+	if (!loggedIn || !closeOn || storeClosed != "") return false;
+	if (!storeKnown || storeAccessible) return false;
+	if (islandActionCount > 0) return false;
+	return smmDCMainPageNoCrimboFrom(mainPage);
+}
+
+// #390 3.5 / #809: the first day A Demonic Store is open but sells none of the
+// Crimbo items, or (during the closing phase) neither the island nor A Demonic
+// Store is accessible, the event is over (smm.crimbo.storeClosed). Bookkeeping.
 void smmDCNoteStoreClosedNow() {
 	if (smmDGet(kSmmDCStoreClosedKey) != "") return;
 	coinmaster store = "A Demonic Store".to_coinmaster();
-	if (store == $coinmaster[none] || !is_accessible(store)) return;
+	if (store == $coinmaster[none]) return;
+	if (!is_accessible(store)) {
+		if (my_id().to_int() < 1 || !smmDCCPhaseNow().closeOn) return;
+		string mainPage = visit_url("main.php");
+		if (!smmDCMainPageNoCrimboFrom(mainPage)) return;
+		string islandPage = visit_url("place.php?whichplace=crimbo26");
+		if (!smmDCIslandRemovedFrom(true, true, "", true, false, mainPage, count(smmDCCIslandActionsFrom(islandPage)))) return;
+		string today = smmDCCTodayNow();
+		if (!smmDCSValidDateFrom(today)) today = smmGameDate();
+		smmDSet(kSmmDCStoreClosedKey, today);
+		string msg = "store closed: A Demonic Store is not accessible and main.php has no Crimbo Island link; the event is treated as over (3.5)";
+		string eventEnd = smmDSetting("crimboEventEnd");
+		if (smmDCSValidDateFrom(eventEnd) && smmDCSDayNumberFrom(today) < smmDCSDayNumberFrom(eventEnd)) {
+			msg += " (warning: smm.daily.crimboEventEnd is still in the future: " + eventEnd + ")";
+		}
+		smmDLog("crimbo.store", "NOTE", msg);
+		return;
+	}
 	boolean [string] names;
 	foreach i, name in smmDCItemNames() names[name] = true;
 	foreach name in smmDCOneGemRows() names[name] = true;

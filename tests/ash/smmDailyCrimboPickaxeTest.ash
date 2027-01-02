@@ -999,13 +999,15 @@ void main() {
 	check(!t.known && !t.steady && t.yesterday == 1870000, "fewer than four day averages: not steady, so the ask is mall - 1");
 	check(!smmDCPTrendFrom("", 20261228).known && smmDCPTrendFrom("", 20261228).yesterday == 0, "no Pricegun answer: nothing known");
 
-	// --- the day's rules: closing notice, last game day, a stop ---------------------
-	check(smmDCPDayBlock("", true, 12, false, 0, 1850000) == "", "an ordinary day may buy");
-	check(smmDCPDayBlock("", true, 12, true, 0, 1850000) == "" && smmDCPDayBlock("", true, 12, true, 2, 1850000).contains_text("closing notice"), "after the closing notice only when the previous day's sold out");
-	check(smmDCPDayBlock("", true, 1, false, 0, 1850000).contains_text("last game day") && smmDCPDayBlock("", true, 0, false, 0, 1850000) != "", "none on the last game day or after");
-	check(smmDCPDayBlock("", false, 0, false, 0, 1850000).contains_text("not a yyyyMMdd"), "an unreadable event end buys nothing");
-	check(smmDCPDayBlock("Meat fell by 1", true, 12, false, 0, 1850000).contains_text("stopped for the day"), "a stop holds for the rest of the day");
-	check(smmDCPDayBlock("", true, 12, false, 0, 0).contains_text("no mall price"), "no reference: nothing");
+	// --- the day's rules: closing phase, closing notice, last game day, a stop ------
+	check(smmDCPDayBlock("", true, 12, false, false, 0, 1850000) == "", "an ordinary day may buy");
+	check(smmDCPDayBlock("", true, 12, true, false, 0, 1850000).contains_text("closing phase")
+		&& smmDCPDayBlock("", true, 12, true, false, 2, 1850000).contains_text("closing phase"), "closeOn blocks fresh buys even with no notice and carried == 0 (#809)");
+	check(smmDCPDayBlock("", true, 12, false, true, 0, 1850000) == "" && smmDCPDayBlock("", true, 12, false, true, 2, 1850000).contains_text("closing notice"), "after the closing notice (before closeOn) only when the previous day's sold out");
+	check(smmDCPDayBlock("", true, 1, false, false, 0, 1850000).contains_text("last game day") && smmDCPDayBlock("", true, 0, false, false, 0, 1850000) != "", "none on the last game day or after");
+	check(smmDCPDayBlock("", false, 0, false, false, 0, 1850000).contains_text("not a yyyyMMdd"), "an unreadable event end buys nothing");
+	check(smmDCPDayBlock("Meat fell by 1", true, 12, false, false, 0, 1850000).contains_text("stopped for the day"), "a stop holds for the rest of the day");
+	check(smmDCPDayBlock("", true, 12, false, false, 0, 0).contains_text("no mall price"), "no reference: nothing");
 	check(smmDCPModeFrom("Act") == "act" && smmDCPModeFrom("report") == "report" && smmDCPModeFrom("") == "off" && smmDCPModeFrom("yes") == "off", "the setting: off unless report or act");
 
 	// --- sales in the shop log --------------------------------------------------------
@@ -1426,6 +1428,41 @@ void main() {
 		smmDTestProps["smm.daily.crimboPickaxeClosingNotice"] = "true";
 		r = smmDCPLadder("act");
 		check(r.bought == 8, "after the closing notice with yesterday's sold out: the ladder buys");
+
+		// #809: phase.closeOn blocks fresh Uncle P's buys (even with no notice and carried == 0),
+		// while still settling sales, repricing shop lots, and listing held carried pickaxes
+		fxNewDay("act");
+		fxToday = 20270102; // Jan 2 fallback closeOn, no notice posted, carried == 0
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && !fxCalled("shop") && !fxCalled("buy") && !fxCalled("discountpants") && r.ended.contains_text("closing phase"),
+			"Jan 2 closeOn blocks fresh Uncle P buys with no notice and carried == 0: " + r.ended);
+
+		// Dated closing notice on Dec 28 -> closeOn active -> blocks fresh buys even with carried == 0
+		fxNewDay("act");
+		fxToday = 20261228;
+		smmDTestProps["smm.daily.crimboClosingNotice"] = "20261228";
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && !fxCalled("shop") && !fxCalled("buy") && r.ended.contains_text("closing phase"),
+			"dated closing notice starts closeOn and blocks fresh buys even when carried == 0: " + r.ended);
+
+		// Jan 2 closeOn with already-carried pickaxes (1 sold, 1 in shop needing reprice, 1 held unlisted):
+		// reconciles sale, reprices shop lot, lists held pickaxe, buys 0 fresh pickaxes
+		fxNewDay("act");
+		fxToday = 20270102;
+		smmDTestProps[kSmmPXLotsKey] = "20261231:900000:p:l|20261231:990000:p:l|20261231:1080000:p:h";
+		smmDTestProps[kSmmPXHeldKey] = "1";
+		smmDTestProps[kSmmDCPUnlistedKey] = "1";
+		smmDTestProps[kSmmDCPSaleSeenKey] = "0:0";
+		fxInShop = 1; // 1 of the 2 listed lots sold
+		fxHave = 1;   // 1 held lot ready to list
+		fxShopPrice = 2100000;
+		fxShopLog = "1: 01/02/27 05:00:00 Buyer bought 1 (Crimbonium pickaxe) for 1,900,000 Meat.";
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && !fxCalled("shop") && !fxCalled("buy") && r.ended.contains_text("closing phase"),
+			"closeOn with carried stock buys 0 fresh pickaxes: " + r.ended);
+		check(smmDGet(kSmmPXCarriedSoldKey) == "900000" && fxCalled("reprice 1899999") && r.listed == 1 && fxInShop == 2 && fxHave == 0 && smmDGet(kSmmPXHeldKey) == "0",
+			"closeOn still settles sales, reprices shop stock, and lists held carried pickaxes: sold=" + smmDGet(kSmmPXCarriedSoldKey) + " listed=" + r.listed + " inShop=" + fxInShop);
+		fxToday = 20261228;
 
 		// the last game day: nothing
 		fxNewDay("act");
