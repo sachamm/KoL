@@ -3,6 +3,21 @@ import <smmLoopCore.ash>
 
 int loopChecks = 0;
 int loopFails = 0;
+string [int] loopTestCmds;
+string loopTestCmdMode; // "clear" | "keep" | "fail" | "error"
+
+boolean loopTestStashCommandHook(string cmd) {
+	loopTestCmds[count(loopTestCmds)] = cmd;
+	if (loopTestCmdMode == "error") { int zero = 0; return (1 / zero) > 0; }
+	if (loopTestCmdMode == "fail") return false;
+	if (loopTestCmdMode == "clear") smmDTestProps["garboStashItems"] = "{\"version\":1,\"loans\":[]}";
+	return true;
+}
+
+boolean loopWarningsContain(string [int] warnings, string needle) {
+	foreach i, w in warnings if (contains_text(w, needle)) return true;
+	return false;
+}
 
 void lcheck(boolean cond, string msg) {
 	loopChecks += 1;
@@ -134,6 +149,123 @@ void main() {
 		&& contains_text(urls[5], "whichpath=49")
 		&& contains_text(urls[5], "asctype=2"),
 		"Valhalla URLs match exact deli, armory, scperm, and reincarnate parameters");
+
+	// 8. Crash-resume clan stash warning, startup recovery, and garboValueItems help doc (#806)
+	{
+		boolean prevTestMode = smmDTestMode;
+		boolean prevForceDry = smmDForceDry;
+		boolean prevInEnc = smmDTestInEncounter;
+		string prevHook = smmDTestCommandHook;
+		string prevProblem = smmDTaskProblem;
+		boolean hadStash = smmDTestProps contains "garboStashItems";
+		string prevStash = hadStash ? smmDTestProps["garboStashItems"] : "";
+		boolean hadRunner = smmDTestProps contains "smm.daily.runner";
+		string prevRunner = hadRunner ? smmDTestProps["smm.daily.runner"] : "";
+		boolean hadDryRun = smmDTestProps contains "smm.daily.dryRun";
+		string prevDryRun = hadDryRun ? smmDTestProps["smm.daily.dryRun"] : "";
+
+		smmDTestMode = true;
+		smmDTestProps["smm.daily.runner"] = "true";
+		smmDTestProps["smm.daily.dryRun"] = "false";
+		smmDForceDry = false;
+		smmDTestInEncounter = false;
+		smmDTestCommandHook = "loopTestStashCommandHook";
+		smmDTaskProblem = "";
+
+		// 8a. smmDTSettingWarnings() warns only on outstanding loans, never on empty or zero-loan JSON
+		smmDTestProps["garboStashItems"] = "";
+		lcheck(!loopWarningsContain(smmDTSettingWarnings(), "clan stash"),
+			"#806 smmDTSettingWarnings omits clan stash warning when garboStashItems is empty");
+		smmDTestProps["garboStashItems"] = "{\"version\":1,\"loans\":[]}";
+		lcheck(!loopWarningsContain(smmDTSettingWarnings(), "clan stash"),
+			"#806 smmDTSettingWarnings omits clan stash warning on zero-loan JSON ledger");
+		smmDTestProps["garboStashItems"] = "{\"version\":1,\"loans\":[{\"clanId\":14909,\"itemId\":123,\"quantity\":1}]}";
+		string [int] warnJson = smmDTSettingWarnings();
+		lcheck(loopWarningsContain(warnJson, "clan stash") && loopWarningsContain(warnJson, "garbo returnstash")
+			&& loopWarningsContain(warnJson, "smmdaily reset"),
+			"#806 smmDTSettingWarnings warns when garboStashItems holds active JSON loans");
+		smmDTestProps["garboStashItems"] = "123,456";
+		lcheck(loopWarningsContain(smmDTSettingWarnings(), "clan stash"),
+			"#806 smmDTSettingWarnings warns when garboStashItems holds legacy CSV loans");
+
+		// 8b. Startup recovery guards: clean ledger, dry run, non-runner, active encounter
+		clear(loopTestCmds);
+		loopTestCmdMode = "clear";
+		smmDTestProps["garboStashItems"] = "{\"version\":1,\"loans\":[]}";
+		smmDTStartupStashRecovery();
+		lcheck(count(loopTestCmds) == 0,
+			"#806 startup stash recovery skips command when ledger has no loans");
+
+		smmDTestProps["garboStashItems"] = "{\"version\":1,\"loans\":[{\"itemId\":123}]}";
+		smmDForceDry = true;
+		smmDTStartupStashRecovery();
+		lcheck(count(loopTestCmds) == 0,
+			"#806 startup stash recovery skips command in dry-run mode");
+		smmDForceDry = false;
+
+		smmDTestProps["smm.daily.runner"] = "false";
+		smmDTStartupStashRecovery();
+		lcheck(count(loopTestCmds) == 0,
+			"#806 startup stash recovery skips command when machine is not runner");
+		smmDTestProps["smm.daily.runner"] = "true";
+
+		smmDTestInEncounter = true;
+		smmDTStartupStashRecovery();
+		lcheck(count(loopTestCmds) == 0 && !smmDTGarboReturnStashIfNeeded("run.start"),
+			"#806 startup stash recovery refuses active encounter without running garbo returnstash");
+		smmDTestInEncounter = false;
+
+		// 8c. Startup recovery executes garbo returnstash and verifies ledger cleared
+		clear(loopTestCmds);
+		loopTestCmdMode = "clear";
+		smmDTestProps["garboStashItems"] = "{\"version\":1,\"loans\":[{\"itemId\":123}]}";
+		smmDTStartupStashRecovery();
+		lcheck(count(loopTestCmds) == 1 && loopTestCmds[0] == "garbo returnstash"
+			&& !smmDTGarboStashHasLoans(smmDTestProps["garboStashItems"]) && smmDTaskProblem == "",
+			"#806 startup stash recovery runs garbo returnstash and clears orphaned loans");
+
+		// 8d. Uncleared ledger, failed return, and aborting return fail safely without leaking smmDTaskProblem
+		clear(loopTestCmds);
+		loopTestCmdMode = "keep";
+		smmDTestProps["garboStashItems"] = "{\"version\":1,\"loans\":[{\"itemId\":123}]}";
+		lcheck(!smmDTGarboReturnStashIfNeeded("run.start") && count(loopTestCmds) == 1,
+			"#806 returnstash returns false when loans remain after command");
+
+		clear(loopTestCmds);
+		loopTestCmdMode = "fail";
+		smmDTaskProblem = "prior";
+		smmDTStartupStashRecovery();
+		lcheck(count(loopTestCmds) == 1 && smmDTaskProblem == "prior",
+			"#806 startup stash recovery failure preserves prior smmDTaskProblem");
+
+		clear(loopTestCmds);
+		loopTestCmdMode = "error";
+		smmDTaskProblem = "prior";
+		smmDTStartupStashRecovery();
+		lcheck(count(loopTestCmds) == 1 && smmDTaskProblem == "prior",
+			"#806 startup stash recovery catches a runtime error without stopping run start");
+
+		// 8e. Wiring in smmDTRunStart() and updated garboValueItems help description
+		string tasksSrc = file_to_buffer("scripts/smmDailyTasks.ash").to_string();
+		int rsAt = tasksSrc.index_of("void smmDTRunStart()");
+		int rsEnd = rsAt < 0 ? -1 : tasksSrc.index_of("\n}", rsAt);
+		lcheck(rsAt >= 0 && rsEnd > rsAt && contains_text(tasksSrc.substring(rsAt, rsEnd), "smmDTStartupStashRecovery()"),
+			"#806 smmDTRunStart invokes smmDTStartupStashRecovery()");
+		lcheck((smmDSettings contains "garboValueItems") && contains_text(smmDSettings["garboValueItems"].about, "item=value"),
+			"#806 garboValueItems help description documents item=value override syntax");
+
+		smmDTestMode = prevTestMode;
+		smmDForceDry = prevForceDry;
+		smmDTestInEncounter = prevInEnc;
+		smmDTestCommandHook = prevHook;
+		smmDTaskProblem = prevProblem;
+		if (hadStash) smmDTestProps["garboStashItems"] = prevStash;
+		else remove smmDTestProps["garboStashItems"];
+		if (hadRunner) smmDTestProps["smm.daily.runner"] = prevRunner;
+		else remove smmDTestProps["smm.daily.runner"];
+		if (hadDryRun) smmDTestProps["smm.daily.dryRun"] = prevDryRun;
+		else remove smmDTestProps["smm.daily.dryRun"];
+	}
 
 	if (loopFails == 0) print("PASS smmLoopTest: " + loopChecks + " checks");
 	else print("FAILED smmLoopTest: " + loopFails + " of " + loopChecks + " checks", "red");

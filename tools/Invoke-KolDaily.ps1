@@ -439,6 +439,12 @@ try {
         $onCommandFailed
       )
     } else { @() }
+    $stashReturnCommands = if ($Mode -eq 'Run') {
+      @(
+        'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("smm.daily.runner") == "true" && get_property("smm.daily.dryRun") != "true" && current_round() == 0 && !handling_choice() && get_property("garboStashItems") != "") { string raw = replace_all(create_matcher("\\s+", get_property("garboStashItems")), ""); boolean hasLoans = raw != "" && !create_matcher("^\\{\"version\":[0-9]+,\"loans\":\\[\\]\\}$|^\\{\"loans\":\\[\\](,\"version\":[0-9]+)?\\}$", raw).find() && replace_all(create_matcher(",", raw), "") != ""; if (hasLoans) { print("DAILY-RUNNER: returning orphaned clan stash items via garbo returnstash"); boolean ok = cli_execute("garbo returnstash"); string after = replace_all(create_matcher("\\s+", get_property("garboStashItems")), ""); boolean stillOut = after != "" && !create_matcher("^\\{\"version\":[0-9]+,\"loans\":\\[\\]\\}$|^\\{\"loans\":\\[\\](,\"version\":[0-9]+)?\\}$", after).find() && replace_all(create_matcher(",", after), "") != ""; if (!ok || stillOut) abort("clan stash loans remain after garbo returnstash"); print("DAILY-RUNNER: returned orphaned clan stash items"); } }',
+        'else; ash print("SMM_DAILY_COMMAND_FAILED: clan stash return failed (garbo returnstash); inspect garboStashItems");'
+      )
+    } else { @() }
     $rolloverDressupCommands = if ($Mode -eq 'Run') {
       @(
         'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("smm.daily.runner") == "true" && get_property("smm.daily.dryRun") != "true" && get_property("_smm.daily.haltKind") != "INVARIANT" && get_property("_smm.daily.haltKind") != "HALT" && get_property("_smm.daily.haltKind") != "IO" && (get_property("_smm.daily.rolloverDressed") == "false" || (get_property("_smm.daily.complete") == "" && get_property("_smm.daily.done.goodnight") == "")) && get_property("smm.daily.task.goodnight") != "off" && get_property("smm.daily.task.goodnight") != "dry" && get_property("smm.daily.fenced") == "" && my_inebriety() > inebriety_limit() && current_round() == 0 && !handling_choice()) { string mall = get_property("autoSatisfyWithMall"); string npcs = get_property("autoSatisfyWithNPCs"); string cm = get_property("autoSatisfyWithCoinmasters"); string lim = get_property("autoBuyPriceLimit"); string closet = get_property("autoSatisfyWithCloset"); try { set_property("autoSatisfyWithCloset", "false"); set_property("autoSatisfyWithMall", "false"); set_property("autoSatisfyWithNPCs", "false"); set_property("autoSatisfyWithCoinmasters", "false"); set_property("autoBuyPriceLimit", "-1"); if (!maximize("adventures, switch tot", false)) abort("emergency rollover dressup failed"); set_property("_smm.daily.rolloverDressed", "true"); } finally { set_property("autoSatisfyWithMall", mall); set_property("autoSatisfyWithNPCs", npcs); set_property("autoSatisfyWithCoinmasters", cm); set_property("autoBuyPriceLimit", lim); set_property("autoSatisfyWithCloset", closet); } }',
@@ -465,7 +471,7 @@ try {
       # Plan 1.6: one more pass in this session when the first ended INCOMPLETE with no
       # halt kind, no financial hold and nothing open (KolDailyRecovery.ps1).
       @((New-KolDailySecondPassCommand $runId), 'else; ash print("SMM_DAILY_COMMAND_FAILED: the second pass aborted");')
-    } else { @() }) + $rolloverDressupCommands + @(
+    } else { @() }) + $stashReturnCommands + $rolloverDressupCommands + @(
       $(if ($Mode -eq 'Run') { New-KolDailyAuditCommand }),
       'smmdaily status',
       'smmdaily journal 40',
