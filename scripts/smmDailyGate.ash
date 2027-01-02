@@ -533,6 +533,8 @@ int smmDZoneAbortCapFrom(string ccs, int macroAbortPercent, int macroAbortCap) {
 	if (name.ends_with(".ccs")) name = name.substring(0, length(name) - 4);
 	return name == "unrestricted" ? kSmmDailyCcsHpAbortCap : -1;
 }
+// loc is retained for call-site compatibility; unrestricted.ccs caps every
+// section uniformly.
 int smmDZoneAbortCap(location loc, int macroAbortPercent, int macroAbortCap) {
 	return smmDZoneAbortCapFrom(get_property("customCombatScript"), macroAbortPercent, macroAbortCap);
 }
@@ -596,40 +598,57 @@ int kSmmDScytheHpFloor = 1000;
 boolean smmDScythePossible(location loc) {
 	return loc.to_string().contains_text("Shadow Rift") && smmDRedirectMonsters contains $monster[shadow scythe];
 }
-// Bounded round-0 safety floor for the Init: 10000 shadow scythe: leaves room
-// above the capped 200-HP CCS abort line without healing to 100% of a ~190k-HP
-// aftercore outfit (at most 1 Cocoon from 1 HP, 0 Cocoons whenever HP >= 1,000).
+// Bounded round-0 safety floor for a due shadow scythe. Live logs across 32
+// consecutive days (2026-12-01..2027-01-01, 72 shadow scythe fights) showed
+// Tquilla winning initiative 72/72 times and 1-shotting it on Round 1 with
+// Saucegeyser for 0 HP lost (the 2026-12-02 aborts were uncapped
+// hppercentbelow 50 / missing shard of double-ice, not a >50% hit). Because
+// shadow scythe has Init: 10000 and Atk 300+5*_shadowRiftCombats (non-scaling),
+// lower-stat characters still get full damage-based targets via
+// smmDailyCombatHpTarget while high-stat aftercore outfits keep a 1,000-HP
+// floor (0 Cocoons when HP >= 1,000; at most 1 Cocoon from 1 HP) instead of
+// healing to 100% of a ~190k-HP outfit.
 int smmDScytheHpFloor(int maxHp) {
 	return maxHp <= 0 ? 0 : min(maxHp, kSmmDScytheHpFloor);
+}
+// Pure core of smmDFightHpTarget so offline tests exercise the full wiring
+// (CCS abort cap, noncombat-visit branch, and bounded shadow scythe floor)
+// without mutating KoLmafia's customCombatScript preference.
+int smmDFightHpTargetFrom(location loc, int maxHp, string ccs, int zoneAbortPercent, int zoneDamage, int healRounds, int openingDamage, boolean scaling, boolean noncombatVisit, int redirects, int atLeast, int macroAbortPercent, int macroAbortCap) {
+	if (smmDNoCombatEntry(loc))
+		return min(maxHp, max(0, atLeast));
+	int abortCap = smmDZoneAbortCapFrom(ccs, macroAbortPercent, macroAbortCap);
+	int target;
+	if (noncombatVisit) {
+		target = smmDailyNoncombatVisitHpTarget(maxHp, max(macroAbortPercent, zoneAbortPercent),
+			redirects, redirects > 0 ? zoneDamage : 0, healRounds, atLeast,
+			redirects > 0 && scaling, abortCap);
+	} else {
+		target = smmDailyCombatHpTarget(maxHp, max(macroAbortPercent, zoneAbortPercent),
+			zoneDamage, healRounds, openingDamage, scaling, abortCap);
+	}
+	if (smmDScythePossible(loc))
+		target = max(target, smmDScytheHpFloor(maxHp));
+	return min(maxHp, max(target, atLeast));
 }
 // HP to hold before a fight in loc (smmDailyCombatHpTarget), at least atLeast.
 // Always reads actual zone/redirect damage so consult abort floors match
 // smmConsult.setupAborts(). All six Shadow Rift boss sections in
 // ccs/unrestricted.ccs cap hppercentbelow at kSmmDailyCcsHpAbortCap, so due
-// bosses never heal to 50%-66% of max HP; a due shadow scythe keeps only the
+// bosses never heal to 50%-66% of max HP; a due shadow scythe keeps the
 // bounded kSmmDScytheHpFloor round-0 floor instead of full my_maxhp().
 int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent, int macroAbortCap) {
 	if (smmDNoCombatEntry(loc))
 		return min(my_maxhp(), max(0, atLeast));
-	// A marked noncombat visit has no zone fight, but a wanderer can still
-	// take the turn: keep the real redirect damage estimate for abort floors
-	// and budget full rounds only when a redirect is stat-scaling.
-	if (smmDNoncombatVisit(loc)) {
-		int redirects = count(smmDRedirectMonsters);
-		boolean redirectScaling = redirects > 0 && smmDZoneHasScalingMonster($location[none]);
-		int abortCap = smmDZoneAbortCap($location[none], macroAbortPercent, macroAbortCap);
-		return smmDailyNoncombatVisitHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent($location[none])),
-			redirects, redirects > 0 ? smmDZoneDamagePerRound($location[none]) : 0, smmDSettingInt("healRounds"), atLeast,
-			redirectScaling, abortCap);
-	}
-	int openingDamage = loc == $location[The Slime Tube] ? safeExpectedCoatedInSlimeDmg() : 0;
-	boolean scaling = smmDZoneHasScalingMonster(loc);
-	int abortCap = smmDZoneAbortCap(loc, macroAbortPercent, macroAbortCap);
-	int target = smmDailyCombatHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent(loc)),
-		smmDZoneDamagePerRound(loc), smmDSettingInt("healRounds"), openingDamage, scaling, abortCap);
-	if (smmDScythePossible(loc))
-		target = max(target, smmDScytheHpFloor(my_maxhp()));
-	return min(my_maxhp(), max(target, atLeast));
+	boolean noncombatVisit = smmDNoncombatVisit(loc);
+	location probe = noncombatVisit ? $location[none] : loc;
+	int redirects = count(smmDRedirectMonsters);
+	int openingDamage = !noncombatVisit && loc == $location[The Slime Tube] ? safeExpectedCoatedInSlimeDmg() : 0;
+	boolean scaling = (!noncombatVisit || redirects > 0) && smmDZoneHasScalingMonster(probe);
+	int zoneDamage = noncombatVisit && redirects <= 0 ? 0 : smmDZoneDamagePerRound(probe);
+	return smmDFightHpTargetFrom(loc, my_maxhp(), get_property("customCombatScript"),
+		smmDZoneHpAbortPercent(probe), zoneDamage, smmDSettingInt("healRounds"),
+		openingDamage, scaling, noncombatVisit, redirects, atLeast, macroAbortPercent, macroAbortCap);
 }
 
 int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent) { return smmDFightHpTarget(loc, atLeast, macroAbortPercent, -1); }
