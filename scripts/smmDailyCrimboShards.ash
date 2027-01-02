@@ -181,10 +181,11 @@ int smmDCSHDigChoiceOptFrom(string [int] opts) {
 }
 
 // Classify one dig attempt from shard & pickaxe inventory deltas.
-// Note: jackpots can award +66/+6,666 shards or +11/+111 pickaxes, so
-// shardsAfter > shardsBefore confirms a successful dig even if pickAfter >= pickBefore.
+// Note: jackpots can award +66/+6,666 shards or +11/+111 pickaxes (with or
+// without an accompanying shard), so either shardsAfter > shardsBefore or
+// pickAfter > pickBefore confirms a successful dig.
 string smmDCSHDigResultFrom(int shardsBefore, int shardsAfter, int pickBefore, int pickAfter) {
-	if (shardsAfter > shardsBefore) return "ok";
+	if (shardsAfter > shardsBefore || pickAfter > pickBefore) return "ok";
 	if (shardsAfter == shardsBefore && pickAfter == pickBefore) return "already_dug";
 	return "unexpected";
 }
@@ -235,6 +236,10 @@ int smmDCSHBuyMallPickaxesLive(int quantity, int maxPrice, int maxSpend, int res
 	if (pickaxe == $item[none] || my_id().to_int() < 1 || quantity < 1 || maxPrice < 1) return 0;
 	if (current_round() > 0 || handling_choice()) return 0;
 	if (get_property("smm.daily.buyFence") != "" || smmSpendDryRun() || !smmSpendStarted()) return 0;
+	// smmSpendBuyBlock(pickaxe) also blocks whenever npc_price(pickaxe) > 0
+	// (Uncle P's rising NPC offer, #588); check the two non-NPC buy blocks
+	// explicitly here and disable autoSatisfyWithNPCs/Coinmasters below so
+	// KoLmafia's buy() only buys from player Mall shops.
 	if (smmPXGemPendingBlocksItem(smmDGet(kSmmPXGemPendingKey), "Crimbonium pickaxe")) return 0;
 	if (smmMuseumPauseBlocksBuy(smmMuseumPause(pickaxe))) return 0;
 	float avg = smmSpendAveragePrice(pickaxe);
@@ -279,6 +284,14 @@ string smmDCSHIo(string op, string arg) {
 	item coupon = smmDCPCoupon();
 	switch (op) {
 		case "today": return smmGameDate();
+		case "epoch": return smmDEpoch();
+		case "gemhistoryblock": {
+			string dayKey = smmDCPGemDayKey(smmDEpoch(), smmGameDate().to_int());
+			SmmPXGemHistory h = smmDCPGemHistory(dayKey, arg == "verify");
+			if (h.block != "") return h.block;
+			return h.used.total >= 1 ? "daily gem-to-pickaxe exchange limit (1/day, #750) already reached" : "";
+		}
+		case "refreshinv": return cli_execute("refresh inventory").to_string();
 		case "sharddisplay": return shard == $item[none] ? "0" : display_amount(shard).to_string();
 		case "shardinv": return shard == $item[none] ? "0" : item_amount(shard).to_string();
 		case "shardkeep": return shard == $item[none] ? "0" : smmMuseumDepositKeep(shard).to_string();
@@ -598,66 +611,106 @@ void smmDCSHRun() {
 	boolean canSpend = !fenced && !dryRun && started;
 
 	// --- Tier 1: A Demonic Store ROW1794-1798 (1,000 elemental gems -> 1 pickaxe) ---
+	// Enforces the unconditional 1-gem-exchange-per-day ceiling across all tasks
+	// and manual uses (#750), writes kSmmPXGemPendingKey quarantine before the
+	// request, verifies inventory refresh, and updates shared gem-exchange counters.
 	if (!halted && needed > 0 && digsLeft > 0 && smmDCSHIo("storeopen") == "true") {
-		int [string] spareGems;
-		int [string] gemOpp;
-		int [string] gemLim;
-		foreach gemName, rowId in smmPXGemRowMap() {
-			spareGems[gemName] = smmDCSHIoInt("gemspare", gemName);
-			gemOpp[gemName] = smmDCSHIoInt("gemopp", gemName);
-			gemLim[gemName] = smmDCSHIoInt("gemlimit", gemName);
-		}
-		SmmDCSHGemOption [int] gemOpts = smmDCSHGemOptionsFrom(spareGems, gemOpp, gemLim,
-			smmDGet(kSmmDCSHGemRowsDoneKey), mallPrice);
-		string shopHtml = count(gemOpts) > 0 ? smmDCSHIo("demonicshop") : "";
-		foreach i, opt in gemOpts {
-			if (halted || needed <= 0 || digsLeft <= 0) break;
-			string descId = smmDCSHIo("gemdescid", opt.gem);
-			if (!smmPXGemRowOkFrom(shopHtml, opt.rowId, opt.gem, descId)) continue;
-			if (opt.cashCost > budgetLeft) continue;
-			if (opt.gemsToBuy > 0 && (!canSpend || smmDCSHIoInt("meat") - opt.cashCost < reserve)) continue;
-			if (!act) {
-				smmDCSHNote("report Tier 1: would craft 1 pickaxe via ROW" + opt.rowId + " (" + opt.gem
-					+ ", spare " + opt.spareGems + ", buy " + opt.gemsToBuy + ", est cost " + opt.unitCost + ", cash " + opt.cashCost + ") and dig");
-				needed = max(0, needed - 1);
-				digsLeft = max(0, digsLeft - 1);
-				budgetLeft = max(0, budgetLeft - opt.cashCost);
-				continue;
+		string gemHistBlock = smmDGet(kSmmPXGemStopKey) != ""
+			? ("gem-pickaxe crafting stopped today: " + smmDGet(kSmmPXGemStopKey))
+			: smmDCSHIo("gemhistoryblock", act ? "verify" : "");
+		if (gemHistBlock != "") {
+			smmDCSHNote("Tier 1 skipped: " + gemHistBlock);
+		} else {
+			int [string] spareGems;
+			int [string] gemOpp;
+			int [string] gemLim;
+			foreach gemName, rowId in smmPXGemRowMap() {
+				spareGems[gemName] = smmDCSHIoInt("gemspare", gemName);
+				gemOpp[gemName] = smmDCSHIoInt("gemopp", gemName);
+				gemLim[gemName] = smmDCSHIoInt("gemlimit", gemName);
 			}
-			int meatBefore = smmDCSHIoInt("meat");
-			boolean gemReady = true;
-			if (opt.gemsToBuy > 0) {
-				int gotG = smmDCSHIoInt("buygems", opt.gem + "|" + opt.gemsToBuy + "|" + gemLim[opt.gem] + "|" + budgetLeft + "|" + reserve);
-				int paidG = max(0, meatBefore - smmDCSHIoInt("meat"));
-				spentRun += paidG;
-				budgetLeft = max(0, budgetLeft - paidG);
-				smmDSet(kSmmDCSHSpentKey, (smmDGet(kSmmDCSHSpentKey).to_int() + paidG).to_string());
-				if (gotG < opt.gemsToBuy) gemReady = false;
-			}
-			if (!gemReady || smmDCSHIoInt("geminv", opt.gem) < 1000) continue;
-			int pickBefore = smmDCSHIoInt("pickinv");
-			int gemBefore = smmDCSHIoInt("geminv", opt.gem);
-			string resp = smmDCSHIo("craftgemrow", opt.rowId.to_string());
-			int pickAfter = smmDCSHIoInt("pickinv");
-			int gemAfter = smmDCSHIoInt("geminv", opt.gem);
-			if (pickAfter == pickBefore + 1 && gemAfter == gemBefore - 1000) {
-				smmDSet(kSmmDCSHGemRowsDoneKey, smmDCSHRowDoneAdd(smmDGet(kSmmDCSHGemRowsDoneKey), opt.rowId));
-				smmDCSHNote("Tier 1: crafted 1 pickaxe via ROW" + opt.rowId + " (" + opt.gem + ")");
-				SmmDCSHDigOutcome res = smmDCSHDigOne(spots);
-				if (res.halted) { halted = true; haltWhy = res.reason; break; }
-				if (res.ok) {
+			SmmDCSHGemOption [int] gemOpts = smmDCSHGemOptionsFrom(spareGems, gemOpp, gemLim,
+				smmDGet(kSmmDCSHGemRowsDoneKey), mallPrice);
+			string shopHtml = count(gemOpts) > 0 ? smmDCSHIo("demonicshop") : "";
+			foreach i, opt in gemOpts {
+				if (halted || needed <= 0 || digsLeft <= 0) break;
+				string descId = smmDCSHIo("gemdescid", opt.gem);
+				if (!smmPXGemRowOkFrom(shopHtml, opt.rowId, opt.gem, descId)) continue;
+				if (opt.cashCost > budgetLeft) continue;
+				if (opt.gemsToBuy > 0 && (!canSpend || smmDCSHIoInt("meat") - opt.cashCost < reserve)) continue;
+				if (!act) {
+					smmDCSHNote("report Tier 1: would craft 1 pickaxe via ROW" + opt.rowId + " (" + opt.gem
+						+ ", spare " + opt.spareGems + ", buy " + opt.gemsToBuy + ", est cost " + opt.unitCost + ", cash " + opt.cashCost + "; max 1/day #750) and dig");
+					needed = max(0, needed - 1);
+					digsLeft = max(0, digsLeft - 1);
+					budgetLeft = max(0, budgetLeft - opt.cashCost);
+					break; // unconditional 1/day ceiling (#750)
+				}
+				int meatBefore = smmDCSHIoInt("meat");
+				boolean gemReady = true;
+				if (opt.gemsToBuy > 0) {
+					int gotG = smmDCSHIoInt("buygems", opt.gem + "|" + opt.gemsToBuy + "|" + gemLim[opt.gem] + "|" + budgetLeft + "|" + reserve);
+					int paidG = max(0, meatBefore - smmDCSHIoInt("meat"));
+					spentRun += paidG;
+					budgetLeft = max(0, budgetLeft - paidG);
+					smmDSet(kSmmDCSHSpentKey, (smmDGet(kSmmDCSHSpentKey).to_int() + paidG).to_string());
+					if (gotG < opt.gemsToBuy) gemReady = false;
+				}
+				if (!gemReady || smmDCSHIoInt("geminv", opt.gem) < 1000) continue;
+				string epochNow = smmDCSHIo("epoch");
+				int todayInt = smmDCSHIoInt("today");
+				string dayKey = smmDCPGemDayKey(epochNow, todayInt);
+				string elem = smmPXGemElemFrom(opt.gem);
+				int pickBefore = smmDCSHIoInt("pickinv");
+				int gemBefore = smmDCSHIoInt("geminv", opt.gem);
+				int meatTxBefore = smmDCSHIoInt("meat");
+				string prevMadeRaw = smmDGet(kSmmPXGemMadeKey);
+				string pendingRec = smmPXGemPendingFormat(epochNow, opt.rowId, opt.gem, elem, opt.unitCost,
+					pickBefore, gemBefore, meatTxBefore, smmDGet(kSmmPXLotsKey), max(0, smmDGet(kSmmPXHeldKey).to_int()),
+					max(0, smmDGet(kSmmDCPUnlistedKey).to_int()), prevMadeRaw);
+				smmDSet(kSmmPXGemPendingKey, pendingRec);
+				if (smmDGet(kSmmPXGemPendingKey) != pendingRec) {
+					halted = true;
+					haltWhy = "Tier 1 pending quarantine record not verified; no exchange sent";
+					break;
+				}
+				string resp = smmDCSHIo("craftgemrow", opt.rowId.to_string());
+				if (smmDCSHIo("refreshinv") != "true") {
+					smmDSet(kSmmPXGemStopKey, "inventory refresh incomplete after crimbo.shards ROW" + opt.rowId);
+					halted = true;
+					haltWhy = "Tier 1 inventory refresh incomplete after ROW" + opt.rowId + "; reconcile smm.crimbo.gemPickaxePending";
+					break;
+				}
+				int pickAfter = smmDCSHIoInt("pickinv");
+				int gemAfter = smmDCSHIoInt("geminv", opt.gem);
+				int meatTxAfter = smmDCSHIoInt("meat");
+				if (pickAfter == pickBefore + 1 && gemAfter == gemBefore - 1000 && meatTxAfter == meatTxBefore) {
+					string postMade = smmPXGemMadeIncrement(prevMadeRaw, elem);
+					smmDSet(kSmmPXGemMadeKey, postMade);
+					if (dayKey != "") smmDSet(kSmmPXGemUsedKey, dayKey + ":" + postMade);
+					smmDSet(kSmmDCSHGemRowsDoneKey, smmDCSHRowDoneAdd(smmDGet(kSmmDCSHGemRowsDoneKey), opt.rowId));
+					smmDSet(kSmmPXGemPendingKey, "");
+					smmDCSHNote("Tier 1: crafted 1 pickaxe via ROW" + opt.rowId + " (" + opt.gem + ")");
+					SmmDCSHDigOutcome res = smmDCSHDigOne(spots);
+					if (res.halted) { halted = true; haltWhy = res.reason; break; }
+					if (!res.ok) { smmDCSHNote("Tier 1 dig stopped: " + res.reason); break; }
 					digCountRun += 1; digsLeft -= 1; gainedRun += res.shardsGained;
 					smmDCSHDepositHeldShards();
 					needed = smmDCSHShardsStillNeeded(target);
+					break; // unconditional 1/day ceiling (#750)
+				} else if (pickAfter == pickBefore && gemAfter == gemBefore && meatTxAfter == meatTxBefore
+						&& !create_matcher("(?i)You acquire", resp).find()) {
+					smmDSet(kSmmDCSHGemRowsDoneKey, smmDCSHRowDoneAdd(smmDGet(kSmmDCSHGemRowsDoneKey), opt.rowId));
+					smmDSet(kSmmPXGemStopKey, "ROW" + opt.rowId + " returned no pickaxe (confirmed daily limit no-op)");
+					smmDSet(kSmmPXGemPendingKey, "");
+					smmDCSHNote("Tier 1: ROW" + opt.rowId + " (" + opt.gem + ") returned no pickaxe (confirmed daily limit no-op); stopping Tier 1");
+					break;
+				} else {
+					smmDSet(kSmmPXGemStopKey, "unexpected Tier 1 delta on ROW" + opt.rowId);
+					halted = true;
+					haltWhy = "unexpected Tier 1 delta on ROW" + opt.rowId + " (pick " + pickBefore + "->" + pickAfter + ", gem " + gemBefore + "->" + gemAfter + "); reconcile smm.crimbo.gemPickaxePending";
+					break;
 				}
-			} else if (pickAfter == pickBefore && gemAfter == gemBefore) {
-				// Clean daily-limit no-op: mark row done without quarantining and try next color!
-				smmDSet(kSmmDCSHGemRowsDoneKey, smmDCSHRowDoneAdd(smmDGet(kSmmDCSHGemRowsDoneKey), opt.rowId));
-				smmDCSHNote("Tier 1: ROW" + opt.rowId + " (" + opt.gem + ") returned no pickaxe (daily limit); skipping color");
-			} else {
-				halted = true;
-				haltWhy = "unexpected Tier 1 delta on ROW" + opt.rowId + " (pick " + pickBefore + "->" + pickAfter + ", gem " + gemBefore + "->" + gemAfter + ")";
-				break;
 			}
 		}
 	}

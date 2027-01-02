@@ -27,6 +27,8 @@ int [string] fxGemInv;
 int [string] fxGemOpp;
 int [string] fxGemLim;
 boolean [int] fxGemRowLimitNoop;
+string fxGemHistoryBlock;
+boolean fxRefreshInvOk;
 int fxUnclePRung;
 int fxUnclePVilla;
 boolean fxBlackDay;
@@ -94,6 +96,9 @@ string fxIo(string op, string arg) {
 	fxCalls[count(fxCalls)] = op + ":" + arg;
 	switch (op) {
 		case "today": return "20270102";
+		case "epoch": return smmDTestEpoch;
+		case "gemhistoryblock": return fxGemHistoryBlock;
+		case "refreshinv": return fxRefreshInvOk.to_string();
 		case "sharddisplay": return fxShardDisp.to_string();
 		case "shardinv": return fxShardInv.to_string();
 		case "shardkeep": return "0";
@@ -247,6 +252,7 @@ void fxReset() {
 	fxGemOpp["Hell hematite"] = 410; fxGemLim["Hell hematite"] = 450;
 	fxGemOpp["Hell ruby"] = 520; fxGemLim["Hell ruby"] = 570;
 	fxGemOpp["Hell amethyst"] = 700; fxGemLim["Hell amethyst"] = 770;
+	fxGemHistoryBlock = ""; fxRefreshInvOk = true;
 	fxUnclePRung = 0; fxUnclePVilla = 100000000; fxBlackDay = false;
 	fxCouponPrice = 40000; fxCouponHave = 0;
 	fxDiscountPants = "designer sweatpants"; fxWornPants = "pants";
@@ -297,6 +303,7 @@ void main() {
 	check(smmDCSHDigChoiceOptFrom(string [int] { 1: "Dig north", 2: "Dig south" }) == 0, "ambiguous dig options fail closed");
 	check(smmDCSHDigResultFrom(10, 11, 5, 4) == "ok", "ordinary dig confirmed ok");
 	check(smmDCSHDigResultFrom(10, 76, 5, 15) == "ok", "jackpot (+66 shards and +11 pickaxes) confirmed ok");
+	check(smmDCSHDigResultFrom(10, 10, 5, 15) == "ok", "pickaxe-only jackpot (+11 pickaxes, 0 shards) confirmed ok");
 	check(smmDCSHDigResultFrom(10, 10, 5, 5) == "already_dug", "no-delta dig classified already_dug");
 	check(smmDCSHDigResultFrom(10, 10, 5, 4) == "unexpected", "lost pickaxe without shard classified unexpected");
 
@@ -329,23 +336,47 @@ void main() {
 		check(fxNoted("report Tier 0: would dig 2") && fxNoted("report Tier 1: would craft 1 pickaxe via ROW1795"),
 			"report mode plans Tier 0 and cheapest Tier 1 gem row first");
 
-		// 2. Act mode: Tier 0 -> Tier 1 (with clean daily-limit no-op on emerald!) -> Tier 2 (Uncle P with pants & coupon)
+		// 2. Act mode: Tier 0 -> Tier 1 (max 1/day #750, records shared counters & clears pending) -> Tier 2 (Uncle P with pants & coupon)
 		fxReset();
 		smmDTestEpoch = "20270102:231:1";
 		smmDTestProps["smm.daily.crimboShardDig"] = "act";
 		smmDTestProps["smm.daily.crimboShardBuffer"] = "0";
 		fxShardDisp = 100; fxShardTenth = 104; // need 4 shards
 		fxPickInv = 1; fxPickSpare = 1; // Tier 0 gives 1
-		fxGemRowLimitNoop[1795] = true; // emerald daily-limited -> clean skip without quarantine!
-		fxGemRowLimitNoop[1796] = true; fxGemRowLimitNoop[1797] = true; fxGemRowLimitNoop[1798] = true;
 		fxAlreadyDugPos["500,0"] = true; // first spot already dug -> retries 501,0
 		smmDCSHRun();
-		check(fxShardDisp == 104 && fxDigCallNum == 4, "act mode reached 104/104 via Tier 0 + Tier 1 sapphire + 2 Tier 2 Uncle P rungs: disp=" + fxShardDisp + " digs=" + fxDigCallNum);
-		check(smmDGet(kSmmPXGemPendingKey) == "", "Tier 1 daily-limit no-op did NOT trigger gem-pickaxe quarantine");
+		check(fxShardDisp == 104 && fxDigCallNum == 4, "act mode reached 104/104 via Tier 0 (1) + Tier 1 emerald (1, capped by #750) + Tier 2 Uncle P (2): disp=" + fxShardDisp + " digs=" + fxDigCallNum);
+		int gemRowCalls = 0;
+		foreach i, c in fxCalls if (c.starts_with("craftgemrow:")) gemRowCalls += 1;
+		check(gemRowCalls == 1 && fxCalled("craftgemrow:1795"), "Tier 1 honors #750 1-exchange/day cap using cheapest emerald row (1795): calls=" + gemRowCalls);
+		check(smmDGet(kSmmPXGemPendingKey) == "" && smmDGet(kSmmPXGemMadeKey).starts_with("1|") && smmDGet(kSmmPXGemUsedKey).contains_text("emerald:1"),
+			"Tier 1 updates shared gem-exchange counters and clears pending quarantine after verified receipt: " + smmDGet(kSmmPXGemUsedKey));
 		check(smmDGet(kSmmPXLotsKey) == "", "Tier 2 Uncle P buys did NOT pollute resale ladder smm.crimbo.pickaxeLots");
 		check(fxWornPants == "pants", "Tier 2 restored original pants after Uncle P buys: " + fxWornPants);
 		check(fxCalled("digvisit:500,0") && fxCalled("digvisit:501,0"), "already-dug spot skipped cleanly to next frontier spot");
 		check(!fxCalled("buymallpickaxe"), "Mall tier NOT touched before final day when cheaper tiers suffice");
+
+		// 2b. Tier 1 skips cleanly when #750 daily exchange limit is already reached (e.g. manual or crimbo.pickaxe)
+		fxReset();
+		smmDTestEpoch = "20270102:231:1";
+		smmDTestProps["smm.daily.crimboShardDig"] = "act";
+		smmDTestProps["smm.daily.crimboShardBuffer"] = "0";
+		fxShardDisp = 100; fxShardTenth = 101;
+		fxGemHistoryBlock = "daily gem-to-pickaxe exchange limit (1/day, #750) already reached";
+		smmDCSHRun();
+		check(!fxCalled("craftgemrow") && fxCalled("unclepbuy") && fxShardDisp == 101,
+			"Tier 1 skipped when #750 daily limit already used; falls through cleanly to Tier 2 Uncle P");
+
+		// 2c. Tier 1 confirmed no-op clears pending quarantine without stranding it
+		fxReset();
+		smmDTestEpoch = "20270102:231:1";
+		smmDTestProps["smm.daily.crimboShardDig"] = "act";
+		smmDTestProps["smm.daily.crimboShardBuffer"] = "0";
+		fxShardDisp = 100; fxShardTenth = 101;
+		fxGemRowLimitNoop[1795] = true;
+		smmDCSHRun();
+		check(fxCalled("craftgemrow:1795") && !fxCalled("craftgemrow:1794") && smmDGet(kSmmPXGemPendingKey) == "" && smmDGet(kSmmPXGemStopKey) != "",
+			"Tier 1 confirmed no-op stops Tier 1 cleanly, clears pending quarantine, and sets stop key");
 
 		// 3. Act mode on final day: Tier 3 Mall batch halts immediately after 66-shard jackpot!
 		fxReset();

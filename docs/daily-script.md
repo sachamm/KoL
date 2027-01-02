@@ -2363,7 +2363,7 @@ so dialogs stay unattended afterward.
 `smm.daily.crimboShardDig` is `off`, `report` (default, rule 5.4) or `act`:
 
 - Targets `max(crimboShardTarget, goal.tenth + crimboShardBuffer)` Display Case copies of `shard of Helletite` (`12463`) before Crimbo 2026 ends, depositing held shards first and digging undug crystal walls (0 adventures, works overdrunk) from `smm-crimbo26-digs-<id>.txt` (emitted beside `smm-crimbo26-map-<id>.txt` by `scripts/smmCrimboMap.js`).
-- Acquires Crimbonium pickaxes strictly cheapest-first: (0) owned spare pickaxes above Museum reserve and `smm.crimbo.pickaxeHeld`; (1) A Demonic Store `ROW1794–1798` (1,000 elemental gems → 1 pickaxe, cheapest color first, stopping cleanly on daily-limit no-ops without quarantining); (2) Uncle P's Antiques `ROW1761` with `-5%` discount pants and `-10%` `post-holiday sale coupon` strictly while effective cost < player Mall pickaxe price (never booked into resale ladder `smm.crimbo.pickaxeLots`); (3) player Mall pickaxes (`autoSatisfyWithNPCs=false`) in small batches (`crimboShardBatch`, default 10) ONLY on final day / closing notice / `crimboShardBuyMall=true`, digging immediately after each batch and depositing shards so 66/6,666-shard or 11/111-pickaxe jackpots immediately halt further buys.
+- Acquires Crimbonium pickaxes strictly cheapest-first: (0) owned spare pickaxes above Museum reserve and `smm.crimbo.pickaxeHeld`; (1) A Demonic Store `ROW1794–1798` (1,000 elemental gems → 1 pickaxe, cheapest color first, honoring the shared `#750` 1-exchange-per-day ceiling across all tasks via `smm.crimbo.gemPickaxeUsed` and `smm.crimbo.gemPickaxePending` crash quarantine); (2) Uncle P's Antiques `ROW1761` with `-5%` discount pants and `-10%` `post-holiday sale coupon` strictly while effective cost < player Mall pickaxe price (never booked into resale ladder `smm.crimbo.pickaxeLots`); (3) player Mall pickaxes (`autoSatisfyWithNPCs=false`) in small batches (`crimboShardBatch`, default 10) ONLY on final day / closing notice / `crimboShardBuyMall=true`, digging immediately after each batch and depositing shards so 66/6,666-shard or 11/111-pickaxe jackpots immediately halt further buys.
 - Never visits Abuela's chrysalis or `ROW1793` (`smmDCSHUrlSafeFrom`).
 
 **`crimbo.close`** (phase 7, after `crimbo.store`, before `close.store`).
@@ -2380,10 +2380,14 @@ so dialogs stay unattended afterward.
   `crimboCloseTopUpMeat` (default 25,000,000/day): **Pass 1** closes all
   Crimbo 2026 Top-10 gaps cheapest total gap cost first; **Pass 2** spends any
   remaining closing budget on #1 top-ups (`strongest + max(11, 10%)`) cheapest
-  first. For all five A Demonic Store tiers (1, 10, 100, 1,000, and 10,000 gems;
-  never `ROW1793`), crafting from spare gems or verified-cap Mall gems is chosen
-  whenever cheaper than buying the finished item in the Mall. Purchases use
-  `smmSpendClosingBuy` (enforcing the no-buy fence, dryRun, verified ledger
+  first. This covers Display Case copies of all permanent non-expiring Crimbo
+  items (including 100/1,000/10,000-gem store items when their Top-10 gap fits
+  within `crimboCloseTopUpMeat`), separate from D3 (`crimboCloseBuy`), which
+  acquires personal-use copies held out of the Display Case under their own D3
+  ceilings. For all five A Demonic Store tiers (1, 10, 100, 1,000, and 10,000
+  gems; never `ROW1793`), crafting from spare gems or verified-cap Mall gems is
+  chosen whenever cheaper than buying the finished item in the Mall. Purchases
+  use `smmSpendClosingBuy` (enforcing the no-buy fence, dryRun, verified ledger
   start, Museum buy blocks, verified Pricegun average + 10% cap, `meatReserve`,
   and durable `crimboCloseTopUpMeat` reservation while booking into shared
   spending tracking). `report` refreshes the rankings and logs the same lines

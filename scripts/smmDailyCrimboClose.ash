@@ -343,7 +343,9 @@ int smmDCCDepositableNow(item it, string name) {
 
 // One item's top-up toward an explicit target (goal.tenth in Pass 1 or #1 target
 // in Pass 2); returns the Meat it spent. Only `act` changes anything.
-int smmDCCTopUpItemTarget(string task, string name, int target, string passLabel, boolean act, int ceilingLeft) {
+// displayFloor (>= 0) lets report-mode Pass 2 start from Pass 1's projected count
+// so Pass 2 never double-counts Pass 1 copies in its report line.
+int smmDCCTopUpItemTarget(string task, string name, int target, string passLabel, boolean act, int ceilingLeft, int displayFloor) {
 	item it = smmDCItem(name);
 	if (!smmMuseumDisplayable(it) || target <= 0) return 0;
 	string pending = smmDGet(kSmmPXGemPendingKey);
@@ -357,7 +359,7 @@ int smmDCCTopUpItemTarget(string task, string name, int target, string passLabel
 		return 0;
 	}
 	string pause = smmMuseumPause(it);
-	int displayNow = display_amount(it);
+	int displayNow = act ? display_amount(it) : max(display_amount(it), max(0, displayFloor));
 	if (displayNow >= target) return 0;
 	if (smmMuseumPauseStopsDeposits(pause)) {
 		SmmMuseumGoal goal = smmMuseumGoal(it);
@@ -462,7 +464,7 @@ int smmDCCTopUpItem(string task, string name, boolean act, int ceilingLeft) {
 		smmDLog(task, "NOTE", "top-up " + name + ": no Museum ranking, so no target");
 		return 0;
 	}
-	return smmDCCTopUpItemTarget(task, name, smmDCCTopUpTargetFrom(strongest), "#1", act, ceilingLeft);
+	return smmDCCTopUpItemTarget(task, name, smmDCCTopUpTargetFrom(strongest), "#1", act, ceilingLeft, 0);
 }
 
 void smmDCCTopUpAll(string task, boolean act) {
@@ -535,13 +537,18 @@ void smmDCCTopUpAll(string task, boolean act) {
 
 	SmmDCCTopUpPlanItem [int] ordered = smmDCCTopUpOrderFrom(rawPlan);
 	int reportSpent = spent;
+	int [string] reportDisp;
 	foreach i, step in ordered {
 		int before = act ? max(0, smmDGet(kSmmDCCSpentKey).to_int()) : reportSpent;
 		int rem = max(0, ceiling - before);
 		if (rem <= 0 && !act) break;
-		int delta = smmDCCTopUpItemTarget(task, step.name, step.target, step.toTen ? "top10" : "#1", act, rem);
+		int dispFloor = (!act && (reportDisp contains step.name)) ? reportDisp[step.name] : 0;
+		int delta = smmDCCTopUpItemTarget(task, step.name, step.target, step.toTen ? "top10" : "#1", act, rem, dispFloor);
 		if (act) spent = max(0, smmDGet(kSmmDCCSpentKey).to_int());
-		else reportSpent += min(rem, step.estCost);
+		else {
+			reportSpent += min(rem, step.estCost);
+			if (step.toTen) reportDisp[step.name] = max(dispFloor, step.target);
+		}
 	}
 }
 
@@ -714,7 +721,7 @@ void smmDCCBuyList(string task, SmmDCCPhase p) {
 		int itemMallLimit = avg > 0.0 ? smmPriceCap(avg) : 0;
 		SmmDCCCraftChoice craftPlan = smmDCCCraftChoiceFrom(recipeOk, recipeOk, rowGemCount,
 			recipeOk ? smmDCGemsForMarket(rowGem) : 0, gemOppCost, gemBuyLimit, r.price, itemMallLimit, r.ceiling, cashAboveReserve);
-		if (craftPlan.craft && started) {
+		if (craftPlan.craft && started && !fenced && !dryRun && r.ceiling > 0) {
 			int meatBefore = my_meat();
 			int sharedBefore = smmSpendSpent();
 			boolean gemOk = true;

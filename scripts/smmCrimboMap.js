@@ -221,64 +221,6 @@ function formatSpentShared(state) {
     return lines.join('\n') + (lines.length ? '\n' : '');
 }
 
-// Undug frontier dig spots (#824): neighbor coordinates reachable through an
-// open unlocked room's 4-bit exit mask (row[1] >> 3: N=1, E=2, S=4, W=8) that
-// are within [-666, 666] and not yet present in state.rows. Sorted farthest-first
-// (tie-break by index ascending) and deduplicated.
-function extractDigSpots(state, openRooms) {
-    if (!state || !isPlainObject(state.rows) || !Array.isArray(openRooms)) return [];
-    var dirs = [
-        { bit: 1, dx: 0, dy: -1 }, // North
-        { bit: 2, dx: 1, dy: 0 },  // East
-        { bit: 4, dx: 0, dy: 1 },  // South
-        { bit: 8, dx: -1, dy: 0 }  // West
-    ];
-    var seen = {};
-    var spots = [];
-    for (var i = 0; i < openRooms.length; i++) {
-        var r = openRooms[i];
-        if (!r) continue;
-        var row = state.rows[String(r.index)];
-        if (!Array.isArray(row) || row.length < 2) continue;
-        var rawFlag = parseStrictNonNegInt(row[1]);
-        if (rawFlag < 0) continue;
-        var mask = (rawFlag >> 3) & 15;
-        for (var d = 0; d < dirs.length; d++) {
-            if ((mask & dirs[d].bit) === 0) continue;
-            var nx = r.x + dirs[d].dx;
-            var ny = r.y + dirs[d].dy;
-            if (nx < -GRID_CENTRE || nx > GRID_CENTRE || ny < -GRID_CENTRE || ny > GRID_CENTRE) continue;
-            var nIdx = (ny + GRID_CENTRE) * GRID_SIZE + (nx + GRID_CENTRE);
-            var nKey = String(nIdx);
-            if (state.rows[nKey] !== undefined || seen[nKey]) continue;
-            seen[nKey] = true;
-            spots.push({
-                pos: nx + ',' + ny,
-                index: nIdx,
-                x: nx,
-                y: ny,
-                distance: Math.round(Math.sqrt(nx * nx + ny * ny) * 100) / 100,
-                element: r.element || ''
-            });
-        }
-    }
-    spots.sort(function (a, b) {
-        if (b.distance !== a.distance) return b.distance - a.distance;
-        return a.index - b.index;
-    });
-    return spots;
-}
-
-function formatDigTsv(spots) {
-    var lines = [];
-    if (!Array.isArray(spots)) return '';
-    for (var i = 0; i < spots.length; i++) {
-        var s = spots[i];
-        lines.push([s.pos, s.index, s.x, s.y, s.distance, s.element].join('\t'));
-    }
-    return lines.join('\n') + (lines.length ? '\n' : '');
-}
-
 // mine=1 asks for this character's own used positions in `spent`. Since
 // 22 Dec 2026 the feed leaves them out without it, and every used pile looked
 // open (#411; loathers/crimbo a3d4fff made the same change).

@@ -265,7 +265,8 @@ record SmmDCCCraftChoice {
 SmmDCCCraftChoice smmDCCCraftChoiceFrom(boolean storeOpen, boolean sellsRow, int gemCount, int spareGems,
 		int gemOppCost, int gemBuyLimit, int mallPrice, int mallLimit, int ceiling, int cashAboveReserve) {
 	SmmDCCCraftChoice c;
-	if (!storeOpen || !sellsRow || gemCount <= 0) return c;
+	// Ceiling <= 0 means "never buy/craft" (D3 default 0 rule).
+	if (!storeOpen || !sellsRow || gemCount <= 0 || ceiling <= 0) return c;
 	int useSpare = min(gemCount, max(0, spareGems));
 	int buyGems = gemCount - useSpare;
 	if (buyGems > 0 && gemBuyLimit <= 0) return c;
@@ -274,9 +275,9 @@ SmmDCCCraftChoice smmDCCCraftChoiceFrom(boolean storeOpen, boolean sellsRow, int
 	int totalCost = smmDCCTopUpCostFrom(useSpare, max(1, gemOppCost > 0 ? gemOppCost : gemBuyLimit))
 		+ smmDCCTopUpCostFrom(buyGems, gemBuyLimit);
 	int cashCost = smmDCCTopUpCostFrom(buyGems, gemBuyLimit);
-	if (ceiling > 0 && totalCost > ceiling) return c;
+	if (totalCost > ceiling) return c;
 	if (cashCost > max(0, cashAboveReserve)) return c;
-	boolean mallViable = mallPrice > 0 && (mallLimit <= 0 || mallPrice <= mallLimit) && (ceiling <= 0 || mallPrice <= ceiling);
+	boolean mallViable = mallPrice > 0 && (mallLimit <= 0 || mallPrice <= mallLimit) && mallPrice <= ceiling;
 	if (!mallViable || totalCost < mallPrice) {
 		c.craft = true;
 		c.gemsToBuy = buyGems;
