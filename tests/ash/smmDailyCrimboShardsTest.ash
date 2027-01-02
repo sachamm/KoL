@@ -11,6 +11,7 @@ string [int] fxCalls;
 int fxShardDisp;
 int fxShardInv;
 int fxShardTenth;
+int fxShardPauseCap;
 int fxPickInv;
 int fxPickSpare;
 int fxPickMall;
@@ -107,6 +108,7 @@ string fxIo(string op, string arg) {
 		case "shardinv": return fxShardInv.to_string();
 		case "shardkeep": return "0";
 		case "shardtenth": return fxShardTenth.to_string();
+		case "shardpausecap": return fxShardPauseCap.to_string();
 		case "depositshards": {
 			int q = min(fxShardInv, arg.to_int());
 			fxShardInv -= q;
@@ -260,7 +262,7 @@ void fxReset() {
 	clear(smmDCSHTestSpots);
 	clear(fxGemSpare); clear(fxGemInv); clear(fxGemOpp); clear(fxGemLim);
 	clear(fxGemRowLimitNoop); clear(fxAlreadyDugPos);
-	fxShardDisp = 100; fxShardInv = 0; fxShardTenth = 105;
+	fxShardDisp = 100; fxShardInv = 0; fxShardTenth = 105; fxShardPauseCap = -1;
 	fxPickInv = 0; fxPickSpare = 0; fxPickMall = 1350000; fxPickCap = 1450000;
 	fxMeat = 200000000; fxSharedSpent = 0; fxConcurrentSale = 0; fxReserve = 100000000;
 	fxFenced = false; fxDryRun = false; fxSpendStarted = true; fxStoreOpen = true;
@@ -496,6 +498,16 @@ void main() {
 		smmDCSHRun();
 		check(smmDGet(kSmmDCSHSpentKey).to_int() == 1350000 && fxDigCallNum == 1,
 			"concurrent sale during Mall buy still charges full 1.35M shared-spend delta to shard budget: spent=" + smmDGet(kSmmDCSHSpentKey));
+
+		// 3h. Museum pause cap (top10 / all) caps both target and jackpot deposit
+		fxReset();
+		smmDTestEpoch = "20270103:231:1";
+		smmDTestProps["smm.daily.crimboShardDig"] = "act";
+		smmDTestProps["smm.daily.crimboShardBuffer"] = "15";
+		fxShardDisp = 100; fxShardTenth = 105; fxShardPauseCap = 105;
+		fxPickInv = 2; fxPickSpare = 2; fxJackpotOnDig = 1;
+		smmDCSHRun();
+		check(fxShardDisp == 105 && fxShardInv == 61, "top10 pause cap limits jackpot deposit to 105 and leaves 61 shards in inv: disp=" + fxShardDisp + " inv=" + fxShardInv);
 
 		// 4. Pending quarantine blocks shard digging
 		fxReset();

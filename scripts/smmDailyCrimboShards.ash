@@ -9,13 +9,13 @@ import <smmDailyCrimboPickaxe.ash>
 import <smmDailyCrimboLabyrinth.ash>
 
 boolean smmDCSHSettings =
-	smmDDeclare("crimboShardDig", "report", "Crimbo 2026 shard of Helletite digging (#824): off, report (default, rule 5.4: logs plan without spending or digging) or act")
-	&& smmDDeclare("crimboShardBuffer", "15", "crimbo.shards: extra shard of Helletite copies above Museum Top 10 to buffer against last-day competition")
-	&& smmDDeclare("crimboShardTarget", "0", "crimbo.shards: optional manual floor for shard of Helletite Display Case count (effective target is max(crimboShardTarget, goal.tenth + crimboShardBuffer))")
-	&& smmDDeclare("crimboShardBudget", "50000000", "crimbo.shards: maximum Meat spent in one game day across gems, Uncle P's pickaxes/coupons, and Mall pickaxes")
-	&& smmDDeclare("crimboShardBatch", "10", "crimbo.shards: maximum pickaxes bought per Mall batch before digging immediately so jackpots halt further buys")
-	&& smmDDeclare("crimboShardBuyMall", "false", "crimbo.shards: opt-in to buy Mall pickaxes before the final day / closing notice (automatically allowed on final day or closing notice)")
-	&& smmDDeclare("crimboShardMaxDigs", "250", "crimbo.shards: safety cap on crystal wall digs executed in one game day");
+	smmDDeclare("crimboShardDig", "report", "Crimbo 2026 shard digging (#824): off, report (default) or act")
+	&& smmDDeclare("crimboShardBuffer", "15", "crimbo.shards: extra shard of Helletite copies above Top 10")
+	&& smmDDeclare("crimboShardTarget", "0", "crimbo.shards: optional manual floor for shard DC count")
+	&& smmDDeclare("crimboShardBudget", "50000000", "crimbo.shards: daily Meat cap across gems, Uncle P, and Mall")
+	&& smmDDeclare("crimboShardBatch", "10", "crimbo.shards: max Mall pickaxes per batch before digging")
+	&& smmDDeclare("crimboShardBuyMall", "false", "crimbo.shards: opt-in to buy Mall pickaxes before final day/notice")
+	&& smmDDeclare("crimboShardMaxDigs", "250", "crimbo.shards: daily crystal wall dig safety cap");
 
 string kSmmDCSHSpentKey = "_smm.crimbo.shardSpent";
 string kSmmDCSHDigsKey = "_smm.crimbo.shardDigs";
@@ -283,11 +283,20 @@ string smmDCSHIo(string op, string arg) {
 			SmmMuseumGoal g = smmMuseumGoal(shard);
 			return g.known ? g.tenth.to_string() : "0";
 		}
+		case "shardpausecap": {
+			if (shard == $item[none]) return "-1";
+			string pause = smmMuseumPause(shard);
+			if (!smmMuseumPauseStopsDeposits(pause)) return "-1";
+			SmmMuseumGoal g = smmMuseumGoal(shard);
+			return (g.known ? smmMuseumPauseTarget(shard, g) : display_amount(shard)).to_string();
+		}
 		case "depositshards": {
 			int qty = arg.to_int();
 			if (shard == $item[none] || qty <= 0) return "0";
+			int allowed = min(qty, smmMuseumDepositAmount(shard));
+			if (allowed <= 0) return "0";
 			int before = display_amount(shard);
-			boolean ok = smmMuseumPut(qty, shard);
+			boolean ok = smmMuseumPut(allowed, shard);
 			return max(0, display_amount(shard) - before).to_string();
 		}
 		case "pickinv": return pickaxe == $item[none] ? "0" : item_amount(pickaxe).to_string();
@@ -477,6 +486,8 @@ int smmDCSHDepositHeldShards() {
 	int inv = smmDCSHIoInt("shardinv");
 	int keep = smmDCSHIoInt("shardkeep");
 	int dep = max(0, inv - keep);
+	int pauseCap = smmDCSHIoInt("shardpausecap");
+	if (pauseCap >= 0) dep = min(dep, max(0, pauseCap - smmDCSHIoInt("sharddisplay")));
 	if (dep <= 0) return 0;
 	return smmDCSHIoInt("depositshards", dep.to_string());
 }
@@ -544,6 +555,8 @@ void smmDCSHRun() {
 
 	int tenth = smmDCSHIoInt("shardtenth");
 	int target = smmDCSHTargetFrom(tenth, smmDSettingInt("crimboShardBuffer"), smmDSettingInt("crimboShardTarget"));
+	int pauseCap = smmDCSHIoInt("shardpausecap");
+	if (pauseCap >= 0) target = min(target, pauseCap);
 	if (target <= 0) {
 		string msg = "no Museum Top-10 ranking or crimboShardTarget set; skipped";
 		smmDSet(kSmmDCSHReportKey, "crimbo.shards [" + mode + "]: " + msg);

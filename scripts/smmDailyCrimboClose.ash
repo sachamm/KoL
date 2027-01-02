@@ -376,12 +376,14 @@ int smmDCCTopUpItemTarget(string task, string name, int target, string passLabel
 	int itemMall = it.tradeable ? smmDCMallPrice(it) : 0;
 	int limitEach = (it.tradeable && smmSpendBuyBlock(it) == "") ? smmPriceCap(smmSpendAveragePrice(it)) : 0;
 	int gemLimit = (storeCanCraft && smmSpendBuyBlock(gem) == "") ? smmPriceCap(smmSpendAveragePrice(gem)) : 0;
+	int gemMall = storeCanCraft ? smmDCMallPrice(gem) : 0;
+	boolean gemBuyable = gemLimit > 0 && (gemMall <= 0 || gemMall <= gemLimit);
 	float gemOpp = storeCanCraft ? max(smmDCValue(gem), mall_price(gem).to_float()) : 0.0;
 	boolean makeFirst = storeCanCraft && (itemMall <= 0 || smmDCCraftBeatsMall(gemCount, gemOpp, itemMall));
 	int reserve = max(smmDSettingInt("meatReserve"), smmSpendMeatReserve());
 	// Can we buy gems at verified Pricegun cap to craft cheaper than buying the item in the Mall (and under the item's cap when Mall is over-cap)?
 	boolean mallBuyable = limitEach > 0 && (itemMall <= 0 || itemMall <= limitEach);
-	boolean craftFromBoughtGems = smmDCCCraftFromBoughtGemsFrom(storeCanCraft, gemCount, gemLimit, itemMall, limitEach);
+	boolean craftFromBoughtGems = smmDCCCraftFromBoughtGemsFrom(storeCanCraft, gemCount, gemBuyable ? gemLimit : 0, itemMall, limitEach);
 	int effectiveUnitLimit = craftFromBoughtGems ? smmDCCTopUpCostFrom(gemCount, gemLimit) : (mallBuyable ? limitEach : 0);
 	int buyable = smmDCCBuyableFrom(ceilingLeft, effectiveUnitLimit);
 	int depositable = smmDCCDepositableNow(it, name);
@@ -512,10 +514,13 @@ void smmDCCTopUpAll(string task, boolean act) {
 		int gemCount = smmDCCRowGemCount(name);
 		boolean canCraft = gem != $item[none] && gemCount > 0 && !smmPXGemPendingBlocksItem(pending, gem.name)
 			&& smmDCCStoreRecipeMatches(store, it, gem, gemCount);
-		int gemUnitCost = canCraft ? max(smmPriceCap(smmSpendAveragePrice(gem)), mall_price(gem)) : 0;
+		int gemCap = (canCraft && smmSpendBuyBlock(gem) == "") ? smmPriceCap(smmSpendAveragePrice(gem)) : 0;
+		int gemMallP = canCraft ? smmDCMallPrice(gem) : 0;
+		boolean canCraftNow = canCraft && (smmDCGemsForMarket(gem) >= gemCount || (gemCap > 0 && (gemMallP <= 0 || gemMallP <= gemCap)));
+		int gemUnitCost = canCraftNow ? (gemMallP > 0 ? min(gemMallP, gemCap > 0 ? gemCap : gemMallP) : gemCap) : 0;
 		int mallPrice = it.tradeable ? smmDCMallPrice(it) : 0;
 		int mallCap = (it.tradeable && smmSpendBuyBlock(it) == "") ? smmPriceCap(smmSpendAveragePrice(it)) : 0;
-		int unitCost = smmDCCBestUnitCostFrom(mallPrice, mallCap, gemCount, gemUnitCost, canCraft);
+		int unitCost = smmDCCBestUnitCostFrom(mallPrice, mallCap, gemCount, gemUnitCost, canCraftNow);
 
 		// Pass 1: Top-10 gap
 		int tenTarget = min(goal.tenth, pauseCap);

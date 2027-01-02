@@ -119,10 +119,10 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `garden.close` | The night's garden crop, once the day's fighting is over (`goodnight` done, the rollover cutoff or last call reached, or teardown after an exhausted critical task): spores until the test night has passed, rock on the test night itself, then the daily crop; an absence crop when `smm.IR.gardenAbsence` is set. Records today's fertilizer drops for tomorrow. A teardown task, allowed under the diet's capacity lock | on | on |
 | | `close.book` | Books the day's purchases | on | on |
 | | `free.crafts` | Reports candidate uses of remaining free crafts. Never buys or crafts. | on | on |
-| | `crimbo.shards` | Crimbo 2026 (#824): acquire `shard of Helletite` for Museum Top 10 via 0-turn crystal wall digging (owned spares → Demonic Store gem rows → discounted Uncle P's → small Mall batches on final day/notice; `smm.daily.crimboShardDig`: off, report (default) or act) | off | on |
+| | `crimbo.shards` | Crimbo 2026 (#824): 0-turn crystal wall digging for `shard of Helletite` Top 10 (`crimboShardDig`: `off`, `report` default, `act`) | off | on |
 | | `crimbo.shop.close` | Crimbo 2026: the 1-, 10- and 100-gem rows at A Demonic Store, made from spare gems once the day's gems are in, including chicken vapor from spare rubies. Each row runs up to the Museum gap plus the day's sales cap. See **Crimbo 2026** below | off | on |
 | | `crimbo.store` | Crimbo 2026: Display Case deposits up to the Museum target, then spare copies listed within the day's sales caps | off | on |
-| | `crimbo.close` | Crimbo 2026 close (`smm.daily.crimboClose`, `crimboCloseBuy`: off, report or act; report by default): from the notice or game day Jan 2, all permanent Crimbo 2026 Top-10 gaps cheapest-first then #1 gaps cheapest-first (comparing A Demonic Store crafting vs. Mall across 1/10/100/1,000/10,000-gem tiers) and everything else listed; the account's close list (D3) bought or crafted from the final day. See **Crimbo 2026 close** below | off | on |
+| | `crimbo.close` | Crimbo 2026 close (`crimboClose`, `crimboCloseBuy`: `off`, `report` default, `act`): Top-10 then #1 gaps cheapest-first (store craft vs. Mall, 1–10k gems), spare listing, and D3 close list | off | on |
 | | `close.store` | `stockStore` | legacy | on |
 | | `crimbo.towerbuy` | D5 (#515): one demonhorn cap and one double-ended trumpet for inventory, once each, when none is held anywhere. `smm.daily.crimboTowerBuy`: off, report (default) or act. See **Guard towers** below | off | on |
 | | `close.spend` | `smmSpendRun` | legacy | on |
@@ -543,14 +543,14 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.crimboPickaxeClosingNotice` | false | Set true once the game posts Crimbo's closing notice: the ladder then buys only on a day that starts with no unsold pickaxe. Since #527 the ladder also takes the notice `crimbo.notice` found or `crimboClosingNotice` dates, and `crimbo.notice` records this setting as the notice (dated the day it first sees it true). |
 | `smm.daily.crimboClosingNotice` | (empty) | The game day (yyyyMMdd) of the closing notice, set by hand; it wins over the notice `crimbo.notice` keeps in `smm.crimbo.closingNotice`. Empty with no notice seen: the fallback (the close on game day 20270102, the final day 20270103). |
 | `smm.daily.crimboClose` | report | `crimbo.close`'s top-up and listing: `off`, `report` (logs what it would refresh, deposit, make, buy and list; rule 5.4) or `act`. |
-| `smm.daily.crimboCloseTopUpMeat` | 25000000 | The most Meat `crimbo.close` spends a game day on closing top-up copies (Pass 1 all permanent Crimbo Top-10 gaps cheapest-first, then Pass 2 #1 gaps cheapest-first; `smmSpendClosingBuy`, enforcing verified Pricegun average + 10% cap, fence, ledger start, and `meatReserve`). |
-| `smm.daily.crimboShardDig` | report | `crimbo.shards` (#824): `off`, `report` (default, rule 5.4: logs the waterfall plan without digging or buying) or `act`. |
-| `smm.daily.crimboShardBuffer` | 15 | Extra `shard of Helletite` copies above Museum Top 10 targeted by `crimbo.shards`. |
-| `smm.daily.crimboShardTarget` | 0 | Optional manual floor for `shard of Helletite` Display Case count (`max(crimboShardTarget, goal.tenth + crimboShardBuffer)`). |
-| `smm.daily.crimboShardBudget` | 50000000 | Maximum Meat `crimbo.shards` may spend in a game day across gems, Uncle P's pickaxes/coupons, and Mall pickaxes. |
-| `smm.daily.crimboShardBatch` | 10 | Maximum Mall pickaxes bought per batch before digging immediately so jackpots halt further buys. |
-| `smm.daily.crimboShardBuyMall` | false | Opt-in to allow Mall pickaxe buys before the final day / closing notice (automatically allowed on final day or notice). |
-| `smm.daily.crimboShardMaxDigs` | 250 | Safety cap on crystal wall digs executed per game day by `crimbo.shards`. |
+| `smm.daily.crimboCloseTopUpMeat` | 25000000 | Daily Meat cap for `crimbo.close` top-ups (Pass 1 Top-10 then Pass 2 #1 cheapest-first; `smmSpendClosingBuy`). |
+| `smm.daily.crimboShardDig` | report | `crimbo.shards` (#824): `off`, `report` (default) or `act`. |
+| `smm.daily.crimboShardBuffer` | 15 | Extra `shard of Helletite` copies above Top 10. |
+| `smm.daily.crimboShardTarget` | 0 | Optional manual DC floor (`max(target, tenth + buffer)`). |
+| `smm.daily.crimboShardBudget` | 50000000 | Daily Meat cap for `crimbo.shards`. |
+| `smm.daily.crimboShardBatch` | 10 | Max Mall pickaxes per batch before digging immediately. |
+| `smm.daily.crimboShardBuyMall` | false | Allow Mall pickaxe buys before final day / notice. |
+| `smm.daily.crimboShardMaxDigs` | 250 | Max crystal wall digs per game day. |
 | `smm.daily.crimboCloseBuy` | report | D3, the account's close list (each sinner, the Hellish tattoo, the grimoires not yet read, the chicken vapor stock): `off`, `report` (rule 5.4) or `act`, which buys a row from the final day on at or under its ceiling. |
 | `smm.daily.crimboCloseSinnerMax`, `crimboCloseTattooMax`, `crimboCloseGrimoireMax`, `crimboCloseVaporMax` | 0 | D3 ceilings: the most one copy of the row may cost in the mall. 0 never buys, whatever `crimboCloseBuy` says. |
 | `smm.daily.crimboCloseVaporStock` | 365 | D3: chicken vapor kept for own use beyond the Museum's copies (E: 5 adventures a day after the event). From the close's first day `crimbo.store` and `crimbo.close` list no vapor below it, while `crimboCloseBuy` is not off. |
