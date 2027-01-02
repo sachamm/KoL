@@ -1117,14 +1117,44 @@ float smmDietSynthGreedCastValue(int casts, int existingTurns, int offset, int t
 	return to_float(round(to_float(barfTurns) * 300.0 * meatRate / to_float(casts)));
 }
 
+int smmDietSynthTargetNow() {
+	int targetTurns = smmDietIsNumber(smmDietPref("smm.diet.synthesisGreedTarget"))
+		? max(0, smmDietInt(smmDietPref("smm.diet.synthesisGreedTarget"))) : kSmmDietSynthTargetTurns;
+	if (smmDietSynthTargetOverride > 0) targetTurns = min(targetTurns, smmDietSynthTargetOverride);
+	return targetTurns;
+}
+
+// Recompute offset-aware Synthesis: Greed per-cast valuation from the entry's
+// current cast cap (pair stock cap, budget cap, or owned-only restriction).
+// Removes the entry when its capped casts do not survive past offset profitably.
+boolean smmDietSyncSynthOffsetValue(DietItem [int] consumables, float meatRate, int existingGreed, int offset, int targetTurns) {
+	if (offset <= 0) return false;
+	boolean changed = false;
+	int [int] keys;
+	foreach c in consumables keys[count(keys)] = c;
+	foreach ki, c in keys {
+		DietItem e = consumables[c];
+		if (e.synthA == "") continue;
+		float v = smmDietSynthGreedCastValue(e.limit, existingGreed, offset, targetTurns, meatRate);
+		int rounded = round(v);
+		if (e.limit <= 0 || !(v > 0.0) || e.price >= v) {
+			remove consumables[c];
+			changed = true;
+		} else if (e.effectValue != rounded) {
+			e.effectValue = rounded;
+			e.effectvalue = rounded;
+			changed = true;
+		}
+	}
+	return changed;
+}
+
 boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float [string] rates, int spleenRoom) {
 	if (!smmDietSynthesisGreedEnabled(smmDietPref("smm.diet.synthesisGreed"))) return false;
 	if (excluded[kSmmDietSynthGreedName] || !have_skill($skill[Sweet Synthesis])) return false;
 	float meatRate = rates["Meat Drop"];
 	if (!(meatRate > 0)) return false;
-	int targetTurns = smmDietIsNumber(smmDietPref("smm.diet.synthesisGreedTarget"))
-		? max(0, smmDietInt(smmDietPref("smm.diet.synthesisGreedTarget"))) : kSmmDietSynthTargetTurns;
-	if (smmDietSynthTargetOverride > 0) targetTurns = min(targetTurns, smmDietSynthTargetOverride);
+	int targetTurns = smmDietSynthTargetNow();
 	int maxCasts = smmDietIsNumber(smmDietPref("smm.diet.synthesisGreedMax"))
 		? max(0, smmDietInt(smmDietPref("smm.diet.synthesisGreedMax"))) : kSmmDietSynthMaxCasts;
 	int existingGreed = have_effect($effect[Synthesis: Greed]);
@@ -1139,6 +1169,11 @@ boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float 
 	if (casts <= 0 || !(effectVal > 0.0)) return false;
 	SmmDietSynthPair pair = smmDietFindSynthesisPair($effect[Synthesis: Greed], excluded, casts, effectVal);
 	if (!pair.ok) return false;
+	int actualCasts = pair.limit > 0 ? min(casts, pair.limit) : casts;
+	if (smmDietMeatOffsetNow > 0) {
+		effectVal = smmDietSynthGreedCastValue(actualCasts, existingGreed, smmDietMeatOffsetNow, targetTurns, meatRate);
+		if (actualCasts <= 0 || !(effectVal > 0.0) || pair.price >= effectVal) return false;
+	}
 	smmDietSynthBaseCasts = casts;
 	e.name = kSmmDietSynthGreedName;
 	e.advmin = 0;
@@ -1513,7 +1548,7 @@ void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string
 			}
 		}
 		if (count(rates) > 0) {
-			boolean pureEffect = e.advmax <= 0 && e.pvpfights == 0 && e.bonusadv == 0 && e.bonusvalue == 0 && !smmDietAnyNegative(e.size);
+			boolean pureEffect = e.advmax <= 0 && e.pvpfights == 0 && e.bonusadv == 0 && e.bonusvalue == 0 && e.size[0] >= 0 && e.size[1] >= 0 && e.size[2] >= 0;
 			if (pureEffect) {
 				smmDietEffectOf(it, rates, e, smmDietMaxEffectTurnsNow, 1, smmDietMeatEffectTurnsNow, smmDietMeatOffsetNow);
 				if (e.effectvalue > 0 && smmDietMaxEffectTurnsNow > 0) {
@@ -2522,7 +2557,26 @@ DietPlan smmDietPlanDayCore(DietSettings settings, boolean finish) {
 	}
 	DietPlan plan;
 	try {
+		if (smmDietMeatOffsetNow > 0)
+			smmDietSyncSynthOffsetValue(dietConsumables, settings.effectRates["Meat Drop"], have_effect($effect[Synthesis: Greed]), smmDietMeatOffsetNow, smmDietSynthTargetNow());
 		DietResult result = smmDietOptimize(settings);
+		if (smmDietMeatOffsetNow > 0 && !settings.excluded[kSmmDietSynthGreedName]) {
+			float meatRate = settings.effectRates["Meat Drop"];
+			int existingGreed = have_effect($effect[Synthesis: Greed]);
+			int synthTarget = smmDietSynthTargetNow();
+			boolean dropUnprofitableSynth = false;
+			foreach ri, row in result.rows {
+				if (row.name != kSmmDietSynthGreedName || row.amount <= 0) continue;
+				float realizedCastVal = smmDietSynthGreedCastValue(row.amount, existingGreed, smmDietMeatOffsetNow, synthTarget, meatRate);
+				float unitPrice = row.price / to_float(row.amount);
+				if (!(realizedCastVal > 0.0) || unitPrice >= realizedCastVal) dropUnprofitableSynth = true;
+			}
+			if (dropUnprofitableSynth) {
+				addedExclusions[kSmmDietSynthGreedName] = true;
+				settings.excluded[kSmmDietSynthGreedName] = true;
+				result = smmDietOptimize(settings);
+			}
+		}
 		float base = kSmmDietCap - settings.rolloverGain + settings.overdrunkTurns;
 		boolean lastCall = finish && settings.lastCall;
 		float room = lastCall ? base - max(0, settings.heldNow) : base;

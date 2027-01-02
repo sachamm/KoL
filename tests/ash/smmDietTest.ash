@@ -2846,6 +2846,21 @@ void main() {
 				"#796 Synthesis: Greed per-cast value discounts pending labyrinth turns");
 			near(smmDietSynthGreedCastValue(6, 0, 200, 410, 3.0), 0.0,
 				"#796 Synthesis: Greed casts that expire before Barf starts have 0 value");
+			// Codex P2: capping a Greed pair below meatoffset revalues and drops unprofitable casts
+			{
+				DietItem [int] sc;
+				DietItem sg = smmDietNewItem(kSmmDietSynthGreedName);
+				sg.synthA = "toast"; sg.synthB = "toast"; sg.limit = 6; sg.price = 1000;
+				sg.effectValue = 14786; sg.effectvalue = 14786;
+				sc[0] = sg;
+				check(smmDietSyncSynthOffsetValue(sc, 3.0, 0, 180, 410) && count(sc) == 0,
+					"#796 Codex P2 6 casts with meatoffset=180 expire before Barf and are dropped");
+				sg.limit = 10; sg.price = 1000; sg.effectValue = 14786; sg.effectvalue = 14786;
+				sc[0] = sg;
+				check(smmDietSyncSynthOffsetValue(sc, 3.0, 0, 180, 410) && count(sc) == 1
+					&& sc[0].effectValue == round(120.0 * 900.0 / 10.0),
+					"#796 Codex P2 10 casts with meatoffset=180 revalue to 120 Barf turns / 10 casts");
+			}
 			meatFull.effectName = "Polka of Plenty"; meatFull.effectTurns = 50; meatFull.effectRawTurns = 50;
 			int mSpec = dtoNewSpec(meatFull);
 			DietPlan mp = new DietPlan(); mp.rows[0] = toyRow("meat pie"); mp.rows[0].spec = mSpec; mp.rows[0].amount = 5; mp.parts[0, 1] = 5;
