@@ -33,11 +33,27 @@ void testCombatPolicy() {
  check(smmDailyCombatHpTarget(100000, 25, 1, 5, 0, true, 0) == 10, "a capped stat-scaling monster dealing 1 damage needs negligible HP with consult-only floor");
  check(smmDailyCombatHpTarget(100000, 25, 10, 5, 0, true, kSmmDailyCcsHpAbortCap) == 251, "with unrestricted CCS cap, a low-damage scaling fight still clears the class-wide 200-HP abort cap");
  check(smmDailyCombatHpTarget(100000, 25, -1, 5, 0, true, 0) == 1441, "a stat-scaling fight with unknown damage budgets a bounded 200/round margin instead of 60% of 100,000");
+ location rift = $location[Shadow Rift (The 8-Bit Realm)];
  smmDRedirectMonsters[$monster[shadow scythe]] = true;
- check(smmDScythePossible($location[Shadow Rift (The 8-Bit Realm)]) && !smmDScythePossible($location[The Daily Dungeon]), "full HP is scoped to the possible scythe encounter");
- check(smmDShadowBossPossible($location[Shadow Rift (The 8-Bit Realm)]) && smmDZoneAbortCap($location[Shadow Rift (The 8-Bit Realm)], 0, -1) == -1, "a due Shadow Rift boss keeps its uncapped CCS percentage abort line");
+ check(smmDScythePossible(rift) && !smmDScythePossible($location[The Daily Dungeon]), "bounded scythe floor is scoped to the possible scythe encounter");
+ check(smmDScytheHpFloor(190000) == kSmmDScytheHpFloor && smmDScytheHpFloor(400) == 400 && smmDScytheHpFloor(0) == 0, "shadow scythe uses a bounded round-0 floor (1,000 HP) instead of 190,000 max HP");
+ foreach boss in $monsters[shadow cauldron, shadow matrix, shadow orrery, shadow scythe, shadow spire, shadow tongue] {
+  clear(smmDRedirectMonsters);
+  smmDRedirectMonsters[boss] = true;
+  check(!smmDailyMonsterScales(boss), "Shadow Rift boss " + boss + " is not stat-scaling");
+  int pct = smmDailyCcsHpAbortPercent("unrestricted", boss.to_string(), $class[turtle tamer]);
+  int target190k = smmDFightHpTargetFrom(rift, 190000, "unrestricted", pct, 1, 5, 0, smmDZoneHasScalingMonster(rift), false, 1, 0, 0, -1);
+  int expected190k = boss == $monster[shadow scythe] ? kSmmDScytheHpFloor : 251;
+  check(target190k == expected190k, "Shadow Rift boss " + boss + " (" + pct + "% CCS line) targets " + expected190k + " HP on 190k max HP, never 95k-190k");
+ }
+ smmDRedirectMonsters[$monster[shadow scythe]] = true;
+ check(smmDFightHpTargetFrom(rift, 190000, "unrestricted", 50, 1, 5, 0, false, true, 1, 0, 0, -1) == kSmmDScytheHpFloor, "a due shadow scythe keeps its bounded floor even on the noncombat-visit branch");
+ check(smmDFightHpTargetFrom(rift, 190000, "unrestricted", 50, 500, 5, 0, false, false, 1, 0, 0, -1) == 3601, "a due shadow scythe with heavy expected damage still budgets full rounds above the 1,000-HP floor");
+ check(smmDFightHpTarget(rift, 0) <= my_maxhp(), "smmDFightHpTarget wrapper executes cleanly with a due shadow scythe redirect");
  clear(smmDRedirectMonsters);
- check(!smmDShadowBossPossible($location[Shadow Rift (The 8-Bit Realm)]), "ordinary Shadow Rift fights have no boss redirect and stay capped");
+ check(smmDFightHpTargetFrom(rift, 190000, "default", 66, 1, 5, 0, false, false, 0, 0, 0, -1) == 125451, "an external CCS keeps its uncapped percentage abort line in Shadow Rift");
+ check(smmDZoneAbortCapFrom("Unrestricted.ccs", 0, -1) == kSmmDailyCcsHpAbortCap && smmDZoneAbortCapFrom("default", 0, -1) == -1, "abort cap matches unrestricted with or without .ccs and keeps external CCS uncapped");
+ check(smmDFightHpTargetFrom(rift, 200, "unrestricted", 66, 1, 5, 0, false, false, 0, 0, 0, -1) == 183, "low-HP character still honors shadow spire's 66% line under the 200-HP cap");
  check(smmDZoneAbortCap($location[Cyberzone 1], 50, kSmmDailyCcsHpAbortCap) == kSmmDailyCcsHpAbortCap && smmDZoneAbortCap($location[Cyberzone 1], 50) == -1, "custom macro abort caps must be passed explicitly; omitted caps stay uncapped");
  check(smmDailyCombatHpTarget(100000, 25, 200, 5, 0, true, 0) == 1441, "a stat-scaling fight taking 200/round needs ~1,441 HP, not 26,001");
  check(smmDailyCombatHpTarget(100000, 50, 10, 5, 0, true, 200) == 251, "CyberRealm with capped abort floor needs ~251 HP, not 50,051 or 70,000");
