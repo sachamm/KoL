@@ -41,6 +41,16 @@ int fxTopUpInterruptAfterShared(item it, int qty, int limit) {
 	return qty;
 }
 
+// #809: smmDCCRefreshRankings fetch stand-in fixture.
+int fxRefreshCalls;
+boolean [int] fxRefreshedIds;
+boolean [int] fxRefreshFailIds;
+boolean fxRefreshFetch(item it) {
+	fxRefreshCalls += 1;
+	fxRefreshedIds[it.to_int()] = true;
+	return !(fxRefreshFailIds contains it.to_int());
+}
+
 void main() {
 	// --- the notice ---------------------------------------------------------
 	check(smmDCCNoticeFrom("<html><body><b>Announcements</b><p>Crimbo Island will fade into the mists at rollover on January 5th. Get your gems while you can!</p></body></html>")
@@ -412,7 +422,153 @@ void main() {
 		check(smmDCCTopUpItem("crimbo.close", "Hell amethyst", false, 1000000) == 0, "smmDCCTopUpItem skips quarantined pending gem");
 		smmDTestProps[kSmmPXGemPendingKey] = "";
 		smmDTestProps[kSmmPXHeldKey] = "";
+
+		// --- #809: crimbo.notice island/store removal detection -----------------
+		string validMainNoCrimbo = "<html><body><map name='map'><area href='place.php?whichplace=town'><area href='place.php?whichplace=mountains'></map></body></html>";
+		string validMainWithCrimbo = "<html><body><map name='map'><area href='place.php?whichplace=town'><area href='place.php?whichplace=mountains'><area href='place.php?whichplace=crimbo26'></map></body></html>";
+		check(smmDCMainPageNoCrimboFrom(validMainNoCrimbo), "verified main.php without crimbo26 returns true");
+		check(!smmDCMainPageNoCrimboFrom(validMainWithCrimbo), "main.php with crimbo26 link returns false");
+		check(!smmDCMainPageNoCrimboFrom("") && !smmDCMainPageNoCrimboFrom("<html><body>Welcome</body></html>")
+			&& !smmDCMainPageNoCrimboFrom("<html><area href='place.php?whichplace=town'><area href='place.php?whichplace=mountains'>"),
+			"empty, non-map, or truncated HTML never passes main.php verification");
+		check(smmDCIslandRemovedFrom(true, true, "", true, false, validMainNoCrimbo, 0),
+			"island removal predicate triggers when logged in, closeOn, store known & inaccessible, main.php has no crimbo26, and 0 island actions");
+		check(!smmDCIslandRemovedFrom(false, true, "", true, false, validMainNoCrimbo, 0), "logged out never triggers storeClosed");
+		check(!smmDCIslandRemovedFrom(true, false, "", true, false, validMainNoCrimbo, 0), "before closeOn never triggers storeClosed");
+		check(!smmDCIslandRemovedFrom(true, true, "20270104", true, false, validMainNoCrimbo, 0), "already storeClosed does not re-trigger");
+		check(!smmDCIslandRemovedFrom(true, true, "", false, false, validMainNoCrimbo, 0), "unknown coinmaster never triggers storeClosed");
+		check(!smmDCIslandRemovedFrom(true, true, "", true, true, validMainNoCrimbo, 0), "accessible store never triggers storeClosed");
+		check(!smmDCIslandRemovedFrom(true, true, "", true, false, validMainNoCrimbo, 1), "live island actions prevent storeClosed");
+		check(!smmDCIslandRemovedFrom(true, true, "", true, false, "", 0), "empty main.php never triggers storeClosed");
+
+		// End-to-end crimbo.notice: closeOn + logged in + store inaccessible + verified main.php without crimbo26
+		// (even when closing notice was already recorded on an earlier day so notice loop skips main.php)
+		clear(smmDTestProps);
+		clear(smmDCCTestPages);
+		newDay("20270104:231:1");
+		smmDTestProps[kSmmDCCNoticeKey] = "20270102|Crimbo Island will fade into the mists.";
+		smmDTestProps["smm.daily.crimboEventEnd"] = "20270109";
+		smmDCCTestLoggedIn = 1;
+		smmDCCTestStoreKnown = 1;
+		smmDCCTestStoreAccessible = 0;
+		smmDCCTestPages["main.php"] = validMainNoCrimbo;
+		smmDCCTestPages["place.php?whichplace=crimbo26"] = "<html>You can't get there from here.</html>";
+		smmDCCNotice();
+		check(smmDGet(kSmmDCStoreClosedKey) == "20270104", "crimbo.notice records smm.crimbo.storeClosed on island removal: " + smmDGet(kSmmDCStoreClosedKey));
+		check(hasLine("crimbo.notice", "warning: smm.daily.crimboEventEnd is still in the future: 20270109"),
+			"crimbo.notice warns when crimboEventEnd is still in the future");
+
+		// Same removal when crimboEventEnd == today: records storeClosed without future-date warning
+		clear(smmDTestProps);
+		clear(smmDCCTestPages);
+		newDay("20270109:231:1");
+		smmDTestProps["smm.daily.crimboEventEnd"] = "20270109";
+		smmDCCTestLoggedIn = 1;
+		smmDCCTestStoreKnown = 1;
+		smmDCCTestStoreAccessible = 0;
+		smmDCCTestPages["main.php"] = validMainNoCrimbo;
+		smmDCCTestPages["place.php?whichplace=crimbo26"] = "";
+		smmDCCNotice();
+		check(smmDGet(kSmmDCStoreClosedKey) == "20270109" && !hasLine("crimbo.notice", "still in the future"),
+			"no future-date warning when today >= crimboEventEnd");
+
+		// Transient empty main.php or logged-out state or pre-closeOn never sets storeClosed
+		clear(smmDTestProps);
+		clear(smmDCCTestPages);
+		newDay("20270104:231:1");
+		smmDCCTestLoggedIn = 1;
+		smmDCCTestStoreKnown = 1;
+		smmDCCTestStoreAccessible = 0;
+		smmDCCTestPages["main.php"] = "";
+		smmDCCTestPages["place.php?whichplace=crimbo26"] = "";
+		smmDCCNotice();
+		check(smmDGet(kSmmDCStoreClosedKey) == "", "transient empty main.php does not set storeClosed");
+
+		clear(smmDTestProps);
+		clear(smmDCCTestPages);
+		newDay("20270104:231:1");
+		smmDCCTestLoggedIn = 0;
+		smmDCCTestStoreKnown = 1;
+		smmDCCTestStoreAccessible = 0;
+		smmDCCTestPages["main.php"] = validMainNoCrimbo;
+		smmDCCTestPages["place.php?whichplace=crimbo26"] = "";
+		smmDCCNotice();
+		check(smmDGet(kSmmDCStoreClosedKey) == "", "logged-out state does not set storeClosed");
+
+		clear(smmDTestProps);
+		clear(smmDCCTestPages);
+		newDay("20261231:231:1");
+		smmDCCTestLoggedIn = 1;
+		smmDCCTestStoreKnown = 1;
+		smmDCCTestStoreAccessible = 0;
+		smmDCCTestPages["main.php"] = validMainNoCrimbo;
+		smmDCCTestPages["place.php?whichplace=crimbo26"] = "";
+		smmDCCNotice();
+		check(smmDGet(kSmmDCStoreClosedKey) == "", "pre-closeOn date does not set storeClosed");
+		smmDCCTestLoggedIn = -1;
+		smmDCCTestStoreKnown = -1;
+		smmDCCTestStoreAccessible = -1;
+
+		// --- #809: smmDCCRefreshRankings deduplication against event.museum -----
+		clear(smmDTestProps);
+		newDay("20270102:231:1");
+		smmDCCTestRefreshFetch = "fxRefreshFetch";
+		item [int] knownTopUp;
+		foreach i, nm in smmDCCTopUpNames() {
+			item topIt = smmDCItem(nm);
+			if (topIt != $item[none]) knownTopUp[count(knownTopUp)] = topIt;
+		}
+		if (count(knownTopUp) >= 3) {
+			// 1. Empty event.museum checked set -> refreshes all known top-up items
+			fxRefreshCalls = 0;
+			clear(fxRefreshedIds);
+			clear(fxRefreshFailIds);
+			smmDCCRefreshRankings("crimbo.close");
+			check(fxRefreshCalls == count(knownTopUp),
+				"empty eventMuseumChecked refreshes all " + count(knownTopUp) + " top-up items: got " + fxRefreshCalls);
+
+			// 2. All top-up items checked today by event.museum -> 0 redundant fetches
+			newDay("20270102:231:1");
+			boolean [int] allChecked;
+			foreach i, topIt in knownTopUp allChecked[topIt.to_int()] = true;
+			smmDSet(kSmmDEMCheckedKey, smmDEMFormatChecked(smmDEpoch(), allChecked));
+			fxRefreshCalls = 0;
+			clear(fxRefreshedIds);
+			smmDCCRefreshRankings("crimbo.close");
+			check(fxRefreshCalls == 0 && hasLine("crimbo.close", "rankings refreshed for 0 items (" + count(knownTopUp) + " already refreshed today by event.museum)"),
+				"all items checked by event.museum today -> 0 fetches: got " + fxRefreshCalls);
+
+			// 3. Partial overlap (first 2 items checked today) -> skips only those 2, fetches the rest
+			newDay("20270102:231:1");
+			boolean [int] twoChecked;
+			twoChecked[knownTopUp[0].to_int()] = true;
+			twoChecked[knownTopUp[1].to_int()] = true;
+			smmDSet(kSmmDEMCheckedKey, smmDEMFormatChecked(smmDEpoch(), twoChecked));
+			fxRefreshCalls = 0;
+			clear(fxRefreshedIds);
+			smmDCCRefreshRankings("crimbo.close");
+			check(fxRefreshCalls == count(knownTopUp) - 2
+				&& !(fxRefreshedIds contains knownTopUp[0].to_int())
+				&& !(fxRefreshedIds contains knownTopUp[1].to_int())
+				&& (fxRefreshedIds contains knownTopUp[2].to_int())
+				&& hasLine("crimbo.close", "(2 already refreshed today by event.museum)"),
+				"partial eventMuseumChecked skips only checked items and refreshes the rest: got " + fxRefreshCalls);
+
+			// 4. Stale prior-epoch checked set -> ignored, fetches all top-up items
+			newDay("20270103:231:1");
+			smmDSet(kSmmDEMCheckedKey, smmDEMFormatChecked("20270102:231:1", allChecked));
+			fxRefreshCalls = 0;
+			clear(fxRefreshedIds);
+			smmDCCRefreshRankings("crimbo.close");
+			check(fxRefreshCalls == count(knownTopUp) && !hasLine("crimbo.close", "already refreshed today by event.museum"),
+				"prior-epoch eventMuseumChecked is ignored after rollover: got " + fxRefreshCalls);
+		}
+		smmDCCTestRefreshFetch = "";
 	} finally {
+		smmDCCTestLoggedIn = -1;
+		smmDCCTestStoreKnown = -1;
+		smmDCCTestStoreAccessible = -1;
+		smmDCCTestRefreshFetch = "";
 		smmDCCTestTopUpBuy = "";
 		smmDCCTestMeat = -1;
 		smmDCCTestSharedSpent = -1;

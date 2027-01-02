@@ -360,11 +360,15 @@ int smmDCPField(string text, int index) {
 }
 
 // Why the ladder buys nothing today, "" when it may. `daysLeft` is the days
-// until the event counts as over (smm.daily.crimboEventEnd).
-string smmDCPDayBlock(string stopWhy, boolean endKnown, int daysLeft, boolean closingNotice, int carried, int reference) {
+// until the event counts as over (smm.daily.crimboEventEnd). Fresh buys are
+// also blocked whenever the Crimbo closing phase is active (`closeOn`),
+// matching crimbo.gemPickaxe (#809), while settlement/repricing/listing of
+// already-carried pickaxes continues.
+string smmDCPDayBlock(string stopWhy, boolean endKnown, int daysLeft, boolean closeOn, boolean closingNotice, int carried, int reference) {
 	if (stopWhy != "") return "stopped for the day: " + stopWhy;
 	if (!endKnown) return "smm.daily.crimboEventEnd is not a yyyyMMdd date, so the last game day is unknown: nothing is bought";
 	if (daysLeft <= 1) return "the last game day or later by smm.daily.crimboEventEnd: nothing is bought";
+	if (closeOn) return "Crimbo closing phase is active: nothing is bought";
 	if (closingNotice && carried > 0) return "after the closing notice, and " + carried + " unsold from an earlier day: nothing is bought until they sell out";
 	if (reference <= 0) return "no mall price or no Pricegun day average: nothing is bought";
 	return "";
@@ -502,6 +506,9 @@ string smmDCPMode() { return smmDCPModeFrom(smmDSetting("crimboPickaxeResale"));
 string smmDCPGemMode() { return smmDCPModeFrom(smmDSetting("crimboGemPickaxe")); }
 // The closing notice: set by hand, or the one crimbo.notice found or Sacha dated (plan v5 3.6, #527).
 boolean smmDCPClosingNoticeNow() { return smmDSettingBool("crimboPickaxeClosingNotice") || smmDCCPhaseNow().notice; }
+SmmDCCPhase smmDCPPhaseFor(string day) {
+	return smmDCCPhaseFrom(day, smmDCCNoticeDateFrom(smmDSetting("crimboClosingNotice"), smmDGet(kSmmDCCNoticeKey)));
+}
 
 // Unified managed pickaxe listing (PR 4b): routes strictly through smmDCPIo,
 // checks smmPXGemGateFrom (lists ONLY when ladderMode == "act" and no pending
@@ -727,8 +734,9 @@ SmmDCPRun smmDCPLadder(string mode) {
 
 	// 4. May the ladder buy today at all?
 	string eventEnd = smmDSetting("crimboEventEnd");
+	SmmDCCPhase phase = smmDCPPhaseFor(today.to_string());
 	run.ended = smmDCPDayBlock(smmDGet(kSmmDCPStopKey), smmDCSValidDateFrom(eventEnd), smmDCSDaysBetweenFrom(today.to_string(), eventEnd),
-		smmDCPClosingNoticeNow(), carried, run.reference);
+		phase.closeOn, smmDSettingBool("crimboPickaxeClosingNotice") || phase.notice, carried, run.reference);
 
 	// 5. The ladder: equip discount pants (-5%, act) or model them (report), then
 	// read, coupon, test, buy, check; one pickaxe at a time. Always restore pants.

@@ -45,6 +45,8 @@ boolean fxNoted(string text) { foreach i, n in smmDCTTestNotes if (n.contains_te
 
 void fxNewDay(string epoch) {
 	smmDTestEpoch = epoch;
+	smmDTestProps["smm.daily.crimboEventEnd"] = "20991231";
+	smmDCTTestStoreAccessible = 1;
 	clear(fxCalls);
 	clear(smmDCTTestNotes);
 	smmDTaskProblem = "";
@@ -92,11 +94,13 @@ void main() {
 	check(smmDCTChrysalisTextFrom("The chrysalis <b>calls out</b> to your\nshards of Helletite"), "the chrysalis text is found across tags and line breaks");
 
 	// ready
-	check(smmDCTReadyFrom(true, true, "", "") == "", "on, known, the event running, no stop: ready");
-	check(smmDCTReadyFrom(false, true, "", "").contains_text("crimboTammy is false"), "the switch stops it");
-	check(smmDCTReadyFrom(true, false, "", "").contains_text("update it"), "an old KoLmafia stops it");
-	check(smmDCTReadyFrom(true, true, "20270106", "").contains_text("over"), "the event's end stops it");
-	check(smmDCTReadyFrom(true, true, "", "20261226|the visit took 1 shard").contains_text("smm.crimbo.tammyStop"), "a recorded stop blocks every later visit");
+	check(smmDCTReadyFrom(true, true, "", false, true, "") == "", "on, known, the event running, store accessible, no stop: ready");
+	check(smmDCTReadyFrom(false, true, "", false, true, "").contains_text("crimboTammy is false"), "the switch stops it");
+	check(smmDCTReadyFrom(true, false, "", false, true, "").contains_text("update it"), "an old KoLmafia stops it");
+	check(smmDCTReadyFrom(true, true, "20270106", false, true, "").contains_text("over"), "storeClosed stops it");
+	check(smmDCTReadyFrom(true, true, "", true, true, "").contains_text("crimboEventEnd"), "eventEnded stops it (#809)");
+	check(smmDCTReadyFrom(true, true, "", false, false, "").contains_text("not accessible"), "inaccessible Demonic Store / island stops it (#809)");
+	check(smmDCTReadyFrom(true, true, "", false, true, "20261226|the visit took 1 shard").contains_text("smm.crimbo.tammyStop"), "a recorded stop blocks every later visit");
 
 	// the task
 	check(smmDTaskIndex contains "crimbo.tammy", "crimbo.tammy is registered");
@@ -149,7 +153,25 @@ void main() {
 		fxNewDay("20270101:1:1");
 		string [int] lines = smmDCTDecisionLines();
 		check(lines[1] == "last visit: none recorded" && lines[2].contains_text("stopped: no") && lines[2].contains_text("never visited"), "decisions with nothing recorded: " + lines[1] + " | " + lines[2]);
+
+		// #809: live smmDCTReady() guards on smmDCEventEnded() and store accessibility (no dead URL / tammyStop)
+		clear(smmDTestProps);
+		fxNewDay("20270106:1:1");
+		smmDTestProps["smm.daily.crimboEventEnd"] = "20200101";
+		check(smmDCTReady().contains_text("crimboEventEnd") || smmDCTReady().contains_text("update it"),
+			"smmDCTReady() blocks when smmDCEventEnded() is true: " + smmDCTReady());
+		smmDTestProps["smm.daily.crimboEventEnd"] = "20991231";
+		smmDCTTestStoreAccessible = 0;
+		check(smmDCTReady().contains_text("not accessible") || smmDCTReady().contains_text("update it"),
+			"smmDCTReady() blocks when A Demonic Store is inaccessible: " + smmDCTReady());
+		check(!fxCalled("visit") && smmDGet(kSmmDCTStopKey) == "" && smmDTaskProblem == "",
+			"inaccessible island skips cleanly without visiting or tripping tammyStop");
+		smmDCTTestStoreAccessible = 1;
+		smmDTestProps[kSmmDCStoreClosedKey] = "20270106";
+		check(smmDCTReady().contains_text("smm.crimbo.storeClosed 20270106") || smmDCTReady().contains_text("update it"),
+			"smmDCTReady() blocks when storeClosed is recorded: " + smmDCTReady());
 	} finally {
+		smmDCTTestStoreAccessible = -1;
 		smmDTestMode = oldTest;
 		smmDCTTestIo = "";
 		smmDTestEpoch = "";

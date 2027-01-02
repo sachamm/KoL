@@ -137,16 +137,28 @@ void smmDCTNote(string text) {
 // ---------------------------------------------------------------------------
 // The task
 
-string smmDCTReadyFrom(boolean switchOn, boolean known, string storeClosed, string stop) {
+// Tests only: override A Demonic Store accessibility when smmDTestMode is true.
+// -1 = live is_accessible() check; 0 = false; 1 = true.
+int smmDCTTestStoreAccessible = -1;
+
+boolean smmDCTStoreAccessibleNow() {
+	if (smmDTestMode && smmDCTTestStoreAccessible >= 0) return smmDCTTestStoreAccessible > 0;
+	coinmaster store = "A Demonic Store".to_coinmaster();
+	return store != $coinmaster[none] && is_accessible(store);
+}
+
+string smmDCTReadyFrom(boolean switchOn, boolean known, string storeClosed, boolean eventEnded, boolean storeAccessible, string stop) {
 	if (!switchOn) return "smm.daily.crimboTammy is false";
 	if (!known) return "this KoLmafia does not know the Crimbo 2026 items (update it)";
 	if (storeClosed != "") return "Crimbo 2026 is over (smm.crimbo.storeClosed " + storeClosed + ")";
+	if (eventEnded) return "Crimbo 2026 is over (smm.daily.crimboEventEnd)";
+	if (!storeAccessible) return "Crimbo Island / A Demonic Store is not accessible";
 	if (stop != "") return "a visit went wrong (" + stop + "); clear smm.crimbo.tammyStop by hand once it is understood";
 	return "";
 }
 string smmDCTReady() {
 	return smmDCTReadyFrom(smmDSettingBool("crimboTammy"), smmDCItem("shard of Helletite") != $item[none],
-		smmDGet(kSmmDCStoreClosedKey), smmDGet(kSmmDCTStopKey));
+		smmDGet(kSmmDCStoreClosedKey), smmDCEventEnded(), smmDCTStoreAccessibleNow(), smmDGet(kSmmDCTStopKey));
 }
 
 boolean smmDCTDone() {
